@@ -1,0 +1,105 @@
+/* Look "tabbed": clean and military. Every block is its own plate with cut corners and a line in the
+   theme's --steel colour on top, its title a tab above it. Keys with cut corners whose top edge shows
+   the state, diamond status lights. Used by Aegis, Kruger and Vanduul (theme-makers.css); a theme can
+   change the cut (--cut, --cut-s) and the tab (--tab). Only active while <html data-look="tabbed">. */
+
+[data-look="tabbed"] {
+  --cut: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  --cut-s: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  --tab: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+  --strip: color-mix(in srgb, var(--panel) 60%, var(--room));
+  --key: color-mix(in srgb, var(--panel) 80%, #fff 5%);
+  --key-on: color-mix(in srgb, var(--steel) 22%, var(--panel));
+  --key-ink: color-mix(in srgb, var(--steel) 30%, var(--engrave));
+  --lamp-bg: var(--key);
+  --danger-bg: color-mix(in srgb, var(--warning) 20%, var(--panel));
+  --danger-ink: color-mix(in srgb, var(--warning) 70%, #fff);
+  --tab-ink: var(--room);
+  --flash: color-mix(in srgb, var(--steel) 35%, var(--panel));
+}
+[data-look="tabbed"] body { font-size: 16px; }
+
+/* top bar */
+[data-look="tabbed"] .strip { background: var(--strip); border-bottom: 1px solid var(--line); }
+[data-look="tabbed"] .link i { border-radius: 0; transform: rotate(45deg) scale(.85); }
+[data-look="tabbed"] .craft #craft { font-size: 1.35rem; letter-spacing: .01em; }
+[data-look="tabbed"] .mode { border: 0; border-radius: 0; clip-path: var(--cut-s); color: var(--tab-ink); background: var(--steel); letter-spacing: .1em; padding: 4px 12px; }
+[data-look="tabbed"] .mode.op { background: var(--caution); color: var(--on-ink); }
+[data-look="tabbed"] .mode.safe { background: var(--engrave); color: var(--room); }
+[data-look="tabbed"] .mode.crime { background: var(--warning); color: #fff; }
+[data-look="tabbed"] :is(.perfwarn, .recapchip) { border-radius: 0; }
+[data-look="tabbed"] .views button { background: var(--key); border: 0; border-radius: 0; clip-path: var(--cut-s); font-weight: 600; }
+[data-look="tabbed"] .views button[aria-current="true"] { background: var(--engrave); color: var(--room); box-shadow: none; }
+[data-look="tabbed"] .screenpick select { background: transparent; border: 0; border-bottom: 1px solid var(--steel); border-radius: 0; }
+
+/* no column plates: every block is a plate with a tab */
+[data-look="tabbed"] .col { background: none; box-shadow: none; border-radius: 0; padding: 0; }
+[data-look="tabbed"] .blk { gap: 0; }
+[data-look="tabbed"] .blk > :not(.blk-head) {
+  background: var(--panel); border-top: 2px solid var(--steel); padding: 16px; clip-path: var(--cut);
+}
+[data-look="tabbed"] .blk-head {
+  width: auto; justify-self: start; gap: 12px; padding: 3px 30px 3px 12px; border-radius: 0;
+  background: var(--steel); color: var(--tab-ink); font: 700 .82rem var(--sans); letter-spacing: .1em; text-transform: uppercase;
+  clip-path: var(--tab);
+}
+[data-look="tabbed"] .blk-head:hover { color: var(--tab-ink); background: color-mix(in srgb, var(--steel) 75%, #fff); }
+[data-look="tabbed"] .blk.folded { background: none; padding: 0; border-radius: 0; }
+[data-look="tabbed"] #view-vehicle .col.more::after { margin: -32px 0 0; bottom: 0; }
+
+/* gauges */
+[data-look="tabbed"] :is(.ro, .cm, .guns, .faces span, .model canvas) { background: none; border: 1px solid var(--line); border-radius: 0; }
+[data-look="tabbed"] .blk > .contract { background: var(--panel); }
+[data-look="tabbed"] :is(.ro > b, .cm b, .guns b, .tape b, .contract .cleft b) { font-weight: 600; }
+[data-look="tabbed"] .tape .bar { height: 10px; background: var(--room); border: 1px solid var(--line); border-radius: 0; }
+[data-look="tabbed"] .pips i { border-radius: 0; clip-path: var(--cut-s); height: 12px; }
+[data-look="tabbed"] .dot { border-radius: 0; transform: rotate(45deg) scale(.85); }
+
+/* lamps with cut corners */
+[data-look="tabbed"] .lamp { border: 0; border-radius: 0; clip-path: var(--cut-s); background: var(--lamp-bg); color: var(--lamp-off); letter-spacing: .05em; }
+[data-look="tabbed"] .lamp[data-s="on"] { color: var(--on); text-shadow: none; box-shadow: inset 0 -3px 0 var(--on); }
+[data-look="tabbed"] .lamp[data-s="caution"] { background: var(--caution); color: var(--on-ink); }
+[data-look="tabbed"] .lamp[data-s="warning"] { background: var(--warning); color: var(--room); }
+
+[data-look="tabbed"] .facts div { border-bottom: 1px solid var(--line); }
+[data-look="tabbed"] .facts dd { font-weight: 600; }
+
+/* mission */
+[data-look="tabbed"] .contract .objective { border-left-color: var(--steel); background: color-mix(in srgb, var(--steel) 8%, transparent); }
+[data-look="tabbed"] .contract .goal strong { color: var(--steel); }
+[data-look="tabbed"] .contract .steps li { border-radius: 0; }
+[data-look="tabbed"] .contract .steps li.done { background: var(--steel); }
+[data-look="tabbed"] .contract .steps li.now { box-shadow: inset 0 0 0 2px var(--steel); }
+
+/* keys with cut corners; the top edge shows the state */
+[data-look="tabbed"] .group { border: 0; border-radius: 0; padding: 0; gap: 8px; }
+[data-look="tabbed"] .group legend {
+  float: left; width: 100%; grid-column: 1 / -1; padding: 0 0 4px; border-bottom: 1px solid var(--line);
+  color: var(--faint); font-weight: 600;
+}
+[data-look="tabbed"] .sw {
+  min-height: 70px; justify-content: center; padding: 8px 4px; background: var(--key);
+  clip-path: var(--cut-s); box-shadow: inset 0 3px 0 var(--line);
+}
+[data-look="tabbed"] .sw .cap { display: none; }
+[data-look="tabbed"] .sw .eng {
+  min-height: 0; flex-direction: column; align-items: center; color: var(--key-ink);
+  font: 600 .85rem/1.1 var(--sans); letter-spacing: .03em;
+}
+[data-look="tabbed"] .sw[data-on="1"] { background: var(--key-on); box-shadow: inset 0 3px 0 var(--on); }
+[data-look="tabbed"] .sw[data-on="1"] .eng { color: var(--press); }
+[data-look="tabbed"] .sw[data-armed] { box-shadow: inset 0 3px 0 var(--caution); }
+[data-look="tabbed"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="tabbed"] .sw.failed { box-shadow: inset 0 3px 0 var(--warning); }
+[data-look="tabbed"] .sw.danger { background: var(--danger-bg); box-shadow: inset 0 3px 0 var(--warning); }
+[data-look="tabbed"] .sw.danger .eng { color: var(--danger-ink); }
+[data-look="tabbed"] .sw.flash { background: var(--flash); }
+[data-look="tabbed"] .sw:active { transform: translateY(1px); }
+[data-look="tabbed"] .group.keys .sw { min-height: 52px; }
+[data-look="tabbed"] .group.keys .sw .eng { width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* recap, messages */
+[data-look="tabbed"] .recap-card { border-radius: 0; clip-path: var(--cut); border-top: 4px solid var(--warning); }
+[data-look="tabbed"] .recap[data-kind="down"] .recap-card { border-top-color: var(--caution); }
+[data-look="tabbed"] :is(.recap-close, .recap-after, .toast) { border-radius: 0; }
+[data-look="tabbed"] .recap-close { clip-path: var(--cut-s); }

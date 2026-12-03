@@ -1,0 +1,163 @@
+/* Look "glass": the panel as a glass multifunction display. Line work in the theme's ink colour on
+   dark glass, corner marks instead of filled plates, keys with a lamp strip, square status lights. On a
+   wide screen the speed gets a tape and the speed of the last 30 seconds, G a bar up to the ship's
+   limit (dash.js renderGlass). Used by the Glass MFD theme (below) and by makers in theme-makers.css.
+   Only active while <html data-look="glass">. */
+
+/* the Glass MFD theme */
+[data-theme="glass"] {
+  --room: #040b0e; --panel: #08171c; --well: #061217; --engrave: #e6f7fa; --faint: #86bcc7;
+  --line: #1d4550; --edge: #16343d; --ink: #5fd0df; --dim: #3f6c76;
+  --on: #46e08a; --caution: #ffb21f; --warning: #ff5a4a;
+  --sans: "IBM Plex Sans Condensed", "B612", sans-serif;
+  --mono: "IBM Plex Mono", "B612 Mono", monospace;
+}
+
+/* what every glass theme gets unless it sets its own */
+[data-look="glass"] {
+  --track: color-mix(in srgb, var(--ink) 16%, var(--room));
+  --led-off: color-mix(in srgb, var(--ink) 12%, var(--room));
+  --key-ink: color-mix(in srgb, var(--ink) 45%, var(--engrave));
+  --key-on: color-mix(in srgb, var(--ink) 16%, var(--room));
+  --danger-ink: color-mix(in srgb, var(--warning) 70%, #fff);
+  --flash: color-mix(in srgb, var(--ink) 22%, var(--room));
+  --on-ink: var(--room);
+  --seam: var(--edge);
+}
+[data-look="glass"] body { font-size: 16px; }
+
+/* top bar */
+[data-look="glass"] .strip { background: var(--room); border-bottom: 1px solid var(--edge); }
+[data-look="glass"] .link i { border-radius: 0; }
+[data-look="glass"] .craft #craft { font: 600 1.2rem var(--mono); }
+[data-look="glass"] :is(.mode, .perfwarn, .recapchip) { border-radius: 0; }
+[data-look="glass"] .mode { font-family: var(--mono); }
+[data-look="glass"] .views button {
+  background: none; border: 0; border-bottom: 2px solid var(--edge); border-radius: 0;
+  font: 600 .9rem var(--mono); letter-spacing: .06em; text-transform: uppercase;
+}
+[data-look="glass"] .views button[aria-current="true"] { box-shadow: none; border-bottom-color: var(--ink); color: var(--engrave); }
+[data-look="glass"] .screenpick select { background: var(--room); border: 1px solid var(--edge); border-radius: 0; }
+
+/* columns with corner marks, block titles as display page names */
+[data-look="glass"] .col {
+  border-radius: 0; box-shadow: none; border: 1px solid var(--edge);
+  background:
+    linear-gradient(var(--ink), var(--ink)) left top / 18px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) left top / 2px 18px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) right top / 18px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) right top / 2px 18px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) left bottom / 18px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) left bottom / 2px 18px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) right bottom / 18px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) right bottom / 2px 18px no-repeat,
+    var(--panel);
+}
+[data-look="glass"] .blk-head { font: 600 .8rem var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+[data-look="glass"] .blk.folded { background: none; border: 1px solid var(--edge); border-radius: 0; }
+[data-look="glass"] .lbl { font-size: .95rem; }
+
+/* gauges */
+[data-look="glass"] :is(.ro, .cm, .guns, .faces span, .contract, .model canvas) { background: none; border: 1px solid var(--edge); border-radius: 0; }
+[data-look="glass"] :is(.ro > b, .cm b, .guns b, .tape b, .facts dd, .contract .cleft b) { font-family: var(--mono); font-weight: 600; }
+[data-look="glass"] .ro > b { letter-spacing: -.03em; }
+[data-look="glass"] .tape .bar { border-radius: 0; background: repeating-linear-gradient(90deg, var(--track) 0 10px, transparent 10px 13px); }
+[data-look="glass"] .tape .bar i { background: repeating-linear-gradient(90deg, var(--ink) 0 10px, transparent 10px 13px); }
+[data-look="glass"] .tape.caution .bar i { background: repeating-linear-gradient(90deg, var(--caution) 0 10px, transparent 10px 13px); }
+[data-look="glass"] .tape.warning .bar i { background: repeating-linear-gradient(90deg, var(--warning) 0 10px, transparent 10px 13px); }
+[data-look="glass"] .pips i { border-radius: 0; height: 10px; }
+[data-look="glass"] .dot { border-radius: 1px; }
+
+/* lamps: outlined until lit, then filled */
+[data-look="glass"] .lamp { background: none; border: 1px solid var(--edge); border-radius: 0; color: var(--dim); font-weight: 600; }
+[data-look="glass"] .lamp[data-s="on"] { color: var(--on); border-color: var(--on); text-shadow: none; }
+[data-look="glass"] .lamp[data-s="caution"] { background: var(--caution); border-color: var(--caution); color: var(--room); }
+[data-look="glass"] .lamp[data-s="warning"] { background: var(--warning); border-color: var(--warning); color: var(--room); }
+
+/* lists with dotted leaders */
+[data-look="glass"] .facts div { border-bottom: 0; padding: 5px 0; }
+[data-look="glass"] .facts dt { flex: 1; }
+[data-look="glass"] .facts dt::after {
+  content: ""; flex: 1; min-width: 12px; align-self: flex-end; margin: 0 2px 5px; border-bottom: 1px dotted var(--line);
+}
+
+/* mission */
+[data-look="glass"] .contract .steps li { border-radius: 0; }
+
+/* buttons: a soft key with its name on it and a lamp strip above the name */
+[data-look="glass"] .group { border: 0; border-radius: 0; padding: 0; gap: 8px; }
+[data-look="glass"] .group legend {
+  float: left; width: 100%; grid-column: 1 / -1; padding: 0 0 4px; border-bottom: 1px solid var(--edge);
+  color: var(--faint); font-weight: 600;
+}
+[data-look="glass"] .sw {
+  min-height: 66px; justify-content: center; gap: 7px; padding: 8px 4px;
+  background: var(--room); border: 1px solid var(--line);
+}
+[data-look="glass"] .sw .cap {
+  order: -1; display: block; width: 26px; height: 4px; padding: 0; border: 0; border-radius: 0;
+  box-shadow: none; background: var(--led-off); transition: none;
+}
+[data-look="glass"] .sw .win { display: none; }
+[data-look="glass"] .sw .eng {
+  min-height: 0; flex-direction: column; align-items: center; font: 600 .78rem/1.15 var(--mono); letter-spacing: .02em; color: var(--key-ink);
+}
+[data-look="glass"] .sw[data-on="1"] { border-color: var(--ink); background: var(--key-on); }
+[data-look="glass"] .sw[data-on="1"] .eng { color: var(--engrave); }
+[data-look="glass"] .sw[data-on="1"] .cap { background: var(--on); }
+[data-look="glass"] .sw[data-armed] { border-color: var(--caution); }
+[data-look="glass"] .sw[data-armed] .cap { background: var(--caution); }
+[data-look="glass"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="glass"] .sw.failed .cap { background: var(--warning); }
+[data-look="glass"] .sw.danger { border-color: var(--warning); }
+[data-look="glass"] .sw.danger .eng { color: var(--danger-ink); }
+[data-look="glass"] .sw.flash { background: var(--flash); }
+[data-look="glass"] .sw:active { transform: translateY(1px); }
+[data-look="glass"] .sw:active .cap { transform: none; }
+[data-look="glass"] .sw.wide .cap { width: 26px; }
+[data-look="glass"] .group.keys .sw { min-height: 52px; }
+[data-look="glass"] .group.keys .sw .eng { width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* recap, messages */
+[data-look="glass"] .recap-card { border-radius: 0; border: 1px solid var(--edge); border-top: 4px solid var(--warning); }
+[data-look="glass"] .recap[data-kind="down"] .recap-card { border-top-color: var(--caution); }
+[data-look="glass"] :is(.recap-close, .recap-after, .toast) { border-radius: 0; }
+
+/* the extras on a wide screen: a speed tape, the last 30 seconds, G against the limit */
+@media (min-width: 1101px) {
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] {
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 14px;
+  }
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] .lbl { grid-column: 1; grid-row: 1; }
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] small { grid-column: 2; grid-row: 1; justify-self: center; align-self: start; }
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] > b { grid-column: 1; grid-row: 2; font-size: clamp(2.1rem, min(46cqh, 22cqi), 11rem); }
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] .vtape { grid-column: 2; grid-row: 2; }
+  [data-look="glass"] #view-vehicle .ro[data-k="speed"] .trend { grid-column: 1 / -1; grid-row: 3; }
+  [data-look="glass"] #view-vehicle .ro[data-k="g"] { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  [data-look="glass"] #view-vehicle .ro[data-k="g"] :is(.glimit, .gcap) { grid-column: 1 / -1; }
+  @container (min-height: 240px) {
+    [data-look="glass"] #view-vehicle .vtape { display: block; }
+    [data-look="glass"] #view-vehicle .trend { display: block; }
+  }
+  @container (min-height: 200px) {
+    [data-look="glass"] #view-vehicle :is(.glimit, .gcap) { display: block; }
+  }
+}
+[data-look="glass"] .vtape {
+  position: relative; width: 84px; height: 100%; overflow: hidden; border-left: 1px solid var(--line);
+  background: linear-gradient(to bottom, var(--dim) 0 1px, transparent 1px) 0 var(--off, 0) / 12px var(--tick, 16px) repeat-y;
+}
+[data-look="glass"] .vtape b {
+  position: absolute; left: 30px; transform: translateY(-50%); font: 500 .85rem var(--mono); color: var(--faint);
+}
+[data-look="glass"] .vtape b::before { content: ""; position: absolute; left: -30px; top: 50%; width: 22px; height: 1px; background: var(--faint); }
+[data-look="glass"] .vtape::after {
+  content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 0; transform: translateY(-50%);
+  border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 16px solid var(--ink);
+}
+[data-look="glass"] .trend { width: 100%; height: 72px; margin-top: 8px; border-bottom: 1px solid var(--line); overflow: visible; }
+[data-look="glass"] .trend polyline { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+[data-look="glass"] .glimit { position: relative; height: 18px; margin-top: 10px; border: 1px solid var(--line); }
+[data-look="glass"] .glimit i { display: block; height: 100%; width: 0; background: var(--ink); }
+[data-look="glass"] .glimit em { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--caution); transform: translateX(-50%); }
+[data-look="glass"] .gcap { margin-top: 6px; font: 500 .85rem var(--mono); color: var(--faint); }

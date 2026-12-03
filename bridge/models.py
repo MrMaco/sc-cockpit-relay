@@ -1,0 +1,307 @@
+"""Own vehicle models for the panel's wireframe: models/<class>.stl or .obj → a light set of edges.
+
+The panel (dash/model.js) draws a generic shape for every vehicle. Put a model of a ship in the
+models/ folder, named after its class as the game reports it (sc_ship, for example AEGS_Vulture.stl),
+and the panel draws that one instead. A file whose name is the start of the class works for every
+variant (RSI_Constellation.stl for RSI_Constellation_Andromeda and _Taurus). models/models.yaml can
+point a class to another file and turn a model that lies the wrong way:
+
+    AEGS_Vulture: {file: vulture-print.stl, rotate: [0, 0, 180]}   # degrees around x, y, z
+
+The flattest side is taken as the bottom and the longest side as the length; 'rotate' turns the
+model further from there (for a bike that lies on its side, or a nose that points backwards).
+
+The models are your own files: nothing from the game is shipped with this project. A model of
+millions of triangles is thinned out first (vertices on a coarse grid are merged), then only the
+edges that make the shape are kept: the outline and the creases (30 degrees and sharper, or finer
+ones down to 6 degrees for a smooth model, as long as the drawing stays light).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import re
+import struct
+import threading
+from pathlib import Path
+from typing import Any
+
+from . import config
+
+log = logging.getLogger("bridge.models")
+
+SUFFIXES = (".stl", ".obj")
+MAX_BYTES = 200 * 1024 * 1024
+MAX_TRIANGLES = 3_000_000
+MAX_EDGES = 9000
+GRID = 90                     # cells along the longest side when thinning out
+CLASS_OK = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
+
+
+class ModelError(Exception):
+    pass
+
+
+# ------------------------------------------------------------------ finding the file
+def _settings(folder: Path) -> dict:
+    f = folder / "models.yaml"
+    if not f.is_file():
+        return {}
+    try:
+        data = config.load_yaml(f) or {}
+    except Exception as err:  # noqa: BLE001 - a broken file must not break the panel
+        log.warning("models/models.yaml: %s", err)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def find(folder: Path, ship_class: str) -> tuple[Path, list[float] | None] | None:
+    """The model file for this class and its rotation, or None."""
+    if not ship_class or not CLASS_OK.match(ship_class) or not folder.is_dir():
+        return None
+    cls = ship_class.lower()
+    settings = {str(k).lower(): v for k, v in _settings(folder).items()}
+    files = {p.stem.lower(): p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in SUFFIXES}
+
+    def rotation(entry: Any) -> list[float] | None:
+        rot = entry.get("rotate") if isinstance(entry, dict) else None
+        if isinstance(rot, list) and len(rot) == 3 and all(isinstance(x, (int, float)) for x in rot):
+            return [float(x) for x in rot]
+        return None
+
+    # the longest name that is the class itself or its start (followed by "_")
+    names = sorted(set(settings) | set(files), key=len, reverse=True)
+    for name in names:
+        if cls != name and not cls.startswith(name + "_"):
+            continue
+        entry = settings.get(name)
+        if isinstance(entry, dict) and entry.get("file"):
+            p = (folder / str(entry["file"])).resolve()
+            if p.parent != folder.resolve() or not p.is_file() or p.suffix.lower() not in SUFFIXES:
+                log.warning("models/models.yaml: %s: file %s not found in models/", name, entry["file"])
+                continue
+            return p, rotation(entry)
+        if name in files:
+            return files[name], rotation(entry)
+    return None
+
+
+# ------------------------------------------------------------------ reading
+def read_stl(data: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
+    if len(data) >= 84:
+        count = struct.unpack_from("<I", data, 80)[0]
+        if 84 + count * 50 == len(data):
+            if count > MAX_TRIANGLES:
+                raise ModelError(f"{count} triangles; at most {MAX_TRIANGLES}")
+            verts: list[tuple[float, float, float]] = []
+            tris = []
+            for rec in struct.iter_unpack("<12fH", data[84:]):
+                i = len(verts)
+                verts.extend((rec[3:6], rec[6:9], rec[9:12]))
+                tris.append((i, i + 1, i + 2))
+            return verts, tris
+    text = data.decode("ascii", errors="replace")
+    if "facet" not in text:
+        raise ModelError("not an STL file")
+    nums = re.findall(r"vertex\s+(\S+)\s+(\S+)\s+(\S+)", text)
+    if len(nums) // 3 > MAX_TRIANGLES:
+        raise ModelError(f"{len(nums) // 3} triangles; at most {MAX_TRIANGLES}")
+    try:
+        verts = [(float(a), float(b), float(c)) for a, b, c in nums]
+    except ValueError as err:
+        raise ModelError(f"broken STL: {err}") from err
+    return verts, [(i, i + 1, i + 2) for i in range(0, len(verts) - 2, 3)]
+
+
+def read_obj(data: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
+    verts: list[tuple[float, float, float]] = []
+    tris: list[tuple[int, int, int]] = []
+    for line in data.decode("utf-8", errors="replace").splitlines():
+        if line.startswith("v "):
+            parts = line.split()
+            try:
+                verts.append((float(parts[1]), float(parts[2]), float(parts[3])))
+            except (ValueError, IndexError):
+                continue
+        elif line.startswith("f "):
+            idx = []
+            for tok in line.split()[1:]:
+                try:
+                    n = int(tok.split("/")[0])
+                except ValueError:
+                    continue
+                idx.append(n - 1 if n > 0 else len(verts) + n)
+            for k in range(1, len(idx) - 1):           # a polygon becomes a fan of triangles
+                tris.append((idx[0], idx[k], idx[k + 1]))
+            if len(tris) > MAX_TRIANGLES:
+                raise ModelError(f"more than {MAX_TRIANGLES} triangles")
+    n = len(verts)
+    tris = [t for t in tris if all(0 <= i < n for i in t)]
+    if not tris:
+        raise ModelError("no faces in the OBJ file")
+    return verts, tris
+
+
+def read(path: Path):
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise ModelError(f"{size // (1024 * 1024)} MB; at most {MAX_BYTES // (1024 * 1024)} MB")
+    data = path.read_bytes()
+    return read_obj(data) if path.suffix.lower() == ".obj" else read_stl(data)
+
+
+# ------------------------------------------------------------------ turning it the right way
+def _rotate(verts, degrees: list[float]):
+    rx, ry, rz = (math.radians(d) for d in degrees)
+    cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
+    out = []
+    for x, y, z in verts:
+        y, z = y * cx - z * sx, y * sx + z * cx
+        x, z = x * cy + z * sy, -x * sy + z * cy
+        x, y = x * cz - y * sz, x * sz + y * cz
+        out.append((x, y, z))
+    return out
+
+
+def _auto_orient(verts):
+    """Flattest side down (z), longest side forward (y)."""
+    lo = [min(v[i] for v in verts) for i in range(3)]
+    hi = [max(v[i] for v in verts) for i in range(3)]
+    ext = [hi[i] - lo[i] for i in range(3)]
+    order = sorted(range(3), key=lambda i: ext[i])          # smallest, middle, largest
+    up, side, fwd = order[0], order[1], order[2]
+    return [(v[side], v[fwd], v[up]) for v in verts]
+
+
+# ------------------------------------------------------------------ edges
+CREASES = (30.0, 20.0, 12.0, 6.0)   # degrees; the lowest that still gives a light drawing is used
+TARGET_EDGES = 3500
+
+
+def edges(verts, tris, grid: int = GRID) -> list[tuple[float, tuple[float, float, float], tuple[float, float, float]]]:
+    """Every edge of the thinned-out mesh with the angle (degrees) between its two faces (180 = an open edge)."""
+    lo = [min(v[i] for v in verts) for i in range(3)]
+    hi = [max(v[i] for v in verts) for i in range(3)]
+    longest = max(hi[i] - lo[i] for i in range(3)) or 1.0
+    cell = longest / grid
+    # merge vertices on a grid
+    ids: dict[tuple[int, int, int], int] = {}
+    sums: list[list[float]] = []
+    remap = []
+    for x, y, z in verts:
+        key = (int((x - lo[0]) // cell), int((y - lo[1]) // cell), int((z - lo[2]) // cell))
+        i = ids.get(key)
+        if i is None:
+            i = ids[key] = len(sums)
+            sums.append([0.0, 0.0, 0.0, 0])
+        s = sums[i]
+        s[0] += x
+        s[1] += y
+        s[2] += z
+        s[3] += 1
+        remap.append(i)
+    pts = [(s[0] / s[3], s[1] / s[3], s[2] / s[3]) for s in sums]
+    # faces per edge, with their normals
+    seen = set()
+    adj: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
+    for a, b, c in tris:
+        a, b, c = remap[a], remap[b], remap[c]
+        if a == b or b == c or a == c:
+            continue
+        key = tuple(sorted((a, b, c)))
+        if key in seen:
+            continue
+        seen.add(key)
+        pa, pb, pc = pts[a], pts[b], pts[c]
+        ux, uy, uz = pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]
+        vx, vy, vz = pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        ln = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if ln == 0:
+            continue
+        n = (nx / ln, ny / ln, nz / ln)
+        for e in ((a, b), (b, c), (c, a)):
+            adj.setdefault((e[0], e[1]) if e[0] < e[1] else (e[1], e[0]), []).append(n)
+    out = []
+    for (a, b), normals in adj.items():
+        if len(normals) == 1:
+            angle = 180.0
+        else:
+            n0 = normals[0]
+            # normals may point either way (faces in any winding): the fold is the smallest angle
+            low = min(abs(n0[0] * n[0] + n0[1] * n[1] + n0[2] * n[2]) for n in normals[1:])
+            angle = math.degrees(math.acos(max(-1.0, min(1.0, low))))
+        out.append((angle, pts[a], pts[b]))
+    return out
+
+
+def pick(lines, target: int = TARGET_EDGES):
+    """The edges that make the shape: sharp creases, and finer ones as long as the drawing stays light."""
+    chosen = CREASES[0]
+    for crease in CREASES[1:]:
+        if sum(1 for e in lines if e[0] >= crease) > target:
+            break
+        chosen = crease
+    return [(a, b) for angle, a, b in lines if angle >= chosen]
+
+
+def build(path: Path, rotate: list[float] | None = None) -> dict:
+    """{'file', 'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius)}."""
+    verts, tris = read(path)
+    if not tris:
+        raise ModelError("no triangles")
+    verts = _auto_orient(verts)
+    if rotate:
+        verts = _rotate(verts, rotate)
+    grid = GRID
+    lines = pick(edges(verts, tris, grid))
+    while len(lines) > MAX_EDGES and grid > 20:
+        grid = int(grid * 0.75)
+        lines = pick(edges(verts, tris, grid))
+    if len(lines) > MAX_EDGES:            # still too many: keep the longest
+        lines.sort(key=lambda e: -sum((e[0][i] - e[1][i]) ** 2 for i in range(3)))
+        lines = lines[:MAX_EDGES]
+    if not lines:
+        raise ModelError("no edges found")
+    pts = [p for e in lines for p in e]
+    center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
+    radius = max(math.dist(p, center) for p in pts) or 1.0
+    flat = [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
+    return {"file": path.name, "edges": flat, "triangles": len(tris), "grid": grid}
+
+
+class ModelCache:
+    """Built models in memory and in cache/models/, so a big file is only worked through once."""
+
+    def __init__(self, folder: Path, cache_dir: Path):
+        self.folder = Path(folder)
+        self.cache_dir = Path(cache_dir)
+        self._mem: dict[str, dict] = {}
+        self._lock = threading.Lock()
+
+    def get(self, ship_class: str) -> dict | None:
+        found = find(self.folder, ship_class)
+        if found is None:
+            return None
+        path, rotate = found
+        st = path.stat()
+        key = hashlib.sha1(f"{path.name}:{st.st_size}:{st.st_mtime_ns}:{rotate}".encode()).hexdigest()[:16]
+        with self._lock:
+            if key in self._mem:
+                return self._mem[key]
+            disk = self.cache_dir / f"{key}.json"
+            try:
+                model = json.loads(disk.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                log.info("Model %s for %s: working through it…", path.name, ship_class)
+                model = build(path, rotate)
+                log.info("Model %s: %d triangles → %d edges", path.name, model["triangles"], len(model["edges"]) // 6)
+                try:
+                    self.cache_dir.mkdir(parents=True, exist_ok=True)
+                    disk.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")
+                except OSError as err:
+                    log.debug("model cache not written: %s", err)
+            self._mem[key] = model
+            return model

@@ -1,0 +1,332 @@
+"""The own dashboard: passing values on, serving files, only the own page may send buttons."""
+import http.client
+import json
+import threading
+import time
+
+import pytest
+
+from bridge import config, dash
+from bridge.api import BridgeAPI
+from bridge.keyboard import load_razer
+
+from conftest import ROOT
+from test_input import make_runner
+
+
+# ---------------------------------------------------------------- DashHub
+def test_hub_gives_only_changes():
+    hub = dash.DashHub()
+    hub.publish({"sc_speed": 10, "sc_gear": 1})
+    seq, values = hub.snapshot()
+    assert values == {"sc_speed": 10, "sc_gear": 1}
+    hub.publish({"sc_speed": 10, "sc_gear": 0})          # speed equal: no change
+    seq2, diff = hub.changes(seq, 0.01)
+    assert diff == {"sc_gear": 0} and seq2 > seq
+    assert hub.changes(seq2, 0.01) == (seq2, {})          # nothing new after the timeout
+
+
+def test_hub_once_repeats_equal_values():
+    hub = dash.DashHub()
+    hub.publish({"sc_op_mode": "missile"})
+    seq, _ = hub.snapshot()
+    hub.publish({"sc_op_mode": "missile"}, once=True)
+    assert hub.changes(seq, 0.01)[1] == {"sc_op_mode": "missile"}
+
+
+def test_hub_wakes_waiting_viewer():
+    hub = dash.DashHub()
+    got = []
+    t = threading.Thread(target=lambda: got.append(hub.changes(0, 2.0)[1]))
+    t.start()
+    time.sleep(0.05)
+    hub.publish({"sc_lights": 1})
+    t.join(1.0)
+    assert got == [{"sc_lights": 1}]
+
+
+def test_stream_sends_full_then_diffs():
+    hub = dash.DashHub()
+    hub.publish({"sc_speed": 1})
+    out = []
+
+    def write(data):
+        out.append(data.decode())
+        if len(out) == 1:
+            hub.publish({"sc_speed": 2})
+        elif len(out) == 2:
+            hub.close()
+
+    dash.stream(hub, write, max_hz=100, keepalive_s=0.5, build="abc")
+    assert out[0].startswith("event: full\n")
+    full = json.loads(out[0].split("data: ", 1)[1])
+    assert full["values"] == {"sc_speed": 1} and full["build"] == "abc"
+    assert out[1].startswith("event: diff\n")
+    assert json.loads(out[1].split("data: ", 1)[1])["values"] == {"sc_speed": 2}
+
+
+# ---------------------------------------------------------------- files
+def test_static_files_only_flat_known_names(tmp_path):
+    (tmp_path / "index.html").write_text("<p>hoi</p>")
+    (tmp_path / "secret.yaml").write_text("x: 1")
+    assert dash.static_file("", tmp_path) == (b"<p>hoi</p>", "text/html; charset=utf-8")
+    assert dash.static_file("secret.yaml", tmp_path) is None          # unknown extension
+    assert dash.static_file("../config.yaml", tmp_path) is None
+    assert dash.static_file("sub/index.html", tmp_path) is None
+    assert dash.static_file("Index.HTML", tmp_path) is None            # only lower case
+    assert dash.static_file("doesnotexist.js", tmp_path) is None
+
+
+def test_dash_folder_is_complete():
+    for name in ("index.html", "dash.css", "dash.js", "favicon.svg",
+                 "b612-400.woff2", "b612-700.woff2", "b612-mono-400.woff2", "b612-mono-700.woff2"):
+        assert dash.static_file(name) is not None, name
+    assert (ROOT / "dash" / "OFL-B612.txt").exists()                  # licence of the font
+    html = (ROOT / "dash" / "index.html").read_text()
+    assert "http://" not in html and "https://" not in html            # load nothing from outside
+
+
+def test_build_id_changes_with_files(tmp_path):
+    (tmp_path / "dash.js").write_text("a")
+    first = dash.build_id(tmp_path)
+    assert first == dash.build_id(tmp_path)
+    (tmp_path / "dash.js").write_text("ab")
+    assert dash.build_id(tmp_path) != first
+
+
+def test_themes_are_complete():
+    import json
+    import re
+
+    from bridge import ships
+
+    html = (ROOT / "dash" / "index.html").read_text()
+    js = (ROOT / "dash" / "dash.js").read_text()
+    block = js[js.index("const THEMES = ["):js.index("];", js.index("const THEMES = ["))]
+    table = re.findall(r'\["(\w+)", "[^"]+", "(\w*)", "[^"]+"\]', block)       # dash.js THEMES: id, look
+    assert [t for t, _ in table] == list(dash.THEMES)                        # the same list as the bridge
+    looks = {look for _, look in table} - {"", "panel"}
+    makers = (ROOT / "dash" / "theme-makers.css").read_text()
+    for name in ["theme-fonts.css", "theme-makers.css"] + [f"theme-{look}.css" for look in sorted(looks)]:
+        assert f'href="{name}"' in html and dash.static_file(name) is not None, name
+        text = (ROOT / "dash" / name).read_text()
+        for font in re.findall(r'url\("([^"]+)"\)', text):
+            assert dash.static_file(font) is not None, (name, font)          # every font is in dash/
+        assert "http://" not in text and "https://" not in text
+        for rule in re.findall(r"^[^\s/@}][^{]*\{", text, re.M):            # every top-level rule is scoped
+            assert rule.startswith(("[data-look=", "[data-theme=")), (name, rule)
+    for theme, look in table:
+        if theme in ("overhead", "maker"):
+            continue
+        source = (ROOT / "dash" / "theme-glass.css").read_text() if theme == "glass" else makers
+        assert f'[data-theme="{theme}"] {{' in source, theme                 # its colours
+    for licence in ("OFL-IBM-Plex-Mono.txt", "OFL-IBM-Plex-Sans-Condensed.txt", "OFL-Big-Shoulders.txt",
+                    "OFL-Saira.txt", "OFL-Jost.txt", "OFL-Exo-2.txt"):
+        assert (ROOT / "dash" / licence).exists(), licence
+    # every maker the bridge can name has a theme, and dash.js knows the same class codes
+    assert set(ships.MAKER_WORDS.values()) | set(ships.MAKER_CODES.values()) <= set(dash.THEMES)
+    codes = json.loads("{" + re.sub(r"(\w+):", r'"\1":', re.search(r"MAKER_CODES = \{([^}]+)\}", js).group(1)) + "}")
+    assert codes == ships.MAKER_CODES
+
+
+def test_layout_theme(tmp_path, cfg):
+    assert dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))["theme"] == "overhead"
+    p = tmp_path / "dashboard.yaml"
+    p.write_text("theme: Drake\nviews: {}\n")
+    assert dash.load_layout(p, {})["theme"] == "drake"
+    p.write_text("theme: pink\nviews: {}\n")
+    layout = dash.load_layout(p, {})
+    assert layout["theme"] == "overhead" and "theme 'pink'" in layout["problems"][0]
+
+
+# ---------------------------------------------------------------- layout
+def test_layout_uses_razer_actions(cfg):
+    actions = load_razer(cfg)
+    layout = dash.load_layout(ROOT / "dashboard.yaml", actions)
+    assert layout["problems"] == []
+    ids = [v["id"] for v in layout["views"]]
+    assert ids == ["foot", "vehicle"]
+    buttons = {b["action"]: b for v in layout["views"] for g in v["groups"] for b in g["buttons"]}
+    assert buttons["gear"]["lit"] == [1, 2] and buttons["gear"]["state"] == "sc_gear"
+    assert buttons["eject"]["confirm"] is True
+    assert buttons["lights"]["lit"] == [1]                              # default 1
+    assert all(isinstance(b["off"], bool) for b in buttons.values())
+
+
+def test_layout_vehicle_view_adapts(cfg):
+    layout = dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))
+    vehicle = next(v for v in layout["views"] if v["id"] == "vehicle")
+    groups = {g["title"]: g for g in vehicle["groups"]}
+    assert groups["Flight"]["only"] == "ship" and groups["Drive"]["only"] == "ground"
+    assert "only" not in groups["Power"]                                 # shown for every vehicle
+    engines = [b for b in groups["Power"]["buttons"] if b["action"] == "engines"]
+    assert {b["only"]: b["label"] for b in engines} == {"ship": "Thrusters", "ground": "Engines"}
+    shown = lambda kind: {b["action"] for g in vehicle["groups"] if g.get("only", kind) == kind
+                          for b in g["buttons"] if b.get("only", kind) == kind}
+    assert {"horn", "auto_brake", "exit", "lights"} <= shown("ground")
+    assert not {"gear", "quantum_spool", "eject", "shields"} & shown("ground")
+    assert {"gear", "quantum_spool", "eject", "exit"} <= shown("ship") and "horn" not in shown("ship")
+
+
+def test_screens_from_dashboard_yaml(cfg):
+    layout = dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))
+    screens = {s["id"]: s for s in layout["screens"]}
+    assert list(screens) == ["all", "instruments", "ship", "buttons", "alerts", "model"]
+    assert screens["buttons"]["columns"] == [["switches"]]
+    assert screens["all"]["widths"] == [1.05, 0.9, 1.5]
+    assert screens["model"]["foot"] == [["gear"], ["readouts", "body", "facts"]]
+    assert not any("lamps" in col for s in screens.values() for col in s.get("foot", []))   # no lamps on foot
+    assert screens["all"]["foot"][0][0] == "contract" and screens["all"]["foot_widths"] == [1.1, 1, 1.5]
+    foot = next(v for v in layout["views"] if v["id"] == "foot")
+    emotes = next(g for g in foot["groups"] if g["title"] == "Emotes")
+    assert emotes["style"] == "keys" and len(emotes["buttons"]) >= 12
+    assert all(b["action"].startswith("emote_") for b in emotes["buttons"])
+    used = {b for s in screens.values() for col in s["columns"] + s.get("foot", []) for b in col}
+    assert used == set(dash.BLOCKS)                                     # every block is on some screen
+    assert screens["all"]["columns"][0] == ["readouts", "fuel", "shields", "systems"]   # the gauges fill this column
+    assert screens["ship"]["columns"] == [["systems", "fuel"], ["arms", "lamps"]]
+    page = (ROOT / "dash" / "index.html").read_text()
+    for block in dash.BLOCKS:
+        assert f'data-block="{block}"' in page, block
+
+
+def test_screens_are_checked(tmp_path, cfg):
+    p = tmp_path / "dashboard.yaml"
+    p.write_text("views: {}\nscreens:\n"
+                 "  odd: {columns: [[readouts, radar], [switches]], widths: [1]}\n"
+                 "  bad: {columns: nothing}\n"
+                 "  mine: {title: Mine, columns: [[contract]], vehicle: [[model, nope]]}\n")
+    layout = dash.load_layout(p, load_razer(cfg))
+    screens = {s["id"]: s for s in layout["screens"]}
+    assert set(screens) == {"odd", "mine"}
+    assert screens["odd"]["columns"] == [["readouts"], ["switches"]] and "widths" not in screens["odd"]
+    assert screens["mine"]["vehicle"] == [["model"]] and screens["mine"]["title"] == "Mine"
+    assert len(layout["problems"]) == 4                                 # radar, widths, bad, nope
+    p.write_text("views:\n  foot:\n    groups: [{title: G, style: round, buttons: [{action: gear}]}]\n"
+                 "screens:\n  x: {columns: [[contract]], foot: {widths: [2, 1], columns: [[gear], [lamps]]}}\n"
+                 "  y: {columns: [[contract]], foot: {widths: [1], columns: [[gear], [lamps]]}}\n")
+    layout = dash.load_layout(p, load_razer(cfg))
+    s = {x["id"]: x for x in layout["screens"]}
+    assert s["x"]["foot"] == [["gear"], ["lamps"]] and s["x"]["foot_widths"] == [2.0, 1.0]
+    assert "foot_widths" not in s["y"] and "style" not in layout["views"][0]["groups"][0]
+    assert len(layout["problems"]) == 2                                  # style round, widths of y
+    p.write_text("views: {}\n")
+    assert [s["id"] for s in dash.load_layout(p, load_razer(cfg))["screens"]] == list(dash.DEFAULT_SCREENS)
+
+
+def test_layout_rejects_unknown_only(tmp_path, cfg):
+    p = tmp_path / "dashboard.yaml"
+    p.write_text("views:\n  vehicle:\n    groups:\n      - title: X\n        only: boat\n"
+                 "        buttons: [{action: gear, only: plane}]\n")
+    layout = dash.load_layout(p, load_razer(cfg))
+    g = layout["views"][0]["groups"][0]
+    assert "only" not in g and "only" not in g["buttons"][0] and len(layout["problems"]) == 2
+
+
+def test_layout_catches_yaml_on_key(tmp_path, cfg):
+    p = tmp_path / "dashboard.yaml"
+    p.write_text("views:\n  flight:\n    groups:\n      - buttons: [{action: gear, state: sc_gear, on: [1, 2]}]\n")
+    layout = dash.load_layout(p, load_razer(cfg))
+    b = layout["views"][0]["groups"][0]["buttons"][0]
+    assert b["lit"] == [1, 2] and True not in b and layout["problems"]
+
+
+def test_layout_reports_unknown_actions(tmp_path, cfg):
+    p = tmp_path / "dashboard.yaml"
+    p.write_text("views:\n  flight:\n    groups:\n      - title: X\n        buttons: [gear, doesnotexist, {label: without}]\n")
+    layout = dash.load_layout(p, load_razer(cfg))
+    assert [b["action"] for b in layout["views"][0]["groups"][0]["buttons"]] == ["gear"]
+    assert len(layout["problems"]) == 2
+
+
+# ---------------------------------------------------------------- via HTTP
+@pytest.fixture
+def api(cfg):
+    cfg["api"]["port"] = 0
+    runner, kb, joy = make_runner()
+    hub = dash.DashHub()
+    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, dash=hub,
+                  layout=lambda: {"views": [], "problems": []})
+    a.start()
+    yield a, kb, hub
+    a.stop()
+
+
+def request(a, method, path, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+    conn.request(method, path, headers=headers or {})
+    r = conn.getresponse()
+    body = r.read()
+    conn.close()
+    return r.status, dict(r.getheaders()), body
+
+
+def test_dash_pages_and_headers(api):
+    a, _, _ = api
+    status, headers, _ = request(a, "GET", "/dash")
+    assert status == 301 and headers["Location"] == "/dash/"
+    status, headers, body = request(a, "GET", "/dash/")
+    assert status == 200 and b"dash.js" in body
+    assert headers["X-Frame-Options"] == "DENY"
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert request(a, "GET", "/dash/layout")[0] == 200
+    assert request(a, "GET", "/dash/..%2fconfig.yaml")[0] == 404
+
+
+def test_only_own_page_may_press(api):
+    a, kb, _ = api
+    own = f"http://127.0.0.1:{a.port}"
+    assert request(a, "POST", "/key/gear", {"Origin": own})[0] == 200
+    assert request(a, "POST", "/key/gear", {"Origin": f"http://localhost:{a.port}"})[0] == 200
+    assert request(a, "POST", "/key/gear", {"Origin": "http://127.0.0.1:9999"})[0] == 403   # other port
+    assert request(a, "POST", "/key/gear", {"Origin": "https://127.0.0.1:%d" % a.port})[0] == 403
+    assert request(a, "POST", "/key/gear", {"Origin": "http://evil.example"})[0] == 403
+    assert request(a, "POST", "/key/gear", {"Origin": own, "Host": "evil.example"})[0] == 403
+
+
+def test_panel_hide_and_show_route(api, monkeypatch):
+    from bridge import api as api_mod
+    a, _, _ = api
+    started = []
+    monkeypatch.setattr(api_mod.subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+    own = {"Origin": f"http://127.0.0.1:{a.port}"}
+    assert request(a, "POST", "/panel/toggle", own)[0] == 200
+    assert request(a, "POST", "/panel/hide", own)[0] == 200
+    assert request(a, "POST", "/panel/explode", own)[0] == 404
+    assert request(a, "POST", "/panel/toggle", {"Origin": "http://evil.example"})[0] == 403
+    assert [c[-3:] for c in started] == [["-m", "bridge.panel", "--toggle"], ["-m", "bridge.panel", "--hide"]]
+
+
+def test_stream_over_http(api):
+    a, _, hub = api
+    hub.publish({"sc_speed": 42})
+    conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+    conn.request("GET", "/dash/stream")
+    r = conn.getresponse()
+    assert r.status == 200 and r.getheader("Content-Type").startswith("text/event-stream")
+    first = b""
+    while not first.endswith(b"\n\n"):
+        first += r.read(1)
+    assert b"event: full" in first and b'"sc_speed":42' in first
+    hub.publish({"sc_speed": 43})
+    second = b""
+    while not second.endswith(b"\n\n"):
+        second += r.read(1)
+    assert b"event: diff" in second and b'"sc_speed":43' in second
+    conn.close()
+
+
+def test_dash_off_gives_404(cfg):
+    cfg["api"]["port"] = 0
+    runner, _, _ = make_runner()
+    a = BridgeAPI(runner, dict, cfg)
+    a.start()
+    try:
+        assert request(a, "GET", "/dash/")[0] == 404
+    finally:
+        a.stop()
+
+
+def test_config_has_dash_defaults():
+    d = config.DEFAULTS["dash"]
+    assert d["enabled"] is True and d["layout"] == "dashboard.yaml" and d["max_hz"] > 0

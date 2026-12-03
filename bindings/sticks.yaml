@@ -1,0 +1,62 @@
+# Wanted bindings of the sticks (phase 3b). bindings.py turns this into actionmaps.xml.
+#
+# Per stick: which actions belong on a button, hat or axis. A list is the COMPLETE
+# content of that button: what is on it now and not in the list is removed for this stick.
+# An empty list [] = the button becomes free. Buttons not listed here stay as they are.
+#
+# In Star Citizen an action has only one joystick slot: put it on a stick here and it
+# disappears from any other joystick (also from the virtual "SC Bridge").
+# Same action name in two actionmaps? Then write "actionmap/action", e.g. vehicle_driver/v_brake.
+# If the default profile has been extracted (python -m bridge.scdata), bindings.py also counts the
+# game's default bindings: what the game puts on a listed button of the left
+# stick (js1) by default is removed as well. Menu and spectator actions stay.
+# This is the author's layout (Thrustmaster T.16000M left, Logitech Extreme 3D Pro right): adapt it to yours.
+#
+# Mode buttons (missile/mining/scan mode) may go on a stick here: the bridge watches along
+# (bridge/stickwatch.py) and puts the Razer on the matching page.
+
+devices:
+  left: "Thrustmaster T.16000M"
+  right: "Logitech Extreme 3D"
+
+left:
+  button1: [v_afterburner]                                              # trigger: boost
+  button2: [v_space_brake, vehicle_driver/v_brake]                      # space brake; brake in a ground vehicle
+  button3: [v_ifcs_vector_decoupling_toggle, v_mgv_switch_brake_on_idle]  # coupled; 'brake when idle'
+  button4: [v_invoke_ping]                                              # ping
+  # base: completely free
+  button5: []
+  button6: []
+  button7: []
+  button8: []
+  button9: []
+  button10: []
+  button11: []
+  button12: []
+  button13: []
+  button14: []
+  button15: []
+  button16: []
+  slider1: []                                                           # mining laser power goes to the Razer
+
+right:
+  # trigger: whatever the mode does (weapons, missiles, mining laser, salvage beam, scanning,
+  # holding the quantum jump, jump point, boost in a ground vehicle). The game's default
+  # puts mining laser, salvage and quantum on the left trigger; those are removed there now.
+  # A ship's tractor beam has no separate fire action in the default profile.
+  button1: [v_weapon_preset_attack, v_weapon_toggle_launch_missile, vehicle_driver/v_boost,
+            v_scanning_trigger_scan, v_toggle_jump_request, spaceship_mining/v_toggle_mining_laser_fire,
+            spaceship_salvage/v_salvage_toggle_fire_focused, spaceship_quantum/v_toggle_qdrive_engagement]
+  button2: [v_target_under_reticle, v_target_toggle_pin_index_1_hold]   # short: target; long: pin
+  button6: [seat_general/v_toggle_missile_mode]                         # missile mode; the Razer follows
+  # base: completely free (13-16 do not exist on the Extreme 3D Pro, but were in the file)
+  button7: []
+  button8: []
+  button9: []
+  button10: []
+  button11: []
+  button12: []
+  button13: []
+  button14: []
+  button15: []
+  button16: []

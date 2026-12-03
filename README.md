@@ -1,0 +1,708 @@
+# SC Cockpit Relay
+
+Star Citizen telemetry on Linux, for [Bitfocus Companion](https://bitfocus.io/companion) and a
+browser cockpit panel.
+
+The bridge reads the game's telemetry stream (gRPC on `127.0.0.1:2942`) and turns it into custom
+variables in Companion, so a Razer Stream Controller (or any Companion surface) can show status,
+colours, fill levels and a flashing border when you take a hit. Buttons go back to the game through
+a virtual keyboard and a virtual joystick (uinput), or, from Star Citizen 5.0, straight through the
+game's own `TriggerGameAction` call. The bridge also serves its own dashboard, made to sit on a
+second monitor without stealing focus from the game.
+
+> **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
+> Star Citizen® is a trademark of Cloud Imperium Rights LLC. The game's telemetry schema and
+> default key profile are not included in this repository: you extract them from your own
+> installation.
+
+## What you need
+
+- Linux with Python 3.12 or newer. Developed on CachyOS with KDE Plasma (Wayland).
+- Star Citizen through Wine or Proton (developed with the LUG helper).
+- `/dev/uinput` writable for your user (for the virtual keyboard and joystick).
+- Optional: Bitfocus Companion (developed with 5.1) with a Razer Stream Controller. The dashboard
+  works without Companion.
+- Optional, for the panel on a second monitor: Firefox (or Chromium/Chrome) and KDE Plasma (the
+  focus rule is a KWin rule).
+
+## Install
+
+```sh
+git clone https://github.com/MrMaco/sc-cockpit-relay.git
+cd sc-cockpit-relay
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp config.example.yaml config.yaml
+```
+
+`evdev` is compiled during install. If that fails, install your distribution's build tools first
+(Arch: `sudo pacman -S --needed base-devel`). If `grpcio` has no wheel for your system Python yet,
+make the venv with an older Python (for example through `uv`).
+
+Then fill in `config.yaml`: at least `channel` (LIVE or PTU) and `paths.wine_prefix`, or let the
+setup window do it (next section).
+
+## Setup window
+
+```sh
+.venv/bin/python -m bridge.setup
+```
+
+A window with four parts, so you do not need the terminal for the daily things:
+
+- **Game channel:** switch between LIVE and PTU (and EPTU or Tech Preview when installed). Per
+  channel it shows whether the game files are there, whether `user.cfg` switches the telemetry on
+  (with a button that adds the two lines, after a backup), whether the telemetry schema exists and
+  is newer than the game (with a button to extract it), whether that schema allows buttons through
+  the game, and the state of the Razer routes and key bindings. When the bridge still runs on the
+  other channel, it offers a restart.
+- **Bridge service:** installed, starts at login, running, linked to the game; buttons to install,
+  start, stop, restart or remove the service, and the last lines of its log.
+- **Star Citizen installation:** the Wine prefix and game folder from `config.yaml`, the installed
+  channels with their version, and a search of your home folder and mounted drives for other
+  installations (pick one to use it).
+- **Software:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
+  Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
+  exact command to install what is missing. The window never installs anything itself.
+
+The window is a small web page served by the setup process itself, on `127.0.0.1:8767` only, so it
+works while the bridge is stopped or not installed yet. It opens as an app window (Chromium, Chrome
+or Brave) or as a separate Firefox window, and stops when you close it. It only changes `channel`
+and `paths.wine_prefix` in `config.yaml` (only those lines), `user.cfg` of a channel (with a backup),
+the bridge service and the schema files. `python -m bridge.setup --report` prints the same checks in
+the terminal. After `bash systemd/install.sh` it is in the application menu as
+**SC Cockpit Relay setup**.
+
+## Turn on the game's telemetry
+
+The setup window does this with one button. By hand:
+
+Add these two lines to `user.cfg` in the game folder of your channel (for example
+`.../StarCitizen/LIVE/user.cfg`; create the file if it does not exist):
+
+```
+grpc.client.server.enabled = 1
+server.game.telemetry.enabled = 1
+```
+
+From 5.0 add a third line, so buttons can go through the game:
+
+```
+server.game.telemetry.trigger.actions.enabled = 1
+```
+
+After the game has started, `Game.log` in the same folder says whether it really started its
+telemetry service. `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`
+means it runs; data comes once your character has spawned (`<Initializing Game Telemetry>`).
+`<GRPC Server> No services configured` means this game build starts no telemetry service at all:
+then nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do
+this (up to at least build 13340069 of 2 December). The bridge reads `Game.log` while it waits and
+says so in its log, on the panel and in the setup window; it connects by itself as soon as a build
+starts the service again.
+
+Then extract the telemetry schema from your own `StarCitizen.exe` (the game may be closed):
+
+```sh
+.venv/bin/python -m bridge.schema                  # channel from config.yaml
+.venv/bin/python -m bridge.schema --channel PTU    # or explicitly
+```
+
+This writes `sc.desc` (LIVE) or `sc-PTU.desc` (PTU) and prints a report: the game's services,
+whether **TriggerGameAction** is there, and which fields from `fields.yaml` the schema knows. Run it
+again after every patch.
+
+## First run, in this order
+
+1. `.venv/bin/python -m pytest`: all tests should pass. Tests that need `sc.desc` are skipped until
+   you have made it.
+2. `.venv/bin/python -m bridge --check`: checks the schema, `user.cfg`, Companion, `/dev/uinput`
+   and `bindings/razer.yaml`, and lists the variables that do not exist in Companion yet.
+3. Create the variables in Companion (see [Set up Companion](#set-up-companion)).
+   `python -m bridge --list-variables` lists them all with their source.
+4. `.venv/bin/python -m bridge --demo --dry-run`: fake data, log only. Without `--dry-run` the fake
+   values really go to Companion, so you can build pages without the game.
+5. `.venv/bin/python -m bridge --replay capture.jsonl --dry-run --speed 0`: plays back a recording
+   and logs every change of the important variables (gear, master mode, page, hits …).
+6. `.venv/bin/python -m bridge`: normal run. Start the bridge before Star Citizen; it waits for the
+   game by itself.
+
+Record your own telemetry with `python capture.py --seconds 120` (read-only; writes
+`capture.jsonl`).
+
+## Options
+
+| Option | Does |
+| --- | --- |
+| `--check` | check everything and stop |
+| `--list-variables` | list all variables and stop |
+| `--sim-auto` | test run without game and Companion: all automatic states and work modes (on foot, SCM, NAV, turret, MODE, AUTO, salvage, mining, scan) with the real engine, pages and bindings; shows OK or FAIL per step |
+| `--companion-all FILE` | full export: all pages, the page trigger and the variables |
+| `--companion-page NAME FILE` | import file for one page |
+| `--companion-vars FILE` | import file with all variables (`--merge EXPORT` keeps your own variables) |
+| `--demo` | fake data (a 120 s loop: on foot, power-up, combat, NAV, quantum, landing, EVA, a ground vehicle) |
+| `--replay FILE` | play back a recording (`.jsonl` or `.jsonl.gz`); `--speed 0` = as fast as possible, `--loop` = repeat |
+| `--dry-run` | send nothing to Companion or the game, only log |
+| `--no-uinput` | no virtual joystick and keyboard |
+| `--no-api` | no endpoints on 127.0.0.1 |
+| `--verbose` | more detail |
+| `--config FILE` | another config file |
+
+The log is in `logs/bridge.log`.
+
+## Bindings
+
+### Sticks
+
+`bindings/sticks.yaml` says per stick which actions go on which button, hat or axis; an empty list
+frees a button. It holds the author's setup (Thrustmaster T.16000M left, Logitech Extreme 3D Pro
+right), so change it to yours.
+
+`python bindings.py` shows what would change in `actionmaps.xml` and writes nothing.
+`python bindings.py --apply` really writes it, but only while Star Citizen and the RSI Launcher are
+closed, and always with a backup first (`actionmaps.xml.backup-YYYYMMDD-HHMMSS` next to the file).
+To undo: rename that backup back to `actionmaps.xml`, with the game closed. In the game an action
+has only one joystick slot: put it on a stick and it disappears from any other joystick (including
+the virtual "SC Bridge").
+
+With the default profile extracted (see below), `bindings.py` also takes the game's default
+bindings into account: whatever the game puts on a named button of the left stick (js1) by default
+is removed there too (menu and spectator actions stay).
+
+### The Razer
+
+Every action in `bindings/razer.yaml` has an `sc_action` (`actionmap/action`, see
+`cache/sc/actions.tsv`). `bindings.py` picks a route per action that takes nothing away:
+
+| The SC action … | Route from the Razer |
+| --- | --- |
+| is on a stick | keyboard: the game's key if it is unique, otherwise a combination of its own (RCtrl + numpad and so on) |
+| has a default key | button of the virtual joystick (js3); your keyboard keeps its key |
+| has no key | a keyboard combination of its own |
+
+The touch strips are axes of js3 (`axes:` at the top of `razer.yaml`): X = speed limiter (abs),
+Y = mining laser power (the game inverts that axis by default; `bindings.py` turns that off for
+js3), RX = salvage beam spacing. The game has no axis for the tractor beam range (Z).
+The touch strips never reach their end positions. The bridge therefore remembers the highest and
+lowest position a strip ever sent (`cache/faders.json`) and scales to that, so all the way up really
+is full in the game. Sliding all the way up and down once is enough. Fixed values go in
+`config.yaml` (`faders: {left_max: 240}` and so on). The LIM/PWR/RANGE text and the fill on the
+Razer itself keep showing the raw position.
+
+Actions that have to be held for a while (holster, for example) get a `hold_ms` automatically.
+The chosen routes go to `bindings/razer_routes.yaml` (made by `--apply`, do not edit by hand); the
+bridge lays them over `razer.yaml`. Restart the bridge after an `--apply`.
+An action without `sc_action` does nothing (the game has no key for it); `--check` lists them.
+If a key or mouse button is taken away from the keyboard, `bindings.py` says so under "Note".
+
+An action that is not in `actionmaps.xml` yet (it only lists what differs from the defaults) is
+written as `actionmap/action`; `bindings.py` then adds it. With the default profile extracted,
+`bindings.py` checks every name against it.
+
+### Mode buttons on a stick
+
+Missile mode is on the right stick (button6). LIVE 4.x does not report the operator mode, so the
+bridge watches the sticks itself (`bridge/stickwatch.py`, through evdev, read-only: the game still
+gets the button). Press such a button in SCM and the bridge sets `sc_op_mode` along with it and
+the Razer goes to MISSILES; a second press goes back to SCM. On foot, in NAV or in a turret the
+bridge does nothing. Which actions are followed: `FOLLOW` in `bridge/stickwatch.py` (missile,
+mining and scan mode). Turn it off with `sticks: {follow: false}` in `config.yaml`.
+To see which button the bridge sees: `python -m bridge.stickwatch` (press buttons, Ctrl+C stops).
+If the bridge cannot see a stick, the log says so; usually it is read permission on
+`/dev/input/event*`.
+
+## Default profile from the game (Data.p4k)
+
+`python -m bridge.scdata` takes the default key profile and the English texts from `Data.p4k`
+(read-only, the game may be running) and puts them in `cache/sc/`: `defaultProfile.xml`,
+`global.ini` and `actions.tsv` (per action the English name and the default keys). Run it again
+after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`. Needs Python 3.14
+(zstd built in) or the `zstandard` package.
+
+## Set up Companion
+
+- **Never choose "Full Reset & Import"**: it wipes your whole Companion configuration. Always use
+  **Import Preserving Unselected**.
+- **Variables:** make the import file with
+  `python -m bridge --companion-vars companion/sc_variables.companionconfig`, then
+  Import/Export → Import → that file → only **Custom Variables** on → **Import Preserving
+  Unselected**. Buttons, triggers, connections and surfaces stay as they are, but your existing
+  custom variables are replaced. If you have your own, first make a full export (Export → Full) and
+  build the file with `--merge <export>`; your own variables then stay in. Do the same after a change
+  in `fields.yaml`.
+- **All pages at once:** put the id of your Razer in `config.yaml` under `companion.surface` (see
+  Surfaces in Companion) and run
+  `python -m bridge --companion-all companion/sc_razer_all_pages.companionconfig`. The file holds
+  fifteen pages (1 on foot, 2 SCM, 3 NAV, 4 turret, 5 salvage, 6 mining, 7 missiles, 8 refuel,
+  9 work selector, 10 scan, 11-14 emotes, 15 ground vehicles), the trigger "SC: switch pages automatically" and the
+  custom variables. Import it with Buttons and Triggers on (Custom Variables is fine too) →
+  **Import Preserving Unselected**. Note: Buttons replaces *all* existing pages. The connection
+  `scbridge` is reused by name.
+- **One page:** `python -m bridge --companion-page <name> <file>` (names: on_foot, scm, nav, turret,
+  salvage, mining, missile, refuel, work, scan, emotes1-4, ground). Import → *Destination Page* → link
+  `scbridge`.
+- **How the buttons work:** all colours, texts and fills are expressions on the button's layers
+  (no feedbacks). The red border on a hit and the white border on touch are in the top layer
+  "Border". The actions use full URLs to `http://127.0.0.1:8766`, so the connection's base URL does
+  not matter.
+- **Setting variables:** the bridge sets them with `POST /api/custom-variable/<name>/value`; numbers
+  stay numbers, so expressions like `$(custom:sc_h2_pct) < 25` work directly.
+- **Buttons to the game:** add the **Generic HTTP** module with base URL `http://127.0.0.1:8766`.
+  A button then gets a POST action to `/key/<action>`, for example `/key/gear`. All actions are in
+  `bindings/razer.yaml` (`GET /actions` lists them too).
+  - Hold for a set time: `/key/exit?hold_ms=1500`
+  - Press and release separately (button down/up): `/key/<action>/down` and `/key/<action>/up`.
+    After `max_hold_s` (10 s) the bridge releases a stuck key by itself.
+  - PANIC: `/key/panic` holds the decoy key for ~1 s and fires one noise at the same time.
+  - Volume: `/audio/up`, `/audio/down`, `/audio/mute` (through `wpctl`).
+  - Cockpit panel on the second monitor: `/panel/toggle`, `/panel/hide`, `/panel/show`.
+- **Strips:** Surfaces → your Razer → LCD strips as *Fader / slider (legacy)*, with the variables
+  `sc_fader_left` and `sc_fader_right`, and turn on **Invert Fader Values**. Without invert the
+  driver measures from the top (top 0, bottom 256) and fills top to bottom; with invert the bottom
+  is 0 and the top 256 and it fills bottom to top, as the colours and the joystick axes expect. The
+  bridge reads them 20 times a second and puts them on the virtual joystick: X = speed limiter,
+  Y = laser power (mining), Z = tractor range, RX = beam spacing (salvage). After a page switch the
+  right strip does not jump: the new axis follows once you touch the strip again.
+  In slider mode the Razer draws no text on the strips, only the fill (in the colour of the top
+  square). The value is therefore on a key: `LIM` top left on SPD · G (speed limiter), `PWR` on
+  LASER (mining) and `RANGE` on MODULE (salvage).
+- **Switching pages automatically:** the bridge sets `sc_page` (see `pages` in `config.yaml`); the
+  trigger "SC: switch pages automatically" puts the Razer on that page, but only while
+  `sc_auto_page` = 1. The round MODE button turns automatic off (LED blue = manual): the Razer then
+  stays where you put it, even when you change state in the game. The AUTO key (on the work, scan
+  and missile pages) selects the default operator mode of the master mode you fly in (the bridge
+  looks at `sc_master_mode` when pressed: SCM = GUNS, NAV = QUANTUM; on foot or in a turret it sends
+  nothing) and turns automatic back on. BACK on the work selector only turns automatic back on.
+- **Texts on the Razer** are in English, as in the game (SHLD | HULL, JETTISON, MISSILES, caution
+  with the lamp names PWR, WPN, THR, SHLD …). The pages are called ON FOOT, SCM, NAV, TURRET,
+  SALVAGE, MINING, MISSILES, REFUEL, WORK, SCAN, EMOTES 1-4 and GROUND.
+- **Ground vehicles:** the game reports the vehicle type (spaceship, ground vehicle, gravlev bike or
+  boat). In a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1) the Razer goes to the GROUND
+  page (15): power, engines, weapons, headlights, HORN (sounds while you hold it), AUTO BRAKE, doors
+  and EXIT, with hull, speed in km/h (`sc_speed_kmh`), fuel and caution on the bottom row. A work
+  mode (mining in a ROC, say) still gets its own page. The horn and auto brake use the game's own
+  keys (Space and C), so they need no `bindings.py --apply`. The bridge log names the type with
+  each new vehicle: `Ship: TMBL_Cyclone (vehicle type: ground)`.
+- **Modes:** the work selector sets `sc_op_mode` (salvage, mining, refuel or scan; missiles are on
+  SCM). SCAN is a work mode with its own page (10): ping, scan target (hold), scan angle and radius
+  on the right dials, and switches to mining and salvage. The SCAN key on salvage and mining goes
+  there too. On a master mode change or when you leave the seat, the bridge sets it back to `none`.
+  From 5.0 the bridge takes the mode straight from the game.
+- **Emotes:** EMOTES on ON FOOT (and on WORK) goes to four emote pages (11-14) with all 40 emotes
+  from the game, 10 per page. `n/4 ▶` and the right dial page through, BACK returns to the page
+  that fits the game. Automatic stays on: when you board a ship, the Razer follows again.
+- **Flashlight on/off:** the game has only a toggle for the flashlight and does not report whether
+  it is on. The bridge counts the FLASHLIGHT presses from the Razer and the panel (`sc_flashlight`,
+  green key, lit panel button); it starts at off. Switch the light with the game's own key and the
+  count is wrong: press FLASHLIGHT twice to bring it back in step.
+- **Helmet on/off:** the game does not report the helmet. Where there is no air the oxygen gives it
+  away (with a helmet the suit supplies oxygen, without one it drops); indoors the bridge keeps
+  track through the HELMET key. HELMET on ON FOOT is green with the helmet on and red without; it
+  flashes when oxygen is low.
+
+## Dashboard (the cockpit panel)
+
+The bridge serves its own dashboard at **http://127.0.0.1:8766/dash/**. Open it in a browser while
+the bridge runs. Without the game you can look at it with `python -m bridge --demo --dry-run`.
+
+- **On foot:** the mission tracker on top, health, oxygen (with a light for breathable air), body
+  temperature, heart rate, nutrition and hydration, radiation and drugs (each with a light), the
+  **gear slots** (see below), and
+  buttons for the suit, the mobiGlas and 16 **emotes** (wave, salute, point, cheer, dance, sit …).
+  From 5.0 the game runs the emotes itself; before that they need the routes from `bindings.py --apply`.
+- **Mission tracker (from 5.0):** the tracked contract with its giver, the current objective in large
+  type (places in the game's emphasis are green), "Objective 2 of 4" with a bar per objective, and the
+  time left (amber under 5 minutes, red under 1). A new objective lights up for a moment. Without a
+  tracked contract it says so, instead of disappearing.
+- **Vehicle:** one view for everything you sit in. It adapts to the vehicle type the game reports:
+  - in a ship: speed, vertical speed, (radar) altitude, G-force, hydrogen, quantum fuel (from 5.0),
+    boost, countermeasures, weapons, the warning lamps and the quantum state, with buttons for
+    power, flight, quantum, defense and leaving;
+  - in a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1): speed in km/h and m/s, hull
+    (from 5.0), fuel, boost and weapons; the parts that only fit a ship (altitude, G-force, quantum,
+    countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear.
+  On a wide screen (wider than 1100 px) the Vehicle view fills the screen height: every column is as
+  tall as the screen and scrolls by itself when it holds more (a shadow along the bottom edge then
+  shows there is more). The gauges take what their column has left, so the digits grow, and the
+  warning lamps grow up to 40 % of the screen. What has no data steps aside: altitude and vertical
+  speed in space (then speed and G are left, one above the other) and quantum fuel on LIVE. The top
+  bar shows the ship's name as the game writes it ("Mustang Alpha", "C8R Pisces Rescue").
+- **Components and weapons:** the weapons by the game's own name ("CF-337 Panther Repeater"), with
+  their size (S3), how many sit side by side and their state: ready, "2 of 4 ready", not ready, no
+  power, or not in the current weapon group. The **Components** block lists the power plant,
+  thrusters, coolers, shields, weapons, quantum drive, radar, life support and gravity, each with
+  a light and its state: off, on, caution or fault (from the system's warning lamp), reloading for
+  the weapons, the shield level from 5.0 and spooling / ready / in transit for the quantum drive. A
+  system the ship has never powered since you boarded (no gravity generator, a buggy without guns)
+  stays out of the list. The game does not report which power plant, cooler or quantum drive is
+  fitted (not in the telemetry, not in Game.log), so those show by system, not by model.
+- **Auto** switches between On foot and Vehicle when you leave or take a seat. Pick a view
+  yourself and Auto turns off until you tap it again.
+- **Buttons** send the same actions as the Razer (`/key/<action>`), so with the same routes. A
+  button lights green ("ON") when the game says something is on. EJECT and PANIC need a second tap
+  within 3 seconds.
+- **Death recap:** when you go down or die, a card opens over the panel with the most likely cause,
+  where it happened, a few numbers and the last moments (see below). **RECAP** in the top bar opens it
+  again for 30 minutes.
+- **From 5.0** the top strip also shows your location, jurisdiction, armistice zone and CrimeStat,
+  and the panel shows the tracked contract, the quantum destination with ETA, shields per face and
+  a warning in the top bar when performance is poor: FPS under 25, server FPS under 10, ping over
+  200 ms or VRAM over 90 % full, for at least 3 seconds (red when it gets really bad: FPS under 15,
+  server FPS under 5, ping over 350 ms, VRAM over 97 %). It goes away after 6 seconds of good values.
+
+Which buttons go where is set in `dashboard.yaml`. After a change, reload the page (F5) or run
+`python -m bridge.panel` again for the panel on the second monitor; the bridge does not need a
+restart. A button has an `action` (name from `bindings/razer.yaml`) and optionally `label`, `state`
+(the variable that lights it), `lit` (values that mean "on"), `confirm: true` and `only: ship` or
+`only: ground`. Do not use `on:`, because YAML reads that as `true`.
+
+### Screens
+
+Every device that shows the panel picks a **screen** with the menu at the top (or with
+`?screen=<id>` in the address), and keeps that choice. A screen is a set of blocks in columns,
+defined under `screens:` in `dashboard.yaml`:
+
+| Screen | Shows |
+| --- | --- |
+| All in one | in a vehicle: the gauges, fuel and components, then the lamps, quantum, weapons and mission, then the buttons; on foot: the mission, vitals, gear and buttons |
+| Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
+| Components and weapons | the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
+| Buttons | only the buttons, large and spread over the screen |
+| Warnings and mission | the contract, quantum and caution, and the lamps |
+| Ship model | a wireframe of the vehicle with its shield faces, next to the shields and numbers (on foot: the gear) |
+
+You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`, `arms`,
+`systems`, `model`, `lamps`, `facts`, `contract` and `switches` (the list is in `dashboard.yaml`).
+A screen can lay out a view differently (`foot:` or `vehicle:`, with its own `widths`): All in one
+does that on foot, with the mission tracker at the top left. On a narrow screen (a phone) the columns
+stack. A button group with `style: keys` shows flat keys with the name on them, like the emotes.
+
+**Folding blocks:** every block has a title bar (Instruments, Fuel, Warning lamps, Mission …). Tap it
+to fold the block down to that bar, tap again to open it. The other blocks move up. Each device
+remembers what you folded, per view (On foot or Vehicle), also after a reload.
+
+### Themes
+
+Pick a look under **Theme** in the top bar (each device keeps its own), set the default for every
+device in `dashboard.yaml` (`theme: overhead`), or add `?theme=<name>` to the address for one page.
+Every theme covers both views.
+
+| Theme | Look |
+|---|---|
+| `overhead` | grey overhead panel with engraved letters and the B612 cockpit typeface (the default) |
+| `glass` | glass multifunction display: cyan line work, corner marks, keys with a lamp strip; on a wide screen a speed tape, the speed of the last 30 seconds and G against the ship's limit |
+| `maker` | follows the maker of the ship you sit in (from the game's own ship name), otherwise overhead |
+
+And one theme per ship maker, each in the spirit of that maker's cockpits. They share five base
+shapes and differ in colour, typeface and small touches:
+
+| Theme | Base | Look |
+|---|---|---|
+| `aegis` | tabbed | navy and steel, cut corners, tabs as headings, the key's top edge shows its state |
+| `anvil` | glass | green phosphor glass with line work, like a military display |
+| `aopoa` | organic | dark teal and jade, rounded shapes with a soft glow |
+| `argo` | panel | safety yellow plates with black lettering, a work vehicle |
+| `banu` | organic | warm copper and rust, patchwork plates |
+| `cnou` | soft | grey and orange, simple and friendly |
+| `crusader` | soft | deep blue with sky-blue accents, light lettering |
+| `drake` | rugged | riveted plates, hazard stripes, stencil letters, chunky keys, bulbs |
+| `esperia` | organic | violet and lavender, rounded and calm |
+| `gatac` | organic | dark brown with amber, rounded shapes |
+| `greycat` | panel | grey work panel with a lime edge, square marks, mono digits |
+| `kruger` | tabbed | dark blue with sharp cut corners |
+| `mirai` | soft | black with magenta, slanted titles |
+| `misc` | soft | grey-green with teal, a work ship |
+| `origin` | soft | light pearl with gold and thin digits, the luxury look |
+| `rsi` | panel | navy with blue and underlined titles |
+| `tumbril` | rugged | olive and sand, a land vehicle |
+| `vanduul` | tabbed | black and blood red, sharp and hostile |
+
+Green, amber and red mean the same in every theme (on, caution, warning). The fonts are in `dash/`,
+so the panel needs no internet. For `maker` the bridge sends `sc_ship_maker`; without the game's
+texts it uses the maker code in the ship's class (e.g. `DRAK_Cutlass_Black` → `drake`).
+
+### Gear on foot
+
+The telemetry says nothing about gear, but the game's own log (`Game.log`) writes a line each time an
+item goes to a slot of your character. The bridge follows that log and the panel shows what you wear
+and carry: helmet, core, arms, legs, undersuit, backpack, what is in your hands, the sidearm and the
+weapons on your back, med and oxy pens, grenades, spare magazines and tools. The names come from the
+game's texts (`python -m bridge.scdata`), for example "Lamont Corvus Undersuit".
+
+Every slot has a light: green when something is in it, an open ring when it is empty (amber for
+pens when only oxy pens are left). The helmet row says where the helmet is: **on your head** (green),
+**in your hand** (amber) or **off**, and blinks red with "no air!" when it is not on while there is
+no breathable air. On or not comes from `sc_helmet`, in which the bridge combines the log, the HELMET
+key and, outside without air, the oxygen; where the helmet is when it is not on comes from the log.
+So the panel and the Razer HELMET key always agree.
+
+What the log does not say: an item you put in the backpack or drop, or a med pen you use. A helmet
+taken off and put away therefore shows "In your hand" until something else goes into that hand; med
+pens, grenades and magazines leave the hand after 15 seconds. A new spawn starts the list over.
+The log is checked every 2 seconds. If CIG drops these lines from the log in a patch, the list stays
+empty.
+
+### Death recap
+
+The game does not say why you die (the telemetry has no cause, and since mid-November 2025 the
+game's log no longer writes kills). The bridge keeps the last 90 seconds of what it does see and,
+when you go down, picks the most likely cause:
+
+| Where | Causes it can tell |
+| --- | --- |
+| In a vehicle | ship destroyed (hull to zero or critical, with the hits), crash (a collision just before, or from speed to a standstill without hits), killed in combat (hits in the last 30 s, or the HIT lamp still lit: it can stay lit through many hits); a power plant that went out is mentioned |
+| On foot | suffocated (no air without a helmet, or the suit out of oxygen), radiation poisoning, drug overdose, hypothermia, heatstroke, dehydration, starvation, sudden heavy damage (a fall, an explosion or gunfire), health that ran out over time |
+
+It sees you go down from your health reaching 0, from the game's "Incapacitated" notice in
+`Game.log` and from the death events when the game sends them. The card shows "You went down"
+first; a respawn (your loadout in `Game.log` again) turns it into "You died ... Respawned at ...", and
+health coming back without one into "Revived". When the data shows nothing that explains it, it says
+so instead of guessing. Every recap is also written to `logs/deaths.jsonl`.
+
+### Collisions and the black box
+
+The game does not report collisions either, but they show in the telemetry. Tuned on real crashes
+(03-12-2026): a collision is a **spike that stands alone**. The speed drops in one frame while the
+frames before and after brake far less (into a hangar wall 133 → 19 m/s, into an object in space
+990 → 247 m/s), or the G meter jumps for one frame (2754 G on that space crash). The ship's own
+braking is a smooth curve instead: switching from NAV to SCM at 794 m/s braked up to 552 m/s² and
+showed 58 G, but every frame about as hard as the one before. Spacebrake stays under 140 m/s², and
+speed gained (boost) never counts. From 5.0 shields or hull dropping while the HIT lamp stays off
+lowers the bar. Quantum travel, a change of seat or vehicle and gaps in the stream are left out. A
+collision shows on the panel (a short message and the red border), goes into the log and into the
+death recap ("Crash: 133 → 5 m/s"), as a bump (under 10 m/s lost), a collision (10-40 m/s) or a
+crash (more).
+
+The **black box** keeps the last minute of raw telemetry in memory. On a collision, on a near miss
+("maybe-collision": a spike that did not stand alone, or a G reading well above the ship's limit; at
+most one per 10 seconds), and when you go down or die, it saves the 45 seconds before and the 10
+seconds after to `logs/blackbox/` (the newest 200 are kept). The setup window lists the latest ones
+and has **Save the last minute** for anything it missed. The files can be played back with
+`python -m bridge --replay "logs/blackbox/<file>.jsonl.gz" --dry-run`. A crash it missed or a false
+alarm: keep that file, it is what the thresholds in `bridge/collision.py` are tuned with.
+
+### Ship model
+
+The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
+faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
+lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
+go back. Without a model of your own it draws a generic shape for the kind of vehicle. Put an STL or
+OBJ of the ship (for example the one you 3D-print) in `models/`, named after its class
+(`AEGS_Vulture.stl`), and it draws that one: see `models/README.md`. Nothing from the game is shipped
+with this project.
+
+### On a tablet or phone
+
+The panel can also run on a tablet or phone in your home network. This is **off** by default; then
+everything stays on 127.0.0.1.
+
+1. Open the setup window, go to **Tablet and phone** and click **Switch on**. The bridge restarts
+   and opens a second, separate port (8768) that only offers the panel.
+2. Click **Pair a device**. The window shows an address (like `http://192.168.1.23:8768`) and a
+   6-digit code.
+3. On the tablet or phone, open that address and type the code. Done: the device keeps a key for a
+   year. Pick a screen with the menu at the top.
+
+The setup window lists the paired devices; **Remove** locks one out at once. If a firewall is on
+(ufw or firewalld), the setup window shows the one command that lets your home network reach the
+port. How it is guarded: only addresses from the home network, a key per device (stored as a hash in
+`cache/remote.json`), a code that works for 5 minutes and 5 tries, buttons only from the panel's own
+page and only for actions that are on the panel, and nothing else of the bridge on that port. It is
+plain HTTP, meant for your own home network, not for the internet.
+
+Keys from a tablet go to the game like keys from the panel on the PC: through the virtual
+joystick, or through the keyboard with Star Citizen made the active window first.
+
+### On a second monitor
+
+Keys go to the window that has focus. In a normal browser the dashboard takes focus as soon as you
+click it, and then the key never reaches the game. So open it like this:
+
+```sh
+.venv/bin/python -m bridge.panel --list         # list the monitors
+.venv/bin/python -m bridge.panel                # open on the second monitor
+.venv/bin/python -m bridge.panel --screen DP-2  # or on this monitor
+.venv/bin/python -m bridge.panel --hide         # hide it (it keeps running and stays up to date)
+.venv/bin/python -m bridge.panel --show         # show it again (opens it if it was not running)
+.venv/bin/python -m bridge.panel --toggle       # hide or show, whichever it is not now
+.venv/bin/python -m bridge.panel --stop         # close it
+.venv/bin/python -m bridge.panel --off          # close it and remove the KWin rule
+```
+
+After `bash systemd/install.sh`, **SC Cockpit Relay** and **SC Cockpit Relay: show or hide panel** are
+in the application menu too. A fixed monitor goes in `config.yaml` as `panel: {screen: DP-2}`.
+
+**Hiding and showing:** the panel stays out of the taskbar, so it has its own ways back:
+
+- the **Cockpit panel** plate in the setup window (Show, Hide, Close);
+- a keyboard shortcut: in the system settings under Shortcuts, add the menu entry
+  "SC Cockpit Relay: show or hide panel" and give it a key;
+- a Companion button with an HTTP POST to `http://127.0.0.1:8766/panel/toggle` (or `/panel/hide`,
+  `/panel/show`).
+
+Hiding minimises the window through a tiny KWin script (KDE Plasma only); the browser keeps running.
+Tablets and phones cannot hide the PC panel: the home-network port only passes buttons.
+
+The panel is a separate Firefox (own profile in `cache/panel-browser`, kiosk mode, as an X11
+window) with the window class `sc-panel`. A KWin rule (`~/.config/kwinrulesrc`, group `sc-panel`)
+makes sure that window never gets focus, stays out of the taskbar and Alt+Tab, and fills the chosen
+monitor. Clicking works, but Star Citizen keeps the focus. Without Firefox the script uses Chromium
+or Chrome.
+
+- **Mouse:** while you fly, the game holds on to the mouse. You can only reach the panel when the
+  game lets go of it (mobiGlas, menus, interaction mode), or after Alt+Tab. For buttons during flight
+  the Razer stays handier.
+- **Keys and focus:** buttons that go through the virtual joystick reach the game whatever window
+  is active. Buttons that go through the virtual keyboard (mobiGlas = F1, the emote wheel, …) go to
+  the active window. So before such a key from the panel goes out, the bridge asks KWin to make
+  Star Citizen the active window again (a tiny KWin script, loaded and unloaded through D-Bus). Turn
+  that off with `keys: {refocus_game: false}`. The log says per press whether it came from the panel
+  or from Companion.
+- **Updating:** the panel cannot get an F5, but it reloads itself when the files in `dash/` have
+  changed and the bridge restarts.
+
+The dashboard listens on 127.0.0.1 (the home-network port only when you switch it on, see above).
+Buttons are only accepted from its own page: other websites get 403, and the page may not be put in
+a frame by another site.
+
+## PTU and 5.0
+
+The bridge works per channel (`channel` in `config.yaml`). For a channel other than LIVE it looks
+for its own files and falls back to the LIVE ones if they are not there (yet):
+
+| What | LIVE | PTU |
+| --- | --- | --- |
+| schema | `sc.desc` | `sc-PTU.desc` |
+| Razer routes | `bindings/razer_routes.yaml` | `bindings/razer_routes-PTU.yaml` |
+| default profile | `cache/sc` | `cache/sc-PTU` |
+
+From 5.0 the telemetry adds, among other things: shields (per face) and hull, master mode and
+quantum state from the game, quantum destination, distance and ETA, your location and
+jurisdiction, armistice and CrimeStat, the tracked contract, and FPS, ping, server FPS and VRAM.
+
+**Actions through the game:** if the schema has `TriggerGameAction`, the bridge asks on connect
+which actions the game can run itself (`ListTriggerableActions`). A tap on the Razer or the panel
+then goes straight to the game: no key, no joystick button, no focus needed. If an action is not in
+that list or the game refuses it, it goes through the keyboard or js3 as before. The log says
+"Actions through the game: N" on connect and "The game refuses …" when it falls back. Turn it off
+with `game_actions: {enabled: false}` in `config.yaml`. Press-and-hold (`/key/<action>/down` and
+`/up`) always goes through the keyboard or js3.
+
+## What LIVE 4.10 does and does not send
+
+- **Sent** (from recordings of 27-11-2026): power, warning lamps, gear/VTOL, lights, boost, H2,
+  G-force, IFCS, countermeasures and weapons, plus the vital signs on foot.
+- **Derived:** `sc_master_mode` (NAV when the qdrv lamp is on and the shields have no power),
+  `sc_qt_phase` (the jump itself is recognised, spooling is estimated) and `sc_weapons_low` (the
+  wpn lamp is MINOR while the weapons are empty or reloading).
+- **Not sent:** shields, hull, quantum fuel and the real quantum state. Their fields are already in
+  `fields.yaml` and start working once the schema has them. Until then `sc_has_shields` and
+  `sc_has_hull` are 0 and `sc_qt_fuel_pct` stays empty.
+- **Hits:** on LIVE only through the `hit` lamp. Every hit goes in the log.
+
+## Design notes
+
+- **Lamp debounce:** a warning lamp only counts after it has been on for 0.5 s
+  (`lamp_debounce_s`). `shld` and `thr` flash to fault for 0.1-0.4 s during power-up; without this
+  delay MASTER CAUTION would flash on every power change.
+- **Power-up:** "no alarm until the shields are normal" also applies when the shields are off
+  (NAV); otherwise boarding in NAV gave 10 s of silence.
+- **Extra variables** for simpler buttons: `sc_page`, `sc_caution_level`, `sc_caution_flashing`,
+  `sc_cm_decoy_low` / `sc_cm_noise_low`, `sc_gear_warn`, `sc_booting`, `sc_has_shields`,
+  `sc_has_hull`, `sc_has_doors`, `sc_ship_profile`, `sc_ship_label` (the ship's name from the game's
+  own texts, e.g. "Mustang Alpha"; needs `global.ini` from `python -m bridge.scdata`, otherwise the class
+  without its maker) and `sc_ship_maker` (the maker as a theme name, e.g. `drake`; empty when you are
+  not in a vehicle).
+- **`sc_wpn1`-`sc_wpn8`:** -1 means "no weapon in this slot" (square hidden). Per slot also
+  `sc_wpnN_name` (the game's name, e.g. "Yeng'tu Repeater"; needs `global.ini`, otherwise the class
+  made readable), `sc_wpnN_size` (3 for S3) and `sc_wpnN_group` (1 = in the current weapon group).
+  With more than eight weapons slot 8 stands for the rest.
+- **System power:** besides `sc_pwr_main`, `_engines`, `_weapons`, `_shields`, `_emitters` and
+  `_coolers` also `sc_pwr_life` (life support), `sc_pwr_sensors` (radar) and `sc_pwr_gravity`.
+- **`sc_in_turret`:** 1 for a turret block or the gunner role (LIVE does not send the turret block).
+- **Keys and joystick buttons:** there are too few safe key combinations for all actions (with the
+  dials there are 89). The most important ones go through the keyboard (RCtrl + numpad and so on);
+  the rest go to buttons of the virtual joystick, which never clash with your keyboard or the
+  desktop. Combinations the desktop uses itself (Ctrl+Alt+F1-F12, Ctrl+F1-F4, Ctrl+Alt+Del/L/Esc)
+  are refused.
+
+## Start automatically
+
+```sh
+bash systemd/install.sh          # bridge as a user service + Companion in autostart + panel and setup in the menu
+bash systemd/install.sh --off    # undo
+journalctl --user -u sc-bridge -f
+```
+
+The setup window has buttons for all of this. `install.sh` installs the bridge as a user service (`~/.config/systemd/user/sc-bridge.service`, from
+the template `systemd/sc-bridge.service`) and starts it right away; Companion goes into
+`~/.config/autostart` (if it is not there yet; set `COMPANION=/path/to/companion-launcher` if it is
+not in `~/apps/companion`). If a bridge you started by hand is still running, the script stops with
+a message first. Restart after a change: `systemctl --user restart sc-bridge`. Stop:
+`systemctl --user stop sc-bridge`.
+
+The service creates the virtual joystick at login, so before Star Citizen starts. That keeps the
+`js` numbering of your sticks stable. After the first time, check in the game that your sticks still
+have the same `js` numbers.
+
+## Troubleshooting
+
+- **`sc_connected` stays 0:** look at the setup window or run `--check`: both read `user.cfg` and
+  `Game.log`. If `Game.log` says `No services configured`, that game build starts no telemetry
+  service (see [Turn on the game's telemetry](#turn-on-the-games-telemetry)); play a channel that does,
+  or wait for the next build. Otherwise: is port 2942 listening (`ss -ltn | grep 2942`)? With the
+  LUG helper, also look at the GRPC lines in your launch script (`collect_info.sh` lists them).
+- **"Variable does not exist in Companion":** create it (import the variables); the bridge tries
+  again every 30 s.
+- **The game does not see the virtual joystick:** Wine sees uinput devices only through SDL or the
+  evdev backend of winebus, because they have no hidraw. First check with `evtest` that "SC Bridge"
+  exists, then look in the game for an extra joystick.
+- **Keys do not arrive:** try one action with `curl -X POST http://127.0.0.1:8766/key/gear` while
+  the game has focus. Do not use RAlt: with a layout like US-International that is AltGr. Keep
+  NumLock on, because the keys use the numpad.
+- **A strip runs the wrong way:** put the axis in `joystick.invert` in `config.yaml`.
+- **System info for a bug report:** `bash collect_info.sh` writes `system-info.md` (read-only).
+- **Something stopped working:** `bash diagnose.sh` writes `diagnose.txt` (read-only, sends no keys):
+  the service, the processes, the ports, what the bridge, the setup window and Companion answer, and
+  the last lines of the bridge log.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, panel, setup, schema, scdata, demo, main) |
+| `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
+| `fields.yaml` | field paths from the telemetry to variables |
+| `ships.yaml` | modes and modules per ship |
+| `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
+| `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
+| `dashboard.yaml` | screens and buttons of the dashboard |
+| `dash/` | the dashboard, the ship model, the pairing page and the setup window (HTML, CSS, JavaScript, font) |
+| `models/` | your own vehicle models for the wireframe (see `models/README.md`; the models stay out of git) |
+| `capture.py` | record the telemetry stream to JSONL |
+| `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |
+| `collect_info.sh` | collect system info into `system-info.md` |
+| `diagnose.sh` | collect the running state into `diagnose.txt` |
+| `systemd/` | `install.sh` and the user service template |
+| `tests/` | unit tests and a replay of a recorded flight (`tests/data/recording_hyun.jsonl.gz`) |
+
+Made on your machine and not in git: `config.yaml`, `sc.desc` / `sc-<CHANNEL>.desc`,
+`bindings/razer_routes*.yaml`, the `*.companionconfig` exports, the models in `models/`, `cache/`
+(including `cache/remote.json` with the paired devices) and `logs/`.
+
+## Credits
+
+- Thanks to SC Telemetry Deck and the other community tools that explored the game's gRPC
+  telemetry first. No code or design from other projects is included.
+- Typeface: [B612](https://github.com/polarsys/b612) by Airbus / Intactile Design, made for
+  cockpit displays (SIL Open Font License 1.1, see `dash/OFL-B612.txt`).
+- Theme typefaces, all SIL Open Font License 1.1: IBM Plex Mono and IBM Plex Sans Condensed by IBM
+  (`dash/OFL-IBM-Plex-*.txt`), Big Shoulders and Big Shoulders Stencil by The Big Shoulders Project
+  Authors (`dash/OFL-Big-Shoulders.txt`), Saira Semi Condensed by The Saira Project Authors
+  (`dash/OFL-Saira.txt`), Jost by The Jost Project Authors (`dash/OFL-Jost.txt`), Exo 2 by The Exo 2
+  Project Authors (`dash/OFL-Exo-2.txt`).
+- The ship-maker themes are a nod to those makers' cockpits, drawn from scratch with no game art;
+  Star Citizen and its ship makers belong to Cloud Imperium Games.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The font files in `dash/` keep their own licence (OFL 1.1).

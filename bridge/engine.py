@@ -1,0 +1,512 @@
+"""The bridge's core: one frame in, all Companion variables out.
+
+Combines mapper (fields.yaml), hitdetect, quantum, ships and weapons, and derives the
+LIVE values that have no field of their own (master mode, weapons empty,
+caution, page choice). Does no network or I/O itself, so everything can be tested.
+"""
+from __future__ import annotations
+
+import logging
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from .hitdetect import HitDetector, HitInput
+from .mapper import MISSING, FieldMap, annunciator_level, get_path
+from .quantum import LiveTravelDetector, QuantumPhase
+from .ships import Ships
+from .weapons import DESCRIPTIONS as WEAPON_DESCRIPTIONS, weapon_variables
+
+log = logging.getLogger("bridge.engine")
+
+# Lamps for MASTER CAUTION, in a fixed order (hit, misl and qdrv have their own key).
+CAUTION_LAMPS = [
+    ("pwr", "PWR"),
+    ("wpn", "WPN"),
+    ("thr", "THR"),
+    ("shld", "SHLD"),
+    ("cool", "COOL"),
+    ("radr", "RADR"),
+    ("prox", "PROX"),
+]
+
+# Values of sc_op_mode from before the project was English; Companion may still hold one.
+LEGACY_OP_MODES = {"geen": "none", "raket": "missile", "berging": "salvage", "mijnbouw": "mining",
+                   "tanken": "refuel", "scannen": "scan"}
+
+# Vehicles that get the GROUND page and panel view (gravlev bikes and boats drive like them: no quantum, no gear).
+GROUND_TYPES = ("ground", "gravlev", "boat")
+
+OP_MODE_PAGES = {"missile": "missile", "salvage": "salvage", "mining": "mining", "refuel": "refuel", "scan": "scan"}
+
+# In which master mode a mode button on the stick does something (SCM: guns/missiles/scan/mining/salvage, NAV: quantum/flight/scan).
+STICK_MODES = {"missile": ("SCM", "STEALTH"), "mining": ("SCM", "STEALTH"), "salvage": ("SCM", "STEALTH"),
+               "scan": ("SCM", "STEALTH", "NAV")}
+
+SYS_LAMPS = {"pwr": "sc_sys_power", "thr": "sc_sys_engines", "wpn": "sc_sys_weapons", "shld": "sc_sys_shields"}
+
+# Variables Companion keeps itself; the bridge reads them or only resets them.
+COMPANION_VARIABLES = {
+    "sc_op_mode": "none/missile/salvage/mining/refuel/scan · mode selector (the bridge resets it to 'none' on a master mode change)",
+    "sc_salvage_sub": "module 1/2 (scrape/tractor) · MODULE key on page 5",
+    "sc_mining_sub": "module 1/2 · MODULE key on page 6",
+    "sc_caution_ack": "0/1 · MASTER CAUTION acknowledged (the bridge sets it to 0 on a new lamp)",
+    "sc_auto_page": "0/1 · the Razer follows the game state (MODE switches it off, AUTO on again)",
+    "sc_eject_armed": "0/1/2 · EXIT key: 0 released, 1 pressed (release = exit), 2 long press (release = eject)",
+    "sc_fader_left": "0-256 · left strip (speed limiter)",
+    "sc_fader_right": "0-256 · right strip (laser, tractor, beam spacing)",
+}
+
+# Variables the bridge computes itself (besides everything from fields.yaml).
+ENGINE_VARIABLES = {
+    "sc_connected": "0/1 · telemetry is coming in",
+    "sc_in_turret": "0/1 · in a turret or remote turret (turret block or gunner role)",
+    "sc_master_mode": "NAV/SCM/STEALTH or empty · 5.0: from the game; LIVE: derived from qdrv and shield power",
+    "sc_qt_phase": "0-4 · not available / spooling / ready / problem / travelling",
+    "sc_qt_travel": "0/1 · quantum jump in progress",
+    "sc_weapons_low": "0/1 · weapons empty or reloading (wpn lamp MINOR in SCM)",
+    "sc_hit": "0/1 · pulse on a hit (red border)",
+    "sc_hit_hull": "0/1 · pulse on a hull hit",
+    "sc_hull_state": "0/1/2 · hull fine / damaged / critical",
+    "sc_missile_warn": "0/1 · missile warning (misl lamp)",
+    "sc_caution_text": "text · name of the active lamp (cycles every second) or OK",
+    "sc_caution_count": "number · active warnings",
+    "sc_caution_level": "0/1/2 · most severe warning (amber/red)",
+    "sc_caution_flashing": "0/1 · the most severe warning is flashing",
+    "sc_booting": "0/1 · just boarded, no alarm yet",
+    "sc_has_shields": "0/1 · shield data available (from 5.0)",
+    "sc_has_hull": "0/1 · hull data available (from 5.0)",
+    "sc_cm_decoy_max": "count · highest number of decoys since boarding",
+    "sc_cm_noise_max": "count · highest number of noise since boarding",
+    "sc_cm_decoy_low": "0/1 · less than a quarter of the start left",
+    "sc_cm_noise_low": "0/1 · less than a quarter of the start left",
+    "sc_at_limit": "0/1 · speed is against the speed limiter",
+    "sc_gear_warn": "0/1 · gear down while flying faster than landing speed",
+    "sc_page": "page number that belongs to the current state (for a trigger in Companion)",
+    "sc_helmet": "0/1 · helmet on (from Game.log; outside without air from the oxygen; else the HELMET key)",
+    "sc_flashlight": "0/1 · flashlight on, as the bridge counts the FLASHLIGHT presses (the game only has a toggle and does not report it)",
+    "sc_ground": "0/1 · seated in a ground vehicle, gravlev bike or boat (from the vehicle type the game reports)",
+    "sc_speed_kmh": "speed in km/h, rounded (for ground vehicles)",
+    "sc_strip_left": "0-256 · left strip after calibration (all the way up = 256), for the texts on the Razer",
+    "sc_strip_right": "0-256 · right strip after calibration, for the texts on the Razer",
+    "sc_rad_level": "0/1/2 · radiation: none / some / above thresholds.rad_danger (REM/s)",
+    "sc_drugs_level": "0/1/2 · drugs: below drugs_warn / from drugs_warn (yellow) / from drugs_danger (red), in %",
+    "sc_ship_label": "text · the ship's name from the game (global.ini), e.g. Mustang Alpha",
+    "sc_ship_maker": "text · the ship's maker as a panel theme id, e.g. drake, mirai (empty = unknown)",
+    "sc_ship_profile": "name of the profile from ships.yaml (empty = unknown ship)",
+    "sc_can_mining": "0/1 · this ship can mine (ships.yaml)",
+    "sc_can_salvage": "0/1 · this ship can salvage (ships.yaml)",
+    "sc_can_refuel": "0/1 · this ship can refuel (ships.yaml)",
+    "sc_module1_name": "text · name of module 1 (ships.yaml)",
+    "sc_module2_name": "text · name of module 2 (ships.yaml)",
+    **WEAPON_DESCRIPTIONS,
+}
+
+# Mapper output the engine replaces or only uses internally.
+INTERNAL = {"sc_in_turret_block", "sc_master_mode_game", "sc_op_mode_game"}
+
+
+@dataclass
+class Update:
+    values: dict[str, Any] = field(default_factory=dict)
+    once: dict[str, Any] = field(default_factory=dict)  # send once (reset Companion variables)
+
+    def merge(self, other: "Update") -> "Update":
+        self.values.update(other.values)
+        self.once.update(other.once)
+        return self
+
+
+class Engine:
+    def __init__(self, fieldmap: FieldMap, ships: Ships, cfg: dict,
+                 items: Callable[[], dict[str, str]] | None = None):
+        self.fm = fieldmap
+        self.ships = ships
+        self._items_fn = items             # item names from global.ini (weapon names), read when first needed
+        self._items: dict[str, str] | None = None
+        t = cfg["thresholds"]
+        self.t = t
+        self.pages = cfg["pages"]
+        self.no_data_s = float(cfg["telemetry"]["no_data_s"])
+        self.hits = HitDetector(
+            hit_threshold=float(t["hit_threshold"]),
+            pulse_ms=float(t["pulse_ms"]),
+            hull_damaged=float(t["hull_damaged"]),
+            hull_critical=float(t["hull_critical"]),
+            ignore_after_connect_s=float(t["ignore_after_connect_s"]),
+        )
+        self.qt = QuantumPhase(
+            spool_estimate_s=float(t["qt_spool_estimate_s"]),
+            travel_speed=t.get("qt_travel_speed"),
+        )
+        self.travel = LiveTravelDetector(still_s=float(t["qt_travel_still_s"]))
+        self.inputs: dict[str, Any] = {"sc_op_mode": "none", "sc_fader_left": 0, "sc_fader_right": 0}
+        self.link_up = False
+        self.connected_at: float | None = None
+        self.last_frame_at: float | None = None
+        self.frames = 0
+        self._prev_seated = 0
+        self._prev_ship = ""
+        self._prev_master = ""
+        self._prev_game_op = None
+        self._prev_caution: set[str] = set()
+        self._caution: list[tuple[int, str, str, bool]] = []
+        self._seated_since: float | None = None
+        self._cm_max = {"decoy": 0, "noise": 0}
+        self._speeds: deque = deque(maxlen=64)
+        self._page: int | None = None
+        self._helmet = 0   # after spawning the helmet is usually off
+        self._flashlight = 0
+        self._peak: dict[str, float] = {}   # highest radiation/drugs seen (for the log)
+        self._on_since: dict[str, float] = {}
+        self.last: dict[str, Any] = {}
+
+    # ------------------------------------------------------------------ input
+    def on_action(self, name: str) -> dict:
+        """A Razer or panel action was sent (for what the telemetry does not show). Returns values to show now."""
+        if name == "helmet":
+            self._helmet = 0 if self._helmet else 1
+            return {"sc_helmet": self._helmet}
+        if name == "flashlight":
+            self._flashlight = 0 if self._flashlight else 1
+            return {"sc_flashlight": self._flashlight}
+        return {}
+
+    def helmet_from_log(self, on: bool) -> dict:
+        """Game.log saw the helmet go on or come off (bridge/loadout.py): that is what counts from now on."""
+        self._helmet = 1 if on else 0
+        return {"sc_helmet": self._helmet}
+
+    def _helmet_state(self, frame: dict, mapped: dict) -> int:
+        """Helmet on or off. Where there is no air, the oxygen gives it away: with a helmet the suit
+        supplies oxygen (> 0), without a helmet it is missing (0) and your health drops. Inside, the oxygen
+        is always full; there the last press of the HELMET key counts."""
+        actor = get_path(frame, "actor")
+        if isinstance(actor, dict) and actor and not mapped.get("sc_breathable"):
+            try:
+                self._helmet = 1 if float(mapped.get("sc_o2") or 0) > 0 else 0
+            except (TypeError, ValueError):
+                pass
+        return self._helmet
+
+    def _level(self, name: str, mapped: dict, danger: float, warn: float = 0.0) -> int:
+        """0 = nothing (or below warn), 1 = from warn (0: anything above zero), 2 = from danger.
+        A new peak goes to the log, so the thresholds can be set to real values."""
+        try:
+            value = float(mapped.get(name) or 0)
+        except (TypeError, ValueError):
+            return 0
+        if value > self._peak.get(name, 0.0) * 1.2 and value > 0:
+            self._peak[name] = value
+            log.info("%s: new peak %g", name, value)
+        if value <= 0 or value < warn:
+            return 0
+        return 2 if value >= danger else 1
+
+    def set_input(self, name: str, value: Any) -> Any:
+        """A value Companion keeps (sc_op_mode, faders, modules). Returns the value as the bridge uses it."""
+        if name == "sc_op_mode" and str(value).strip().lower() in LEGACY_OP_MODES:
+            value = LEGACY_OP_MODES[str(value).strip().lower()]
+        self.inputs[name] = value
+        return value
+
+    def stick_toggle(self, op: str) -> str | None:
+        """A mode button on a stick was pressed. The game got the press itself and switches: on, or on
+        a second press back to the default mode (GUNS). The bridge follows that here.
+
+        Returns the new sc_op_mode, or None if the press does nothing: on foot, in a turret,
+        a master mode in which that mode does not exist, or when the game reports the mode itself (5.0)."""
+        if self.fm.available("sc_op_mode_game"):
+            return None
+        last = self.last
+        if last.get("sc_on_foot") or last.get("sc_in_turret"):
+            return None
+        if last.get("sc_master_mode") not in STICK_MODES.get(op, ()):
+            return None
+        cur = str(self.inputs.get("sc_op_mode") or "none")
+        new = "none" if cur == op else op
+        self.inputs["sc_op_mode"] = new
+        return new
+
+    def set_link(self, up: bool, now: float) -> None:
+        if up and not self.link_up:
+            self.connected_at = None  # the first frame sets the time
+        self.link_up = up
+
+    # ------------------------------------------------------------------ frames
+    def process(self, frame: dict, now: float) -> Update:
+        self.frames += 1
+        self.last_frame_at = now
+        if self.connected_at is None:
+            self.connected_at = now
+        up = Update()
+        mapped = self.fm.map(frame)
+        v: dict[str, Any] = {k: val for k, val in mapped.items() if k not in INTERNAL}
+        v.setdefault("sc_has_shields", 0)  # LIVE: no shield data in the schema
+        v.setdefault("sc_has_hull", 0)
+
+        vstate = get_path(frame, "vehicle.state")
+        in_vehicle = isinstance(vstate, dict) and bool(vstate)
+        ship_name = mapped.get("sc_ship_name", "") if in_vehicle else ""
+        seated = int(mapped.get("sc_seated", 0))
+        ann = get_path(frame, "vehicle.state.annunciators")
+        ann = ann if isinstance(ann, dict) else {}
+
+        # Boarding / another ship: counters and start values again.
+        events = get_path(frame, "events.events")
+        enter_event = isinstance(events, list) and any(
+            isinstance(e, dict) and e.get("type") == "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" for e in events
+        )
+        ship_changed = ship_name != self._prev_ship
+        if (seated and not self._prev_seated) or (ship_changed and ship_name) or enter_event:
+            self._seated_since = now
+        if ship_changed:
+            self._cm_max = {"decoy": 0, "noise": 0}
+            self.fm.reset_seen()
+            if ship_name:
+                log.info("Ship: %s (vehicle type: %s)", mapped.get("sc_ship", ship_name),
+                         mapped.get("sc_vehicle_type") or "not sent")
+        if seated and not self._prev_seated:
+            self._cm_max = {"decoy": 0, "noise": 0}
+
+        # Power-up: no alarm in the first seconds after boarding, until the shields are normal (or off).
+        quiet = bool(
+            seated and in_vehicle and self._seated_since is not None
+            and now - self._seated_since < float(self.t["boot_quiet_s"])
+            and annunciator_level(ann.get("shld", MISSING)) > 0
+        )
+        v["sc_booting"] = int(quiet)
+
+        # Master mode.
+        master = ""
+        if in_vehicle:
+            game_mode = mapped.get("sc_master_mode_game", "") if self.fm.available("sc_master_mode_game") else ""
+            if game_mode:
+                master = game_mode
+            else:
+                qdrv = ann.get("qdrv", "ANNUNCIATOR_STATE_UNSPECIFIED")
+                shields_powered = bool(get_path(frame, "vehicle.state.power.shield_generators") not in (MISSING, False, None))
+                nav = qdrv not in ("ANNUNCIATOR_STATE_UNSPECIFIED", "ANNUNCIATOR_STATE_OFF") and not shields_powered
+                master = "NAV" if nav else "SCM"
+        v["sc_master_mode"] = master
+
+        # Debounce lamps: a lamp only counts once it has been on for lamp_debounce_s. When the
+        # shields and engines spin up they flash 0.1-0.4 s as faulted otherwise (recording 4).
+        levels = {key: self._debounce(key, annunciator_level(ann.get(key, MISSING)), now)
+                  for key, _ in CAUTION_LAMPS}
+        # System lamps: quiet during power-up; wpn MINOR in NAV = weapons off, not a fault.
+        for key, name in SYS_LAMPS.items():
+            if name in v:
+                v[name] = 0 if quiet else levels[key]
+        if master == "NAV" and v.get("sc_sys_weapons") == 1:
+            v["sc_sys_weapons"] = 0
+        wpn_raw = str(ann.get("wpn", ""))
+        wpn_low = master in ("SCM", "STEALTH") and "_MINOR_" in wpn_raw and not quiet
+        v["sc_weapons_low"] = int(self._debounce("weapons_low", int(wpn_low), now) > 0)
+        v["sc_missile_warn"] = int(annunciator_level(ann.get("misl", MISSING)) > 0)
+
+        # Turret.
+        v["sc_in_turret"] = int(bool(mapped.get("sc_in_turret_block")) or mapped.get("sc_role") == "gunner")
+
+        # Hits.
+        if ship_changed:
+            self.hits.reset()
+        hit = self.hits.update(HitInput(
+            now=now,
+            in_vehicle=in_vehicle,
+            ship=ship_name,
+            quiet=quiet,
+            since_connect=now - self.connected_at,
+            hit_lamp=annunciator_level(ann.get("hit", MISSING)),
+            has_shields=bool(mapped.get("sc_has_shields", 0)),
+            shield_pct=float(mapped.get("sc_shield_pct", 0) or 0),
+            pwr_shields=bool(mapped.get("sc_pwr_shields", 0)),
+            has_hull=bool(mapped.get("sc_has_hull", 0)),
+            hull_pct=float(mapped.get("sc_hull_pct", 0) or 0),
+        ))
+        if len(self.hits.events) and self.hits.events[-1][0] == now:
+            log.info("Hit (%s)", self.hits.events[-1][1])
+        v.update(hit)
+
+        # Quantum.
+        speed_raw = get_path(frame, "vehicle.state.flight.instruments.speed")
+        speed = float(speed_raw) if speed_raw is not MISSING else 0.0
+        g_present = get_path(frame, "vehicle.state.flight.instruments.g_meter") is not MISSING
+        live_travel = self.travel.update(now, master == "NAV", g_present, speed)
+        spooled = bool(mapped.get("sc_spooled")) if self.fm.available("sc_spooled") and in_vehicle else None
+        phase = self.qt.update(
+            now, master, int(mapped.get("sc_qdrv_lamp", 0)), speed=speed, live_travel=live_travel,
+            spooled=spooled, qt_state=str(mapped.get("sc_qt_state", "")),
+        )
+        v["sc_qt_phase"] = phase
+        v["sc_qt_travel"] = int(phase == 4)
+
+        # Countermeasures: highest count since boarding, and "almost out".
+        frac = float(self.t["cm_low_fraction"])
+        for kind in ("decoy", "noise"):
+            amount = int(mapped.get(f"sc_cm_{kind}", 0) or 0)
+            self._cm_max[kind] = max(self._cm_max[kind], amount)
+            v[f"sc_cm_{kind}_max"] = self._cm_max[kind]
+            v[f"sc_cm_{kind}_low"] = int(0 < amount < self._cm_max[kind] * frac)
+
+        # Speed limiter: against the limit.
+        v["sc_at_limit"] = self._at_limit(now, speed, in_vehicle, mapped, phase)
+        gear = mapped.get("sc_gear", "")
+        v["sc_gear_warn"] = int(gear == 1 and speed > float(self.t["landing_speed"]) and not mapped.get("sc_landed"))
+
+        # Modes: the game (5.0) or the mode selector, back to 'none' on a master mode change.
+        game_op = mapped.get("sc_op_mode_game") if self.fm.available("sc_op_mode_game") else None
+        if game_op is not None and in_vehicle:
+            if game_op != self._prev_game_op:
+                up.once["sc_op_mode"] = game_op
+                self.inputs["sc_op_mode"] = game_op
+            self._prev_game_op = game_op
+        else:
+            op = str(self.inputs.get("sc_op_mode") or "none")
+            leave = self._prev_seated and not seated
+            mode_switch = self._prev_master and master and master != self._prev_master
+            if op not in ("", "none") and (leave or mode_switch):
+                up.once["sc_op_mode"] = "none"
+                self.inputs["sc_op_mode"] = "none"
+
+        # Weapon names (the state per weapon is sc_wpnN from the mapper).
+        v.update(weapon_variables(get_path(frame, "weapons.weapons") if in_vehicle else None, self._item_names()))
+
+        # Ship profile.
+        v.update(self.ships.variables(mapped.get("sc_ship", ""), in_vehicle, str(self.inputs.get("sc_op_mode", ""))))
+
+        # Caution.
+        self._caution = self._caution_list(ann, levels, quiet)
+        active = {c[1] for c in self._caution}
+        if active - self._prev_caution:
+            up.once["sc_caution_ack"] = 0
+        self._prev_caution = active
+
+        v["sc_helmet"] = self._helmet_state(frame, mapped)
+        v["sc_flashlight"] = self._flashlight
+        v["sc_rad_level"] = self._level("sc_radiation", mapped, float(self.t["rad_danger"]))
+        v["sc_drugs_level"] = self._level("sc_drugs", mapped, float(self.t["drugs_danger"]),
+                                          warn=float(self.t["drugs_warn"]))
+
+        # Ground vehicles: their own page and panel view.
+        v["sc_ground"] = 1 if in_vehicle and str(v.get("sc_vehicle_type") or "") in GROUND_TYPES else 0
+        try:
+            v["sc_speed_kmh"] = round(abs(float(v.get("sc_speed"))) * 3.6)
+        except (TypeError, ValueError):
+            v["sc_speed_kmh"] = ""
+
+        # Page.
+        page = self._choose_page(v, in_vehicle, master)
+        if page is not None:
+            self._page = page
+
+        self._prev_seated = seated
+        self._prev_ship = ship_name
+        self._prev_master = master
+        self.last = v
+        up.values = v
+        return up.merge(self.tick(now))
+
+    def _item_names(self) -> dict[str, str]:
+        if self._items is None:
+            try:
+                self._items = self._items_fn() if self._items_fn else {}
+            except Exception as err:  # a broken global.ini must not stop the bridge
+                log.warning("Item names not readable: %s", err)
+                self._items = {}
+        return self._items
+
+    # ------------------------------------------------------------------ time
+    def tick(self, now: float) -> Update:
+        """Time-dependent values: connection, hit pulse, cycling caution text."""
+        v: dict[str, Any] = {}
+        connected = self.link_up and self.last_frame_at is not None and now - self.last_frame_at <= self.no_data_s
+        v["sc_connected"] = int(connected)
+        v.update(self.hits.state(now))
+        if self._caution:
+            top = self._caution[0][0]
+            rot = float(self.t["caution_rotate_s"]) or 1.0
+            idx = int(now / rot) % len(self._caution)
+            v["sc_caution_text"] = self._caution[idx][2]
+            v["sc_caution_count"] = len(self._caution)
+            v["sc_caution_level"] = top
+            v["sc_caution_flashing"] = int(any(c[3] for c in self._caution if c[0] == top))
+        else:
+            v.update({"sc_caution_text": "OK", "sc_caution_count": 0, "sc_caution_level": 0, "sc_caution_flashing": 0})
+        if self._page is not None:
+            v["sc_page"] = self._page
+        for side in ("left", "right"):   # the bridge puts the calibrated position in inputs (main.py: FaderCalibration)
+            try:
+                v[f"sc_strip_{side}"] = int(round(float(self.inputs.get(f"sc_fader_{side}") or 0)))
+            except (TypeError, ValueError):
+                v[f"sc_strip_{side}"] = 0
+        return Update(values=v)
+
+    # ------------------------------------------------------------------ helpers
+    def _debounce(self, key: str, level: int, now: float) -> int:
+        if level <= 0:
+            self._on_since.pop(key, None)
+            return 0
+        since = self._on_since.setdefault(key, now)
+        return level if now - since >= float(self.t["lamp_debounce_s"]) else 0
+
+    def _caution_list(self, ann: dict, levels: dict, quiet: bool) -> list[tuple[int, str, str, bool]]:
+        if quiet:
+            return []
+        out = []
+        for order, (key, label) in enumerate(CAUTION_LAMPS):
+            raw = str(ann.get(key, ""))
+            level = levels.get(key, 0)
+            if key == "wpn" and level == 1:
+                continue  # empty/reloading or NAV: already on the WEAPONS key
+            if level:
+                out.append((level, key, label, "FLASHING" in raw, order))
+        out.sort(key=lambda c: (-c[0], c[4]))
+        return [c[:4] for c in out]
+
+    def _at_limit(self, now: float, speed: float, in_vehicle: bool, mapped: dict, phase: int) -> int:
+        active = (
+            in_vehicle and mapped.get("sc_speed_limiter") and not mapped.get("sc_landed")
+            and phase != 4 and speed > 1.0
+        )
+        fader = self.inputs.get("sc_fader_left", 0)
+        try:
+            fader = float(fader)
+        except (TypeError, ValueError):
+            fader = 0.0
+        if not active or fader >= 256 - float(self.t["fader_max_margin"]):
+            self._speeds.clear()
+            return 0
+        self._speeds.append((now, speed))
+        window = float(self.t["at_limit_s"])
+        while self._speeds and self._speeds[0][0] < now - window - 0.5:
+            self._speeds.popleft()
+        recent = [s for t, s in self._speeds if t >= now - window]
+        if not self._speeds or self._speeds[0][0] > now - window * 0.9 or len(recent) < 3:
+            return 0
+        return int(max(recent) - min(recent) <= float(self.t["at_limit_tolerance"]))
+
+    def _choose_page(self, v: dict, in_vehicle: bool, master: str) -> int | None:
+        p = self.pages
+        if v.get("sc_on_foot"):
+            return p["on_foot"]
+        if not in_vehicle:
+            return None
+        if v.get("sc_in_turret"):
+            return p["turret"]
+        op = str(self.inputs.get("sc_op_mode") or "none")
+        if op in OP_MODE_PAGES:
+            return p[OP_MODE_PAGES[op]]
+        if v.get("sc_ground"):
+            return p.get("ground", p["scm"])
+        if master == "NAV":
+            return p["nav"]
+        if master in ("SCM", "STEALTH"):
+            return p["scm"]
+        return None
+
+    # ------------------------------------------------------------------ overview
+    def variable_names(self) -> list[str]:
+        """All variables the bridge can set (for --list-variables and tests)."""
+        names = {k for k in self.fm.map({}) if k not in INTERNAL}
+        return sorted(names | set(ENGINE_VARIABLES))

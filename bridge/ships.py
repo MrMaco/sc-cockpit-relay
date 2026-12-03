@@ -1,0 +1,164 @@
+"""Ship profiles from ships.yaml (which industrial modes and modules a ship has), the ship's name and maker.
+
+The name comes from the game's own texts (global.ini, made by python -m bridge.scdata): the short
+name where there is one (vehicle_NameCNOU_Mustang_Alpha_short = Mustang Alpha). The class the
+telemetry sends is not always a key there (ANVL_C8R_Pisces vs vehicle_NameANVL_C8R_Pisces_Rescue),
+so a key that starts with the class counts too. Without global.ini: the class without its maker
+and underscores (CNOU_Mustang_Alpha -> Mustang Alpha).
+"""
+from __future__ import annotations
+
+import fnmatch
+import logging
+import re
+from pathlib import Path
+from typing import Callable
+
+log = logging.getLogger("bridge.ships")
+
+ALL_MODES = ("mining", "salvage", "refuel")
+MAKER = re.compile(r"^[A-Za-z]{3,4}$")
+PREFIX = "vehicle_name"
+
+
+def load_vehicle_names(ini: Path) -> dict[str, str]:
+    """vehicle_Name<class>[_short] -> text, from global.ini (keys in lower case)."""
+    names: dict[str, str] = {}
+    try:
+        with open(ini, encoding="utf-8-sig", errors="replace") as f:
+            for line in f:
+                if line[:12].lower() != PREFIX or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip().split(",", 1)[0][12:].lstrip("_").lower()
+                value = value.strip()
+                if key and value and not value.startswith("@"):
+                    names[key] = value
+    except OSError:
+        pass
+    return names
+
+
+# the maker, from the first word of the game's full ship name (Mirai Fury is MISC_Fury inside the game,
+# so the class code alone is not enough), else from the code; the ids are the panel's themes
+MAKER_WORDS = {"aegis": "aegis", "anvil": "anvil", "aopoa": "aopoa", "argo": "argo", "banu": "banu",
+               "c.o.": "cnou", "consolidated": "cnou", "crusader": "crusader", "drake": "drake",
+               "esperia": "esperia", "gatac": "gatac", "greycat": "greycat", "kruger": "kruger",
+               "mirai": "mirai", "misc": "misc", "origin": "origin", "rsi": "rsi", "roberts": "rsi",
+               "tumbril": "tumbril", "vanduul": "vanduul"}
+MAKER_CODES = {"AEGS": "aegis", "ANVL": "anvil", "XIAN": "aopoa", "XNAA": "aopoa", "ARGO": "argo",
+               "BANU": "banu", "CNOU": "cnou", "CRUS": "crusader", "DRAK": "drake", "ESPR": "esperia",
+               "GAMA": "gatac", "GRIN": "greycat", "KRIG": "kruger", "MRAI": "mirai", "MISC": "misc",
+               "ORIG": "origin", "RSI": "rsi", "TMBL": "tumbril", "VNCL": "vanduul"}
+
+
+def _name_key(class_name: str, names: dict[str, str]) -> str:
+    """The global.ini key for a class: the class itself, else the shortest longer key that starts with it."""
+    key = class_name.lower()
+    if key in names:
+        return key
+    longer = sorted((k for k in names if k.startswith(key + "_") and not k.endswith("_short")), key=len)
+    return longer[0] if longer else ""
+
+
+def vehicle_maker(class_name: str, names: dict[str, str] | None = None) -> str:
+    """The maker's theme id (drake, mirai, ...) or "" when unknown."""
+    cn = (class_name or "").strip()
+    if not cn:
+        return ""
+    names = names or {}
+    key = _name_key(cn, names)
+    if key:
+        first = names[key].split()[0].lower() if names[key].split() else ""
+        if first in MAKER_WORDS:
+            return MAKER_WORDS[first]
+    return MAKER_CODES.get(cn.split("_")[0].upper(), "")
+
+
+def vehicle_label(class_name: str, names: dict[str, str] | None = None) -> str:
+    """A readable ship name: the game's short name, else its full name, else the class tidied up."""
+    cn = (class_name or "").strip()
+    if not cn:
+        return ""
+    names = names or {}
+    key = _name_key(cn, names)
+    if key:
+        return names.get(key + "_short") or names[key]
+    parts = [p for p in cn.split("_") if p]
+    if len(parts) > 1 and MAKER.match(parts[0]):
+        parts = parts[1:]
+    return " ".join(parts)
+
+
+class Ships:
+    def __init__(self, data: dict | None, names: Callable[[], dict[str, str]] | None = None):
+        self._names_from = names
+        self._names: dict[str, str] | None = None
+        self._labels: dict[str, str] = {}
+        self.profiles: list[tuple[str, str, dict]] = []  # (name, pattern, profile)
+        for name, prof in ((data or {}).get("ships") or {}).items():
+            prof = dict(prof or {})
+            pattern = str(prof.get("match", name))
+            self.profiles.append((name, pattern.lower(), prof))
+        self._warned: set[str] = set()
+
+    def lookup(self, class_name: str) -> tuple[str, dict] | None:
+        cn = (class_name or "").lower()
+        if not cn:
+            return None
+        for name, pattern, prof in self.profiles:
+            if fnmatch.fnmatchcase(cn, pattern):
+                return name, prof
+        if class_name not in self._warned:
+            log.info("Ship %s is not in ships.yaml: all modes stay available", class_name)
+            self._warned.add(class_name)
+        return None
+
+    def _known(self) -> dict[str, str]:
+        if self._names is None:
+            self._names = self._names_from() if self._names_from else {}
+        return self._names
+
+    def label(self, class_name: str) -> str:
+        if class_name not in self._labels:
+            self._labels[class_name] = vehicle_label(class_name, self._known())
+        return self._labels[class_name]
+
+    def maker(self, class_name: str) -> str:
+        key = "maker:" + class_name
+        if key not in self._labels:
+            self._labels[key] = vehicle_maker(class_name, self._known())
+        return self._labels[key]
+
+    def variables(self, class_name: str, in_vehicle: bool, op_mode: str = "") -> dict:
+        if not in_vehicle:
+            return {
+                "sc_ship_label": "",
+                "sc_ship_maker": "",
+                "sc_ship_profile": "",
+                "sc_can_mining": 0, "sc_can_salvage": 0, "sc_can_refuel": 0,
+                "sc_module1_name": "", "sc_module2_name": "",
+            }
+        found = self.lookup(class_name)
+        if found is None:
+            name, modes, prof = "", set(ALL_MODES), {}
+        else:
+            name, prof = found
+            modes = set(prof.get("modes") or [])
+        mining = list(prof.get("mining_modules") or ["Module 1", "Module 2"])
+        salvage = list(prof.get("salvage_modules") or ["Module 1", "Module 2"])
+        if op_mode == "mining" or (op_mode != "salvage" and "mining" in modes and "salvage" not in modes):
+            modules = mining
+        else:
+            modules = salvage
+        modules += ["", ""]
+        return {
+            "sc_ship_label": self.label(class_name),
+            "sc_ship_maker": self.maker(class_name),
+            "sc_ship_profile": name,
+            "sc_can_mining": int("mining" in modes),
+            "sc_can_salvage": int("salvage" in modes),
+            "sc_can_refuel": int("refuel" in modes),
+            "sc_module1_name": modules[0],
+            "sc_module2_name": modules[1],
+        }

@@ -1,0 +1,39 @@
+# Ship profiles: which industrial modes and modules a ship has.
+#
+# 'match' is compared with the class_name from the telemetry (case-insensitive,
+# * = anything). Confirmed: the Hyūn is called GAMA_Hyun. The other names are a guess:
+# look for the line "Ship: ..." in logs/bridge.log once you sit in such a ship, and fix
+# the pattern if it is wrong.
+#
+# A ship that is not listed here gets all modes, so you are never blocked.
+# modes: mining, salvage, refuel  (tractor belongs to salvage)
+
+ships:
+  Hyūn:
+    match: "GAMA_Hyun*"
+    modes: [mining, salvage]
+    mining_modules: [Fracture, Extraction]
+    salvage_modules: [Scraper, Tractor]
+
+  Golem OX:
+    match: "*Golem*"
+    modes: [mining]
+    mining_modules: [Fracture, Extraction]
+
+  Vulture:
+    match: "*Vulture*"
+    modes: [salvage]
+    salvage_modules: [Scraper, Tractor]
+
+  Reclaimer:
+    match: "*Reclaimer*"
+    modes: [salvage]
+    salvage_modules: [Scraper, Tractor]
+
+  Galaxy:
+    match: "*Galaxy*"
+    modes: []            # modules and role still to be decided
+
+  Sabre Raven EX:
+    match: "*Sabre_Raven*"
+    modes: []            # combat, no industrial mode

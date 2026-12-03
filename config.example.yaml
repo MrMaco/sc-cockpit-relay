@@ -1,0 +1,101 @@
+# Settings of SC Cockpit Relay. Copy this file to config.yaml and adjust it.
+# Anything missing here gets the default from bridge/config.py.
+
+# Game channel: LIVE or PTU. Decides which folder (user.cfg, actionmaps.xml) is used,
+# and which schema (sc.desc or sc-PTU.desc) and Razer routes file.
+channel: LIVE
+
+paths:
+  wine_prefix: ~/Games/star-citizen          # LUG helper default
+  game_root: drive_c/Program Files/Roberts Space Industries/StarCitizen
+  schema: sc.desc                            # make it with: python -m bridge.schema
+  fields: fields.yaml
+  ships: ships.yaml
+  razer: bindings/razer.yaml
+
+telemetry:
+  address: 127.0.0.1:2942
+  reconnect_s: 2        # retry every 2 s while the game is closed
+  no_data_s: 3          # this long without frames = sc_connected 0 (loading screen, menu)
+
+companion:
+  host: 127.0.0.1
+  port: 8000            # Companion web/HTTP API
+  max_rate_hz: 10       # at most 10 updates per second per variable
+  fader_hz: 20          # read the faders
+  input_hz: 2           # read sc_op_mode, sc_salvage_sub, sc_mining_sub
+  surface: ""           # id of your Razer Stream Controller in Companion (Surfaces), for the page trigger
+
+api:
+  host: 127.0.0.1       # local only; the bridge refuses anything else
+  port: 8766            # Companion (Generic HTTP) -> http://127.0.0.1:8766/key/<action>
+
+thresholds:
+  hit_threshold: 0.5    # shield drop (percentage points) within one frame = hit (from 5.0)
+  pulse_ms: 600         # how long sc_hit stays 1
+  hull_damaged: 75      # sc_hull_state 1 below this percentage
+  hull_critical: 25     # sc_hull_state 2 below this percentage
+  ignore_after_connect_s: 2
+  boot_quiet_s: 10      # no alarm after boarding, until the shields are normal
+  g_clamp_factor: 3     # G above 3x the max ...
+  g_clamp_max: 20       # ... or above 20 G = collision spike: '!!'
+  landing_speed: 30     # m/s; gear down above this speed = sc_gear_warn
+  cm_low_fraction: 0.25 # "almost out" below a quarter of the start
+  qt_spool_estimate_s: 6   # LIVE: this long after switching to NAV counts as "spooling" (estimate)
+  qt_travel_still_s: 0.5   # LIVE: speed frozen this long without g-meter = quantum jump
+  qt_travel_speed: null    # optional: speed above which you are always in quantum
+  at_limit_s: 1.0          # speed equal this long with the limiter on = sc_at_limit
+  at_limit_tolerance: 0.5  # m/s
+  caution_rotate_s: 1.0    # MASTER CAUTION cycles its text every second
+  lamp_debounce_s: 0.5     # a warning lamp only counts after 0.5 s (filters flashes on power-up)
+
+# Page numbers in Companion (sc_page). Change them if your pages are numbered differently.
+pages:
+  on_foot: 1
+  scm: 2
+  nav: 3
+  turret: 4
+  salvage: 5
+  mining: 6
+  missile: 7
+  refuel: 8
+  work: 9
+  scan: 10
+  ground: 15            # ground vehicles, gravlev bikes and boats
+
+shields:
+  scale: auto           # 5.0: shields/hull as 0-1 or 0-100; 'auto' decides by itself
+  faces: [front, back, left, right]   # order of shields.faces (check in a 5.0 recording)
+
+joystick:
+  enabled: true
+  name: SC Bridge                 # its name in actionmaps.xml (Product)
+  keyboard_name: SC Bridge Keyboard
+  axis_max: 1023
+  invert: []                      # e.g. [x] if the speed limiter runs the wrong way
+  salvage_sub_scrape: [scrape, "1", module1, scraper]
+  salvage_sub_tractor: [tractor, "2", module2]
+
+keys:
+  tap_ms: 60            # how long a key is pressed on a tap
+  modifier_gap_ms: 15   # pause between Ctrl/Alt and the key (Wine sometimes misses them otherwise)
+  max_hold_s: 10        # safety: a key stuck longer than this is released
+  refocus_game: true    # before a key from the panel: make Star Citizen the active window (KDE)
+
+audio:
+  target: "@DEFAULT_AUDIO_SINK@"  # or the id of a node from 'wpctl status'
+  step: 5%
+  max_volume: 1.5
+
+log:
+  file: logs/bridge.log
+  level: INFO
+
+# Optional sections, with their defaults:
+# dash: {enabled: true, layout: dashboard.yaml, max_hz: 10, models: models}   # panel on http://127.0.0.1:8766/dash/
+# remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on a tablet/phone at home (setup window)
+# game_actions: {enabled: true, timeout_s: 1.0}               # 5.0: buttons through the game (TriggerGameAction)
+# panel: {screen: null}                                       # monitor for python -m bridge.panel, e.g. DP-2
+# sticks: {follow: true}                                      # follow the mode buttons on the sticks (read-only)
+# faders: {left_max: null}                                    # fixed strip range instead of the learned one
+# setup: {port: 8767}                                         # setup window: python -m bridge.setup

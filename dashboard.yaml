@@ -1,0 +1,181 @@
+# Own dashboard: http://127.0.0.1:8766/dash/
+#
+# The buttons use the actions from bindings/razer.yaml, with the same routes as the Razer
+# (bindings/razer_routes.yaml). After a change here: reload the page (F5); the bridge does not
+# need a restart.
+#
+# Per button:
+#   action:  name from bindings/razer.yaml (required; a bare name works too)
+#   label:   own text (otherwise the label from razer.yaml)
+#   state:   bridge variable that lights the button up
+#   lit:     value(s) of that variable at which the button lights up (default 1;
+#            do not call it "on": YAML reads that as true)
+#   confirm: true = tap twice within 3 seconds (for eject etc.)
+#   wide:    true = button across two columns
+#   style:   keys (on a group) = flat keys with the name on them, for many small buttons
+#   only:    ship or ground = show it for that kind of vehicle only (on a button or a group)
+
+# Theme: the look of the panel on every device that has not picked its own (Theme in the top bar).
+#   overhead  grey overhead panel with engraved letters (the default)
+#   glass     glass multifunction display: cyan line work, a speed tape and the speed of the last 30 s
+#   maker     follows the maker of the ship you sit in, otherwise overhead
+#   one per ship maker: aegis anvil aopoa argo banu cnou crusader drake esperia gatac greycat
+#             kruger mirai misc origin rsi tumbril vanduul
+# ?theme=<name> in the address works too, for one page.
+theme: overhead
+
+# Screens: what a screen shows, made of blocks. Each device (the panel window, a tablet, a phone)
+# picks a screen with the "Screen" menu at the top, or with ?screen=<id> in the address.
+#   columns: a list of columns, each a list of blocks from top to bottom
+#   widths:  relative width per column (optional)
+#   foot / vehicle: other columns while on foot or in a vehicle (optional): a list of columns,
+#                   or {widths: [...], columns: [...]}
+# Blocks (FPS, ping, server FPS and VRAM are not a block: the top bar warns when one is poor):
+#   readouts  big numbers (speed, altitude, G / health, oxygen ...)
+#   body      nutrition and hydration (on foot)
+#   gear      your gear slots with a light each, and where your helmet is (from the game's log)
+#   shields   shields, shield faces and hull
+#   fuel      hydrogen or fuel, quantum fuel, boost
+#   arms      decoys, noise and the weapons by name, with their state
+#   systems   components: power plant, thrusters, coolers, shields, weapons, quantum drive, radar,
+#             life support, gravity, each on/off with its warning lamp (the game does not say which
+#             model is fitted)
+#   model     wireframe of the vehicle with its shields (own models: see models/README.md)
+#   lamps     warning lamps (in a vehicle; on foot the lights sit next to the gear and the facts)
+#   facts     quantum, destination, caution, speed limiter / radiation and drugs with a light
+#   contract  the active contract
+#   switches  the buttons from "views" below
+screens:
+  all:
+    title: All in one
+    widths: [1.05, 0.9, 1.5]
+    columns:                      # in a vehicle; on foot see below
+      - [readouts, fuel, shields, systems] # the gauges take the rest of the column: bigger digits
+      - [lamps, facts, arms, contract]
+      - [switches]
+    foot:
+      widths: [1.1, 1, 1.5]
+      columns:
+        - [contract, readouts, body, facts]
+        - [gear]
+        - [switches]
+  instruments:
+    title: Instruments
+    columns:
+      - [readouts, arms]
+      - [shields, fuel, systems]
+    foot:
+      - [readouts, body, facts]
+      - [gear]
+  ship:
+    title: Components and weapons
+    columns:
+      - [systems, fuel]
+      - [arms, lamps]
+    foot:
+      - [gear]
+      - [readouts, body, facts]
+  buttons:
+    title: Buttons
+    columns:
+      - [switches]
+  alerts:
+    title: Warnings and mission
+    columns:
+      - [contract, facts]
+      - [lamps]
+  model:
+    title: Ship model
+    widths: [1.6, 1]
+    columns:
+      - [model]
+      - [shields, readouts, fuel]
+    foot:
+      - [gear]
+      - [readouts, body, facts]
+
+views:
+  foot:
+    title: ON FOOT
+    groups:
+      - title: Suit
+        buttons:
+          - {action: helmet, label: "Helmet", state: sc_helmet}
+          - {action: flashlight, label: "Flashlight", state: sc_flashlight}
+          - {action: visor_wipe, label: "Wipe visor"}
+          - {action: holster, label: "Holster"}
+      - title: mobiGlas
+        buttons:
+          - {action: mobiglas, label: "mobiGlas"}
+          - {action: inventory, label: "Inventory"}
+          - {action: emote, label: "Emote wheel"}
+      # style: keys = flat keys with the name on them (more fit in less room)
+      - title: Emotes
+        style: keys
+        buttons:
+          - {action: emote_wave, label: "Wave"}
+          - {action: emote_greet, label: "Greet"}
+          - {action: emote_salute, label: "Salute"}
+          - {action: emote_point, label: "Point"}
+          - {action: emote_come, label: "Come"}
+          - {action: emote_wait, label: "Wait"}
+          - {action: emote_agree, label: "Agree"}
+          - {action: emote_disagree, label: "Disagree"}
+          - {action: emote_cheer, label: "Cheer"}
+          - {action: emote_clap, label: "Clap"}
+          - {action: emote_laugh, label: "Laugh"}
+          - {action: emote_dance, label: "Dance"}
+          - {action: emote_sit, label: "Sit"}
+          - {action: emote_atease, label: "At ease"}
+          - {action: emote_bow, label: "Bow"}
+          - {action: emote_launch, label: "Launch"}
+
+  # One view for every vehicle. It adapts to what you sit in (sc_ground from the telemetry):
+  # "only: ship" or "only: ground" on a group or a button shows it for that kind only.
+  vehicle:
+    title: VEHICLE
+    groups:
+      - title: Power
+        buttons:
+          - {action: power, label: "Power", state: sc_pwr_main}
+          - {action: engines, label: "Thrusters", state: sc_pwr_engines, only: ship}
+          - {action: engines, label: "Engines", state: sc_pwr_engines, only: ground}
+          - {action: shields, label: "Shields", state: sc_pwr_shields, only: ship}
+          - {action: weapons, label: "Weapons", state: sc_pwr_weapons}
+      - title: Lights and doors
+        buttons:
+          - {action: lights, label: "Lights", state: sc_lights}
+          - {action: doors, label: "Doors", state: sc_doors_open}
+          - {action: door_lock, label: "Lock", state: sc_doors_locked, only: ship}
+      - title: Flight
+        only: ship
+        buttons:
+          - {action: gear, label: "Gear", state: sc_gear, lit: [1, 2]}
+          - {action: vtol, label: "VTOL", state: sc_vtol, lit: [1, 2]}
+          - {action: cruise, label: "Cruise", state: sc_cruise}
+          - {action: gsafe, label: "G-Safe", state: sc_gsafe}
+          - {action: prox_assist, label: "Prox Assist", state: sc_prox}
+      - title: Drive
+        only: ground
+        buttons:
+          - {action: horn, label: "Horn"}
+          - {action: auto_brake, label: "Auto brake"}
+      - title: Quantum
+        only: ship
+        buttons:
+          - {action: quantum_spool, label: "QT spool", state: sc_qt_phase, lit: [1, 2]}
+          - {action: quantum_start, label: "QT engage", state: sc_qt_travel}
+          - {action: starmap, label: "Starmap"}
+          - {action: clear_route, label: "Clear route"}
+      - title: Defense
+        only: ship
+        buttons:
+          - {action: decoy, label: "Decoy"}
+          - {action: noise, label: "Noise"}
+          - {action: panic, label: "PANIC", confirm: true}
+          - {action: radar_ping, label: "Radar ping"}
+      - title: Leave
+        buttons:
+          - {action: landing_atc, label: "Request landing", only: ship}
+          - {action: exit, label: "Exit seat"}
+          - {action: eject, label: "EJECT", confirm: true, only: ship}

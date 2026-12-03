@@ -1,0 +1,191 @@
+# fields.yaml — field paths in the telemetry -> variables for Companion
+#
+# Paths as capture.py writes them (snake_case, dot-separated).
+# Proto3 does not send zero values: missing field = 0 / false / empty.
+# If the whole 'vehicle' block is missing, you are not in a vehicle.
+#
+# status:
+#   confirmed  = seen in a recording (27-11-2026, LIVE 4.10.3, Hyun: landed + flight with boost and NAV)
+#   schema     = in sc.desc (LIVE), not yet seen changing in a recording
+#   5.0        = only in the 5.0 PTU schema; on LIVE the bridge then sets sc_has_* = 0
+#
+# transform:
+#   bool        -> 0/1
+#   text        -> text as received
+#   number      -> number (rounded where that makes sense)
+#   deploy      -> RETRACTED=0, DEPLOYED=1, DEPLOYING/RETRACTING=2, missing=empty
+#   annunciator -> NOMINAL/OFF/UNSPECIFIED=0, MINOR_*=1, MAJOR_*=2
+#   enum:<map>  -> own table below
+#   present     -> 1 if the block/field is there, otherwise 0
+#   pct01       -> value 0-1 -> 0-100, rounded
+#   pct_auto    -> 0-1 or 0-100 (scale unknown, 5.0 only) -> 0-100
+#   g_clamp     -> G-force; collision spikes (> 3x max or > 20 G) become '!!'
+#   weapon_list -> sc_weapons_total, sc_weapons_ready, sc_wpn1..8
+#   shield_faces-> sc_shield_front/back/left/right
+#   names       -> list of {display_name} -> names in a row, separated by " › "
+#
+# Extra keys:
+#   round: N            -> number of decimals (default 1; 0 = whole number)
+#   empty_until_seen    -> empty ('') until the field came in once (LIVE sometimes never sends it)
+#   select + field      -> pick the item from a list whose fields match
+#   derive              -> no field: the bridge computes this itself (bridge/engine.py)
+
+sentinels:
+  # values that mean "not applicable" and are ignored
+  float_max: 3.4028235e+38
+
+variables:
+  # --- Presence and place ---
+  sc_seated:        {path: actor.state.locomotion, transform: "enum:seated", status: confirmed}
+  sc_on_foot:       {path: actor.state.locomotion, transform: "enum:on_foot", status: confirmed}   # ON_FOOT and EVA both seen
+  sc_role:          {path: actor.state.crew_role, transform: "enum:role", status: confirmed}
+  sc_seat_name:     {path: actor.state.seat_name, transform: text, status: confirmed}
+  sc_in_turret_block: {path: turret, transform: present, status: schema}  # bridge: sc_in_turret = this block or the gunner role
+  sc_ship:          {path: vehicle.state.class_name, transform: text, status: confirmed}   # e.g. GAMA_Hyun
+  sc_ship_name:     {path: vehicle.state.name, transform: text, status: confirmed}         # with a serial number; only to detect a ship change
+  sc_vehicle_type:  {path: vehicle.state.type, transform: "enum:vehicle_type", status: confirmed}
+
+  # --- Warning lamps ---
+  sc_hit_lamp:      {path: vehicle.state.annunciators.hit,  transform: annunciator, status: confirmed}
+  sc_missile_warn:  {path: vehicle.state.annunciators.misl, transform: annunciator, status: confirmed}
+  sc_qdrv_lamp:     {path: vehicle.state.annunciators.qdrv, transform: annunciator, status: confirmed}
+  sc_sys_power:     {path: vehicle.state.annunciators.pwr,  transform: annunciator, status: confirmed}
+  sc_sys_weapons:   {path: vehicle.state.annunciators.wpn,  transform: annunciator, status: confirmed}
+  sc_sys_engines:   {path: vehicle.state.annunciators.thr,  transform: annunciator, status: confirmed}  # MAJOR_ON after hitting hangar doors
+  sc_sys_shields:   {path: vehicle.state.annunciators.shld, transform: annunciator, status: confirmed}
+  sc_lamp_cool:     {path: vehicle.state.annunciators.cool, transform: annunciator, status: confirmed}
+  sc_lamp_radar:    {path: vehicle.state.annunciators.radr, transform: annunciator, status: confirmed}
+  sc_lamp_prox:     {path: vehicle.state.annunciators.prox, transform: annunciator, status: confirmed}  # MAJOR_ON while you are stuck against something
+
+  # --- Power (on/off) ---
+  sc_pwr_main:      {path: vehicle.state.power.powerplants,       transform: bool, status: confirmed}
+  sc_pwr_engines:   {path: vehicle.state.power.engines,           transform: bool, status: confirmed}
+  sc_pwr_weapons:   {path: vehicle.state.power.weapons,           transform: bool, status: confirmed}
+  sc_pwr_shields:   {path: vehicle.state.power.shield_generators, transform: bool, status: confirmed}
+  sc_pwr_emitters:  {path: vehicle.state.power.shield_emitters,   transform: bool, status: confirmed}
+  sc_pwr_coolers:   {path: vehicle.state.power.coolers,           transform: bool, status: confirmed}
+  sc_pwr_life:      {path: vehicle.state.power.life_support,      transform: bool, status: confirmed}
+  sc_pwr_sensors:   {path: vehicle.state.power.sensors,           transform: bool, status: confirmed}  # radar and scanner
+  sc_pwr_gravity:   {path: vehicle.state.power.gravity_generators, transform: bool, status: schema}  # never on in a Hyun (no gravity generator?)
+
+  # --- Flight ---
+  sc_speed:         {path: vehicle.state.flight.instruments.speed,                    transform: number, round: 0, status: confirmed}
+  sc_vspeed:        {path: vehicle.state.flight.instruments.vertical_speed_indicator, transform: number, status: confirmed}
+  sc_radar_alt:     {path: vehicle.state.flight.instruments.radar_altitude,           transform: number, round: 0, status: confirmed}  # FLT_MAX = no ground in range
+  sc_altitude:      {path: vehicle.state.flight.instruments.altitude,                 transform: number, round: 0, status: confirmed}  # FLT_MAX = n/a
+  sc_atmo:          {path: vehicle.state.flight.instruments.atmospheric_density,      transform: number, round: 2, status: confirmed}  # missing = in space
+  sc_g:             {path: vehicle.state.flight.instruments.g_meter.current, transform: g_clamp, status: confirmed}  # spikes up to 235 G on collisions: clamp
+  sc_g_max:         {path: vehicle.state.flight.instruments.g_meter.max,     transform: number, status: confirmed}  # 3.3-4.9 in the Hyun
+  sc_h2_pct:        {path: vehicle.state.flight.instruments.hydrogen_fuel,   transform: pct01, status: confirmed}  # scale 0-1 -> x100; 0 when power is off
+  sc_qt_fuel_pct:   {path: vehicle.state.flight.instruments.quantum_fuel,    transform: pct01, empty_until_seen: true, status: schema}  # missing in both recordings; probably 0-1 like H2
+  sc_boost_pct:     {path: vehicle.state.flight.instruments.boost.reserves,  transform: pct01, status: confirmed}  # 0-1 -> x100
+  sc_boost_output:  {path: vehicle.state.flight.instruments.boost.output,    transform: pct01, status: confirmed}
+  sc_boost_engaged: {path: vehicle.state.flight.instruments.boost.engaged,   transform: bool, status: confirmed}
+  sc_boost_critical: {path: vehicle.state.flight.instruments.boost.critical,  transform: bool, status: confirmed}  # on when the reserve is almost empty
+  sc_landed:        {path: vehicle.state.flight.state.is_landed, transform: bool,   status: confirmed}  # true -> missing on take-off
+  sc_gear:          {path: vehicle.state.flight.state.gear,      transform: deploy, status: confirmed}  # all four states seen; retracting and deploying ~3.4 s
+  sc_vtol:          {path: vehicle.state.flight.state.vtol,      transform: deploy, status: confirmed}  # stayed DEPLOYED in the Hyun
+  sc_lights:        {path: vehicle.state.lights_enabled,         transform: bool,   status: confirmed}  # true = on, missing = off
+  sc_doors_open:    {path: vehicle.state.doors.open_state,       transform: "enum:door_open", status: schema}  # the Hyun sent no doors block
+  sc_doors_locked:  {path: vehicle.state.doors.lock_state,       transform: "enum:door_lock", status: schema}
+  sc_has_doors:     {path: vehicle.state.doors,                  transform: present, status: schema}  # 0 = ship sends no doors
+
+  # --- IFCS (active = currently on) ---
+  sc_coupled:       {path: vehicle.state.flight.settings.ifcs_coupled.active,          transform: bool, status: confirmed}
+  sc_gsafe:         {path: vehicle.state.flight.settings.ifcs_g_safe.enabled,          transform: bool, status: confirmed}  # your setting (on/off)
+  sc_gsafe_active:  {path: vehicle.state.flight.settings.ifcs_g_safe.active,           transform: bool, status: confirmed}  # goes off during boost
+  sc_esp:           {path: vehicle.state.flight.settings.ifcs_esp.active,              transform: bool, status: schema}
+  sc_cruise:        {path: vehicle.state.flight.settings.ifcs_cruise_mode.active,      transform: bool, status: schema}
+  sc_speed_limiter: {path: vehicle.state.flight.settings.ifcs_speed_limiter.active,    transform: bool, status: confirmed}
+  sc_prox:          {path: vehicle.state.flight.settings.ifcs_proximity_assist.active, transform: bool, status: schema}
+
+  # --- Weapons and countermeasures ---
+  sc_gimbal_lock:   {path: weapons.settings.gimbals_locked, transform: bool, status: confirmed}
+  sc_weapon_preset: {path: weapons.preset_name,             transform: text, status: schema}
+  sc_weapons:       {path: weapons.weapons, transform: weapon_list, status: confirmed}       # -> sc_wpn1..8, ready/total
+  sc_cm_decoy:      {path: weapons.countermeasures, select: {type: COUNTERMEASURE_TYPE_DECOY}, field: amount, status: confirmed}  # holding: ~6-7 per second (24 in 3.6 s)
+  sc_cm_noise:      {path: weapons.countermeasures, select: {type: COUNTERMEASURE_TYPE_NOISE}, field: amount, status: confirmed}  # counts down one by one
+
+  # --- On foot ---
+  sc_health:        {path: actor.vitals.health.current,           transform: number, round: 0, status: confirmed}
+  sc_o2:            {path: actor.vitals.oxygen.current,           transform: pct01, status: confirmed}  # 0-1; missing in EVA without air = 0 -> health drops
+  sc_suit_temp:     {path: actor.vitals.body_temperature.current, transform: number, status: confirmed}
+  sc_heart_rate:    {path: actor.vitals.heart_rate,               transform: number, round: 0, status: confirmed}
+  sc_hunger:        {path: actor.vitals.hunger.current,           transform: number, round: 0, status: confirmed}
+  sc_thirst:        {path: actor.vitals.thirst.current,           transform: number, round: 0, status: confirmed}
+  sc_breathable:    {path: actor.environment.breathable_atmosphere, transform: bool, status: confirmed}
+  sc_radiation:     {path: actor.environment.ambient_radiation_rate, transform: number, round: 3, status: schema}  # radiation around you, REM/s (suits clear ~80-250 REM/s)
+  sc_drugs:         {path: actor.vitals.intoxication_level,        transform: number, round: 0, status: schema}  # drug level in your blood, % (as in the game)
+
+  # --- Derived on LIVE (no field of its own) ---
+  # Master mode on LIVE: qdrv lamp NOMINAL + shield generators without power = NAV, otherwise SCM.
+  # Seen in recording 2: at 33.5 s qdrv OFF->NOMINAL, shld NOMINAL->OFF, shields without power,
+  # wpn MINOR_ON; at 130.3 s exactly the other way round. Replaced by master_mode.mode in 5.0.
+  sc_master_mode:   {derive: "5.0: master_mode.mode; LIVE: NAV if qdrv != OFF and not power.shield_generators else SCM", status: confirmed}
+  # Quantum jump on LIVE (recording 3, 27-11): during the jump g_meter disappears (= 0) and
+  # speed stays exactly the same (frozen at 485.5 m/s, ~10 s); on arrival speed 0, then qdrv OFF.
+  sc_qt_travel:     {derive: "1 if NAV and g_meter missing and speed > 0 and unchanged for > 0.5 s else 0", status: confirmed}
+  # Shooting the weapons empty (energy weapons, TOAG repeaters): ready_to_fire stayed true.
+  # The wpn lamp is MINOR_ON while the weapons are empty and reloading, and goes back to
+  # NOMINAL when they are full again (confirmed, recording 3). In NAV wpn is MINOR too (weapons off).
+  sc_weapons_low:   {derive: "1 if SCM and wpn == MINOR_* else 0", status: confirmed}   # 1 = empty / reloading
+  # Power-up: after boarding ~7 s shld at MAJOR_ON and wpn at MAJOR/MINOR, H2 only > 0 after ~6 s.
+  # No alarm in the first 10 s after ENTER_SEAT or until shld is NOMINAL.
+
+  # --- Not usable on LIVE ---
+  # events: ACTOR_ENTER_SEAT came through once (recording 3); on leaving the seat, EVA and death
+  # nothing came (recording 2). Do not build on events; locomotion and the vehicle block are more reliable.
+  # force_feedback and turret: not sent in these recordings.
+
+  # --- Only in 5.0 (not in the LIVE schema: the bridge then skips them and sets sc_has_* = 0) ---
+  sc_has_shields:   {path: vehicle.state.shields,             transform: present, status: "5.0"}
+  sc_shield_pct:    {path: vehicle.state.shields.level,       transform: pct_auto, status: "5.0"}
+  sc_shield_faces:  {path: vehicle.state.shields.faces,       transform: shield_faces, status: "5.0"}  # order of the faces: config.yaml
+  sc_has_hull:      {path: vehicle.state.health,              transform: present, status: "5.0"}
+  sc_hull_pct:      {path: vehicle.state.health,              transform: pct_auto, status: "5.0"}
+  sc_master_mode_game: {path: vehicle.state.master_mode.mode, transform: "enum:master_mode", status: "5.0"}  # becomes sc_master_mode
+  sc_spooled:       {path: vehicle.state.master_mode.spooled, transform: bool,   status: "5.0"}
+  sc_qt_state:      {path: vehicle.state.quantum_travel.state,             transform: "enum:qt_state", status: "5.0"}
+  sc_qt_spool:      {path: vehicle.state.quantum_travel.spool_ratio,       transform: pct01,  status: "5.0"}
+  sc_qt_calib:      {path: vehicle.state.quantum_travel.calibration_ratio, transform: pct01,  status: "5.0"}
+  sc_qt_eta:        {path: vehicle.state.quantum_travel.eta_seconds,       transform: number, round: 0, status: "5.0"}
+  sc_op_mode_game:  {path: actor.state.operator_mode, transform: "enum:operator_mode", status: "5.0"}  # sets sc_op_mode when the game reports it
+
+  # --- Also new in 5.0 (5.0 PTU schema): location, contract, quantum destination, performance ---
+  sc_location:      {path: actor.state.location.hierarchy,                  transform: names,  status: "5.0"}  # order not seen yet
+  sc_jurisdiction:  {path: actor.state.location.jurisdiction.display_name,  transform: text,   status: "5.0"}
+  sc_armistice:     {path: actor.state.location.armistice_zone,             transform: bool,   status: "5.0"}
+  sc_crime_stat:    {path: actor.state.crime_stat,                          transform: number, round: 0, status: "5.0"}
+  sc_contract_title: {path: actor.state.tracked_contract.details.title,     transform: text,   status: "5.0"}
+  sc_contract_goal: {path: actor.state.tracked_contract.details.current_objective.text, transform: text, status: "5.0"}
+  sc_contract_giver: {path: actor.state.tracked_contract.details.giver_name, transform: text,  status: "5.0"}
+  sc_contract_done: {path: actor.state.tracked_contract.details.objectives_completed, transform: number, round: 0, status: "5.0"}
+  sc_contract_total: {path: actor.state.tracked_contract.details.objectives_total,    transform: number, round: 0, status: "5.0"}
+  sc_contract_ends: {path: actor.state.tracked_contract.details.ends_at_unix_ms,      transform: number, round: 0, status: "5.0"}  # ms since 1970, 0 = no end time
+  sc_qt_dest:       {path: vehicle.state.quantum_travel.destination.display_name, transform: text, status: "5.0"}
+  sc_qt_dist:       {path: vehicle.state.quantum_travel.remaining_distance_m,    transform: number, round: 0, status: "5.0"}
+  sc_menu_open:     {path: game.menu_open,                 transform: bool,   status: "5.0"}
+  sc_fps:           {path: game.debug.fps,                 transform: number, round: 0, status: "5.0"}
+  sc_ping:          {path: game.debug.network.ping_ms,     transform: number, round: 0, status: "5.0"}
+  sc_server_fps:    {path: game.debug.server.fps,          transform: number, round: 0, status: "5.0"}
+  sc_vram_used:     {path: game.debug.vram.used_mb,        transform: number, round: 0, status: "5.0"}
+  sc_vram_budget:   {path: game.debug.vram.budget_mb,      transform: number, round: 0, status: "5.0"}
+  sc_shard:         {path: game.debug.shard_name,          transform: text,   status: "5.0"}
+
+enums:
+  seated:       {ACTOR_LOCOMOTION_STATE_SEATED: 1, default: 0}
+  on_foot:      {ACTOR_LOCOMOTION_STATE_ON_FOOT: 1, ACTOR_LOCOMOTION_STATE_EVA: 1, default: 0}
+  role:         {ACTOR_CREW_ROLE_PILOT: pilot, ACTOR_CREW_ROLE_GUNNER: gunner, ACTOR_CREW_ROLE_CREW: crew, default: ""}
+  vehicle_type: {VEHICLE_TYPE_SPACESHIP: ship, VEHICLE_TYPE_GROUND: ground, VEHICLE_TYPE_GRAVLEV: gravlev, VEHICLE_TYPE_BOAT: boat, default: ""}
+  door_open:    {DOOR_OPEN_STATE_OPENED: 1, default: 0}
+  door_lock:    {DOOR_LOCK_STATE_LOCKED: 1, default: 0}
+  master_mode:  {VEHICLE_MASTER_MODE_NAVIGATION: NAV, VEHICLE_MASTER_MODE_SCM: SCM, VEHICLE_MASTER_MODE_STEALTH: STEALTH, default: ""}
+  qt_state:     {QUANTUM_TRAVEL_STATE_OFF: OFF, QUANTUM_TRAVEL_STATE_IDLE: IDLE, QUANTUM_TRAVEL_STATE_ALIGNING: ALIGNING, QUANTUM_TRAVEL_STATE_TRAVELING: TRAVELING, QUANTUM_TRAVEL_STATE_COOLDOWN: COOLDOWN, default: ""}
+  operator_mode:
+    ACTOR_OPERATOR_MODE_MISSILE: missile
+    ACTOR_OPERATOR_MODE_MINING: mining
+    ACTOR_OPERATOR_MODE_SALVAGE: salvage
+    ACTOR_OPERATOR_MODE_SCANNING: scan
+    ACTOR_OPERATOR_MODE_REFUEL: refuel
+    ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION: quantum
+    default: none

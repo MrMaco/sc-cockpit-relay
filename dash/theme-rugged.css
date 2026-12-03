@@ -1,0 +1,124 @@
+/* Look "rugged": rough and industrial. Worn plates with rivets, a stripe before every title, stencil
+   letters, chunky keys with a lamp, bulbs for the warning lamps, tall narrow digits. Used by Drake and
+   Tumbril (theme-makers.css), which set the colours: --hazard is the stripe and title colour.
+   Only active while <html data-look="rugged">. */
+
+[data-look="rugged"] {
+  --stripes: repeating-linear-gradient(-45deg, var(--hazard) 0 7px, var(--room) 7px 14px);
+  --strip: color-mix(in srgb, var(--panel) 70%, var(--room));
+  --plate-hi: color-mix(in srgb, var(--panel) 80%, #fff 8%);
+  --key: color-mix(in srgb, var(--panel) 80%, #fff 6%);
+  --lamp-bg: color-mix(in srgb, var(--panel) 85%, #fff 3%);
+  --led-off: color-mix(in srgb, var(--room) 80%, var(--panel));
+  --rule: color-mix(in srgb, var(--room) 70%, var(--panel));
+  --danger-ink: color-mix(in srgb, var(--warning) 70%, #fff);
+  --flash: color-mix(in srgb, var(--key) 75%, #fff 12%);
+}
+[data-look="rugged"] body { font: 600 18px/1.3 var(--sans); }
+
+/* top bar */
+[data-look="rugged"] .strip { background: var(--strip); border-bottom: 3px solid var(--edge); }
+[data-look="rugged"] .craft #craft { font: 800 1.6rem var(--stencil); letter-spacing: .05em; text-transform: uppercase; color: var(--hazard); }
+[data-look="rugged"] :is(.mode, .perfwarn, .recapchip) { border-radius: 0; border-width: 2px; }
+[data-look="rugged"] .mode { font: 800 1rem var(--sans); letter-spacing: .08em; }
+[data-look="rugged"] .views button { background: var(--panel); border: 2px solid var(--edge); border-radius: 0; font-weight: 700; }
+[data-look="rugged"] .views button[aria-current="true"] { background: var(--hazard); color: var(--room); box-shadow: none; }
+[data-look="rugged"] .screenpick select { background: var(--well); border: 2px solid var(--line); border-radius: 0; }
+
+/* riveted plates, titles behind a stripe */
+[data-look="rugged"] .col {
+  border-radius: 2px; border: 2px solid var(--edge); box-shadow: inset 0 2px 0 var(--plate-hi);
+  background:
+    radial-gradient(circle at 11px 11px, var(--rivet) 3px, transparent 3.5px),
+    radial-gradient(circle at calc(100% - 11px) 11px, var(--rivet) 3px, transparent 3.5px),
+    radial-gradient(circle at 11px calc(100% - 11px), var(--rivet) 3px, transparent 3.5px),
+    radial-gradient(circle at calc(100% - 11px) calc(100% - 11px), var(--rivet) 3px, transparent 3.5px),
+    var(--panel);
+}
+[data-look="rugged"] .blk-head { color: var(--hazard); font: 800 1rem var(--stencil); letter-spacing: .05em; text-transform: uppercase; }
+[data-look="rugged"] .blk-head:hover { color: color-mix(in srgb, var(--hazard) 70%, #fff); }
+[data-look="rugged"] .blk-title { display: flex; align-items: center; gap: 10px; }
+[data-look="rugged"] .blk-title::before { content: ""; flex: none; width: 40px; height: 14px; background: var(--stripes); }
+[data-look="rugged"] .blk.folded { background: var(--well); border: 2px solid var(--line); border-radius: 0; }
+[data-look="rugged"] .lbl { font-size: 1rem; font-weight: 700; }
+
+/* gauges sunk into the plate */
+[data-look="rugged"] :is(.ro, .cm, .guns, .faces span, .contract, .model canvas) {
+  background: var(--well); border: 2px solid var(--line); border-radius: 0; box-shadow: inset 0 4px 10px #000;
+}
+[data-look="rugged"] :is(.ro > b, .cm b, .guns b, .tape b) { font-weight: 800; }
+[data-look="rugged"] .ro > b { line-height: .9; }
+[data-look="rugged"] .tape { grid-template-columns: 6.6em minmax(0, 1fr) 3.3em; }
+[data-look="rugged"] .tape .bar { height: 26px; padding: 3px; background: var(--well); border: 2px solid var(--line); border-radius: 0; }
+[data-look="rugged"] .tape .bar i { background: repeating-linear-gradient(90deg, var(--engrave) 0 14px, transparent 14px 17px); }
+[data-look="rugged"] .tape.caution .bar i { background: repeating-linear-gradient(90deg, var(--caution) 0 14px, transparent 14px 17px); }
+[data-look="rugged"] .tape.warning .bar i { background: repeating-linear-gradient(90deg, var(--warning) 0 14px, transparent 14px 17px); }
+[data-look="rugged"] .tape b { font-size: 1.3rem; }
+[data-look="rugged"] .pips i { height: 10px; border-radius: 1px; }
+
+/* bulbs */
+[data-look="rugged"] .lamp {
+  border: 4px solid var(--edge); border-radius: 6px; background: var(--lamp-bg); color: var(--lamp-off);
+  font-weight: 800; letter-spacing: .04em; box-shadow: inset 0 2px 4px #000;
+}
+[data-look="rugged"] .lamp[data-s="on"] { color: var(--on); text-shadow: 0 0 8px color-mix(in srgb, var(--on) 60%, transparent); }
+[data-look="rugged"] .lamp[data-s="caution"] {
+  background: color-mix(in srgb, var(--caution) 85%, #000); color: var(--on-ink);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--caution) 50%, transparent), inset 0 0 10px color-mix(in srgb, var(--caution) 60%, #fff);
+}
+[data-look="rugged"] .lamp[data-s="warning"] {
+  background: color-mix(in srgb, var(--warning) 75%, #000); color: #fff1e0;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--warning) 75%, #000), inset 0 0 12px color-mix(in srgb, var(--warning) 80%, #fff);
+}
+[data-look="rugged"] #view-vehicle .annun .lamp { font-size: 1rem; letter-spacing: .03em; }
+
+[data-look="rugged"] .facts div { border-bottom: 2px solid var(--rule); }
+[data-look="rugged"] .facts :is(dt, dd) { font-weight: 700; }
+
+/* mission */
+[data-look="rugged"] .contract h2 { font-weight: 800; }
+[data-look="rugged"] .contract .objective { border-left-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 7%, transparent); }
+[data-look="rugged"] .contract .goal strong { color: var(--hazard); }
+[data-look="rugged"] .contract .steps li { border-radius: 0; height: 10px; }
+[data-look="rugged"] .contract .steps li.done { background: var(--hazard); }
+[data-look="rugged"] .contract .steps li.now { box-shadow: inset 0 0 0 2px var(--hazard); }
+
+/* chunky keys with a lamp; dangerous ones behind stripes */
+[data-look="rugged"] .group { border: 0; border-radius: 0; padding: 0; gap: 10px; }
+[data-look="rugged"] .group legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0; color: var(--faint); font-size: 1.1rem; font-weight: 800; }
+[data-look="rugged"] .sw {
+  min-height: 78px; justify-content: center; gap: 8px; padding: 8px 4px;
+  background: var(--key); border: 2px solid var(--edge); border-bottom-width: 6px;
+}
+[data-look="rugged"] .sw .cap {
+  order: -1; display: block; width: 24px; height: 8px; padding: 0; border: 0; border-radius: 2px;
+  box-shadow: none; background: var(--led-off); transition: none;
+}
+[data-look="rugged"] .sw .win { display: none; }
+[data-look="rugged"] .sw .eng {
+  min-height: 0; flex-direction: column; align-items: center; color: var(--engrave);
+  font: 800 .95rem/1.05 var(--sans); letter-spacing: .03em;
+}
+[data-look="rugged"] .sw[data-on="1"] .cap { background: var(--on); box-shadow: 0 0 8px var(--on); }
+[data-look="rugged"] .sw[data-armed] .cap { background: var(--caution); box-shadow: 0 0 8px var(--caution); }
+[data-look="rugged"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="rugged"] .sw.failed .cap { background: var(--warning); box-shadow: 0 0 8px var(--warning); }
+[data-look="rugged"] .sw.danger { border: 5px solid transparent; border-image: var(--stripes) 5; }
+[data-look="rugged"] .sw.danger .eng { color: var(--danger-ink); }
+[data-look="rugged"] .sw.flash { background: var(--flash); }
+[data-look="rugged"] .sw:active { transform: translateY(3px); border-bottom-width: 3px; }
+[data-look="rugged"] .sw:active .cap { transform: none; }
+[data-look="rugged"] .sw.wide .cap { width: 24px; }
+[data-look="rugged"] .group.keys .sw { min-height: 56px; }
+[data-look="rugged"] .group.keys .sw .eng { width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* recap, messages */
+[data-look="rugged"] .recap-card { border-radius: 0; border: 2px solid var(--edge); border-top: 8px solid var(--warning); }
+[data-look="rugged"] .recap[data-kind="down"] .recap-card { border-top-color: var(--caution); }
+[data-look="rugged"] .recap-card h2 { font-weight: 800; }
+[data-look="rugged"] :is(.recap-close, .recap-after, .toast) { border-radius: 0; }
+
+/* the tall narrow digits fill a tall gauge */
+@media (min-width: 1101px) {
+  [data-look="rugged"] #view-vehicle .ro > b { font-size: clamp(2.4rem, min(64cqh, 38cqi), 17rem); line-height: .85; }
+}

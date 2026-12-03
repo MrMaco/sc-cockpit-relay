@@ -1,0 +1,435 @@
+/* SC Cockpit Relay panel: a cockpit overhead panel. Grey panel, engraved white lettering,
+   lamps in aviation colours (green = on, amber = caution, red = warning) and
+   push buttons with a lit window. Typeface B612, made for cockpit displays
+   (SIL Open Font License, see OFL-B612.txt). */
+
+@font-face { font-family: "B612"; src: url("b612-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "B612"; src: url("b612-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "B612 Mono"; src: url("b612-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "B612 Mono"; src: url("b612-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --room: #1f2427;        /* behind the panel */
+  --panel: #2c3338;       /* panel plate */
+  --well: #191d20;        /* recess of buttons and gauges */
+  --engrave: #dde3e6;     /* engraved letters */
+  --faint: #8d989e;       /* captions */
+  --line: #6f7a80;        /* painted group lines */
+  --on: #4fdc8a;          /* on */
+  --caution: #ffb21f;     /* caution */
+  --warning: #ff4b3e;     /* warning */
+  --press: #f3f6f7;       /* button pressed */
+  --rim: #000;            /* hard edge around keys, wells and pickers */
+  --seam: #3a4247;        /* thin lines between rows, inner edge of a plate, empty pips */
+  --cap-hi: #2f363b;      /* top light and bottom shade of a key cap */
+  --cap-lo: #0d0f11;
+  --flash: #3b4449;       /* a key just pressed */
+  --lamp-off: #4a5357;    /* letters of an unlit lamp */
+  --on-ink: #1d1400;      /* letters on an amber field */
+
+  --sans: "B612", "Noto Sans", "DejaVu Sans", sans-serif;
+  --mono: "B612 Mono", "Noto Sans Mono", "DejaVu Sans Mono", monospace;
+  --gap: clamp(10px, 1.4vw, 18px);
+}
+
+* { box-sizing: border-box; }
+[hidden], [data-empty] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--room);
+  color: var(--engrave);
+  font: 15px/1.35 var(--sans);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+button { font: inherit; color: inherit; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--caution); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- top strip */
+.strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px var(--gap);
+  padding: 10px var(--gap);
+  background: var(--panel);
+  border-bottom: 2px solid var(--well);
+}
+.strip p { margin: 0; }
+.link { display: flex; align-items: center; gap: 8px; color: var(--faint); white-space: nowrap; }
+.link i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.link[data-state="live"] i { background: var(--on); box-shadow: 0 0 6px var(--on); }
+.link[data-state="game"] i { background: var(--caution); }
+.link[data-state="down"] i { background: var(--warning); }
+.link[data-state="live"] { color: var(--engrave); }
+.craft { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; max-width: 16em; }
+.craft #craft { font-weight: 700; font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.craft #seat { color: var(--faint); font-size: .85rem; }
+.modes { display: flex; gap: 8px; }
+.mode {
+  font: 700 .95rem var(--mono); letter-spacing: .06em;
+  padding: 3px 10px; border: 1.5px solid currentColor; border-radius: 3px; color: var(--on);
+}
+.mode.op { color: var(--caution); }
+.mode.safe { color: var(--engrave); }
+.mode.crime { color: var(--warning); }
+.perfwarn {
+  display: flex; flex-direction: column; padding: 3px 10px; border-radius: 3px;
+  color: var(--caution); border: 1.5px solid var(--caution); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.perfwarn b { font-size: .75rem; letter-spacing: .04em; }
+.perfwarn.warning { color: var(--rim); background: var(--warning); border-color: var(--warning); }
+.place { display: flex; flex-direction: column; min-width: 0; flex: 1 1 8em; max-width: 17em; }
+.place #placeName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place small { color: var(--faint); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.views { margin-left: auto; display: flex; gap: 6px; }
+.views button {
+  background: var(--well); border: 1px solid var(--rim); border-radius: 4px;
+  padding: 8px 14px; color: var(--faint); cursor: pointer; white-space: nowrap;
+}
+.views button[aria-current="true"] { color: var(--engrave); box-shadow: inset 0 -3px 0 var(--on); }
+.views .auto[aria-pressed="true"] { color: var(--on); }
+.screenpick { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--faint); }
+.screenpick:not([hidden]) ~ .screenpick, .screenpick:not([hidden]) ~ .views { margin-left: 0; }
+@media (max-width: 1400px) {
+  .screenpick > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.screenpick select {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid var(--rim); border-radius: 4px;
+  padding: 8px 10px; cursor: pointer; max-width: 13em;
+}
+
+/* ---------------------------------------------------------------- views */
+main { min-height: 0; position: relative; }
+/* A screen (dashboard.yaml "screens") puts the blocks of a view into columns; dash.js sets --cols. */
+.view {
+  display: none; height: 100%;
+  grid-template-columns: var(--cols, 1fr);
+  align-items: start; gap: var(--gap); padding: var(--gap); overflow: auto;
+}
+.view.on { display: grid; }
+.col {
+  background: var(--panel); border-radius: 6px; padding: var(--gap);
+  display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0;
+  box-shadow: inset 0 0 0 1px var(--seam), 0 1px 0 var(--rim);
+  container-type: inline-size;
+}
+.empty { margin: 0; color: var(--faint); }
+
+/* a block with its title bar; tap the bar to fold the block up */
+.blk { display: grid; gap: 6px; min-width: 0; }
+.blk-head {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 4px 2px;
+  background: none; border: 0; border-radius: 3px; color: var(--faint); font: 600 .8rem var(--sans);
+  letter-spacing: .02em; text-align: left; cursor: pointer;
+}
+.blk-head:hover { color: var(--engrave); }
+.blk-caret {
+  width: 7px; height: 7px; margin-right: 4px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg); transition: transform .15s;
+}
+.blk.folded { background: var(--well); border-radius: 4px; padding: 6px 10px; }
+.blk.folded .blk-head { color: var(--engrave); }
+.blk.folded .blk-caret { transform: rotate(-45deg); }
+.blk.folded > :not(.blk-head) { display: none !important; }
+.lbl { color: var(--faint); font-size: .85rem; }
+
+/* gauges with large digits */
+.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ro {
+  background: var(--well); border-radius: 4px; padding: 10px 12px 8px;
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline;
+}
+.ro .lbl { grid-column: 1 / -1; }
+.vtape, .trend, .glimit, .gcap { display: none; }        /* extras that only a theme shows (Glass MFD) */
+.ro > b { font: 700 clamp(2.1rem, min(6.4vh, 9cqi), 4.8rem)/1.15 var(--sans); font-variant-numeric: tabular-nums; }
+.ro small { color: var(--faint); font-size: .8rem; }
+.ro.caution > b { color: var(--caution); }
+.ro.warning > b { color: var(--warning); }
+
+/* bars */
+.tapes { display: grid; gap: 10px; }
+.tape { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.2em; align-items: center; gap: 10px; }
+.tape .bar { height: clamp(14px, 2vh, 22px); background: var(--well); border-radius: 2px; overflow: hidden; }
+.tape .bar i { display: block; height: 100%; width: 0; background: var(--engrave); transition: width .25s linear; }
+.tape b { font: 700 1.1rem var(--sans); text-align: right; font-variant-numeric: tabular-nums; }
+.tape.caution .bar i { background: var(--caution); }
+.tape.caution b { color: var(--caution); }
+.tape.warning .bar i { background: var(--warning); }
+.tape.warning b { color: var(--warning); }
+
+/* shield per face */
+.tapes[data-block="shields"] { container-type: inline-size; }
+.faces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+@container (min-width: 26em) { .faces { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.faces span { background: var(--well); border-radius: 3px; padding: 4px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.faces small { color: var(--faint); font-size: .8rem; }
+.faces b { font-variant-numeric: tabular-nums; }
+.faces .caution b { color: var(--caution); }
+.faces .warning b { color: var(--warning); }
+
+/* mission tracker */
+.contract { background: var(--well); border-radius: 4px; padding: 14px 16px; display: grid; gap: 12px; }
+.contract.empty { padding: 10px 14px; }
+.contract .none { margin: 0; color: var(--faint); }
+.contract .chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.contract h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+.contract .giver { margin: 2px 0 0; color: var(--faint); }
+.contract .cleft { margin: 0; display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
+.contract .cleft b { font: 700 1.35rem var(--sans); font-variant-numeric: tabular-nums; color: var(--engrave); }
+.contract .cleft b.caution { color: var(--caution); }
+.contract .cleft b.warning { color: var(--warning); }
+.contract .objective {
+  display: grid; gap: 4px; padding: 10px 12px; border-left: 4px solid var(--on); background: color-mix(in srgb, var(--on) 5%, transparent);
+}
+.contract .goal { margin: 0; font-size: 1.2rem; line-height: 1.4; color: var(--engrave); white-space: pre-line; overflow-wrap: anywhere; }
+.contract .goal strong { color: var(--on); font-weight: 700; }
+.contract .objective.new { animation: newgoal 2.4s ease-out; }
+@keyframes newgoal { from { background: color-mix(in srgb, var(--on) 35%, transparent); } to { background: color-mix(in srgb, var(--on) 5%, transparent); } }
+.contract .steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 4px; }
+.contract .steps li { flex: 1; height: 8px; border-radius: 2px; background: var(--line); }
+.contract .steps li.done { background: var(--on); }
+.contract .steps li.now { background: none; box-shadow: inset 0 0 0 2px var(--on); }
+@container (min-width: 520px) {
+  .contract h2 { font-size: 1.4rem; }
+  .contract .goal { font-size: 1.35rem; }
+}
+
+/* a group of flat keys with the name on them (emotes) */
+.group.keys { grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 9vh, 120px), 1fr)); gap: 8px; }
+.group.keys .sw .cap { display: none; }
+.group.keys .sw .eng {
+  width: 100%; min-height: 0; justify-content: center; align-items: center; padding: 12px 6px;
+  background: var(--well); color: var(--engrave); border: 1px solid var(--rim); border-radius: 4px;
+  box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo); transition: transform .06s;
+}
+.group.keys .sw:active .eng { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
+.group.keys .sw.flash .eng { background: var(--flash); }
+.group.keys .sw.failed .eng { box-shadow: inset 0 0 0 2px var(--warning); }
+
+/* countermeasures and weapons */
+.arms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cm, .guns { background: var(--well); border-radius: 4px; padding: 8px 12px; display: flex; align-items: baseline; gap: 10px; }
+.cm b, .guns b { font: 700 clamp(1.5rem, 3.2vh, 2.2rem) var(--sans); margin-left: auto; font-variant-numeric: tabular-nums; }
+.cm.caution b { color: var(--caution); }
+.cm.warning b { color: var(--warning); }
+.guns { grid-column: 1 / -1; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- weapons by name, components */
+.wpreset { grid-column: 1 / -1; margin: 0; color: var(--faint); font-size: .9rem; }
+.wlist { grid-column: 1 / -1; }
+.wlist dt { min-width: 0; }
+.wname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--engrave); }
+.wsize, .wcount { flex: none; font-size: .8rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.wsize { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; line-height: 1.35; }
+.wlist dd, .systems dd { flex: none; white-space: nowrap; }
+.wlist .out { opacity: .55; }
+.facts dd.quiet { color: var(--faint); }
+.pips { display: flex; gap: 5px; width: 100%; }
+.pips i { flex: 1; height: 8px; border-radius: 2px; background: var(--seam); }
+.pips i[data-s="2"] { background: var(--on); }
+.pips i[data-s="1"] { background: var(--caution); }
+.pips i[data-s="0"] { background: var(--lamp-off); }
+
+/* ---------------------------------------------------------------- status lights (gear slots, radiation, air) */
+.dot {
+  display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%;
+  background: transparent; box-shadow: inset 0 0 0 2px var(--line);      /* empty: an open ring */
+}
+.dot[data-s="on"] { background: var(--on); box-shadow: 0 0 6px color-mix(in srgb, var(--on) 60%, transparent); }
+.dot[data-s="caution"] { background: var(--caution); box-shadow: 0 0 6px color-mix(in srgb, var(--caution) 50%, transparent); }
+.dot[data-s="warning"] { background: var(--warning); box-shadow: 0 0 6px color-mix(in srgb, var(--warning) 70%, transparent); }
+.dot[data-s="quiet"] { background: var(--line); box-shadow: none; }      /* nothing to report */
+.dot[data-blink] { animation: blink 1s steps(1) infinite; }
+.facts dt { display: flex; align-items: center; gap: 10px; }
+
+/* ---------------------------------------------------------------- gear (on foot) */
+.gear { display: grid; gap: 8px; }
+.gear .facts dd { overflow-wrap: anywhere; }
+.gear .facts dd.none { color: var(--line); }
+.gear .slot-helmet dd { display: grid; justify-items: end; }
+.gear .slot-helmet dd > span { font-weight: 700; }
+.gear .slot-helmet small { font-size: .85rem; color: var(--faint); }
+.gear .slot-helmet small.on { color: var(--on); }
+.gear .slot-helmet small.caution { color: var(--caution); }
+.gear .slot-helmet small.warning { color: var(--warning); font-weight: 700; }
+.ro .air { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: .8rem; color: var(--faint); }
+
+/* ---------------------------------------------------------------- vehicle model */
+.model { margin: 0; display: grid; gap: 6px; }
+.model canvas {
+  width: 100%; aspect-ratio: 4 / 3; max-height: calc(100vh - 150px);
+  background: var(--well); border-radius: 4px; touch-action: none; cursor: grab;
+}
+.model canvas:active { cursor: grabbing; }
+.model figcaption { display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: .85rem; }
+.model figcaption span { color: var(--engrave); }
+
+/* ---------------------------------------------------------------- lamps */
+.hint { margin: 0; color: var(--faint); font-size: .9rem; }
+.annun { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.lamp {
+  font: 700 .9rem var(--mono); letter-spacing: .05em; text-align: center;
+  padding: clamp(10px, 1.8vh, 20px) 4px; border-radius: 3px; background: var(--well); color: var(--lamp-off);
+  border: 1px solid var(--rim);
+}
+.lamp[data-s="on"] { color: var(--on); text-shadow: 0 0 8px color-mix(in srgb, var(--on) 55%, transparent); }
+.lamp[data-s="caution"] { color: var(--on-ink); background: var(--caution); }
+.lamp[data-s="warning"] { color: #fff; background: var(--warning); }
+.lamp[data-blink] { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { filter: brightness(.45); } }
+
+.facts { margin: 0; display: grid; gap: 4px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--seam); }
+.facts dt { color: var(--faint); }
+.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.facts dd.caution { color: var(--caution); }
+.facts dd.warning { color: var(--warning); }
+
+/* ---------------------------------------------------------------- death recap */
+.recapchip {
+  font: 700 .85rem var(--sans); padding: 6px 10px; border-radius: 3px; cursor: pointer;
+  background: var(--well); color: var(--warning); border: 1.5px solid var(--warning);
+}
+.recap {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--gap);
+  background: rgba(8, 10, 12, .72);
+}
+.recap-card {
+  width: min(100%, 34rem); max-height: calc(100vh - 2 * var(--gap)); overflow: auto;
+  background: var(--panel); border-radius: 6px; padding: 20px 22px; display: grid; gap: 12px;
+  border-top: 6px solid var(--warning); box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+}
+.recap[data-kind="down"] .recap-card { border-top-color: var(--caution); }
+.recap-kind { margin: 0; color: var(--warning); font-weight: 700; }
+.recap[data-kind="down"] .recap-kind { color: var(--caution); }
+.recap-card h2 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.15; }
+.recap-detail { margin: 0; font-size: 1.1rem; line-height: 1.4; color: var(--engrave); }
+.recap-where { margin: 0; color: var(--faint); }
+.recap-card h3 { margin: 4px 0 6px; font-size: .9rem; color: var(--faint); font-weight: 400; }
+.recap-line { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.recap-line li { display: grid; grid-template-columns: 3.5em 1fr; gap: 10px; color: var(--engrave); }
+.recap-line li time { color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+.recap-line li.caution span { color: var(--caution); }
+.recap-line li.warning span { color: var(--warning); }
+.recap-after { margin: 0; padding: 8px 10px; background: var(--well); border-radius: 4px; color: var(--engrave); }
+.recap-close {
+  justify-self: end; font: 700 1rem var(--sans); padding: 10px 22px; border-radius: 4px; cursor: pointer;
+  background: var(--well); color: var(--engrave); border: 1px solid var(--rim);
+}
+
+/* ---------------------------------------------------------------- switch panel */
+.switches { display: flex; flex-direction: column; gap: var(--gap); }
+.group {
+  margin: 0; padding: 10px 10px 10px; border: 1.5px solid var(--line); border-radius: 4px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 10vh, 124px), 1fr)); gap: 12px 10px;
+}
+.group legend { padding: 0 8px; color: var(--engrave); font-weight: 700; }
+.sw {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: none; border: 0; padding: 0; cursor: pointer;
+}
+.sw .eng { font: 700 .78rem var(--sans); letter-spacing: .06em; text-transform: uppercase; text-align: center; min-height: 2.2em; display: flex; align-items: flex-end; }
+.sw .cap {
+  width: clamp(72px, 7.4vh, 96px); height: clamp(58px, 6vh, 80px); border-radius: 5px; background: var(--well);
+  border: 1px solid var(--rim); box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo);
+  display: grid; grid-template-rows: 1fr 1fr; padding: 6px; gap: 4px;
+  transition: transform .06s;
+}
+.sw .win { display: grid; place-items: center; border-radius: 2px; font: 700 .78rem var(--mono); letter-spacing: .08em; color: transparent; }
+.sw[data-on="1"] .win.lo { color: var(--on); text-shadow: 0 0 8px color-mix(in srgb, var(--on) 60%, transparent); background: color-mix(in srgb, var(--on) 8%, transparent); }
+.sw[data-armed] .win.hi { color: var(--on-ink); background: var(--caution); }
+.sw.flash .cap { background: var(--flash); }
+.sw:active .cap { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
+.sw.wide { grid-column: span 2; }
+.sw.wide .cap { width: 100%; }
+.sw.danger .cap { border-color: color-mix(in srgb, var(--warning) 35%, var(--rim)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warning) 22%, var(--rim)), inset 0 -3px 0 var(--cap-lo); }
+.sw.failed .win.hi { color: #fff; background: var(--warning); }
+.sw[disabled] { cursor: not-allowed; opacity: .45; }
+
+/* hit: short red border around the whole panel */
+body.hit main::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 6px var(--warning), inset 0 0 60px color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+  margin: 0; padding: 10px 16px; border-radius: 4px;
+  background: var(--well); border: 1px solid var(--line); color: var(--engrave);
+  opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw;
+}
+.toast.show { opacity: 1; }
+.toast.bad { border-color: var(--warning); color: var(--warning); }
+
+/* without telemetry: dim the gauges */
+body.stale :is([data-block="readouts"], [data-block="body"], [data-block="shields"], [data-block="fuel"],
+  [data-block="arms"], [data-block="lamps"], [data-block="facts"], [data-block="model"]) { opacity: .45; }
+
+/* ---------------------------------------------------------------- wide columns (a screen with few columns) */
+@container (min-width: 760px) {
+  .switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
+  .readouts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .ro > b { font-size: clamp(2.6rem, min(9vh, 7cqi), 6.5rem); }
+  .tape .bar { height: clamp(18px, 2.6vh, 30px); }
+  .tape b { font-size: 1.4rem; }
+}
+@container (min-width: 520px) {
+  .sw .cap { width: clamp(76px, 9vh, 116px); height: clamp(60px, 7.2vh, 92px); }
+  .annun .lamp { font-size: 1rem; }
+}
+
+/* ---------------------------------------------------------------- vehicle view on a wide screen: use the height
+   Every column is as tall as the screen and scrolls by itself when it has more (the buttons). The gauges
+   take what their column has left, so the digits grow; the warning lamps grow too. In space only speed
+   and G are left, one above the other. */
+@media (min-width: 1101px) {
+  #view-vehicle.on { grid-template-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
+  #view-vehicle .col { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  #view-vehicle .blk:not(.folded):has(> .readouts) { flex: 1 0 auto; grid-template-rows: auto minmax(0, 1fr); }
+  #view-vehicle .readouts { grid-auto-rows: minmax(88px, 1fr); }
+  #view-vehicle .readouts[data-n="1"], #view-vehicle .readouts[data-n="2"] { grid-template-columns: 1fr; }
+  #view-vehicle .readouts[data-n="4"] { grid-template-columns: 1fr 1fr; }
+  #view-vehicle .ro { container-type: size; grid-template-rows: auto 1fr; }
+  #view-vehicle .ro > b, #view-vehicle .ro small { align-self: center; }
+  #view-vehicle .ro > b { font-size: clamp(2.1rem, min(52cqh, 28cqi), 13rem); line-height: 1; }
+  /* a column with more below than fits: a shadow along the bottom edge */
+  #view-vehicle .col.more::after {
+    content: ""; position: sticky; bottom: calc(-1 * var(--gap)); flex: none; height: 32px;
+    margin: calc(-32px - var(--gap)) calc(-1 * var(--gap)) calc(-1 * var(--gap));
+    background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .6)); pointer-events: none;
+  }
+  /* the warning lamps fill what is left in their column, up to 40 % of the screen; 3 or 4 to a row.
+     The floor of 290px stays above what 4 rows need at the least, so the cap never cuts into them. */
+  #view-vehicle .blk:not(.folded):has(> .annun) {
+    flex: 1 1 auto; max-height: max(40vh, 290px); grid-template-rows: auto minmax(0, 1fr);
+  }
+  #view-vehicle .annun { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); }
+  #view-vehicle .annun .lamp {
+    display: grid; place-items: center; padding: clamp(8px, 1.6vh, 20px) 2px; font-size: .8rem; letter-spacing: .02em;
+  }
+  @container (min-width: 400px) {
+    #view-vehicle .annun { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #view-vehicle .annun .lamp { font-size: .95rem; letter-spacing: .05em; }
+  }
+}
+
+/* ---------------------------------------------------------------- narrow screens (tablet portrait, phone) */
+@media (max-width: 1100px) {
+  .view[data-cols="3"], .view[data-cols="4"] { grid-template-columns: 1fr 1fr; overflow: auto; height: auto; }
+  .view[data-cols="3"] > .col:nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .strip { flex-wrap: wrap; }
+  .screenpick { margin-left: 0; width: 100%; }
+  .screenpick select { flex: 1; }
+  .views { margin-left: 0; width: 100%; }
+  .views button { flex: 1; }
+  .view, .view[data-cols] { grid-template-columns: 1fr; height: auto; }
+  .tape { grid-template-columns: 7.5em 1fr 4em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp[data-blink], .dot[data-blink] { animation: none; }
+  .blk-caret { transition: none; }
+  .tape .bar i, .sw .cap, .toast { transition: none; }
+  .contract .objective.new { animation: none; background: color-mix(in srgb, var(--on) 20%, transparent); }
+}

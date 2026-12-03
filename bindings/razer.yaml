@@ -1,0 +1,188 @@
+# Actions for the Razer: Companion calls POST http://127.0.0.1:8766/key/<action>.
+#
+# Per action:
+#   key:       key combination with the names from actionmaps.xml (e.g. rctrl+lalt+np_8),
+#              sent through the virtual keyboard "SC Bridge Keyboard" (kb1_ in the game)
+#   button:    button 1-56 of the virtual joystick "SC Bridge" (js3 in the game)
+#   hold_ms:   hold this long on a tap (for actions the game wants held)
+#   sequence:  several actions at once, each with delay_ms and/or hold_ms (PANIC)
+#   sc_action: action name in Star Citizen as "actionmap/action" (from cache/sc/actions.tsv).
+#   prefer:    game_key = always send the game's own key (if there is one), no js3 button.
+#              Empty = the game has no action for it; the Razer button does nothing.
+#   label:     text for logs and the dashboard; the game's own English name where there is one.
+#
+# key and button below are only the starting point. bindings.py --apply picks the route per action
+# and writes it to bindings/razer_routes.yaml (that file wins):
+#   - if the action is already on a stick, through the keyboard (one joystick slot per action):
+#     the key the game already has for it, or otherwise an own combination (RCtrl + numpad etc.);
+#   - if the action has a default key, through a button of the virtual joystick (js3), so
+#     your keyboard keeps its key;
+#   - if it has no key, an own combination on the keyboard.
+# You never type the own combinations yourself. The bridge refuses combinations the desktop uses.
+# From 5.0 the bridge first tries to run the action through the game itself (TriggerGameAction).
+
+# Axes of the virtual joystick (the strips). bindings.py binds them to js3 in the game.
+#   invert: set the game's invert option for this axis (only if it is listed here).
+axes:
+  x: {sc_action: "spaceship_movement/v_ifcs_speed_limiter_abs", label: "Left strip: speed limiter"}
+  y: {sc_action: "spaceship_mining/v_mining_throttle", invert: false,
+      label: "Right strip (mining): laser power; the game inverts this axis by default, we do not"}
+  rx: {sc_action: "spaceship_salvage/v_salvage_beam_spacing_abs", label: "Right strip (salvage, scraper head): beam spacing"}
+  z: {sc_action: "", label: "Right strip (salvage, tractor): range; the game has no axis for this"}
+
+actions:
+  # --- Keyboard ---
+  gear: {key: "rctrl+np_1", label: "Landing System (Toggle)", sc_action: "spaceship_movement/v_toggle_landing_system"}
+  lights: {key: "rctrl+np_2", label: "Headlights (Toggle)", sc_action: "lights_controller/v_lights"}
+  doors: {key: "rctrl+np_3", label: "Open/Close Doors (Toggle)", sc_action: "spaceship_general/v_toggle_all_doors"}
+  door_lock: {key: "rctrl+np_4", label: "Lock/Unlock Doors (Toggle)", sc_action: "spaceship_general/v_toggle_all_doorlocks"}
+  vtol: {key: "rctrl+np_5", label: "Toggle VTOL", sc_action: "spaceship_movement/v_vtol_toggle"}
+  decoy: {key: "rctrl+np_6", label: "Decoy - Launch Burst", sc_action: "spaceship_defensive/v_weapon_countermeasure_decoy_launch"}
+  noise: {key: "rctrl+np_7", label: "Noise - Deploy", sc_action: "spaceship_defensive/v_weapon_countermeasure_noise_launch"}
+  power: {key: "rctrl+np_8", label: "Toggle Power - All", sc_action: "spaceship_power/v_power_toggle"}
+  engines: {key: "rctrl+np_9", label: "Toggle Power - Thrusters", sc_action: "spaceship_power/v_power_toggle_thrusters"}
+  shields: {key: "rctrl+np_0", label: "Toggle Power - Shields", sc_action: "spaceship_power/v_power_toggle_shields"}
+  weapons: {key: "rctrl+np_period", label: "Toggle Power - Weapons", sc_action: "spaceship_power/v_power_toggle_weapons"}
+  gsafe: {key: "rctrl+np_divide", label: "G-Force Safety (Toggle)", sc_action: "spaceship_movement/v_ifcs_toggle_gforce_safety"}
+  exit: {key: "rctrl+np_multiply", hold_ms: 1200, label: "Exit Seat", sc_action: "default/pl_exit"}
+  eject: {key: "rctrl+np_subtract", hold_ms: 2000, label: "Eject", sc_action: "seat_general/v_eject"}
+  missile_mode: {key: "rctrl+np_add", label: "Set Missile Operator Mode", sc_action: "seat_general/v_set_missile_mode"}
+  quantum_spool: {key: "rctrl+np_enter", label: "Toggle Quantum Operator Mode", sc_action: "seat_general/v_toggle_quantum_mode"}
+  quantum_start: {key: "rctrl+lalt+np_enter", hold_ms: 1200, label: "Engage Quantum Drive (Hold)", sc_action: "spaceship_quantum/v_toggle_qdrive_engagement"}
+  starmap: {key: "rctrl+lalt+np_1", label: "Map", sc_action: "spaceship_hud/v_starmap"}
+  clear_route: {key: "rctrl+lalt+np_2", label: "Clear Route", sc_action: "mapui/mapui_action_clearroute"}
+  landing_atc: {key: "rctrl+lalt+np_3", label: "Request Landing", sc_action: "spaceship_movement/v_atc_request"}
+  cruise: {key: "rctrl+lalt+np_4", label: "Throttle - Cruise Mode - Toggle", sc_action: "spaceship_movement/v_ifcs_throttle_swap_mode"}
+  prox_assist: {key: "rctrl+lalt+np_5", label: "IFCS - Proximity Assist - Toggle", sc_action: "spaceship_movement/v_ifcs_proximity_assist_toggle"}
+  salvage_mode: {key: "rctrl+lalt+np_6", label: "Set Salvage Operator Mode", sc_action: "seat_general/v_set_salvage_mode"}
+  mining_mode: {key: "rctrl+lalt+np_7", label: "Set Mining Operator Mode", sc_action: "seat_general/v_set_mining_mode"}
+  scan_mode: {key: "rctrl+lalt+np_8", label: "Set Scanning Operator Mode", sc_action: "seat_general/v_set_scan_mode"}
+  refuel_mode: {key: "rctrl+lalt+np_9", label: "Set Refuel Operator Mode", sc_action: "seat_general/v_set_refuel_mode"}
+  guns_mode: {key: "rctrl+lalt+np_0", label: "Set Guns Operator Mode (default in SCM)", sc_action: "seat_general/v_set_guns_mode"}
+  switch_mining_laser: {key: "rctrl+lalt+np_period", label: "Switch Mining Laser (Toggle)", sc_action: "spaceship_mining/v_toggle_mining_laser_type"}
+  laser: {key: "rctrl+lalt+np_divide", label: "Fire Mining Laser (Toggle)", sc_action: "spaceship_mining/v_toggle_mining_laser_fire"}
+  jettison_cargo: {key: "rctrl+lalt+np_multiply", hold_ms: 1500, label: "Jettison Cargo", sc_action: "spaceship_mining/v_jettison_volatile_cargo"}
+  salvage_head_left: {key: "rctrl+lalt+np_subtract", label: "Focus Left Salvage Head", sc_action: "spaceship_salvage/v_salvage_focus_left"}
+  salvage_head_right: {key: "rctrl+lalt+np_add", label: "Focus Right Salvage Head", sc_action: "spaceship_salvage/v_salvage_focus_right"}
+  salvage_modifier: {key: "rctrl+insert", label: "Cycle Focused Salvage Modifiers", sc_action: "spaceship_salvage/v_salvage_cycle_modifiers_focused"}
+  salvage_gimbal: {key: "rctrl+home", label: "Salvage Mode Gimbal (Toggle)", sc_action: "spaceship_salvage/v_salvage_toggle_gimbal_mode"}
+  mining_module1: {key: "rctrl+pgup", label: "Activate Mining Module (Slot 1)", sc_action: "spaceship_mining/v_mining_use_consumable1"}
+  mining_module2: {key: "rctrl+delete", label: "Activate Mining Module (Slot 2)", sc_action: "spaceship_mining/v_mining_use_consumable2"}
+  mining_module3: {key: "rctrl+end", label: "Activate Mining Module (Slot 3)", sc_action: "spaceship_mining/v_mining_use_consumable3"}
+  helmet: {key: "rctrl+pgdn", label: "Toggle Equip Helmet", sc_action: "player/toggleEquipHelmet"}
+  flashlight: {key: "rctrl+lalt+insert", label: "Flashlight (Toggle)", sc_action: "player/toggle_flashlight"}
+  visor_wipe: {key: "rctrl+lalt+home", label: "Wipe Helmet Visor", sc_action: "player/visor_wipe"}
+  mobiglas: {key: "rctrl+lalt+pgup", label: "mobiGlas (Toggle)", sc_action: "spaceship_hud/mobiglas", prefer: game_key}
+
+  # Ground vehicles (GROUND page). The game's own keys: only on that page, where you sit in a vehicle.
+  horn: {key: "space", hold_ms: 400, label: "Horn", sc_action: "vehicle_general/v_horn", prefer: game_key}
+  auto_brake: {key: "c", label: "Toggle Auto Braking On Idle", sc_action: "vehicle_driver/v_mgv_switch_brake_on_idle", prefer: game_key}  # the game's F1: also works on foot (a js3 button did nothing there)
+
+  # AUTO: back to the default operator mode of the master mode you are flying in.
+  # On press the bridge looks at sc_master_mode: SCM -> GUNS, NAV -> QUANTUM.
+  # On foot, in a turret or without a master mode it sends nothing.
+  auto_mode:
+    label: "AUTO: default operator mode (SCM = GUNS, NAV = QUANTUM)"
+    choose:
+      by: sc_master_mode
+      map: {SCM: guns_mode, STEALTH: guns_mode, NAV: quantum_mode}
+
+  # PANIC: hold decoy ~1 s (burst of ~7) and one noise at the same time.
+  panic:
+    label: "PANIC (countermeasures)"
+    sequence:
+      - {action: decoy, hold_ms: 1000}
+      - {action: noise}
+
+  # --- Buttons of the virtual joystick ---
+  holster: {button: 1, label: "Holster Weapon", sc_action: "player/holster"}
+  inventory: {button: 2, label: "Toggle Inventory", sc_action: "player_choice/pc_pit_inventory"}
+  emote: {button: 3, label: "Emotes - PIT Category", sc_action: "player_choice/pc_pit_emotes"}  # opens the PIT wheels on Emotes
+  missile_type: {button: 4, label: "Cycle Next Missile Type", sc_action: "spaceship_missiles/v_weapon_cycle_missile_fwd"}
+  missiles_more: {button: 5, label: "Increase Number of Armed Missiles", sc_action: "spaceship_missiles/v_weapon_increase_max_missiles"}
+  missiles_less: {button: 6, label: "Decrease Number of Armed Missiles", sc_action: "spaceship_missiles/v_weapon_decrease_max_missiles"}
+  missiles_reset: {button: 7, label: "Reset Number of Armed Missiles", sc_action: "spaceship_missiles/v_weapon_reset_max_missiles"}
+  next_hostile: {button: 8, label: "Cycle Lock - Hostiles - Forward", sc_action: "spaceship_targeting_advanced/v_target_cycle_hostile_fwd"}
+  closest_hostile: {button: 9, label: "Cycle Lock - Hostiles - Reset to Closest", sc_action: "spaceship_targeting_advanced/v_target_cycle_hostile_reset"}
+  refuel_request: {button: 10, label: "Refuel request/accept", sc_action: ""}
+  refuel_hose: {button: 11, label: "Refuel hose or boom out/in", sc_action: ""}
+  speed_zero: {button: 12, label: "Speed to 0", sc_action: ""}
+  turret_gimbal: {button: 13, label: "Turret: Gimbal State - Toggle Locked / Unlocked", sc_action: "spaceship_weapons/v_weapon_gimbals_state_toggle"}
+  turret_track_target: {button: 14, label: "Turret: Target Padlock (Toggle)", sc_action: "spaceship_targeting/v_look_ahead_start_target_tracking"}
+  crew_ping: {button: 15, label: "Crew: Activate Ping", sc_action: "spaceship_radar/v_invoke_ping"}
+  turret_next: {button: 16, label: "Next Remote Turret", sc_action: "turret_movement/turret_remote_cycle_next"}
+  turret_prev: {button: 17, label: "Previous Remote Turret", sc_action: "turret_movement/turret_remote_cycle_prev"}
+  turret_recenter: {button: 18, label: "Recenter Turret (Hold)", sc_action: "turret_advanced/turret_recenter"}
+  turret_gyro: {button: 19, label: "Turret Gyro Stabilization (Toggle)", sc_action: "turret_movement/turret_gyromode"}
+  turret_fire_mode: {button: 20, label: "Turret: cycle fire mode", sc_action: ""}
+  target_next: {button: 21, label: "Dial L1: Cycle Lock - All - Forward", sc_action: "spaceship_targeting_advanced/v_target_cycle_all_fwd"}
+  target_prev: {button: 22, label: "Dial L1: Cycle Lock - All - Back", sc_action: "spaceship_targeting_advanced/v_target_cycle_all_back"}
+  target_pin: {button: 23, label: "Pin target (no longer on the Razer: pin = long press on right button 2)", sc_action: ""}
+  zoom_in: {button: 24, label: "Dial L2: Dynamic Zoom In", sc_action: "spaceship_view/v_view_dynamic_zoom_rel_in"}
+  zoom_out: {button: 25, label: "Dial L2: Dynamic Zoom Out", sc_action: "spaceship_view/v_view_dynamic_zoom_rel_out"}
+  zoom_reset: {button: 26, label: "Dial L2: zoom reset", sc_action: ""}
+  shield_front: {button: 27, label: "Dial R1 SCM: Shield raise level front", sc_action: "spaceship_defensive/v_shield_raise_level_forward"}
+  shield_back: {button: 28, label: "Dial R1 SCM: Shield raise level back", sc_action: "spaceship_defensive/v_shield_raise_level_back"}
+  shield_left: {button: 29, label: "Dial R2 SCM: Shield raise level left", sc_action: "spaceship_defensive/v_shield_raise_level_left"}
+  shield_right: {button: 30, label: "Dial R2 SCM: Shield raise level right", sc_action: "spaceship_defensive/v_shield_raise_level_right"}
+  shield_reset: {button: 31, label: "Dial R1/R2 SCM: Shield reset levels", sc_action: "spaceship_defensive/v_shield_reset_level"}
+  scan_plus: {button: 32, label: "Dial R1 NAV/SCAN: Increase Scanning Angle", sc_action: "spaceship_scanning/v_inc_scan_focus_level"}
+  scan_min: {button: 33, label: "Dial R1 NAV/SCAN: Decrease Scanning Angle", sc_action: "spaceship_scanning/v_dec_scan_focus_level"}
+  scan_reset: {button: 34, label: "Dial R1 NAV/SCAN: scan angle reset", sc_action: ""}
+  tractor_rot_plus: {button: 35, label: "Dial R1 salvage: rotate tractor +", sc_action: ""}
+  tractor_rot_min: {button: 36, label: "Dial R1 salvage: rotate tractor -", sc_action: ""}
+  tractor_rot_reset: {button: 37, label: "Dial R1 salvage: reset rotation", sc_action: ""}
+  salvage_aim_plus: {button: 38, label: "Dial R2 salvage: Increase Beam Spacing", sc_action: "spaceship_salvage/v_salvage_increase_beam_spacing"}
+  salvage_aim_min: {button: 39, label: "Dial R2 salvage: Decrease Beam Spacing", sc_action: "spaceship_salvage/v_salvage_decrease_beam_spacing"}
+  salvage_gimbal_lock: {button: 40, label: "Dial R2 salvage: Salvage Mode Gimbal Reset", sc_action: "spaceship_salvage/v_salvage_reset_gimbal"}
+  mining_module_next: {button: 41, label: "Dial R1 mining: next module", sc_action: ""}
+  mining_module_prev: {button: 42, label: "Dial R1 mining: previous module", sc_action: ""}
+  mining_module_activate: {button: 43, label: "Dial R1 mining: activate module", sc_action: ""}
+  scan_radius_plus: {button: 44, label: "Dial R2 mining/SCAN: scan radius +", sc_action: ""}
+  scan_radius_min: {button: 45, label: "Dial R2 mining/SCAN: scan radius -", sc_action: ""}
+  turret_zoom: {button: 46, label: "Turret: Precision Targeting - Toggle", sc_action: "spaceship_view/v_ads_toggle"}
+  radar_ping: {button: 47, label: "Activate Ping (Hold & Release)", sc_action: "spaceship_radar/v_invoke_ping"}
+  scan_target: {button: 48, label: "Activate Scanning (hold)", sc_action: "spaceship_scanning/v_scanning_trigger_scan"}
+  quantum_mode: {button: 49, label: "Set Quantum Operator Mode (default in NAV)", sc_action: "seat_general/v_set_quantum_mode"}
+
+  # --- Emotes (pages EMOTES 1-4). bindings.py picks the route; until then they do nothing. ---
+  emote_cs_forward: {label: "Emote: Forward", sc_action: "player_emotes/emote_cs_forward"}
+  emote_cs_left: {label: "Emote: Left", sc_action: "player_emotes/emote_cs_left"}
+  emote_cs_right: {label: "Emote: Right", sc_action: "player_emotes/emote_cs_right"}
+  emote_cs_stop: {label: "Emote: Stop", sc_action: "player_emotes/emote_cs_stop"}
+  emote_cs_yes: {label: "Emote: Yes", sc_action: "player_emotes/emote_cs_yes"}
+  emote_cs_no: {label: "Emote: No", sc_action: "player_emotes/emote_cs_no"}
+  emote_agree: {label: "Emote: Agree", sc_action: "player_emotes/emote_agree"}
+  emote_angry: {label: "Emote: Angry", sc_action: "player_emotes/emote_angry"}
+  emote_atease: {label: "Emote: At Ease", sc_action: "player_emotes/emote_atease"}
+  emote_attention: {label: "Emote: Attention", sc_action: "player_emotes/emote_attention"}
+  emote_blah: {label: "Emote: Blah", sc_action: "player_emotes/emote_blah"}
+  emote_bored: {label: "Emote: Bored", sc_action: "player_emotes/emote_bored"}
+  emote_bow: {label: "Emote: Bow", sc_action: "player_emotes/emote_bow"}
+  emote_burp: {label: "Emote: Burp", sc_action: "player_emotes/emote_burp"}
+  emote_cheer: {label: "Emote: Cheer", sc_action: "player_emotes/emote_cheer"}
+  emote_chicken: {label: "Emote: Chicken", sc_action: "player_emotes/emote_chicken"}
+  emote_clap: {label: "Emote: Clap", sc_action: "player_emotes/emote_clap"}
+  emote_come: {label: "Emote: Come", sc_action: "player_emotes/emote_come"}
+  emote_cry: {label: "Emote: Cry", sc_action: "player_emotes/emote_cry"}
+  emote_dance: {label: "Emote: Dance", sc_action: "player_emotes/emote_dance"}
+  emote_disagree: {label: "Emote: Disagree", sc_action: "player_emotes/emote_disagree"}
+  emote_failure: {label: "Emote: Failure", sc_action: "player_emotes/emote_failure"}
+  emote_flex: {label: "Emote: Flex", sc_action: "player_emotes/emote_flex"}
+  emote_flirt: {label: "Emote: Flirt", sc_action: "player_emotes/emote_flirt"}
+  emote_gasp: {label: "Emote: Gasp", sc_action: "player_emotes/emote_gasp"}
+  emote_gloat: {label: "Emote: Gloat", sc_action: "player_emotes/emote_gloat"}
+  emote_greet: {label: "Emote: Greet", sc_action: "player_emotes/emote_greet"}
+  emote_laugh: {label: "Emote: Laugh", sc_action: "player_emotes/emote_laugh"}
+  emote_launch: {label: "Emote: Confirm Launch", sc_action: "player_emotes/emote_launch"}
+  emote_point: {label: "Emote: Point", sc_action: "player_emotes/emote_point"}
+  emote_rude: {label: "Emote: Rude", sc_action: "player_emotes/emote_rude"}
+  emote_salute: {label: "Emote: Salute", sc_action: "player_emotes/emote_salute"}
+  emote_sit: {label: "Emote: Sit", sc_action: "player_emotes/emote_sit"}
+  emote_sleep: {label: "Emote: Sleep", sc_action: "player_emotes/emote_sleep"}
+  emote_smell: {label: "Emote: Smell", sc_action: "player_emotes/emote_smell"}
+  emote_taunt: {label: "Emote: Taunt", sc_action: "player_emotes/emote_taunt"}
+  emote_threaten: {label: "Emote: Threaten", sc_action: "player_emotes/emote_threaten"}
+  emote_wait: {label: "Emote: Wait", sc_action: "player_emotes/emote_wait"}
+  emote_wave: {label: "Emote: Wave", sc_action: "player_emotes/emote_wave"}
+  emote_whistle: {label: "Emote: Whistle", sc_action: "player_emotes/emote_whistle"}

@@ -1,0 +1,102 @@
+/* Look "organic": the alien and outsider makers. Plates and keys with uneven rounded corners, a soft
+   glow in the theme's --ink colour, a ring before every title, glowing lamp dots on the keys. Used by
+   Aopoa, Gatac, Banu and Esperia (theme-makers.css); Banu sets --panel-2 for its patchwork plates.
+   Only active while <html data-look="organic">. */
+
+[data-look="organic"] {
+  --r-a: 26px; --r-b: 6px;
+  --panel-2: var(--panel);
+  --glow: color-mix(in srgb, var(--ink) 30%, transparent);
+  --ring: color-mix(in srgb, var(--ink) 24%, transparent);
+  --key: color-mix(in srgb, var(--panel) 84%, var(--ink) 8%);
+  --key-on: color-mix(in srgb, var(--ink) 24%, var(--panel));
+  --led-off: color-mix(in srgb, var(--ink) 16%, var(--panel));
+  --flash: color-mix(in srgb, var(--ink) 34%, var(--panel));
+  --seam: color-mix(in srgb, var(--ink) 16%, var(--panel));
+}
+[data-look="organic"] body { font-size: 16px; }
+
+/* top bar */
+[data-look="organic"] .strip { background: var(--room); border-bottom: 1px solid var(--ring); }
+[data-look="organic"] .craft #craft { font-weight: 500; font-size: 1.3rem; letter-spacing: .03em; }
+[data-look="organic"] :is(.mode, .perfwarn, .recapchip) { border-radius: 14px 3px; }
+[data-look="organic"] .views button { border: 0; background: var(--key); border-radius: 14px 3px; }
+[data-look="organic"] .views button[aria-current="true"] { background: var(--ink); color: var(--room); box-shadow: 0 0 14px var(--glow); }
+[data-look="organic"] .screenpick select { border-radius: 14px 3px; border: 1px solid var(--ring); background: var(--well); }
+
+/* plates with uneven corners and a glow from above */
+[data-look="organic"] .col {
+  border-radius: var(--r-a) var(--r-b) var(--r-a) var(--r-b);
+  background: radial-gradient(120% 45% at 50% 0%, color-mix(in srgb, var(--ink) 10%, transparent), transparent 70%), var(--panel);
+  box-shadow: 0 0 0 1px var(--ring), 0 0 30px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+[data-look="organic"] .col:nth-child(even) {
+  background: radial-gradient(120% 45% at 50% 0%, color-mix(in srgb, var(--ink) 10%, transparent), transparent 70%), var(--panel-2);
+}
+[data-look="organic"] .blk-head { font: 500 .88rem var(--sans); letter-spacing: .06em; color: var(--faint); }
+[data-look="organic"] .blk-title { display: flex; align-items: center; gap: 9px; }
+[data-look="organic"] .blk-title::before {
+  content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink); box-shadow: 0 0 8px var(--glow);
+}
+[data-look="organic"] .blk.folded { background: var(--well); border-radius: 18px 4px; }
+
+/* gauges */
+[data-look="organic"] :is(.ro, .cm, .guns, .faces span, .contract, .model canvas) {
+  border-radius: 18px 4px; background: var(--well); border: 0; box-shadow: inset 0 0 0 1px var(--seam);
+}
+[data-look="organic"] .ro > b { font-weight: 400; text-shadow: 0 0 22px var(--glow); }
+[data-look="organic"] :is(.cm b, .guns b, .tape b) { font-weight: 500; }
+[data-look="organic"] .tape .bar { height: 10px; border-radius: 999px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); }
+[data-look="organic"] .tape .bar i { border-radius: 999px; background: var(--ink); box-shadow: 0 0 10px var(--glow); }
+[data-look="organic"] .tape.caution .bar i { background: var(--caution); }
+[data-look="organic"] .tape.warning .bar i { background: var(--warning); }
+[data-look="organic"] .pips i { border-radius: 999px; }
+
+/* lamps */
+[data-look="organic"] .lamp { border: 0; border-radius: 16px 4px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); }
+[data-look="organic"] .lamp[data-s="on"] { box-shadow: inset 0 0 0 1.5px var(--on), 0 0 12px color-mix(in srgb, var(--on) 30%, transparent); }
+[data-look="organic"] .lamp[data-s="caution"] { box-shadow: 0 0 14px color-mix(in srgb, var(--caution) 45%, transparent); }
+[data-look="organic"] .lamp[data-s="warning"] { box-shadow: 0 0 14px color-mix(in srgb, var(--warning) 55%, transparent); }
+
+[data-look="organic"] .facts div { border-bottom-color: var(--seam); }
+
+/* mission */
+[data-look="organic"] .contract .objective { border-left-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 0 16px 4px 0; }
+[data-look="organic"] .contract .goal strong { color: var(--ink); }
+[data-look="organic"] .contract .steps li { border-radius: 999px; }
+[data-look="organic"] .contract .steps li.done { background: var(--ink); }
+[data-look="organic"] .contract .steps li.now { box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* keys with a glowing lamp dot */
+[data-look="organic"] .group { border: 0; border-radius: 0; padding: 0; gap: 10px; }
+[data-look="organic"] .group legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0 0 2px; color: var(--faint); font-weight: 500; letter-spacing: .04em; }
+[data-look="organic"] .sw {
+  min-height: 70px; justify-content: center; gap: 8px; padding: 8px 6px; background: var(--key);
+  border-radius: 16px 4px; box-shadow: inset 0 0 0 1px var(--seam);
+}
+[data-look="organic"] .sw .cap {
+  order: -1; display: block; width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%;
+  box-shadow: none; background: var(--led-off); transition: none;
+}
+[data-look="organic"] .sw .win { display: none; }
+[data-look="organic"] .sw .eng {
+  min-height: 0; flex-direction: column; align-items: center; color: var(--engrave);
+  font: 500 .82rem/1.1 var(--sans); letter-spacing: .05em;
+}
+[data-look="organic"] .sw[data-on="1"] { background: var(--key-on); box-shadow: inset 0 0 0 1px var(--ink), 0 0 12px var(--glow); }
+[data-look="organic"] .sw[data-on="1"] .cap { background: var(--on); box-shadow: 0 0 10px var(--on); }
+[data-look="organic"] .sw[data-armed] .cap { background: var(--caution); box-shadow: 0 0 10px var(--caution); }
+[data-look="organic"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="organic"] .sw.failed .cap { background: var(--warning); }
+[data-look="organic"] .sw.danger { box-shadow: inset 0 0 0 1.5px var(--warning), 0 0 10px color-mix(in srgb, var(--warning) 30%, transparent); }
+[data-look="organic"] .sw.danger .eng { color: color-mix(in srgb, var(--warning) 75%, #fff); }
+[data-look="organic"] .sw.flash { background: var(--flash); }
+[data-look="organic"] .sw:active { transform: scale(.97); }
+[data-look="organic"] .sw:active .cap { transform: none; }
+[data-look="organic"] .sw.wide .cap { width: 9px; }
+[data-look="organic"] .group.keys .sw { min-height: 52px; }
+[data-look="organic"] .group.keys .sw .eng { width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* recap, messages */
+[data-look="organic"] .recap-card { border-radius: var(--r-a) var(--r-b); }
+[data-look="organic"] :is(.recap-close, .recap-after, .toast) { border-radius: 14px 3px; }

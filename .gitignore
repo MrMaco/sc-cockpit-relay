@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+
+# Your own settings and personal notes
+config.yaml
+system-info.md
+CLAUDE.md
+
+# Made on your machine from your own game installation
+sc.desc
+sc-*.desc
+sc.proto
+sc-*.proto
+*.previous
+*.vorige
+bindings/razer_routes*.yaml
+*.companionconfig
+cache/
+logs/
+
+# Recordings (tests/data keeps its own)
+*.jsonl
+*.jsonl.gz
+!tests/data/*.jsonl.gz
+
+# Scratch
+tools/
+_to_delete/
+*.backup-*
+diagnose.txt
+
+# own vehicle models (models/README.md)
+models/*
+!models/README.md

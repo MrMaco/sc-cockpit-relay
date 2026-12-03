@@ -1,0 +1,86 @@
+/* Look "soft": rounded and calm, like a modern consumer or airline cockpit. Plates with large rounded
+   corners and a soft shadow, a dot in the theme's --ink colour before every title, pill bars, keys with
+   their name on them and a small lamp. Used by Origin, Crusader, Consolidated Outland, MISC and Mirai
+   (theme-makers.css), which also set --num-weight (thin digits for Origin). Light themes work too.
+   Only active while <html data-look="soft">. */
+
+[data-look="soft"] {
+  --r-plate: 18px; --r-tile: 12px; --r-key: 12px;
+  --num-weight: 600;
+  --ink-on: var(--room);                       /* letters on an ink field */
+  --key: color-mix(in srgb, var(--panel) 86%, var(--engrave) 7%);
+  --key-on: color-mix(in srgb, var(--ink) 22%, var(--panel));
+  --led-off: color-mix(in srgb, var(--engrave) 16%, var(--panel));
+  --flash: color-mix(in srgb, var(--ink) 30%, var(--panel));
+  --shadow: 0 10px 28px rgba(0, 0, 0, .28);
+}
+[data-look="soft"] body { font-size: 16px; }
+
+/* top bar: a segmented control for the views */
+[data-look="soft"] .strip { background: var(--panel); border-bottom: 1px solid var(--seam); }
+[data-look="soft"] .craft #craft { font-weight: 600; font-size: 1.25rem; }
+[data-look="soft"] :is(.mode, .perfwarn, .recapchip) { border-radius: 999px; padding-inline: 12px; }
+[data-look="soft"] .views { background: var(--well); border-radius: 999px; padding: 4px; gap: 2px; }
+[data-look="soft"] .views button { border: 0; background: none; border-radius: 999px; padding: 7px 16px; }
+[data-look="soft"] .views button[aria-current="true"] { background: var(--ink); color: var(--ink-on); box-shadow: none; }
+[data-look="soft"] .screenpick select { border-radius: 999px; border: 1px solid var(--seam); background: var(--well); padding-inline: 14px; }
+
+/* rounded plates */
+[data-look="soft"] .col { border-radius: var(--r-plate); background: var(--panel); box-shadow: var(--shadow); }
+[data-look="soft"] .blk-head { font: 600 .9rem var(--sans); letter-spacing: .01em; }
+[data-look="soft"] .blk-title { display: flex; align-items: center; gap: 8px; }
+[data-look="soft"] .blk-title::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+[data-look="soft"] .blk.folded { background: var(--well); border-radius: var(--r-tile); }
+
+/* gauges */
+[data-look="soft"] :is(.ro, .cm, .guns, .faces span, .contract, .model canvas) { border-radius: var(--r-tile); background: var(--well); border: 0; }
+[data-look="soft"] .ro > b { font-weight: var(--num-weight); letter-spacing: -.02em; }
+[data-look="soft"] :is(.cm b, .guns b, .tape b) { font-weight: var(--num-weight); }
+[data-look="soft"] .tape .bar { border-radius: 999px; background: var(--well); }
+[data-look="soft"] .tape .bar i { border-radius: 999px; background: var(--ink); }
+[data-look="soft"] .tape.caution .bar i { background: var(--caution); }
+[data-look="soft"] .tape.warning .bar i { background: var(--warning); }
+[data-look="soft"] .pips i { border-radius: 999px; }
+
+/* lamps */
+[data-look="soft"] .lamp { border: 0; border-radius: 10px; background: var(--well); }
+[data-look="soft"] .lamp[data-s="on"] { box-shadow: inset 0 0 0 1.5px var(--on); }
+
+/* mission */
+[data-look="soft"] .contract .objective { border-left-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 0 10px 10px 0; }
+[data-look="soft"] .contract .goal strong { color: var(--ink); }
+[data-look="soft"] .contract .steps li { border-radius: 999px; }
+[data-look="soft"] .contract .steps li.done { background: var(--ink); }
+[data-look="soft"] .contract .steps li.now { box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* keys with their name and a small lamp */
+[data-look="soft"] .group { border: 0; border-radius: 0; padding: 0; gap: 10px; }
+[data-look="soft"] .group legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0 0 2px; color: var(--faint); font-weight: 600; }
+[data-look="soft"] .sw { min-height: 68px; justify-content: center; gap: 8px; padding: 8px 6px; background: var(--key); border-radius: var(--r-key); }
+[data-look="soft"] .sw .cap {
+  order: -1; display: block; width: 18px; height: 5px; padding: 0; border: 0; border-radius: 999px;
+  box-shadow: none; background: var(--led-off); transition: none;
+}
+[data-look="soft"] .sw .win { display: none; }
+[data-look="soft"] .sw .eng {
+  min-height: 0; flex-direction: column; align-items: center; color: var(--engrave);
+  font: 600 .8rem/1.1 var(--sans); letter-spacing: .03em;
+}
+[data-look="soft"] .sw[data-on="1"] { background: var(--key-on); }
+[data-look="soft"] .sw[data-on="1"] .cap { background: var(--on); box-shadow: 0 0 8px color-mix(in srgb, var(--on) 60%, transparent); }
+[data-look="soft"] .sw[data-armed] .cap { background: var(--caution); }
+[data-look="soft"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="soft"] .sw.failed .cap { background: var(--warning); }
+[data-look="soft"] .sw.danger { box-shadow: inset 0 0 0 1.5px var(--warning); }
+[data-look="soft"] .sw.danger .eng { color: var(--warning); }
+[data-look="soft"] .sw.flash { background: var(--flash); }
+[data-look="soft"] .sw:active { transform: scale(.97); }
+[data-look="soft"] .sw:active .cap { transform: none; }
+[data-look="soft"] .sw.wide .cap { width: 18px; }
+[data-look="soft"] .group.keys .sw { min-height: 52px; }
+[data-look="soft"] .group.keys .sw .eng { width: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* recap, messages */
+[data-look="soft"] .recap-card { border-radius: var(--r-plate); }
+[data-look="soft"] :is(.recap-close, .toast) { border-radius: 999px; border: 0; }
+[data-look="soft"] .recap-after { border-radius: var(--r-tile); }

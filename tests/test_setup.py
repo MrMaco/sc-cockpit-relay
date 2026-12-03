@@ -1,0 +1,467 @@
+import json
+import os
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from bridge import config, setup
+from conftest import ROOT
+
+GAME_ROOT = "drive_c/Program Files/Roberts Space Industries/StarCitizen"
+
+
+def make_game(prefix: Path, channels=("LIVE", "PTU"), usercfg=("LIVE",)) -> Path:
+    root = prefix / GAME_ROOT
+    for ch in channels:
+        (root / ch / "Bin64").mkdir(parents=True)
+        (root / ch / "Bin64" / "StarCitizen.exe").write_bytes(b"MZ")
+        (root / ch / "build_manifest.id").write_text(
+            json.dumps({"Data": {"Branch": f"sc-alpha-{ch.lower()}", "RequestedP4ChangeNum": "123"}}))
+        if ch in usercfg:
+            (root / ch / "user.cfg").write_text("grpc.client.server.enabled = 1\nserver.game.telemetry.enabled = 1\n")
+    return root
+
+
+@pytest.fixture
+def env(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "config.example.yaml").write_text((ROOT / "config.example.yaml").read_text())
+    prefix = tmp_path / "home" / "Games" / "star-citizen"
+    root = make_game(prefix)
+    cfg = project / "config.yaml"
+    cfg.write_text((ROOT / "config.example.yaml").read_text().replace(
+        "wine_prefix: ~/Games/star-citizen", f"wine_prefix: {prefix}"))
+    s = setup.Setup(cfg_path=cfg, project=project, home=tmp_path / "home", proc=tmp_path / "noproc")
+    s.distro = "arch"
+    return {"setup": s, "project": project, "prefix": prefix, "root": root, "cfg": cfg, "tmp": tmp_path}
+
+
+# ------------------------------------------------------------------ config.yaml, line by line
+def test_set_lines_keeps_comments_and_other_lines():
+    lines = ["# top\n", "channel: LIVE    # game channel\n", "paths:\n", "  wine_prefix: ~/x  # where\n",
+             "  fields: fields.yaml\n", "telemetry:\n", "  address: 127.0.0.1:2942\n"]
+    out = setup.set_lines(lines, ("channel",), "PTU")
+    assert out[1] == "channel: PTU    # game channel\n"
+    out = setup.set_lines(out, ("paths", "wine_prefix"), '"/a b/c"')
+    assert out[3] == '  wine_prefix: "/a b/c"  # where\n'
+    assert out[0] == lines[0] and out[4:] == lines[4:]
+
+
+def test_set_lines_adds_missing_keys():
+    out = setup.set_lines(["paths:\n", "    fields: f.yaml\n"], ("paths", "wine_prefix"), "~/p")
+    assert out == ["paths:\n", "    wine_prefix: ~/p\n", "    fields: f.yaml\n"]
+    out = setup.set_lines(["log:\n", "  level: INFO"], ("channel",), "PTU")
+    assert out == ["log:\n", "  level: INFO\n", "channel: PTU\n"]
+    out = setup.set_lines([], ("paths", "wine_prefix"), "~/p")
+    assert out == ["paths:\n", "  wine_prefix: ~/p\n"]
+
+
+def test_edit_config_makes_the_file_from_the_example(tmp_path):
+    example = tmp_path / "config.example.yaml"
+    example.write_text("# example\nchannel: LIVE  # c\n")
+    target = tmp_path / "config.yaml"
+    setup.edit_config(target, ("channel",), "PTU", example)
+    assert target.read_text() == "# example\nchannel: PTU  # c\n"
+
+
+def test_edit_config_handles_quoted_values(tmp_path):
+    target = tmp_path / "config.yaml"
+    target.write_text('paths:\n  wine_prefix: "~/a#b"  # quoted hash\n')
+    setup.edit_config(target, ("paths", "wine_prefix"), "/new place")
+    assert target.read_text() == 'paths:\n  wine_prefix: "/new place"  # quoted hash\n'
+
+
+def test_edit_config_writes_nothing_when_it_cannot_read_back(tmp_path):
+    target = tmp_path / "config.yaml"
+    original = "paths: {wine_prefix: ~/x}   # inline mapping\n"
+    target.write_text(original)
+    with pytest.raises(setup.SetupError):
+        setup.edit_config(target, ("paths", "wine_prefix"), "/new")
+    assert target.read_text() == original
+
+
+# ------------------------------------------------------------------ game folders
+def test_channels_versions_and_user_cfg(env):
+    s = env["setup"]
+    st = s.status()
+    chans = {c["name"]: c for c in st["game"]["channels"]}
+    assert list(chans) == ["LIVE", "PTU"]
+    assert chans["LIVE"]["version"] == "sc-alpha-live, build 123"
+    assert chans["LIVE"]["usercfg"] == {"ok": True, "exists": True, "missing": []}
+    assert chans["PTU"]["usercfg"]["exists"] is False and not chans["PTU"]["usercfg"]["ok"]
+    assert chans["LIVE"]["actionmaps"] is False
+
+
+def test_schema_state_per_channel(env):
+    s, project, root = env["setup"], env["project"], env["root"]
+    live = project / "sc.desc"
+    live.write_bytes(b"...rpc TriggerGameAction...")
+    old = time.time() - 3600
+    os.utime(live, (old, old))
+    chans = {c["name"]: c for c in s.status()["game"]["channels"]}
+    assert chans["LIVE"]["schema"]["exists"] and chans["LIVE"]["schema"]["stale"]   # exe is newer
+    assert chans["LIVE"]["schema"]["actions"] is True
+    ptu = chans["PTU"]["schema"]
+    assert ptu["file"] == "sc-PTU.desc" and not ptu["exists"] and ptu["fallback"]
+    (project / "sc-PTU.desc").write_bytes(b"no actions")
+    ptu = {c["name"]: c for c in s.status()["game"]["channels"]}["PTU"]["schema"]
+    assert ptu["exists"] and not ptu["stale"] and not ptu["fallback"] and ptu["actions"] is False
+
+
+def test_set_channel(env):
+    s, cfg = env["setup"], env["cfg"]
+    assert s.set_channel("ptu") == "PTU"
+    assert config.load(cfg)["channel"] == "PTU"
+    assert "channel: PTU" in cfg.read_text() and "# Game channel" in cfg.read_text()
+    with pytest.raises(setup.SetupError):
+        s.set_channel("../etc")
+    with pytest.raises(setup.SetupError):
+        s.set_channel("NOPE")
+    assert s.set_channel("EPTU") == "EPTU"          # known channel, even when not installed (yet)
+
+
+def test_set_prefix(env, tmp_path):
+    s = env["setup"]
+    other = env["tmp"] / "home" / "other-prefix"
+    make_game(other, channels=("LIVE",))
+    assert s.set_prefix(str(other)) == "~/other-prefix"
+    assert config.load(env["cfg"])["paths"]["wine_prefix"] == "~/other-prefix"
+    with pytest.raises(setup.SetupError):
+        s.set_prefix(str(tmp_path))                 # no Star Citizen there
+
+
+def test_fix_user_cfg_with_backup_and_crlf(env):
+    s, root = env["setup"], env["root"]
+    ptu = root / "PTU" / "user.cfg"
+    ptu.write_bytes(b"r_displayInfo = 0\r\ngrpc.client.server.enabled = 0\r\n")
+    msg = s.fix_user_cfg("PTU")
+    assert "PTU" in msg and "Backup" in msg
+    assert ptu.read_bytes() == (b"r_displayInfo = 0\r\ngrpc.client.server.enabled = 1\r\n"
+                                b"server.game.telemetry.enabled = 1\r\n")
+    assert len(list(ptu.parent.glob("user.cfg.backup-*"))) == 1
+    s.fix_user_cfg("PTU")
+    assert ptu.read_bytes().count(b"server.game.telemetry.enabled") == 1
+    assert setup.user_cfg_state(root / "PTU")["ok"]
+    with pytest.raises(setup.SetupError):
+        s.fix_user_cfg("EPTU")
+
+
+# ------------------------------------------------------------------ search
+def test_find_installs_walks_wisely(tmp_path):
+    home = tmp_path / "home"
+    make_game(home / "Games" / "star-citizen", channels=("LIVE", "PTU"))
+    make_game(home / ".local/share/Steam/steamapps/compatdata/123/pfx", channels=("LIVE",))
+    make_game(home / ".cache/old/prefix")                                 # caches are skipped
+    (home / "Games" / "other" / "drive_c").mkdir(parents=True)            # a prefix without the game
+    found, complete = setup.find_installs([(home, 9)], GAME_ROOT)
+    assert complete
+    got = {Path(f["prefix"]).relative_to(home).as_posix(): f["channels"] for f in found}
+    assert got == {"Games/star-citizen": ["LIVE", "PTU"], ".local/share/Steam/steamapps/compatdata/123/pfx": ["LIVE"]}
+
+
+def test_find_installs_stops_on_time(tmp_path):
+    make_game(tmp_path / "a")
+    ticks = iter(range(0, 1000, 10))
+    found, complete = setup.find_installs([(tmp_path, 9)], GAME_ROOT, budget_s=5, clock=lambda: next(ticks))
+    assert not complete
+
+
+# ------------------------------------------------------------------ processes and small readers
+def fake_proc(tmp_path, cmdlines: dict[int, list[str]]) -> Path:
+    proc = tmp_path / "proc"
+    for pid, argv in cmdlines.items():
+        (proc / str(pid)).mkdir(parents=True)
+        (proc / str(pid) / "cmdline").write_bytes(b"\0".join(a.encode() for a in argv) + b"\0")
+    (proc / "self").mkdir()
+    return proc
+
+
+def test_processes_bridge_and_game(tmp_path):
+    proc = fake_proc(tmp_path, {
+        10: ["/home/u/p/.venv/bin/python", "-m", "bridge"],
+        11: ["/home/u/p/.venv/bin/python", "-m", "bridge.setup"],
+        12: ["C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU\\Bin64\\StarCitizen.exe", "-no_login_dialog"],
+        13: ["C:\\Program Files\\Roberts Space Industries\\RSI Launcher\\RSI Launcher.exe"],
+    })
+    procs = setup.processes(proc)
+    assert setup.bridge_pids(procs) == [10]
+    assert setup.game_processes(procs) == {"game": True, "launcher": True, "channel": "PTU"}
+
+
+def test_parse_show_distro_and_joysticks(tmp_path):
+    assert setup.parse_show("LoadState=loaded\nActiveState=active\nbad line\n") == {
+        "LoadState": "loaded", "ActiveState": "active"}
+    osr = tmp_path / "os-release"
+    osr.write_text('NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n')
+    assert setup.distro(osr) == "arch"
+    osr.write_text('ID=ubuntu\nID_LIKE=debian\n')
+    assert setup.distro(osr) == "debian"
+    dev = tmp_path / "devices"
+    dev.write_text('N: Name="Thrustmaster T.16000M"\nH: Handlers=event12 js0\n\n'
+                   'N: Name="SC Bridge"\nH: Handlers=event20 js3\n\n'
+                   'N: Name="Some Keyboard"\nH: Handlers=sysrq kbd event3\n')
+    sticks = setup.joysticks(dev, tmp_path)
+    assert [s["name"] for s in sticks] == ["Thrustmaster T.16000M"] and sticks[0]["readable"] is False
+
+
+def test_software_shows_pacman_commands(env):
+    s = env["setup"]
+    s.which = lambda name: None
+    items = {i["id"]: i for i in s.software(s.cfg(), companion_up=False)}
+    assert items["kscreen"]["fix"] == "sudo pacman -S --needed kscreen"
+    assert items["kconfig"]["fix"] == "sudo pacman -S --needed kconfig"
+    assert items["lug"]["fix"] == "paru -S lug-helper"
+    assert items["browser"]["fix"] == "sudo pacman -S --needed firefox"
+    assert items["companion"]["link"].startswith("https://bitfocus.io")
+    assert items["venv"]["fix"].endswith("requirements.txt")
+    s.distro = "fedora"
+    items = {i["id"]: i for i in s.software(s.cfg(), companion_up=True)}
+    assert items["kscreen"]["fix"] is None and "kscreen" in items["kscreen"]["hint"]
+    assert items["lug"]["hint"] == "Install lug-helper with your package manager."
+    assert items["companion"]["ok"]
+
+
+def test_service_status_from_systemctl(env):
+    s = env["setup"]
+    s.which = lambda name: "/usr/bin/" + name
+
+    class Res:
+        stdout = ("LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=4242\n"
+                  f"ActiveEnterTimestamp=Wed 2026-12-02 22:00:00 CET\nMemoryCurrent=83886080\n"
+                  f"WorkingDirectory={env['project']}\n")
+
+    s.run = lambda *a, **k: Res()
+    svc = s.service()
+    assert svc["installed"] and svc["enabled"] and svc["state"] == "active" and svc["pid"] == 4242
+    assert svc["memory_mb"] == 80 and svc["this_project"]
+    Res.stdout = "LoadState=not-found\nActiveState=inactive\nUnitFileState=\nMainPID=0\nMemoryCurrent=[not set]\n"
+    svc = s.service()
+    assert not svc["installed"] and svc["pid"] is None and svc["memory_mb"] is None
+
+
+def test_report_text(env):
+    text = setup.report(env["setup"].status())
+    assert "Star Citizen" in text and "LIVE" in text and "Software" in text
+
+
+# ------------------------------------------------------------------ jobs
+def test_jobs_one_at_a_time(tmp_path):
+    jobs = setup.Jobs()
+    jobs.run("sleepy", ["sh", "-c", "echo hello; sleep 0.3; echo done"], tmp_path)
+    with pytest.raises(setup.Busy):
+        jobs.run("second", ["true"], tmp_path)
+    for _ in range(50):
+        if not jobs.state()["running"]:
+            break
+        time.sleep(0.05)
+    st = jobs.state()
+    assert st["rc"] == 0 and st["output"][1:] == ["hello", "done"]
+    jobs.call("fn", lambda log: (log("x"), [1, 2])[1])
+    for _ in range(50):
+        if not jobs.state()["running"]:
+            break
+        time.sleep(0.05)
+    assert jobs.state()["result"] == [1, 2] and jobs.state()["output"] == ["x"]
+
+
+def test_window_command_prefers_an_app_window(tmp_path):
+    have = {"firefox": "/usr/bin/firefox", "chromium": "/usr/bin/chromium"}
+    cmd = setup.window_command("http://127.0.0.1:8767/", tmp_path, which=have.get)
+    assert cmd[0] == "/usr/bin/chromium" and "--app=http://127.0.0.1:8767/" in cmd
+    del have["chromium"]
+    cmd = setup.window_command("http://127.0.0.1:8767/", tmp_path, which=have.get)
+    assert cmd[0] == "/usr/bin/firefox" and "--profile" in cmd
+    assert setup.window_command("u", tmp_path, which=lambda n: None) is None
+
+
+# ------------------------------------------------------------------ the server
+@pytest.fixture
+def server(env):
+    srv = setup.Server(env["setup"], 0, ROOT / "dash")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(srv, path, body=None, headers=None):
+    port = srv.server_address[1]
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="POST" if data else "GET")
+    if data:
+        req.add_header("Content-Type", "application/json")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.headers, r.read()
+    except urllib.error.HTTPError as err:
+        return err.code, err.headers, err.read()
+
+
+def test_server_page_has_token_and_strict_headers(server):
+    code, headers, body = call(server, "/")
+    assert code == 200 and server.token.encode() in body and b"__SETUP_TOKEN__" not in body
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert call(server, "/setup.css")[0] == 200
+    assert call(server, "/index.html")[0] == 404            # only the files of the setup page
+    assert call(server, "/../config.yaml")[0] == 404
+    code, _, body = call(server, "/api/status")
+    assert code == 200 and json.loads(body)["app"] == setup.APP
+
+
+def test_server_refuses_without_token_host_or_origin(server, env):
+    tok = {"X-Setup-Token": server.token}
+    assert call(server, "/api/channel", {"channel": "PTU"})[0] == 403
+    assert call(server, "/api/channel", {"channel": "PTU"}, {**tok, "Origin": "http://evil.example"})[0] == 403
+    assert call(server, "/api/status", None, {"Host": "evil.example:8767"})[0] == 403
+    assert config.load(env["cfg"])["channel"] == "LIVE"
+    code, _, body = call(server, "/api/channel", {"channel": "PTU"}, tok)
+    assert code == 200 and json.loads(body)["channel"] == "PTU"
+    assert config.load(env["cfg"])["channel"] == "PTU"
+    code, _, body = call(server, "/api/channel", {"channel": "x/y"}, tok)
+    assert code == 400 and "not a channel" in json.loads(body)["error"]
+    assert call(server, "/api/service/explode", {}, tok)[0] == 400
+
+
+def test_the_bridge_does_not_serve_the_setup_page():
+    from bridge import dash
+
+    assert dash.static_file("setup.html") is None and dash.static_file("setup.js") is None
+    assert dash.static_file("index.html") is not None
+
+
+def test_fix_user_cfg_adds_the_action_line_for_5_0(env):
+    s, root = env["setup"], env["root"]
+    (root / "PTU" / "build_manifest.id").write_text(json.dumps({"Data": {"Branch": "sc-alpha-5.0.0"}}))
+    s.fix_user_cfg("PTU")
+    text = (root / "PTU" / "user.cfg").read_text()
+    assert "server.game.telemetry.trigger.actions.enabled = 1" in text
+    assert "server.game.telemetry.trigger" not in (root / "LIVE" / "user.cfg").read_text()
+
+
+def test_channel_reports_what_game_log_says(env):
+    s, root = env["setup"], env["root"]
+    (root / "PTU" / "Game.log").write_text(
+        '<t> BackupNameAttachment=" Build(13340069) 02 Dec 26"\n<t> [Notice] <GRPC Server> No services configured\n')
+    chans = {c["name"]: c for c in s.status()["game"]["channels"]}
+    assert chans["PTU"]["gamelog"]["state"] == "off" and chans["PTU"]["gamelog"]["build"] == "13340069"
+    assert chans["LIVE"]["gamelog"]["state"] == "none"
+    assert "NOT started" in setup.report(s.status())
+
+
+def test_status_says_when_the_code_changed_under_the_window(env, server):
+    bridge_dir = env["project"] / "bridge"
+    bridge_dir.mkdir()
+    (bridge_dir / "x.py").write_text("")
+    server.code = setup.code_id(env["project"])
+    assert json.loads(call(server, "/api/status")[2])["outdated"] is False
+    later = time.time() + 5
+    os.utime(bridge_dir / "x.py", (later, later))
+    assert json.loads(call(server, "/api/status")[2])["outdated"] is True
+
+
+# ------------------------------------------------------------------ tablet and phone
+IP_JSON = json.dumps([
+    {"ifname": "enp5s0", "addr_info": [{"local": "192.168.1.23", "prefixlen": 24}]},
+    {"ifname": "docker0", "addr_info": [{"local": "172.17.0.1", "prefixlen": 16}]},
+    {"ifname": "tailscale0", "addr_info": [{"local": "100.101.2.3", "prefixlen": 32}]},
+])
+
+
+class FakeRun:
+    def __init__(self, active=()):
+        self.active = set(active)
+
+    def __call__(self, argv, **_kw):
+        class R:
+            stdout = ""
+        if argv[:2] == ["ip", "-j"]:
+            R.stdout = IP_JSON
+        elif argv[:2] == ["systemctl", "is-active"]:
+            R.stdout = "active\n" if argv[2] in self.active else "inactive\n"
+        return R()
+
+
+def test_lan_addresses_and_firewall_command():
+    addrs = setup.lan_addresses(FakeRun())
+    assert addrs == [{"iface": "enp5s0", "ip": "192.168.1.23", "prefix": 24}]
+    fw = setup.firewall(FakeRun({"ufw"}), 8768, addrs)
+    assert fw["name"] == "ufw" and "from 192.168.1.0/24 to any port 8768 proto tcp" in fw["command"]
+    assert setup.firewall(FakeRun({"firewalld"}), 8768, addrs)["command"].startswith("sudo firewall-cmd")
+    assert setup.firewall(FakeRun(), 8768, addrs) == {"name": None, "command": None}
+
+
+def test_remote_switch_pair_and_remove(env, server):
+    s = env["setup"]
+    s.run = FakeRun({"ufw"})
+    tok = {"X-Setup-Token": server.token}
+    st = s.remote(s.cfg(), None)
+    assert st["enabled"] is False and st["firewall"]["command"] is None and st["devices"] == []
+    code, _, body = call(server, "/api/remote/pair", {}, tok)
+    assert code == 400 and "first" in json.loads(body)["error"]             # off: no codes
+    code, _, body = call(server, "/api/remote/enable", {"on": True}, tok)
+    assert code == 200 and config.load(env["cfg"])["remote"]["enabled"] is True
+    text = env["cfg"].read_text()
+    assert "remote:\n  enabled: true\n" in text and "channel: LIVE" in text    # only that line added
+    code, _, body = call(server, "/api/remote/pair", {}, tok)
+    pin = json.loads(body)["pin"]
+    assert code == 200 and len(pin) == 6 and pin.isdigit()
+    store = s.remote_store()
+    assert store.pairing()["active"]
+    device, _ = store.pair(pin, "Tablet")
+    st = s.remote(s.cfg(), {"remote": {"listening": True}})
+    assert st["listening"] and st["addresses"][0]["url"] == "http://192.168.1.23:8768"
+    assert [d["name"] for d in st["devices"]] == ["Tablet"] and "hash" not in st["devices"][0]
+    assert call(server, "/api/remote/remove", {"id": "nope"}, tok)[0] == 400
+    assert call(server, "/api/remote/remove", {"id": device["id"]}, tok)[0] == 200
+    assert store.devices() == []
+    assert call(server, "/api/remote/enable", {"on": False}, tok)[0] == 200
+    assert config.load(env["cfg"])["remote"]["enabled"] is False
+
+
+def test_blackbox_files_and_save_without_bridge(env, server):
+    s = env["setup"]
+    assert s.blackbox_files() == []
+    folder = s.path("logs/blackbox")
+    folder.mkdir(parents=True)
+    (folder / "2026-12-03 08-31-12 collision.jsonl.gz").write_bytes(b"x" * 3000)
+    assert s.blackbox_files() == [{"name": "2026-12-03 08-31-12 collision.jsonl.gz", "kb": 2}]
+    code, _, body = call(server, "/api/blackbox", {}, {"X-Setup-Token": server.token})
+    assert code == 400 and "not running" in json.loads(body)["error"]
+
+
+def test_panel_actions(env, server, monkeypatch):
+    s = env["setup"]
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd[-1])
+        out = {"--show": "Panel shown.", "--hide": "Panel hidden.", "--stop": "Panel closed."}[cmd[-1]]
+        return subprocess.CompletedProcess(cmd, 0, stdout=out + "\n", stderr="")
+
+    s.run = run
+    assert s.panel_action("hide") == {"message": "Panel hidden."}
+    assert s.panel_action("open") == {"message": "Panel shown."}
+    assert s.panel_action("close") == {"message": "Panel closed."}
+    assert calls == ["--hide", "--show", "--stop"]
+    with pytest.raises(setup.SetupError):
+        s.panel_action("explode")
+
+    s.run = lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 1, stdout="", stderr="Could not reach KWin to hide or show the panel (KDE Plasma only).\n")
+    with pytest.raises(setup.SetupError, match="KWin"):
+        s.panel_action("hide")
+
+    from bridge import panel
+    monkeypatch.setattr(panel, "running", lambda: True)
+    assert s.panel_state() == {"running": True}
+    code, _, body = call(server, "/api/panel", {"op": "nope"}, {"X-Setup-Token": server.token})
+    assert code == 400
+    assert call(server, "/api/panel", {"op": "hide"}, {})[0] == 403          # no token

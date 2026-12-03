@@ -1,0 +1,387 @@
+"""Extract Star Citizen's default key profile and English texts from Data.p4k (read-only).
+
+  python -m bridge.scdata                 # game folder from config.yaml, writes to cache/sc/
+  python -m bridge.scdata --game-dir DIR  # another LIVE/PTU folder
+  python -m bridge.scdata --list config   # shows which files in Data.p4k look like 'config'
+
+What it makes (in cache/sc/, not in git):
+  defaultProfile.xml   all actions with their default bindings (converted from binary CryXmlB)
+  global.ini           English texts (labels of the actions)
+  actions.tsv          per action: actionmap, name, English name, keyboard, joystick, mouse
+
+Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
+Nothing is written to the game folder. Run this again after every patch.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import config
+
+PROFILE_SUFFIX = "libs/config/defaultprofile.xml"
+INI_SUFFIX = "localization/english/global.ini"
+DEVICES = ("keyboard", "mouse", "joystick", "gamepad")
+
+
+class ScDataError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- reading Data.p4k (zip)
+@dataclass
+class Entry:
+    name: str
+    method: int
+    csize: int
+    usize: int
+    offset: int          # start of the local file header
+    flags: int
+    extra_ids: tuple[int, ...]
+
+
+def _zstd(data: bytes) -> bytes:
+    try:
+        from compression import zstd  # Python 3.14 and newer
+        return zstd.decompress(data)
+    except ImportError:
+        pass
+    try:
+        import zstandard
+    except ImportError as err:
+        raise ScDataError("No zstd available: use Python 3.14 or install 'zstandard' (pip install zstandard).") from err
+    reader = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(data), read_across_frames=True)
+    return reader.read()
+
+
+class P4K:
+    """Minimal reader for Data.p4k: only the directory and single files."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.fh = open(self.path, "rb")
+        self.entries = self._read_directory()
+
+    def close(self):
+        self.fh.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _read_at(self, offset: int, size: int) -> bytes:
+        self.fh.seek(offset)
+        data = self.fh.read(size)
+        if len(data) != size:
+            raise ScDataError(f"Unexpected end of {self.path.name} at position {offset}.")
+        return data
+
+    def _locate_directory(self) -> tuple[int, int, int]:
+        size = self.path.stat().st_size
+        tail_len = min(size, 65536 + 22)
+        tail = self._read_at(size - tail_len, tail_len)
+        pos = tail.rfind(b"PK\x05\x06")
+        if pos < 0:
+            raise ScDataError(f"{self.path.name} does not look like a zip archive (no end of central directory found).")
+        eocd = size - tail_len + pos
+        _, _, _, _, count, cd_size, cd_offset, _ = struct.unpack_from("<4sHHHHIIH", tail, pos)
+        if count == 0xFFFF or cd_size == 0xFFFFFFFF or cd_offset == 0xFFFFFFFF:
+            loc = self._read_at(eocd - 20, 20)
+            if loc[:4] != b"PK\x06\x07":
+                raise ScDataError("ZIP64 locator is missing.")
+            (z64_offset,) = struct.unpack_from("<Q", loc, 8)
+            rec = self._read_at(z64_offset, 56)
+            if rec[:4] != b"PK\x06\x06":
+                raise ScDataError("ZIP64 end of central directory is missing.")
+            count, cd_size, cd_offset = struct.unpack_from("<QQQ", rec, 32)
+        return count, cd_size, cd_offset
+
+    def _read_directory(self) -> list[Entry]:
+        count, cd_size, cd_offset = self._locate_directory()
+        cd = self._read_at(cd_offset, cd_size)
+        entries: list[Entry] = []
+        pos = 0
+        while pos + 46 <= len(cd) and cd[pos:pos + 4] == b"PK\x01\x02":
+            flags, method = struct.unpack_from("<HH", cd, pos + 8)
+            csize, usize, nlen, xlen, clen = struct.unpack_from("<IIHHH", cd, pos + 20)
+            (lho,) = struct.unpack_from("<I", cd, pos + 42)
+            name = cd[pos + 46:pos + 46 + nlen].decode("utf-8", "replace")
+            extra = cd[pos + 46 + nlen:pos + 46 + nlen + xlen]
+            ids = []
+            x = 0
+            while x + 4 <= len(extra):
+                tag, ln = struct.unpack_from("<HH", extra, x)
+                ids.append(tag)
+                if tag == 0x0001:   # ZIP64: only the fields that are 'full' in the header
+                    body, y = extra[x + 4:x + 4 + ln], 0
+                    if usize == 0xFFFFFFFF and y + 8 <= len(body):
+                        (usize,) = struct.unpack_from("<Q", body, y); y += 8
+                    if csize == 0xFFFFFFFF and y + 8 <= len(body):
+                        (csize,) = struct.unpack_from("<Q", body, y); y += 8
+                    if lho == 0xFFFFFFFF and y + 8 <= len(body):
+                        (lho,) = struct.unpack_from("<Q", body, y); y += 8
+                x += 4 + ln
+            entries.append(Entry(name, method, csize, usize, lho, flags, tuple(ids)))
+            pos += 46 + nlen + xlen + clen
+        if count and len(entries) != count:
+            raise ScDataError(f"Directory incomplete: read {len(entries)} of {count} files.")
+        return entries
+
+    def find(self, suffix: str) -> Entry | None:
+        """File whose path (case-insensitive, / or \\) ends in suffix."""
+        want = suffix.lower().replace("\\", "/")
+        hits = [e for e in self.entries if e.name.lower().replace("\\", "/").endswith(want)]
+        return min(hits, key=lambda e: len(e.name)) if hits else None
+
+    def search(self, pattern: str) -> list[Entry]:
+        rx = re.compile(pattern, re.I)
+        return [e for e in self.entries if rx.search(e.name)]
+
+    def read(self, entry: Entry) -> bytes:
+        head = self._read_at(entry.offset, 30)
+        if head[:4] not in (b"PK\x03\x04", b"PK\x03\x14"):
+            raise ScDataError(f"No file header for {entry.name}.")
+        nlen, xlen = struct.unpack_from("<HH", head, 26)
+        raw = self._read_at(entry.offset + 30 + nlen + xlen, entry.csize)
+        try:
+            if entry.method == 0:
+                data = raw
+            elif entry.method == 8:
+                data = zlib.decompress(raw, -15)
+            elif entry.method == 100:
+                data = _zstd(raw)
+            else:
+                raise ScDataError(f"Unknown compression method {entry.method} for {entry.name}.")
+        except ScDataError:
+            raise
+        except Exception as err:
+            raise ScDataError(f"Unpacking {entry.name} failed ({err}); possibly encrypted "
+                              f"(extra fields {[hex(i) for i in entry.extra_ids]}).") from err
+        if entry.usize and len(data) != entry.usize:
+            raise ScDataError(f"{entry.name}: {len(data)} bytes unpacked, {entry.usize} expected.")
+        return data
+
+
+# ---------------------------------------------------------------- CryXmlB → XML
+def cryxml_to_element(data: bytes) -> ET.Element:
+    """Convert a CryEngine binary XML file (CryXmlB). Plain text XML works too."""
+    stripped = data.lstrip(b"\xef\xbb\xbf \t\r\n")
+    if stripped.startswith(b"<"):
+        return ET.fromstring(stripped)
+    if not data.startswith(b"CryXmlB\x00"):
+        raise ScDataError("Unknown XML format (neither CryXmlB nor text).")
+    (_, node_pos, node_count, attr_pos, attr_count,
+     child_pos, child_count, str_pos, str_size) = struct.unpack_from("<9I", data, 8)
+    strings = data[str_pos:str_pos + str_size]
+
+    def text(offset: int) -> str:
+        end = strings.find(b"\x00", offset)
+        return strings[offset:end if end >= 0 else len(strings)].decode("utf-8", "replace")
+
+    attrs = [struct.unpack_from("<II", data, attr_pos + 8 * i) for i in range(attr_count)]
+    children = [struct.unpack_from("<I", data, child_pos + 4 * i)[0] for i in range(child_count)]
+    nodes = [struct.unpack_from("<IIHHiiii", data, node_pos + 28 * i) for i in range(node_count)]
+    if not nodes:
+        raise ScDataError("CryXmlB without nodes.")
+
+    elements: list[ET.Element | None] = [None] * len(nodes)
+
+    def build(i: int) -> ET.Element:
+        tag, content, n_attr, _n_child, _parent, first_attr, _first_child, _ = nodes[i]
+        el = ET.Element(text(tag))
+        for k, v in attrs[first_attr:first_attr + n_attr]:
+            el.set(text(k), text(v))
+        if content:
+            body = text(content)
+            if body:
+                el.text = body
+        elements[i] = el
+        return el
+
+    root = build(0)
+    stack = [0]
+    while stack:
+        i = stack.pop()
+        _, _, _, n_child, _, _, first_child, _ = nodes[i]
+        kids = children[first_child:first_child + n_child] if n_child else []
+        for k in kids:
+            elements[i].append(build(k))
+        stack.extend(reversed(kids))
+    return root
+
+
+# ---------------------------------------------------------------- texts and actions
+def parse_ini(text: str) -> dict[str, str]:
+    """global.ini: lines 'key=text'. Keys sometimes end in ',P'; that is dropped."""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if "=" not in line or line.lstrip().startswith(("#", ";")):
+            continue
+        key, value = line.split("=", 1)
+        out[key.strip().split(",", 1)[0].lower()] = value.strip()
+    return out
+
+
+def label(key: str | None, labels: dict[str, str]) -> str:
+    if not key:
+        return ""
+    return labels.get(key.lstrip("@").lower(), key)
+
+
+def device_inputs(action: ET.Element, device: str) -> list[str]:
+    """Default input of an action for one device (attribute, <device input=…> or <inputdata>)."""
+    found = []
+    value = action.get(device)
+    if value is not None and value.strip():
+        found.append(value.strip())
+    for child in action.findall(device):
+        if (child.get("input") or "").strip():
+            found.append(child.get("input").strip())
+        found += [d.get("input").strip() for d in child.iter("inputdata") if (d.get("input") or "").strip()]
+    return list(dict.fromkeys(found))
+
+
+@dataclass
+class ActionInfo:
+    actionmap: str
+    name: str
+    label: str
+    category: str
+    activation: str
+    defaults: dict[str, list[str]]
+    press_threshold: float = -1.0   # how long (s) to hold before the action fires (delayed_press etc.)
+    option_group: str = ""          # options group of an axis (e.g. mining_throttle: invert, curve)
+
+
+def activation_modes(profile: ET.Element) -> dict[str, float]:
+    """name -> pressTriggerThreshold (s; -1 = immediately) from <ActivationModes>."""
+    out = {}
+    for mode in profile.iter("ActivationMode"):
+        try:
+            out[mode.get("name", "")] = float(mode.get("pressTriggerThreshold", "-1"))
+        except ValueError:
+            out[mode.get("name", "")] = -1.0
+    return out
+
+
+def actions(profile: ET.Element, labels: dict[str, str]) -> list[ActionInfo]:
+    out = []
+    modes = activation_modes(profile)
+    for amap in profile.iter("actionmap"):
+        cat = label(amap.get("UICategory") or amap.get("UILabel"), labels)
+        for act in amap.findall("action"):
+            out.append(ActionInfo(
+                actionmap=amap.get("name", ""),
+                name=act.get("name", ""),
+                label=label(act.get("UILabel"), labels),
+                category=cat,
+                activation=act.get("activationMode", ""),
+                defaults={d: device_inputs(act, d) for d in DEVICES},
+                press_threshold=modes.get(act.get("activationMode", ""), -1.0),
+                option_group=act.get("optionGroup", ""),
+            ))
+    return out
+
+
+def write_tsv(rows: list[ActionInfo], path: Path) -> None:
+    head = ["actionmap", "action", "name", "category", "activation", *DEVICES]
+    lines = ["\t".join(head)]
+    for r in rows:
+        lines.append("\t".join([r.actionmap, r.name, r.label, r.category, r.activation,
+                                *(" | ".join(r.defaults[d]) for d in DEVICES)]))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def action_maps(out_dir: Path) -> dict[str, set[str]] | None:
+    """action -> actionmaps according to the extracted default profile, or None if it is not there (yet)."""
+    path = Path(out_dir) / "defaultProfile.xml"
+    if not path.exists():
+        return None
+    out: dict[str, set[str]] = {}
+    for amap in ET.parse(path).getroot().iter("actionmap"):
+        for act in amap.findall("action"):
+            out.setdefault(act.get("name", ""), set()).add(amap.get("name", ""))
+    return out
+
+
+def defaults_index(out_dir: Path) -> dict[tuple[str, str], ActionInfo] | None:
+    """(actionmap, action) -> ActionInfo from the extracted default profile, or None if it is not there."""
+    if not (Path(out_dir) / "defaultProfile.xml").exists():
+        return None
+    return {(a.actionmap, a.name): a for a in load_actions(Path(out_dir))}
+
+
+def load_actions(out_dir: Path) -> list[ActionInfo]:
+    """Read the previously extracted files again (for bindings.py)."""
+    profile = ET.parse(out_dir / "defaultProfile.xml").getroot()
+    ini = out_dir / "global.ini"
+    labels = parse_ini(ini.read_text(encoding="utf-8-sig", errors="replace")) if ini.exists() else {}
+    return actions(profile, labels)
+
+
+# ---------------------------------------------------------------- opdrachtregel
+def extract(p4k_path: Path, out_dir: Path) -> list[ActionInfo]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with P4K(p4k_path) as pak:
+        prof_entry = pak.find(PROFILE_SUFFIX)
+        if prof_entry is None:
+            raise ScDataError(f"{PROFILE_SUFFIX} not found in {p4k_path.name}. "
+                              "Try: python -m bridge.scdata --list profile")
+        profile = cryxml_to_element(pak.read(prof_entry))
+        ini_entry = pak.find(INI_SUFFIX)
+        ini_text = pak.read(ini_entry).decode("utf-8-sig", "replace") if ini_entry else ""
+    tree = ET.ElementTree(profile)
+    ET.indent(tree, space=" ")
+    tree.write(out_dir / "defaultProfile.xml", encoding="utf-8", xml_declaration=True)
+    if ini_text:
+        (out_dir / "global.ini").write_text(ini_text, encoding="utf-8")
+    rows = actions(profile, parse_ini(ini_text))
+    write_tsv(rows, out_dir / "actions.tsv")
+    return rows
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m bridge.scdata",
+                                 description="Extract the default profile and texts from Data.p4k (read-only)")
+    ap.add_argument("--game-dir", help="LIVE or PTU folder (default: the one from config.yaml)")
+    ap.add_argument("--out", help="output folder (default cache/sc, or cache/sc-PTU for PTU)")
+    ap.add_argument("--list", metavar="PATTERN", help="only list files in Data.p4k that match PATTERN")
+    ap.add_argument("--config", help="other config file")
+    args = ap.parse_args(argv)
+
+    cfg = config.load(args.config)
+    gdir = Path(args.game_dir) if args.game_dir else config.game_dir(cfg)
+    p4k = config.find_ci(gdir, "Data.p4k") if gdir else None
+    if not p4k:
+        print(f"Data.p4k not found in {gdir or 'the game folder (unknown)'}.")
+        return 2
+    try:
+        if args.list:
+            with P4K(p4k) as pak:
+                hits = pak.search(args.list)
+                for e in hits[:200]:
+                    print(f"{e.usize:>12}  {e.name}")
+                print(f"{len(hits)} matches (of {len(pak.entries)} files).")
+            return 0
+        out = config.resolve(args.out or config.per_channel("cache/sc", cfg["channel"]))
+        rows = extract(p4k, out)
+    except ScDataError as err:
+        print(f"Error: {err}")
+        return 2
+    maps = len({r.actionmap for r in rows})
+    kb = sum(1 for r in rows if r.defaults["keyboard"])
+    print(f"{len(rows)} actions in {maps} actionmaps ({kb} with a default key) → {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

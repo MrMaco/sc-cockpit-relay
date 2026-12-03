@@ -1,0 +1,186 @@
+"""Files of the game itself, read-only: the build of a channel, its user.cfg, and what Game.log
+says about the local telemetry service.
+
+Game.log tells at start-up whether the game started its telemetry service:
+
+    <Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered   the service runs
+    <GRPC Server> No services configured                                             this build starts none
+
+and, after your character has spawned, that data is coming:
+
+    <Initializing Game Telemetry> Initializing game telemetry component of local player
+
+The game writes a new Game.log on every start (the old one goes to logbackups/).
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+import json
+import re
+from pathlib import Path
+
+from . import config
+
+BASE_KEYS = ("grpc.client.server.enabled", "server.game.telemetry.enabled")
+ACTION_KEY = "server.game.telemetry.trigger.actions.enabled"     # 5.0: buttons through the game
+
+REGISTERED = "Service 'sc.game.telemetry.v1.GameTelemetryService' registered"
+NO_SERVICES = "<GRPC Server> No services configured"
+SPAWNED = "<Initializing Game Telemetry>"
+CLOSED = ("<SystemQuit>", "System Fast Shutdown", "CCIGBroker::FastShutdown")
+BUILD = re.compile(r"Build\((\d+)\)")
+
+
+# ------------------------------------------------------------------ build and user.cfg
+def build_info(channel_dir: Path) -> dict:
+    """Branch, change number and major version from build_manifest.id ({} if unknown)."""
+    f = config.find_ci(channel_dir, "build_manifest.id")
+    if f is None:
+        return {}
+    try:
+        data = json.loads(f.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return {}
+    d = data.get("Data", data) if isinstance(data, dict) else {}
+    branch = d.get("Branch") or d.get("Tag")
+    m = re.search(r"(\d+)\.(\d+)", str(branch or d.get("Version") or ""))
+    return {"branch": branch, "change": d.get("RequestedP4ChangeNum") or d.get("Version"),
+            "major": int(m.group(1)) if m else None}
+
+
+def build_version(channel_dir: Path) -> str | None:
+    b = build_info(channel_dir)
+    if b.get("branch") and b.get("change"):
+        return f"{b['branch']}, build {b['change']}"
+    return b.get("branch") or b.get("change")
+
+
+def telemetry_keys(major: int | None) -> tuple[str, ...]:
+    """The user.cfg lines the telemetry needs: from 5.0 also the one for buttons through the game."""
+    return BASE_KEYS + ((ACTION_KEY,) if major is not None and major >= 5 else ())
+
+
+def user_cfg_state(channel_dir: Path, keys: tuple[str, ...] | None = None) -> dict:
+    """Does user.cfg of this channel switch the telemetry on? Lists the keys that are missing."""
+    keys = keys or telemetry_keys(build_info(channel_dir).get("major"))
+    f = config.find_ci(channel_dir, "user.cfg")
+    if f is None:
+        return {"ok": False, "exists": False, "missing": list(keys)}
+    settings = {}
+    for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+        body = line.split(";", 1)[0].split("--", 1)[0].strip()
+        if "=" in body:
+            k, v = body.split("=", 1)
+            settings[k.strip().lower()] = v.strip().lower()
+    missing = [k for k in keys if settings.get(k) not in ("1", "true")]
+    return {"ok": not missing, "exists": True, "missing": missing}
+
+
+def user_cfg_warnings(cfg: dict) -> list[str]:
+    """Warnings for the channel in the config (for --check and the bridge log)."""
+    gdir = config.game_dir(cfg)
+    if gdir is None:
+        return [f"Game folder for channel {cfg['channel']} not found under {cfg['paths']['wine_prefix']}."]
+    st = user_cfg_state(gdir)
+    if not st["exists"]:
+        return [f"No user.cfg in {gdir}: the game sends no telemetry (see the README or python -m bridge.setup)."]
+    return [f"user.cfg: '{k} = 1' is missing." for k in st["missing"]]
+
+
+# ------------------------------------------------------------------ Game.log
+NOTIFICATION = re.compile(r'^<([^>]+)>.*?<SHUDEvent_OnNotification> Added notification "([^:"]{2,60}):')
+
+
+class GameLog:
+    """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
+
+    def __init__(self, path: Path, loadout=None, notify=None):
+        self.path = Path(path)
+        self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
+        self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
+        self._head = None
+        self._offset = 0
+        self._rest = b""
+        self._clear()
+
+    def _clear(self) -> None:
+        if getattr(self, "loadout", None) is not None:
+            self.loadout.reset()
+        self.build = None
+        self.registered = False
+        self.no_services = False
+        self.spawned = False
+        self.closed = False
+
+    def _line(self, line: str) -> None:
+        if self.loadout is not None and "<AttachmentReceived>" in line:
+            self.loadout.feed(line)
+            return
+        if self.notify is not None and "<SHUDEvent_OnNotification>" in line:
+            m = NOTIFICATION.search(line)
+            if m:
+                try:
+                    when = dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
+                except ValueError:
+                    when = 0.0
+                self.notify(when, m.group(2))
+            return
+        if self.build is None:
+            m = BUILD.search(line)
+            if m:
+                self.build = m.group(1)
+        if REGISTERED in line:
+            self.registered = True
+        elif NO_SERVICES in line:
+            self.no_services = True
+        elif SPAWNED in line:
+            self.spawned = True
+        elif any(c in line for c in CLOSED):
+            self.closed = True
+
+    def poll(self, max_bytes: int = 32 << 20) -> dict:
+        try:
+            size = self.path.stat().st_size
+            with open(self.path, "rb") as f:
+                head = f.read(160)
+                if head != self._head or size < self._offset:      # a new game start: a new file
+                    self._head, self._offset, self._rest = head, 0, b""
+                    self._clear()
+                f.seek(self._offset)
+                chunk = f.read(max(0, min(size - self._offset, max_bytes)))
+        except OSError:
+            self._head, self._offset, self._rest = None, 0, b""
+            self._clear()
+            return {"state": "none", "build": None, "spawned": False, "closed": False}
+        self._offset += len(chunk)
+        data = self._rest + chunk
+        lines = data.split(b"\n")
+        self._rest = lines.pop()
+        for raw in lines:
+            self._line(raw.decode("utf-8", "replace"))
+        return self.state()
+
+    def state(self) -> dict:
+        state = "running" if self.registered else "off" if self.no_services else "starting"
+        return {"state": state, "build": self.build, "spawned": self.spawned, "closed": self.closed}
+
+
+def game_log(cfg: dict) -> Path | None:
+    """Game.log of the channel in the config (it may not exist yet)."""
+    gdir = config.game_dir(cfg)
+    return None if gdir is None else (config.find_ci(gdir, "Game.log") or gdir / "Game.log")
+
+
+def explain(st: dict, channel: str) -> str | None:
+    """One sentence for the log and the panel, or None when there is nothing to say."""
+    if st["state"] == "none" or st["closed"]:
+        return None
+    build = f" (build {st['build']})" if st.get("build") else ""
+    if st["state"] == "off":
+        return (f"Star Citizen {channel}{build} runs, but this build does not start its telemetry service "
+                "(Game.log: 'No services configured'). That is on the game's side, nothing to fix here; "
+                "the bridge connects by itself once a build turns it on again.")
+    if st["state"] == "running" and not st["spawned"]:
+        return f"The telemetry service of Star Citizen {channel}{build} runs; data starts once your character has spawned."
+    return None

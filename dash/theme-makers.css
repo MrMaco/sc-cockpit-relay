@@ -1,0 +1,203 @@
+/* The ship makers: colours, typefaces and a few touches per maker on top of a look (data-look:
+   panel = dash.css itself, glass, rugged, tabbed, soft, organic). Which look each maker uses is in
+   dash.js (THEMES). Drawn from scratch as a nod to how each maker's ships feel; no logos or artwork.
+   Green, amber and red keep their meaning (on, caution, warning) in every theme.
+   Only active while <html data-theme="<maker>">. */
+
+/* ---------------------------------------------------------------- Aegis Dynamics: clean military, steel blue */
+[data-theme="aegis"] {
+  --room: #0c1118; --panel: #151c26; --well: #0f151e; --engrave: #eef3f8; --faint: #9fb3c8;
+  --line: #2c3a4d; --seam: #2c3a4d; --steel: #8fb2d6; --lamp-off: #526377;
+  --on: #47d98a; --caution: #ffb21f; --warning: #ff5e52;
+  --key: #1c2532; --key-on: #22344a; --key-ink: #b9c8d8; --strip: #111823;
+  --sans: "Saira Semi Condensed", "B612", sans-serif; --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
+}
+
+/* ---------------------------------------------------------------- Anvil Aerospace: military avionics, green phosphor */
+[data-theme="anvil"] {
+  --room: #060a06; --panel: #0b130b; --well: #071007; --engrave: #e6f5e2; --faint: #98bb90;
+  --line: #24492a; --edge: #1a3519; --ink: #a8d672; --dim: #4a7044;
+  --on: #45e08c; --caution: #ffb21f; --warning: #ff5a4a;
+  --sans: "B612", sans-serif; --mono: "B612 Mono", monospace;
+}
+
+/* ---------------------------------------------------------------- Aopoa (Xi'an): smooth alien forms, jade glow */
+[data-theme="aopoa"] {
+  --room: #050f0f; --panel: #0b1a19; --well: #071312; --engrave: #e4f4ef; --faint: #97c0b5;
+  --line: #1f3b37; --ink: #5fe3c0; --lamp-off: #47685f;
+  --on: #8fe36a; --caution: #ffb21f; --warning: #ff5e52;
+  --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
+}
+
+/* ---------------------------------------------------------------- Argo Astronautics: work equipment in high-visibility yellow */
+[data-theme="argo"] {
+  --room: #1a1a1a; --panel: #f2b200; --well: #fff6d6; --engrave: #141414; --faint: #4a3a00;
+  --line: #141414; --seam: #d39b00; --rim: #141414; --lamp-off: #b0995e;
+  --cap-hi: #fffbe9; --cap-lo: #d9c38a; --flash: #ffe9a3; --press: #000;
+  --on: #0e7a35; --caution: #b85e00; --warning: #c8201a; --on-ink: #fff;
+  --sans: "Big Shoulders", "B612", sans-serif; --mono: "Big Shoulders", "B612 Mono", sans-serif;
+  font-size: 17px;
+}
+[data-theme="argo"] body { font: 700 18px/1.3 var(--sans); }
+[data-theme="argo"] .strip { border-bottom: 4px solid var(--engrave); }
+[data-theme="argo"] .col { border: 3px solid var(--engrave); border-radius: 2px; box-shadow: none; }
+[data-theme="argo"] .blk-head { color: var(--engrave); font: 800 1.05rem var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+[data-theme="argo"] .group { border-width: 2px; }
+[data-theme="argo"] :is(.ro, .cm, .guns, .contract, .faces span) { border: 2px solid var(--engrave); border-radius: 2px; }
+[data-theme="argo"] .ro > b { font-weight: 800; }
+[data-theme="argo"] .lamp { border-width: 2px; font-weight: 800; }
+[data-theme="argo"] .sw .cap { border-width: 2px; }
+[data-theme="argo"] .tape .bar { border: 2px solid var(--engrave); }
+
+/* ---------------------------------------------------------------- Banu: traders' patchwork, terracotta and patina */
+[data-theme="banu"] {
+  --room: #120b08; --panel: #2a1912; --panel-2: #1f2621; --well: #150d0a; --engrave: #f4e7dc; --faint: #c8ad9a;
+  --line: #4a3226; --ink: #e8834e; --lamp-off: #725548;
+  --on: #72d68a; --caution: #ffc233; --warning: #ff4f4f;
+  --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif;
+}
+
+/* ---------------------------------------------------------------- Consolidated Outland: sporty and affordable, graphite and orange */
+[data-theme="cnou"] {
+  --room: #101214; --panel: #1c1f23; --well: #131518; --engrave: #f2f3f5; --faint: #a7adb5;
+  --line: #3a4048; --seam: #2b3036; --ink: #ff7a3d; --ink-on: #1c1f23; --lamp-off: #4f555d;
+  --on: #4ade80; --caution: #ffc233; --warning: #ff4d4d;
+  --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif;
+}
+[data-theme="cnou"] .blk-head { text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; }
+
+/* ---------------------------------------------------------------- Crusader Industries: airline elegance, navy and sky blue */
+[data-theme="crusader"] {
+  --room: #061325; --panel: #0e2340; --well: #0a1a31; --engrave: #eef5ff; --faint: #a3bddc;
+  --line: #2a4a73; --seam: #1b3456; --ink: #63b8ff; --ink-on: #061325; --lamp-off: #436080;
+  --on: #4ade80; --caution: #ffc233; --warning: #ff5b5b; --num-weight: 400;
+  --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
+}
+
+/* ---------------------------------------------------------------- Drake Interplanetary: rough, hazard stripes */
+[data-theme="drake"] {
+  --room: #14120d; --panel: #26231c; --well: #0f0e0a; --engrave: #f1ead8; --faint: #b9ae96;
+  --line: #3a3529; --edge: #0b0a07; --hazard: #f2b705; --rivet: #5c5446; --lamp-off: #6f6754;
+  --on: #5bd17f; --caution: #ffb21f; --warning: #ff5a45; --on-ink: #1d1400;
+  --key: #36322a; --lamp-bg: #2e2a22; --strip: #1d1a14; --plate-hi: #39342a; --rule: #191711;
+  --sans: "Big Shoulders", "B612", sans-serif; --mono: "Big Shoulders", "B612 Mono", sans-serif;
+  --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif;
+  font-size: 17px;
+}
+
+/* ---------------------------------------------------------------- Esperia: Tevarin lines, violet glow */
+[data-theme="esperia"] {
+  --room: #0b0812; --panel: #171126; --well: #0e0a18; --engrave: #efe9fb; --faint: #b3a5d2;
+  --line: #352a55; --ink: #b28cff; --lamp-off: #574b7e;
+  --on: #5fe0a0; --caution: #ffb21f; --warning: #ff5e6a;
+  --sans: "Saira Semi Condensed", "B612", sans-serif; --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
+  --r-a: 30px; --r-b: 2px;
+}
+
+/* ---------------------------------------------------------------- Gatac Manufacture (Xi'an): bronze and gold */
+[data-theme="gatac"] {
+  --room: #0e0a05; --panel: #1c150c; --well: #120d07; --engrave: #f6ecda; --faint: #cab797;
+  --line: #3e3020; --ink: #e0b062; --lamp-off: #6e5d43;
+  --on: #6fd88a; --caution: #ff9f1c; --warning: #ff5a45;
+  --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
+  --r-a: 22px; --r-b: 22px;
+}
+
+/* ---------------------------------------------------------------- Greycat Industrial: concrete grey, lime markings */
+[data-theme="greycat"] {
+  --room: #151715; --panel: #2a2d2a; --well: #1a1c1a; --engrave: #eef0ea; --faint: #abafa5;
+  --line: #4b5048; --seam: #3a3e38; --rim: #0c0d0c; --lamp-off: #5d625a;
+  --cap-hi: #3b3f3a; --cap-lo: #121312; --flash: #43483f; --ink: #b9e34a;
+  --on: #5fdc8a; --caution: #ffb21f; --warning: #ff5a45;
+  --sans: "IBM Plex Sans Condensed", "B612", sans-serif; --mono: "IBM Plex Mono", "B612 Mono", monospace;
+}
+[data-theme="greycat"] .col { border-radius: 0; border-top: 6px solid var(--ink); }
+[data-theme="greycat"] .blk-head { color: var(--engrave); font: 600 .85rem var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+[data-theme="greycat"] .blk-title { display: flex; align-items: center; gap: 8px; }
+[data-theme="greycat"] .blk-title::before { content: ""; width: 10px; height: 10px; background: var(--ink); }
+[data-theme="greycat"] :is(.ro, .cm, .guns, .contract, .faces span, .lamp, .sw .cap, .group, .views button, .screenpick select) { border-radius: 0; }
+[data-theme="greycat"] .tape .bar { border-radius: 0; }
+[data-theme="greycat"] .tape .bar i { background: var(--ink); }
+[data-theme="greycat"] .ro > b, [data-theme="greycat"] :is(.cm b, .guns b, .tape b) { font-family: var(--mono); font-weight: 600; }
+[data-theme="greycat"] .views button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--ink); }
+
+/* ---------------------------------------------------------------- Kruger Intergalactic: compact precision, cobalt */
+[data-theme="kruger"] {
+  --room: #0b0f1d; --panel: #151b30; --well: #0e1324; --engrave: #eef1ff; --faint: #a6b0d8;
+  --line: #2a3358; --seam: #2a3358; --steel: #5b8cff; --tab-ink: #0b0f1d; --lamp-off: #535c86;
+  --on: #47d98a; --caution: #ffb21f; --warning: #ff5e52;
+  --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif;
+  --cut: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px);
+  --cut-s: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%, 0 6px);
+  --tab: polygon(0 0, 100% 0, 100% 55%, calc(100% - 10px) 100%, 0 100%);
+}
+
+/* ---------------------------------------------------------------- Mirai: racing, carbon and magenta */
+[data-theme="mirai"] {
+  --room: #0b0b0e; --panel: #16161b; --well: #0f0f13; --engrave: #f4f2f7; --faint: #aca9b6;
+  --line: #34333c; --seam: #26252c; --ink: #ff4fb8; --ink-on: #16161b; --lamp-off: #4e4c57;
+  --on: #4ade80; --caution: #ffc233; --warning: #ff5a3d;
+  --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif;
+  --r-plate: 10px; --r-tile: 8px; --r-key: 8px;
+}
+[data-theme="mirai"] .strip { box-shadow: inset 0 -3px 0 var(--ink); }
+[data-theme="mirai"] .blk-head { font-style: italic; text-transform: uppercase; letter-spacing: .06em; }
+[data-theme="mirai"] .blk-title::before { width: 18px; height: 4px; border-radius: 0; transform: skewX(-30deg); }
+[data-theme="mirai"] .ro > b { font-style: italic; }
+
+/* ---------------------------------------------------------------- MISC: practical, warm grey and teal */
+[data-theme="misc"] {
+  --room: #121313; --panel: #1f2121; --well: #161717; --engrave: #f1f3f2; --faint: #a9b0ae;
+  --line: #3c4241; --seam: #2d3130; --ink: #2fc4b2; --ink-on: #0f1a19; --lamp-off: #4f5655;
+  --on: #4ade80; --caution: #ffc233; --warning: #ff5b5b;
+  --sans: "IBM Plex Sans Condensed", "B612", sans-serif; --mono: "IBM Plex Mono", "B612 Mono", monospace;
+  --r-plate: 22px; --r-tile: 16px; --r-key: 16px;
+}
+
+/* ---------------------------------------------------------------- Origin Jumpworks: luxury, pearl white and champagne */
+[data-theme="origin"] {
+  --room: #e7e3dc; --panel: #f7f5f1; --well: #ffffff; --engrave: #1d1c1a; --faint: #66625a;
+  --line: #cfcac0; --seam: #e2ddd4; --rim: #cfc9be; --ink: #9a7638; --ink-on: #ffffff; --lamp-off: #b3ada2;
+  --cap-hi: #ffffff; --cap-lo: #d8d2c7; --flash: #efe7d8; --press: #000;
+  --on: #0f8a3c; --caution: #c77700; --warning: #d42a1c; --on-ink: #fff;
+  --num-weight: 300; --shadow: 0 10px 30px rgba(60, 50, 30, .12);
+  --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
+  --r-plate: 22px; --r-tile: 14px; --r-key: 999px;
+}
+[data-theme="origin"] .blk-head { text-transform: uppercase; letter-spacing: .2em; font-weight: 400; font-size: .78rem; }
+[data-theme="origin"] .craft #craft { font-weight: 400; letter-spacing: .06em; }
+[data-theme="origin"] .recap { background: rgba(40, 34, 24, .45); }
+
+/* ---------------------------------------------------------------- Roberts Space Industries: the classic, navy and RSI blue */
+[data-theme="rsi"] {
+  --room: #0a1220; --panel: #13203a; --well: #0b1528; --engrave: #e9f0fb; --faint: #a0b4d2;
+  --line: #3d5a8a; --seam: #22365a; --rim: #050a14; --lamp-off: #4d6286;
+  --cap-hi: #22365a; --cap-lo: #070d18; --flash: #2a4370; --ink: #4ea1ff;
+  --on: #49dd8f; --caution: #ffb21f; --warning: #ff5246;
+}
+[data-theme="rsi"] .blk-head { color: var(--engrave); text-transform: uppercase; letter-spacing: .12em; font-size: .76rem; padding-bottom: 6px; box-shadow: inset 0 -2px 0 var(--ink); border-radius: 0; }
+[data-theme="rsi"] .group legend { color: var(--ink); }
+[data-theme="rsi"] .views button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--ink); }
+[data-theme="rsi"] .tape .bar i { background: var(--ink); }
+
+/* ---------------------------------------------------------------- Tumbril Land Systems: military ground vehicles, olive and sand */
+[data-theme="tumbril"] {
+  --room: #11120c; --panel: #2b2c20; --well: #11120b; --engrave: #ece6cf; --faint: #b8b293;
+  --line: #45462f; --edge: #0a0b06; --hazard: #c9b98a; --rivet: #5f604a; --lamp-off: #6f7058;
+  --on: #6fd38a; --caution: #ffb21f; --warning: #ff5a45; --on-ink: #1d1400;
+  --sans: "Big Shoulders", "B612", sans-serif; --mono: "Big Shoulders", "B612 Mono", sans-serif;
+  --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif;
+  font-size: 17px;
+}
+
+/* ---------------------------------------------------------------- Vanduul: jagged and hostile, black and crimson */
+[data-theme="vanduul"] {
+  --room: #090505; --panel: #190d0d; --well: #0d0707; --engrave: #f2e6e3; --faint: #c29d96;
+  --line: #4a2323; --seam: #3a1c1c; --steel: #b3262b; --tab-ink: #f2e6e3; --lamp-off: #6e4a45;
+  --on: #4fd37f; --caution: #ffb21f; --warning: #ff6a3d;
+  --sans: "Saira Semi Condensed", "B612", sans-serif; --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
+  --cut: polygon(0 0, 30% 0, 33% 9px, 36% 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
+  --cut-s: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px));
+  --tab: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 10px 100%);
+}
+[data-theme="vanduul"] .blk-head { font-weight: 700; letter-spacing: .14em; }

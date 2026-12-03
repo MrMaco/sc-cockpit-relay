@@ -1,0 +1,211 @@
+from bridge.engine import COMPANION_VARIABLES, ENGINE_VARIABLES
+
+from conftest import A, foot_frame, run, ship_frame
+
+NAV = {"ann": {"qdrv": A + "NOMINAL", "shld": A + "OFF", "wpn": A + "MINOR_ON"}, "shields_powered": False}
+
+
+def test_master_mode_live(live_engine):
+    out, _, _ = run(live_engine, [ship_frame()] * 3)
+    assert out["sc_master_mode"] == "SCM" and out["sc_page"] == 2
+    out, _, _ = run(live_engine, [ship_frame(**NAV)] * 3, start=200)
+    assert out["sc_master_mode"] == "NAV" and out["sc_page"] == 3
+    assert out["sc_sys_weapons"] == 0 and out["sc_weapons_low"] == 0   # wpn MINOR in NAV = weapons off
+    out, _, _ = run(live_engine, [foot_frame()], start=300)
+    assert out["sc_master_mode"] == "" and out["sc_page"] == 1 and out["sc_on_foot"] == 1
+
+
+def test_master_mode_from_game_when_available(full_engine):
+    f = ship_frame(master_mode={"mode": "VEHICLE_MASTER_MODE_STEALTH"})
+    out, _, _ = run(full_engine, [f] * 2)
+    assert out["sc_master_mode"] == "STEALTH" and out["sc_page"] == 2
+
+
+def test_weapons_low_debounced(live_engine):
+    low = ship_frame(ann={"wpn": A + "MINOR_ON"})
+    out, _, t = run(live_engine, [ship_frame()] * 2 + [low] * 3, dt=0.1)   # 0.2 s: not yet
+    assert out["sc_weapons_low"] == 0
+    out, _, _ = run(live_engine, [low] * 5, start=t)
+    assert out["sc_weapons_low"] == 1 and out["sc_sys_weapons"] == 1
+
+
+def test_caution_rotation_count_and_ack_reset(live_engine):
+    base = [ship_frame()] * 2
+    run(live_engine, base, start=100)
+    cool = ship_frame(ann={"cool": A + "MINOR_FLASHING"})
+    out, once, t = run(live_engine, [cool] * 8, start=101)        # 0,8 s > ontdenderen
+    assert out["sc_caution_text"] == "COOL" and out["sc_caution_level"] == 1
+    assert out["sc_caution_flashing"] == 1 and once.get("sc_caution_ack") == 0
+    both = ship_frame(ann={"cool": A + "MINOR_FLASHING", "prox": A + "MAJOR_ON"})
+    out, once, t = run(live_engine, [both] * 8, start=t)
+    assert out["sc_caution_count"] == 2 and out["sc_caution_level"] == 2
+    assert out["sc_caution_flashing"] == 0          # PROX (red) does not flash
+    assert once.get("sc_caution_ack") == 0          # new lamp: flashing again
+    texts = {live_engine.tick(t + i).values["sc_caution_text"] for i in range(4)}
+    assert texts == {"PROX", "COOL"}
+    # same lamps: no new reset
+    _, once, _ = run(live_engine, [both] * 3, start=t + 5)
+    assert "sc_caution_ack" not in once
+
+
+def test_short_lamp_flash_is_ignored(live_engine):
+    run(live_engine, [ship_frame()] * 2, start=100)
+    flash = ship_frame(ann={"thr": A + "MAJOR_ON"})
+    out, _, t = run(live_engine, [flash, ship_frame()], start=101)   # 0.1 s fault (recording 4)
+    assert out["sc_sys_engines"] == 0 and out["sc_caution_text"] == "OK"
+    out, _, _ = run(live_engine, [flash] * 7, start=t)
+    assert out["sc_sys_engines"] == 2 and out["sc_caution_text"] == "THR"
+
+
+def test_boot_quiet_after_entering_seat(live_engine):
+    run(live_engine, [foot_frame()], start=100)
+    booting = ship_frame(ann={"shld": A + "MAJOR_ON", "wpn": A + "MAJOR_ON"})
+    out, _, t = run(live_engine, [booting] * 20, start=101)
+    assert out["sc_booting"] == 1 and out["sc_sys_shields"] == 0 and out["sc_caution_count"] == 0
+    out, _, _ = run(live_engine, [ship_frame()] * 2, start=t)
+    assert out["sc_booting"] == 0
+
+
+def test_no_boot_quiet_when_shields_off_in_nav(live_engine):
+    out, _, _ = run(live_engine, [ship_frame(**NAV)] * 2)
+    assert out["sc_booting"] == 0
+
+
+def test_op_mode_reset_on_master_switch(live_engine):
+    run(live_engine, [ship_frame()] * 2)
+    live_engine.set_input("sc_op_mode", "mining")
+    out, once, _ = run(live_engine, [ship_frame()], start=150)
+    assert out["sc_page"] == 6 and "sc_op_mode" not in once
+    out, once, _ = run(live_engine, [ship_frame(**NAV)], start=151)
+    assert once["sc_op_mode"] == "none" and out["sc_page"] == 3
+
+
+def test_scan_mode_has_its_own_page(live_engine):
+    run(live_engine, [ship_frame()] * 2)
+    live_engine.set_input("sc_op_mode", "scan")
+    out, once, _ = run(live_engine, [ship_frame()], start=150)
+    assert out["sc_page"] == 10 and "sc_op_mode" not in once
+
+
+def test_turret_page_and_ground_vehicle(live_engine):
+    f = ship_frame()
+    f["actor"]["state"]["crew_role"] = "ACTOR_CREW_ROLE_GUNNER"
+    out, _, _ = run(live_engine, [f])
+    assert out["sc_in_turret"] == 1 and out["sc_page"] == 4
+
+
+def test_countermeasure_max_and_low(live_engine):
+    out, _, t = run(live_engine, [ship_frame(decoy=48, noise=5)])
+    assert out["sc_cm_decoy_max"] == 48 and out["sc_cm_decoy_low"] == 0
+    out, _, t = run(live_engine, [ship_frame(decoy=10, noise=1)], start=t)
+    assert out["sc_cm_decoy_low"] == 1 and out["sc_cm_noise_low"] == 1
+    out, _, _ = run(live_engine, [ship_frame(decoy=0, noise=0)], start=t)
+    assert out["sc_cm_decoy_low"] == 0 and out["sc_cm_decoy_max"] == 48   # 0 = grey, not "almost out"
+
+
+def test_ship_profile(live_engine):
+    out, _, _ = run(live_engine, [ship_frame()])
+    assert (out["sc_can_mining"], out["sc_can_salvage"], out["sc_can_refuel"]) == (1, 1, 0)
+    assert out["sc_ship_profile"] == "Hyūn"
+    out, _, _ = run(live_engine, [ship_frame(class_name="XYZ_Unknown", name="XYZ_1")], start=200)
+    assert (out["sc_can_mining"], out["sc_can_salvage"], out["sc_can_refuel"]) == (1, 1, 1)
+
+
+def test_at_limit(live_engine):
+    live_engine.set_input("sc_fader_left", 120)
+    out, _, t = run(live_engine, [ship_frame(speed=150.0)] * 15)
+    assert out["sc_at_limit"] == 1
+    out, _, _ = run(live_engine, [ship_frame(speed=150.0 + i * 3) for i in range(15)], start=t)
+    assert out["sc_at_limit"] == 0
+    live_engine.set_input("sc_fader_left", 256)          # slider at max: never "at the limit"
+    out, _, _ = run(live_engine, [ship_frame(speed=150.0)] * 15, start=t + 10)
+    assert out["sc_at_limit"] == 0
+
+
+def test_gear_warn(live_engine):
+    f = ship_frame(speed=80.0)
+    f["vehicle"]["state"]["flight"]["state"]["gear"] = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+    out, _, _ = run(live_engine, [f])
+    assert out["sc_gear"] == 1 and out["sc_gear_warn"] == 1
+
+
+def test_connected_times_out(live_engine):
+    run(live_engine, [ship_frame()], start=100)
+    assert live_engine.tick(101).values["sc_connected"] == 1
+    assert live_engine.tick(104).values["sc_connected"] == 0
+    live_engine.set_link(False, 105)
+    run(live_engine, [ship_frame()], start=106)
+    assert live_engine.tick(106).values["sc_connected"] == 0
+
+
+def test_every_output_is_documented(live_engine, full_engine):
+    names = set()
+    for e in (live_engine, full_engine):
+        out, once, _ = run(e, [ship_frame(), foot_frame()])
+        names |= set(out) | set(once)
+    documented = set(full_engine.variable_names()) | set(COMPANION_VARIABLES)
+    assert names - documented == set()
+    assert set(ENGINE_VARIABLES) <= names
+
+
+def test_old_dutch_op_mode_from_companion_is_translated(full_engine):
+    assert full_engine.set_input("sc_op_mode", "geen") == "none"
+    assert full_engine.inputs["sc_op_mode"] == "none"
+    assert full_engine.set_input("sc_op_mode", "raket") == "missile"
+    assert full_engine.set_input("sc_op_mode", "salvage") == "salvage"
+
+
+def test_flashlight_is_counted_by_the_bridge(full_engine):
+    first = full_engine.on_action("flashlight")
+    assert first["sc_flashlight"] in (0, 1)
+    assert full_engine.on_action("flashlight")["sc_flashlight"] == 1 - first["sc_flashlight"]
+    assert full_engine.on_action("gear") == {}
+
+
+def test_ship_label_from_the_game_texts(tmp_path):
+    from bridge.ships import Ships, load_vehicle_names, vehicle_label
+
+    ini = tmp_path / "global.ini"
+    ini.write_text("﻿vehicle_NameCNOU_Mustang_Alpha=C.O. Mustang Alpha\n"
+                   "vehicle_NameCNOU_Mustang_Alpha_short=Mustang Alpha\n"
+                   "vehicle_NameANVL_C8R_Pisces_Rescue=Anvil C8R Pisces Rescue\n"
+                   "vehicle_NameANVL_C8R_Pisces_Rescue_short=C8R Pisces Rescue\n"
+                   "vehicle_NameGAMA_Hyun=Gatac Hyun\nvehicle_NameGAMA_Hyun_Short=Hyun\n"
+                   "vehicle_NameDRAK_Cutter=Drake Cutter\nitem_NameFoo=Not a ship\n", encoding="utf-8")
+    names = load_vehicle_names(ini)
+    assert vehicle_label("CNOU_Mustang_Alpha", names) == "Mustang Alpha"           # the short name
+    assert vehicle_label("ANVL_C8R_Pisces", names) == "C8R Pisces Rescue"          # a key that starts with the class
+    assert vehicle_label("GAMA_Hyun", names) == "Hyun"                             # _Short in any case
+    assert vehicle_label("DRAK_Cutter", names) == "Drake Cutter"                   # no short name: the full one
+    assert vehicle_label("AEGS_Vulture_Test", names) == "Vulture Test"             # not in global.ini: tidied up
+    assert vehicle_label("", names) == ""
+    assert load_vehicle_names(tmp_path / "missing.ini") == {}
+
+    calls = []
+    ships = Ships({}, names=lambda: calls.append(1) or names)
+    assert ships.variables("CNOU_Mustang_Alpha", True)["sc_ship_label"] == "Mustang Alpha"
+    assert ships.variables("GAMA_Hyun", True)["sc_ship_label"] == "Hyun"
+    assert ships.variables("GAMA_Hyun", False)["sc_ship_label"] == ""
+    assert calls == [1]                                                            # global.ini read once
+
+
+def test_ship_maker_from_the_full_name(tmp_path):
+    from bridge.ships import Ships, load_vehicle_names, vehicle_maker
+
+    ini = tmp_path / "global.ini"
+    ini.write_text("vehicle_NameCNOU_Mustang_Alpha=C.O. Mustang Alpha\n"
+                   "vehicle_NameMISC_Fury=Mirai Fury\n"
+                   "vehicle_NameANVL_C8R_Pisces_Rescue=Anvil C8R Pisces Rescue\n"
+                   "vehicle_NameGAMA_Hyun=Gatac Hyun\n"
+                   "vehicle_NameRSI_Aurora_MR=RSI Aurora MR\n", encoding="utf-8")
+    names = load_vehicle_names(ini)
+    assert vehicle_maker("CNOU_Mustang_Alpha", names) == "cnou"
+    assert vehicle_maker("MISC_Fury", names) == "mirai"          # the name wins over the class code
+    assert vehicle_maker("ANVL_C8R_Pisces", names) == "anvil"
+    assert vehicle_maker("GAMA_Hyun", names) == "gatac"
+    assert vehicle_maker("RSI_Aurora_MR", names) == "rsi"
+    assert vehicle_maker("DRAK_Vulture", names) == "drake"       # not in global.ini: the class code
+    assert vehicle_maker("XNAA_SanTokYai", {}) == "aopoa"
+    assert vehicle_maker("ABCD_Unknown", names) == "" and vehicle_maker("", names) == ""
+    assert Ships({}, names=lambda: names).variables("MISC_Fury", True)["sc_ship_maker"] == "mirai"
+    assert Ships({}, names=lambda: names).variables("MISC_Fury", False)["sc_ship_maker"] == ""

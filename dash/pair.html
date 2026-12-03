@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair this device – SC Cockpit Relay</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="dash.css">
+<link rel="stylesheet" href="pair.css">
+</head>
+<body class="pairing">
+<main class="pair">
+  <form class="col" id="pair" autocomplete="off">
+    <h1>Pair this device with the cockpit panel</h1>
+    <p class="lead">On the PC, open the setup window, go to <b>Tablet and phone</b> and click
+      <b>Pair a device</b>. Type the code it shows here.</p>
+    <label for="pin">Code</label>
+    <input id="pin" name="pin" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required
+           autocomplete="one-time-code" aria-describedby="msg">
+    <label for="name">Name for this device</label>
+    <input id="name" name="name" maxlength="40" required>
+    <button type="submit" id="go">Pair</button>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </form>
+</main>
+<script src="pair.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# Template: systemd/install.sh fills in @PROJECT_DIR@ and copies it to
+# ~/.config/systemd/user/sc-bridge.service. By hand: replace @PROJECT_DIR@ with the
+# project folder, copy the file there and run
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now sc-bridge
+# Log: journalctl --user -u sc-bridge -f   (or logs/bridge.log in the project folder)
+
+[Unit]
+Description=SC Cockpit Relay (Star Citizen telemetry to Companion and the cockpit panel)
+After=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=@PROJECT_DIR@/.venv/bin/python -m bridge
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+# 3 = a bridge is already running (e.g. started by hand): don't keep retrying
+RestartPreventExitStatus=3
+# Safety net: the bridge normally uses about 80 MB (measured over 53,000 frames). If it grows anyway,
+# systemd slows it down (MemoryHigh) and restarts it above MemoryMax, instead of filling up your PC.
+MemoryHigh=300M
+MemoryMax=500M
+
+[Install]
+WantedBy=default.target

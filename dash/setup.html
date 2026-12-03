@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay setup</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header class="strip">
+  <h1>SC Cockpit Relay <span>setup</span></h1>
+  <p class="ann" id="annBridge" data-s="off"><i></i><span>Bridge</span><small id="annBridgeText">checking…</small></p>
+  <p class="ann" id="annGame" data-s="off"><i></i><span>Game</span><small id="annGameText">checking…</small></p>
+  <p class="ann" id="annCompanion" data-s="off"><i></i><span>Companion</span><small id="annCompanionText">checking…</small></p>
+  <p class="where" id="project"></p>
+</header>
+
+<p class="banner" id="outdated" role="alert" hidden>The setup was updated while this window was open.
+  Close this window and open SC Cockpit Relay setup again.</p>
+
+<main id="main">
+  <section class="plate" id="channel" aria-labelledby="channelTitle">
+    <h2 id="channelTitle">Game channel</h2>
+    <p class="intro">The bridge follows one channel at a time. Pick the one you are going to play.</p>
+    <div class="selector" id="channels" role="group" aria-label="Channel"></div>
+    <p class="notice" id="channelNotice" hidden><span id="channelNoticeText"></span>
+      <button type="button" class="key" id="channelRestart">Restart the bridge</button></p>
+    <ul class="checks" id="channelChecks"></ul>
+  </section>
+
+  <section class="plate" id="service" aria-labelledby="serviceTitle">
+    <h2 id="serviceTitle">Bridge service</h2>
+    <div class="lamps">
+      <span class="lamp" id="lInstalled">INSTALLED</span>
+      <span class="lamp" id="lLogin">AT LOGIN</span>
+      <span class="lamp" id="lRunning">RUNNING</span>
+      <span class="lamp" id="lLink">GAME LINK</span>
+    </div>
+    <p class="notice warn" id="serviceNotice" hidden></p>
+    <dl class="facts" id="serviceFacts"></dl>
+    <div class="keys" id="serviceKeys">
+      <button type="button" class="key" data-op="install" id="kInstall">Install</button>
+      <button type="button" class="key" data-op="start">Start</button>
+      <button type="button" class="key" data-op="restart">Restart</button>
+      <button type="button" class="key" data-op="stop">Stop</button>
+      <button type="button" class="key danger" data-op="remove" id="kRemove">Remove</button>
+    </div>
+    <p class="small" id="installNote">Install also starts Companion at login and adds the panel and this setup to the application menu.</p>
+    <div class="bbox">
+      <h3>Black box</h3>
+      <p class="small">The bridge keeps the last minute of telemetry and saves it by itself on a collision,
+        when you go down or die. Missed one? Save it here within a minute.</p>
+      <ul class="checks" id="bboxFiles"></ul>
+      <div class="keys"><button type="button" class="key" id="kBbox">Save the last minute</button></div>
+    </div>
+    <details class="log" open>
+      <summary>Log</summary>
+      <pre id="log" tabindex="0">…</pre>
+    </details>
+  </section>
+
+  <section class="plate" id="panel" aria-labelledby="panelTitle">
+    <h2 id="panelTitle">Cockpit panel</h2>
+    <p class="intro">The panel on your second monitor. Hidden, it keeps running and stays up to date;
+      Show brings it back. For a keyboard shortcut, give "SC Cockpit Relay: show or hide panel" one in
+      the system settings (Shortcuts).</p>
+    <div class="lamps"><span class="lamp" id="lPanel">RUNNING</span></div>
+    <div class="keys">
+      <button type="button" class="key go" data-panel="show" id="kPanelShow">Show</button>
+      <button type="button" class="key" data-panel="hide" id="kPanelHide">Hide</button>
+      <button type="button" class="key danger" data-panel="close" id="kPanelClose">Close</button>
+    </div>
+  </section>
+
+  <section class="plate" id="remote" aria-labelledby="remoteTitle">
+    <h2 id="remoteTitle">Tablet and phone</h2>
+    <p class="intro">Show the cockpit panel on a tablet or phone in your home network. Each device
+      pairs once with a code. While this is off, everything stays on this PC.</p>
+    <div class="lamps">
+      <span class="lamp" id="lRemoteOn">ENABLED</span>
+      <span class="lamp" id="lRemoteListen">LISTENING</span>
+    </div>
+    <p class="notice warn" id="remoteNotice" hidden></p>
+    <div class="pinbox" id="pinBox" hidden>
+      <p>On the tablet or phone, open <code id="pinUrl"></code> and type this code:</p>
+      <b class="pin" id="pinCode" aria-live="polite"></b>
+      <small id="pinLeft"></small>
+      <button type="button" class="key" id="kPinCancel">Cancel</button>
+    </div>
+    <dl class="facts" id="remoteFacts"></dl>
+    <div class="fw" id="remoteFw" hidden>
+      <p class="small" id="remoteFwText"></p>
+      <div class="fix"><code id="remoteFwCmd" tabindex="0"></code><button type="button" class="key" id="kFwCopy">Copy</button></div>
+    </div>
+    <ul class="checks" id="remoteDevices"></ul>
+    <div class="keys">
+      <button type="button" class="key" id="kRemote">Switch on</button>
+      <button type="button" class="key go" id="kPair">Pair a device</button>
+    </div>
+  </section>
+
+  <section class="plate" id="install" aria-labelledby="installTitle">
+    <h2 id="installTitle">Star Citizen installation</h2>
+    <dl class="facts" id="gameFacts"></dl>
+    <table class="table" id="channelTable">
+      <thead><tr><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Game files</th><th scope="col">Key bindings</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="keys">
+      <button type="button" class="key" id="kSearch">Search this PC</button>
+      <button type="button" class="key" id="kCheck">Run the full check</button>
+    </div>
+    <ul class="found" id="found" hidden></ul>
+  </section>
+
+  <section class="plate" id="software" aria-labelledby="softwareTitle">
+    <h2 id="softwareTitle">Software</h2>
+    <p class="intro" id="softwareSummary"></p>
+    <div id="softwareGroups"></div>
+  </section>
+
+  <section class="plate output" id="output" aria-labelledby="outputTitle" hidden>
+    <div class="outhead">
+      <h2 id="outputTitle">Output</h2>
+      <span class="lamp" id="outLamp">RUNNING</span>
+      <button type="button" class="key" id="outClose">Close</button>
+    </div>
+    <pre id="outText" tabindex="0" aria-live="polite"></pre>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="setup.js"></script>
+</body>
+</html>
