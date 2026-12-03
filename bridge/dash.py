@@ -122,12 +122,12 @@ def build_id(base: Path = DASH_DIR) -> str:
 ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
-BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "model", "lamps", "facts", "contract",
-          "switches")
+BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "model", "lamps", "facts",
+          "contract", "switches")
 DEFAULT_SCREENS: dict[str, dict] = {
     "all": {"title": "All in one", "widths": [1.05, 0.9, 1.5],
-            "columns": [["readouts", "fuel", "shields", "systems"], ["lamps", "facts", "arms", "contract"],
-                        ["switches"]],
+            "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],
+                        ["switches", "power"]],
             "foot": {"widths": [1.1, 1, 1.5],
                      "columns": [["contract", "readouts", "body", "facts"], ["gear"], ["switches"]]}},
     "instruments": {"title": "Instruments", "columns": [["readouts", "arms"], ["shields", "fuel", "systems"]],

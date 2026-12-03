@@ -102,16 +102,28 @@
         <div class="ro" data-k="g" data-only="ship"><span class="lbl" data-i18n="veh.g_force">G-force</span><b data-v>—</b><small>G</small>
           <span class="glimit" data-glimit aria-hidden="true"><i></i><em></em></span><span class="gcap" data-gcap></span></div>
       </div>
-      <div class="tapes" data-block="shields" data-hullshield hidden>
-        <div class="tape" data-k="shield"><span class="lbl" data-i18n="veh.shields">Shields</span><span class="bar"><i></i></span><b data-v>—</b></div>
-        <div class="faces" data-faces hidden>
-          <span data-face="front"><small data-i18n="veh.face_front">Front</small><b>—</b></span>
-          <span data-face="back"><small data-i18n="veh.face_back">Back</small><b>—</b></span>
-          <span data-face="left"><small data-i18n="veh.face_left">Left</small><b>—</b></span>
-          <span data-face="right"><small data-i18n="veh.face_right">Right</small><b>—</b></span>
-        </div>
-        <div class="tape" data-k="hull"><span class="lbl" data-i18n="veh.hull">Hull</span><span class="bar"><i></i></span><b data-v>—</b></div>
-      </div>
+      <figure class="defense" data-block="shields" aria-label="Shields and hull" data-i18n-attr="aria-label:block.shields">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <path class="track" d="M47.1 34.7A84 84 0 0 1 152.9 34.7"/>
+          <path class="track" d="M165.3 47.1A84 84 0 0 1 165.3 152.9"/>
+          <path class="track" d="M152.9 165.3A84 84 0 0 1 47.1 165.3"/>
+          <path class="track" d="M34.7 152.9A84 84 0 0 1 34.7 47.1"/>
+          <path class="arc" data-arc="front" d="M47.1 34.7A84 84 0 0 1 152.9 34.7"/>
+          <path class="arc" data-arc="right" d="M165.3 47.1A84 84 0 0 1 165.3 152.9"/>
+          <path class="arc" data-arc="back" d="M152.9 165.3A84 84 0 0 1 47.1 165.3"/>
+          <path class="arc" data-arc="left" d="M34.7 152.9A84 84 0 0 1 34.7 47.1"/>
+          <path class="hullship" data-hullship d="M100 50L109 67L111 87L136 104L138 118L112 114L110 132L122 143L122 150L100 146L78 150L78 143L90 132L88 114L62 118L64 104L89 87L91 67Z"/>
+          <text class="facepct" x="100" y="40" data-arcpct="front"></text>
+          <text class="facepct" x="155" y="104" data-arcpct="right"></text>
+          <text class="facepct" x="100" y="173" data-arcpct="back"></text>
+          <text class="facepct" x="45" y="104" data-arcpct="left"></text>
+        </svg>
+        <figcaption>
+          <span><span data-i18n="veh.shields">Shields</span> <b data-shieldtxt>—</b></span>
+          <span><span data-i18n="veh.hull">Hull</span> <b data-hullpct>—</b></span>
+        </figcaption>
+        <p class="dnote" data-dnote hidden data-i18n="def.no_levels">Shield and hull levels come with Star Citizen 5.0; until then the shield system's state.</p>
+      </figure>
       <div class="tapes" data-block="fuel">
         <div class="tape" data-k="h2"><span class="lbl">Hydrogen</span><span class="bar"><i></i></span><b data-v>—</b></div>
         <div class="tape" data-k="qt" data-only="ship"><span class="lbl" data-i18n="veh.qt_fuel">Quantum fuel</span><span class="bar"><i></i></span><b data-v>—</b></div>
@@ -123,6 +135,17 @@
         <div class="guns"><span class="lbl" data-i18n="veh.weapons_ready">Weapons ready</span><b data-guns>—</b><span class="pips" data-pips></span></div>
         <p class="wpreset" data-wpreset hidden></p>
         <dl class="facts wlist" data-wlist hidden></dl>
+      </div>
+      <div class="powerrow" data-block="power" role="list" aria-label="Power" data-i18n-attr="aria-label:block.power">
+        <span class="pip" role="listitem" data-sys="power"><i class="dot"></i><small>PWR</small></span>
+        <span class="pip" role="listitem" data-sys="thrusters"><i class="dot"></i><small>THR</small></span>
+        <span class="pip" role="listitem" data-sys="coolers"><i class="dot"></i><small>COOL</small></span>
+        <span class="pip" role="listitem" data-sys="shields"><i class="dot"></i><small>SHLD</small></span>
+        <span class="pip" role="listitem" data-sys="weapons"><i class="dot"></i><small>WPN</small></span>
+        <span class="pip" role="listitem" data-sys="quantum" data-only="ship"><i class="dot"></i><small>QDRV</small></span>
+        <span class="pip" role="listitem" data-sys="radar"><i class="dot"></i><small>RADR</small></span>
+        <span class="pip" role="listitem" data-sys="life"><i class="dot"></i><small>LIFE</small></span>
+        <span class="pip" role="listitem" data-sys="gravity"><i class="dot"></i><small>GRAV</small></span>
       </div>
       <dl class="facts systems" data-block="systems">
         <div data-sys="power"><dt><i class="dot"></i><span data-i18n="sys.power">Power plant</span></dt><dd>—</dd></div>

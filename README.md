@@ -443,7 +443,7 @@ defined under `screens:` in `dashboard.yaml`:
 
 | Screen | Shows |
 | --- | --- |
-| All in one | in a vehicle: the gauges, fuel and components, then the lamps, quantum, weapons and mission, then the buttons; on foot: the mission, vitals, gear and buttons |
+| All in one | in a vehicle: the gauges, fuel and components, then shields and hull, quantum, weapons and mission, then the buttons with the power pips; on foot: the mission, vitals, gear and buttons |
 | Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
 | Components and weapons | the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
@@ -451,7 +451,11 @@ defined under `screens:` in `dashboard.yaml`:
 | Ship model | a wireframe of the vehicle with its shield faces, next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`, `arms`,
-`systems`, `model`, `lamps`, `facts`, `contract` and `switches` (the list is in `dashboard.yaml`).
+`systems`, `power`, `model`, `lamps`, `facts`, `contract` and `switches` (the list is in `dashboard.yaml`).
+`shields` draws the four shield faces around the ship with the hull in its middle; until Star Citizen 5.0
+sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of
+pips, one per system: lit when it has power, dark when not, amber or red for a caution or fault. The
+game reports power per system as on or off, not how many pips each system gets.
 A screen can lay out a view differently (`foot:` or `vehicle:`, with its own `widths`): All in one
 does that on foot, with the mission tracker at the top left. On a narrow screen (a phone) the columns
 stack. A button group with `style: keys` shows flat keys with the name on them, like the emotes.

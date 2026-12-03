@@ -183,7 +183,9 @@ def test_screens_from_dashboard_yaml(cfg):
     assert all(b["action"].startswith("emote_") for b in emotes["buttons"])
     used = {b for s in screens.values() for col in s["columns"] + s.get("foot", []) for b in col}
     assert used == set(dash.BLOCKS)                                     # every block is on some screen
-    assert screens["all"]["columns"][0] == ["readouts", "fuel", "shields", "systems"]   # the gauges fill this column
+    assert screens["all"]["columns"][0] == ["readouts", "fuel", "systems"]   # the gauges fill this column
+    assert screens["all"]["columns"][1][0] == "shields" and "lamps" not in screens["all"]["columns"][1]
+    assert screens["all"]["columns"][2] == ["switches", "power"]            # the power pips under the buttons
     assert screens["ship"]["columns"] == [["systems", "fuel"], ["arms", "lamps"]]
     page = (ROOT / "dash" / "index.html").read_text()
     for block in dash.BLOCKS:

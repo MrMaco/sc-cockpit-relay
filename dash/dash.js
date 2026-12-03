@@ -268,6 +268,7 @@ function wrapBlock(vid, name, block) {
   $(".blk-title", w).textContent = blockTitle(vid, name);
   w.classList.toggle("with-readouts", block.classList.contains("readouts"));    // for dash.css (no :has())
   w.classList.toggle("with-annun", block.classList.contains("annun"));
+  w.classList.toggle("with-power", block.classList.contains("powerrow"));
   applyFold(w, `${vid}:${name}`);
   return w;
 }
@@ -532,23 +533,7 @@ function renderFive() {
   $("#crime").hidden = cs <= 0;
   $("#crime").textContent = t("top.crimestat", { n: cs });
 
-  // shield and hull
-  const hasShield = is1(V.sc_has_shields), hasHull = is1(V.sc_has_hull);
-  setHidden("[data-hullshield]", !(seated && (hasShield || hasHull)));
-  setHidden('.tape[data-k="shield"]', !hasShield);
-  setHidden('.tape[data-k="hull"]', !hasHull);
-  const shield = num(V.sc_shield_pct);
-  setTape("shield", shield, level(shield, 40, 15));
-  const hull = num(V.sc_hull_pct);
-  setTape("hull", hull, level(hull, 75, 25));
-  let anyFace = false;
-  for (const el of $$("[data-face]")) {
-    const v = num(V["sc_shield_" + el.dataset.face]);
-    anyFace = anyFace || v !== null;
-    $("b", el).textContent = v === null ? "—" : pct(v);
-    el.className = level(v, 40, 15);
-  }
-  $("[data-faces]").hidden = !(hasShield && anyFace);
+  renderDefense(seated);
 
   // quantum: destination, distance, arrival
   const dest = seated ? String(V.sc_qt_dest || "") : "";
@@ -873,6 +858,44 @@ function systemState(key, power, lamp) {
   return [t("sys.on"), "on"];
 }
 
+// ------------------------------------------------------------------ shields and hull
+// The four shield faces around the ship, the hull in its middle. Star Citizen 5.0 reports the levels; before
+// that only whether the shield system has power and its warning lamp, the same on every side.
+const FACES = ["front", "right", "back", "left"];
+
+function setArc(arc, p) {
+  let len = 100;
+  try { len = arc.getTotalLength() || 100; } catch (_err) { /* not drawn yet */ }
+  const on = (len * Math.max(0, Math.min(100, p))) / 100;
+  arc.style.strokeDasharray = `${on} ${len}`;
+  arc.style.strokeDashoffset = String(-(len - on) / 2);        // grows from the middle of the side
+}
+
+function renderDefense(seated) {
+  for (const fig of $$(".defense")) {
+    const total = num(V.sc_shield_pct);
+    const levels = is1(V.sc_has_shields) && total !== null;
+    const hull = is1(V.sc_has_hull) ? num(V.sc_hull_pct) : null;
+    const power = V.sc_pwr_shields === undefined || V.sc_pwr_shields === "" ? null : num(V.sc_pwr_shields);
+    const lamp = num(V.sc_sys_shields) || 0;
+    const sys = !seated || power === null ? "" : !power ? "quiet" : lamp === 2 ? "warning" : lamp === 1 ? "caution" : "on";
+    for (const face of FACES) {
+      const own = levels ? num(V["sc_shield_" + face]) : null;
+      const v = own !== null ? own : levels ? total : null;
+      const state = !seated ? "" : v !== null ? (level(v, 40, 15) || "on") : sys;
+      const arc = $(`[data-arc="${face}"]`, fig);
+      setArc(arc, !seated ? 0 : v !== null ? v : sys && sys !== "quiet" ? 100 : 0);
+      arc.setAttribute("class", `arc ${state}`.trim());
+      $(`[data-arcpct="${face}"]`, fig).textContent = seated && own !== null ? pct(own) : "";
+    }
+    $("[data-hullship]", fig).setAttribute("class", `hullship ${seated && hull !== null ? level(hull, 75, 25) || "on" : ""}`.trim());
+    $("[data-hullpct]", fig).textContent = seated && hull !== null ? pct(hull) : "—";
+    const words = { on: "sys.on", quiet: "sys.off", warning: "sys.fault", caution: "sys.caution" };
+    $("[data-shieldtxt]", fig).textContent = !seated ? "—" : levels ? pct(total) : sys ? t(words[sys]) : "—";
+    $("[data-dnote]", fig).hidden = !(seated && !levels && hull === null);
+  }
+}
+
 function renderSystems() {
   const seated = is1(V.sc_seated);
   const ship = seated ? String(V.sc_ship_name || V.sc_ship || "") : "";
@@ -885,10 +908,14 @@ function renderSystems() {
     for (const row of $$(`[data-sys="${key}"]`)) {
       row.toggleAttribute("data-empty", !(always || sysSeen.has(key)));
       const dd = $("dd", row);
-      dd.textContent = text;
-      dd.classList.toggle("caution", light === "caution");
-      dd.classList.toggle("warning", light === "warning");
-      dd.classList.toggle("quiet", light === "quiet");
+      if (dd) {
+        dd.textContent = text;
+        dd.classList.toggle("caution", light === "caution");
+        dd.classList.toggle("warning", light === "warning");
+        dd.classList.toggle("quiet", light === "quiet");
+      } else {
+        row.title = `${t(`sys.${key}`)}: ${text}`;                     // a pip under the buttons
+      }
       setDot($(".dot", row), light, light === "warning");
     }
   }

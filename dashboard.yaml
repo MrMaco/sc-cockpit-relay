@@ -57,9 +57,9 @@ screens:
     title: All in one
     widths: [1.05, 0.9, 1.5]
     columns:                      # in a vehicle; on foot see below
-      - [readouts, fuel, shields, systems] # the gauges take the rest of the column: bigger digits
-      - [lamps, facts, arms, contract]
-      - [switches]
+      - [readouts, fuel, systems]  # the gauges take the rest of the column: bigger digits
+      - [shields, facts, arms, contract]   # shields: the four faces around the ship, the hull in its middle
+      - [switches, power]          # power: one pip per system under the buttons
     foot:
       widths: [1.1, 1, 1.5]
       columns:

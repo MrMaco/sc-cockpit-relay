@@ -167,14 +167,36 @@ main { min-height: 0; position: relative; }
 .tape.warning b { color: var(--warning); }
 
 /* shield per face */
-.tapes[data-block="shields"] { container-type: inline-size; }
-.faces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-@container (min-width: 26em) { .faces { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.faces span { background: var(--well); border-radius: 3px; padding: 4px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.faces small { color: var(--faint); font-size: .8rem; }
-.faces b { font-variant-numeric: tabular-nums; }
-.faces .caution b { color: var(--caution); }
-.faces .warning b { color: var(--warning); }
+/* shields and hull: the four shield faces around the ship, the hull in its middle (dash.js renderDefense) */
+.defense { margin: 0; display: grid; justify-items: center; gap: 6px; }
+.defense svg { display: block; width: 100%; max-width: 22rem; max-height: 34vh; overflow: visible; }
+.defense .track, .defense .arc { fill: none; stroke-width: 11; }
+.defense .track { stroke: var(--well); }
+.defense .arc { stroke: var(--lamp-off); stroke-dasharray: 0 200; transition: stroke-dasharray .4s, stroke-dashoffset .4s; }
+.defense .arc.on { stroke: var(--on); }
+.defense .arc.caution { stroke: var(--caution); }
+.defense .arc.warning { stroke: var(--warning); }
+.defense .hullship { fill: var(--well); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
+.defense .hullship.on { stroke: var(--on); }
+.defense .hullship.caution { stroke: var(--caution); fill: rgba(255, 178, 31, .12); }
+.defense .hullship.warning { stroke: var(--warning); fill: rgba(255, 75, 62, .16); }
+.defense text { fill: var(--engrave); font-family: var(--sans); font-weight: 700; text-anchor: middle; }
+.defense .facepct { font-size: 12px; fill: var(--faint); font-variant-numeric: tabular-nums; }
+.defense figcaption { color: var(--faint); font-size: .95rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; }
+.defense figcaption b { color: var(--engrave); font-variant-numeric: tabular-nums; }
+.defense .dnote { margin: 0; color: var(--faint); font-size: .8rem; text-align: center; max-width: 26rem; }
+@keyframes shieldhit { from { stroke: #fff; } }
+body.hit .defense .arc { animation: shieldhit .6s; }
+
+/* power under the buttons: one pip per system (on, off, caution, fault) */
+.powerrow { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; border-radius: 4px; background: var(--well); }
+.powerrow .pip { display: inline-flex; align-items: center; gap: 6px; }
+.powerrow .pip[data-empty] { display: none; }
+#view-vehicle .blk.with-power {
+  position: sticky; bottom: calc(-1 * var(--gap)); z-index: 2; background: var(--panel);
+  padding: 8px 0 var(--gap); margin-bottom: calc(-1 * var(--gap));
+}   /* stays in sight under long button lists */
+.powerrow small { font: 700 .78rem var(--mono); letter-spacing: .04em; color: var(--faint); }
 
 /* mission tracker */
 .contract { background: var(--well); border-radius: 4px; padding: 14px 16px; display: grid; gap: 12px; }
@@ -452,7 +474,8 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
 @media (prefers-reduced-motion: reduce) {
   .lamp[data-blink], .dot[data-blink] { animation: none; }
   .blk-caret { transition: none; }
-  .tape .bar i, .sw .cap, .toast, .tvhint { transition: none; }
+  .tape .bar i, .sw .cap, .toast, .tvhint, .defense .arc { transition: none; }
+  body.hit .defense .arc { animation: none; }
   .contract .objective.new { animation: none; background: rgba(79, 220, 138, .2); background: color-mix(in srgb, var(--on) 20%, transparent); }
 }
 
@@ -466,7 +489,9 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
 [data-nogap] .cm > * + *, [data-nogap] .guns > * + *, [data-nogap] .facts dt > * + * { margin-left: 10px; }
 [data-nogap] .cm > b, [data-nogap] .guns > b { margin-left: auto; }          /* the number stays right */
 [data-nogap] .facts div > * + *, [data-nogap] .model figcaption > * + * { margin-left: 12px; }
-[data-nogap] .faces span > * + * { margin-left: 6px; }
+[data-nogap] .powerrow > * { margin: 3px 14px 3px 0; }
+[data-nogap] .defense figcaption > * + * { margin-left: 22px; }
+[data-nogap] .powerrow .pip > * + * { margin-left: 6px; }
 [data-nogap] .contract .chead > * + * { margin-left: 16px; }
 [data-nogap] .contract .steps > * + *, [data-nogap] .pips > * + * { margin-left: 4px; }
 
