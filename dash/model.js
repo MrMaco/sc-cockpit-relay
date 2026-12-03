@@ -140,6 +140,17 @@ const ShipModel = (() => {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#ccc";
   }
 
+  const tr = (key, english) => (window.I18N ? I18N.t(key) : english);     // dash/i18n.js
+  let caption = ["", ""];                    // name and hint as keys or text, to translate them again
+
+  function showCaption() {
+    const [label, hint] = caption.map((c) => (c && c.k ? tr(c.k, c.en) : c || ""));
+    if (nameEl) nameEl.textContent = label;
+    if (hintEl) hintEl.textContent = hint;
+  }
+
+  function relabel() { showCaption(); }
+
   function setShape(packed, label, hint) {
     edges = packed;
     let mx = 0, my = 0, mz = 0;
@@ -149,14 +160,14 @@ const ShipModel = (() => {
       mz = Math.max(mz, Math.abs(edges[i + 2]));
     }
     bounds = [mx || 0.5, my || 1, mz || 0.3];
-    if (nameEl) nameEl.textContent = label;
-    if (hintEl) hintEl.textContent = hint;
+    caption = [label, hint];
+    showCaption();
   }
 
   function generic(k) {
     const make = GENERIC[k] || GENERIC.ship;
-    setShape(pack(make()), shipClass ? shipClass.replace(/_/g, " ") : "No vehicle",
-      shipClass ? "Generic shape. Your own model: see models/README.md" : "");
+    setShape(pack(make()), shipClass ? shipClass.replace(/_/g, " ") : { k: "model.none", en: "No vehicle" },
+      shipClass ? { k: "model.hint", en: "Generic shape. Your own model: see models/README.md" } : "");
   }
 
   async function loadOwn(cls) {
@@ -172,7 +183,7 @@ const ShipModel = (() => {
       for (let i = 0; i < f.length; i++) f[i] = d.edges[i] / 1000;
       setShape(f, cls.replace(/_/g, " "), `Own model: ${d.file}`);
       ownFor = cls;
-    } catch {
+    } catch (_err) {
       ownFor = cls;          // keep the generic shape; try again when the ship changes
     } finally {
       if (loading === cls) loading = "";
@@ -349,6 +360,6 @@ const ShipModel = (() => {
     requestAnimationFrame(frame);
   }
 
-  return { attach, update, GENERIC, pack };
+  return { attach, update, relabel, GENERIC, pack };
 })();
 window.ShipModel = ShipModel;      // a top-level const is not a property of window by itself

@@ -3,26 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pair this device – SC Cockpit Relay</title>
+<title>Show the cockpit panel here – SC Cockpit Relay</title>
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="dash.css">
 <link rel="stylesheet" href="pair.css">
 </head>
 <body class="pairing">
 <main class="pair">
-  <form class="col" id="pair" autocomplete="off">
-    <h1>Pair this device with the cockpit panel</h1>
-    <p class="lead">On the PC, open the setup window, go to <b>Tablet and phone</b> and click
-      <b>Pair a device</b>. Type the code it shows here.</p>
-    <label for="pin">Code</label>
-    <input id="pin" name="pin" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required
-           autocomplete="one-time-code" aria-describedby="msg">
-    <label for="name">Name for this device</label>
-    <input id="name" name="name" maxlength="40" required>
-    <button type="submit" id="go">Pair</button>
-    <p class="msg" id="msg" role="status" aria-live="polite"></p>
-  </form>
+  <section class="ask" id="ask" aria-labelledby="askTitle">
+    <h1 id="askTitle">Show the cockpit panel on this screen</h1>
+    <p class="lead">This screen asks the gaming PC for permission. Allow it in the PC's setup window,
+      under <b>Other screens</b>, or click the message of the tray icon. Check that it shows this code:</p>
+    <p class="code" id="askCode" aria-live="polite">····</p>
+    <p class="msg" id="askMsg" role="status" aria-live="polite">Asking the PC…</p>
+    <button type="button" class="again" id="askAgain" hidden>Ask again</button>
+  </section>
+
+  <details class="bycode" id="byCode">
+    <summary>Type a code instead</summary>
+    <form id="pair" autocomplete="off">
+      <p class="lead">In the setup window on the PC, click <b>Pair with a code</b> and type the code it
+        shows here.</p>
+      <label for="pin">Code</label>
+      <input id="pin" name="pin" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required
+             autocomplete="one-time-code" aria-describedby="msg">
+      <label for="name">Name for this device</label>
+      <input id="name" name="name" maxlength="40" required>
+      <button type="submit" id="go">Pair</button>
+      <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    </form>
+  </details>
+
+  <section class="starters" id="starters" aria-labelledby="startTitle" hidden>
+    <h2 id="startTitle">On a computer: the panel full screen</h2>
+    <p>A starter opens this panel full screen in a browser profile of its own, so your own browser stays
+      as it is. Next time you only start it. The first time it asks for permission like this page.</p>
+    <ul>
+      <li><a href="start/windows" download>Windows</a><span>Double-click the file. F11 leaves full screen.</span></li>
+      <li><a href="start/mac" download>Mac</a><span>In Terminal: <code>bash ~/Downloads/sc-cockpit-panel.command</code></span></li>
+      <li><a href="start/linux" download>Linux or Raspberry Pi</a><span>In a terminal: <code>bash ~/Downloads/sc-cockpit-panel.sh</code>.
+        Add <code>--autostart</code> for a screen that shows the panel at every start.</span></li>
+    </ul>
+  </section>
 </main>
+<script src="compat.js"></script>
 <script src="pair.js"></script>
 </body>
 </html>

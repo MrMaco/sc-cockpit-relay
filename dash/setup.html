@@ -15,6 +15,7 @@
   <p class="ann" id="annGame" data-s="off"><i></i><span>Game</span><small id="annGameText">checking…</small></p>
   <p class="ann" id="annCompanion" data-s="off"><i></i><span>Companion</span><small id="annCompanionText">checking…</small></p>
   <p class="where" id="project"></p>
+  <a class="key" href="/keybinds">Keybinds</a>
 </header>
 
 <p class="banner" id="outdated" role="alert" hidden>The setup was updated while this window was open.
@@ -75,21 +76,25 @@
   </section>
 
   <section class="plate" id="remote" aria-labelledby="remoteTitle">
-    <h2 id="remoteTitle">Tablet and phone</h2>
-    <p class="intro">Show the cockpit panel on a tablet or phone in your home network. Each device
-      pairs once with a code. While this is off, everything stays on this PC.</p>
+    <h2 id="remoteTitle">Other screens</h2>
+    <p class="intro">Show the cockpit panel on a tablet, phone, smart TV or another computer in your
+      home network. While this is off, everything stays on this PC.</p>
     <div class="lamps">
       <span class="lamp" id="lRemoteOn">ENABLED</span>
       <span class="lamp" id="lRemoteListen">LISTENING</span>
     </div>
     <p class="notice warn" id="remoteNotice" hidden></p>
+    <ul class="asks" id="remoteAsks" aria-live="polite" hidden></ul>
     <div class="pinbox" id="pinBox" hidden>
-      <p>On the tablet or phone, open <code id="pinUrl"></code> and type this code:</p>
+      <p>On the device, open <code id="pinUrl"></code>, choose <b>Type a code</b> and type:</p>
       <b class="pin" id="pinCode" aria-live="polite"></b>
       <small id="pinLeft"></small>
       <button type="button" class="key" id="kPinCancel">Cancel</button>
     </div>
     <dl class="facts" id="remoteFacts"></dl>
+    <p class="small" id="remoteHow" hidden>On the screen, open that address in its browser. It shows a
+      4-digit code and asks to be allowed: that request appears here, with a choice between view only
+      and with buttons. A computer can also download a starter there that opens the panel full screen.</p>
     <div class="fw" id="remoteFw" hidden>
       <p class="small" id="remoteFwText"></p>
       <div class="fix"><code id="remoteFwCmd" tabindex="0"></code><button type="button" class="key" id="kFwCopy">Copy</button></div>
@@ -97,7 +102,7 @@
     <ul class="checks" id="remoteDevices"></ul>
     <div class="keys">
       <button type="button" class="key" id="kRemote">Switch on</button>
-      <button type="button" class="key go" id="kPair">Pair a device</button>
+      <button type="button" class="key" id="kPair">Pair with a code</button>
     </div>
   </section>
 

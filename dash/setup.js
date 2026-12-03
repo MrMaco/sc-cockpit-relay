@@ -408,7 +408,7 @@ function renderBlackbox() {
 }
 $("#kBbox").addEventListener("click", () => post("/api/blackbox", {}));
 
-// ------------------------------------------------------------------ tablet and phone
+// ------------------------------------------------------------------ other screens
 let pin = null;              // {code, until, devices} while a pairing code is shown
 let pinTimer = null;
 
@@ -424,7 +424,7 @@ function renderRemote() {
   const msgs = [];
   if (r.enabled && S.bridge.up && !r.listening) msgs.push("The bridge does not offer the panel in the home network yet. Restart the bridge.");
   if (r.enabled && !S.bridge.up) msgs.push("The bridge is not running. Start it to use the panel on another device.");
-  if (r.enabled && !r.addresses.length) msgs.push("This PC has no address in a home network, so a tablet or phone cannot reach it.");
+  if (r.enabled && !r.addresses.length) msgs.push("This PC has no address in a home network, so other screens cannot reach it.");
   const notice = $("#remoteNotice");
   notice.hidden = !msgs.length;
   notice.textContent = msgs.join(" ");
@@ -435,6 +435,8 @@ function renderRemote() {
     for (const a of r.addresses) fact(dl, r.addresses.length > 1 ? `Address (${a.iface})` : "Address", a.url, true);
     fact(dl, "Devices", r.devices.length ? `${r.devices.length} paired` : "none paired yet");
   }
+  $("#remoteHow").hidden = !(r.enabled && r.listening);
+  renderAsks(r.enabled ? r.asks || [] : []);
 
   const fw = r.firewall || {};
   $("#remoteFw").hidden = !(r.enabled && fw.command);
@@ -446,9 +448,13 @@ function renderRemote() {
 
   const ul = $("#remoteDevices");
   ul.replaceChildren(...r.devices.map((d) => {
+    const toggle = key(d.buttons ? "View only" : "Allow buttons",
+      () => post("/api/remote/buttons", { id: d.id, on: !d.buttons }));
     const btn = key("Remove", (e) => armed(e.currentTarget, "Sure?", () => post("/api/remote/remove", { id: d.id })),
       { class: "key danger" });
-    return check("on", d.name, `paired ${when(d.added)}, last seen ${when(d.seen)}`, btn);
+    const can = d.buttons ? "with buttons" : "view only";
+    return check("on", d.name, `${KIND_TEXT[d.kind] || "screen"}, ${can}; paired ${when(d.added)}, last seen ${when(d.seen)}`,
+      el("span", { class: "keys" }, toggle, btn));
   }));
   ul.hidden = !r.devices.length;
 
@@ -462,6 +468,27 @@ function renderRemote() {
     }
   }
   renderPin();
+}
+
+const KIND_TEXT = { tv: "TV", computer: "computer", tablet: "tablet", phone: "phone" };
+
+// screens that asked to show the panel: allow them (view only or with buttons) or refuse
+function renderAsks(asks) {
+  const ul = $("#remoteAsks");
+  ul.hidden = !asks.length;
+  ul.replaceChildren(...asks.map((a) => {
+    const lean = a.kind === "tablet" || a.kind === "phone";        // a TV or computer starts as view only
+    const answer = (allow, buttons) => post("/api/remote/answer", { id: a.id, allow, buttons });
+    return el("li", {},
+      el("div", { class: "who" },
+        el("b", { text: `${a.name} asks to show the panel` }),
+        el("span", { text: `${KIND_TEXT[a.kind] || "screen"} at ${a.ip}. Allow it only if its screen shows this code.` })),
+      el("span", { class: "code", "aria-label": `code ${a.code.split("").join(" ")}`, text: a.code }),
+      el("div", { class: "keys" },
+        key("Allow, view only", () => answer(true, false), { class: lean ? "key" : "key go" }),
+        key("Allow with buttons", () => answer(true, true), { class: lean ? "key go" : "key" }),
+        key("Refuse", () => answer(false, false), { class: "key danger" })));
+  }));
 }
 
 function when(iso) {

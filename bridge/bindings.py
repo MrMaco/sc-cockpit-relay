@@ -19,7 +19,7 @@ import argparse
 import copy
 import datetime as dt
 import shutil
-import subprocess
+import os
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -574,13 +574,17 @@ def apply_changes(root: ET.Element, changes: list) -> None:
 
 
 # ---------------------------------------------------------------- safety and writing
-def game_running() -> list[str]:
-    try:
-        out = subprocess.run(["pgrep", "-af", "|".join(RUNNING_PATTERNS)], capture_output=True, text=True).stdout
-    except FileNotFoundError:
-        return ["(pgrep not found: cannot check whether the game is running)"]
-    me = str(Path(sys.argv[0]).name)
-    return [line for line in out.splitlines() if line.strip() and me not in line and "pgrep" not in line]
+def game_running(procs=None) -> list[str]:
+    """Command lines of Star Citizen or the RSI Launcher that are running (Linux and Windows)."""
+    from .system import processes
+
+    me = os.getpid()
+    out = []
+    for pid, argv in processes() if procs is None else procs:
+        line = " ".join(argv)
+        if pid != me and any(p.lower() in line.lower() for p in RUNNING_PATTERNS):
+            out.append(f"{pid} {line}")
+    return out
 
 
 def backup(path: Path) -> Path:

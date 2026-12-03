@@ -17,30 +17,79 @@ second monitor without stealing focus from the game.
 
 ## What you need
 
-- Linux with Python 3.12 or newer. Developed on CachyOS with KDE Plasma (Wayland).
-- Star Citizen through Wine or Proton (developed with the LUG helper).
-- `/dev/uinput` writable for your user (for the virtual keyboard and joystick).
+- **Linux** (any distribution; see the list below) or **Windows 10/11**. Developed on CachyOS with KDE
+  Plasma (Wayland). Windows support is new and **not yet tested on a real Windows PC**
+  ([TESTING-WINDOWS.md](TESTING-WINDOWS.md)).
+- Star Citizen: on Linux through Wine or Proton (LUG helper, Lutris, Steam), on Windows as installed by
+  the RSI Launcher.
 - Optional: Bitfocus Companion (developed with 5.1) with a Razer Stream Controller. The dashboard
   works without Companion.
-- Optional, for the panel on a second monitor: Firefox (or Chromium/Chrome) and KDE Plasma (the
-  focus rule is a KWin rule).
+- Linux: `/dev/uinput` writable for your user (the installer offers to set that up). Windows: vJoy
+  for the touch strips as axes (optional; keys work without it).
 
 ## Install
+
+**Linux**, in a terminal:
 
 ```sh
 git clone https://github.com/MrMaco/sc-cockpit-relay.git
 cd sc-cockpit-relay
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp config.example.yaml config.yaml
+bash install.sh
 ```
 
-`evdev` is compiled during install. If that fails, install your distribution's build tools first
-(Arch: `sudo pacman -S --needed base-devel`). If `grpcio` has no wheel for your system Python yet,
-make the venv with an older Python (for example through `uv`).
+**Windows**, in PowerShell (or download the ZIP from GitHub and unpack it):
 
-Then fill in `config.yaml`: at least `channel` (LIVE or PTU) and `paths.wine_prefix`, or let the
-setup window do it (next section).
+```powershell
+git clone https://github.com/MrMaco/sc-cockpit-relay.git
+cd sc-cockpit-relay
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+The installer uses [uv](https://docs.astral.sh/uv/): it makes the project's own environment (`.venv`)
+with Python 3.12 or newer and fetches that Python itself when the system has none, so it works the same
+on every distribution, on read-only systems and on Windows, without administrator rights. Then it
+installs the packages (on Linux `evdev-binary`, so no compiler is needed), the tray icon, and the start
+at login (Linux: a systemd user service and the application menu; Windows: the Startup folder and the
+Start menu). It opens the setup window at the end, which fills in `config.yaml` (channel and game folder).
+Run the installer again to update after `git pull`; `bash install.sh --off` or `install.ps1 -Off` stops
+the start at login.
+
+### Linux distributions and desktops
+
+| Family | Tested | The setup window's commands |
+| --- | --- | --- |
+| Arch: CachyOS, EndeavourOS, Manjaro, Garuda | CachyOS | `pacman`, `paru` for the AUR |
+| Fedora, Nobara | not yet | `dnf` |
+| Bazzite, Fedora Atomic (Silverblue, Kinoite) | not yet | `rpm-ostree` (the bridge itself needs nothing from the system) |
+| SteamOS (desktop mode) | not yet | none: the system is read-only; everything stays in the project folder |
+| Ubuntu, Pop!_OS, Linux Mint, Debian | not yet | `apt` |
+| openSUSE | not yet | `zypper` |
+
+Keys from the panel go to the window that has the focus, so before a key goes out the bridge makes
+Star Citizen the active window again. How depends on the desktop:
+
+- **KDE Plasma**: through KWin; the panel on the second monitor never takes the focus at all.
+- **Hyprland** (`hyprctl`), **Sway** (`swaymsg`), **X11 desktops** such as XFCE, Cinnamon and MATE
+  (`xdotool`): focus back to the game before a key.
+- **GNOME** on Wayland does not let another program switch windows: keys from the panel go to the
+  active window. Buttons through the virtual joystick work everywhere, and so do the Razer and another
+  screen (tablet, TV).
+
+### On Windows
+
+- **Keys** go to the game as hardware scan codes (SendInput); before a key the bridge makes Star
+  Citizen the active window.
+- **The touch strips as axes** (speed limiter, mining power, salvage) need
+  [vJoy](https://github.com/BrunnerInnovation/vJoy/releases) (signed for Windows 10/11). In
+  "Configure vJoy" give device 1 the axes X, Y, Z and Rx and 32 buttons; `joystick: {vjoy_device: 1}`
+  in `config.yaml` picks another device. Without vJoy everything else works.
+- **The panel** on the second monitor: `python -m bridge.panel` (Start menu: SC Cockpit Relay panel)
+  opens it in Edge or Chrome on the monitor that is not the main one, and it does not take the focus
+  when you click it. `--list` shows the monitors, `--screen DISPLAY2` picks one.
+- **Volume buttons** use Windows' volume keys.
+- **Companion**: close Razer Synapse or the Loupedeck software first, they hold the Stream Controller.
+- Not on Windows yet: following the mode buttons on your sticks (`sticks.follow`), and `bindings.py`
+  is only tested on Linux.
 
 ## Setup window
 
@@ -209,6 +258,37 @@ mining and scan mode). Turn it off with `sticks: {follow: false}` in `config.yam
 To see which button the bridge sees: `python -m bridge.stickwatch` (press buttons, Ctrl+C stops).
 If the bridge cannot see a stick, the log says so; usually it is read permission on
 `/dev/input/event*`.
+
+### Keybinds window
+
+```sh
+.venv/bin/python -m bridge.setup --page keybinds
+```
+
+Also under **Keybinds…** in the tray icon's menu and the **Keybinds** button of the setup window. A
+backup tool for your Star Citizen key bindings, per channel (LIVE, PTU, …):
+
+- **Back-ups on the left, as a timeline.** The bridge takes one every time `actionmaps.xml`
+  changes (the game writes it when you change a binding or quit); the newest 30 automatic ones stay.
+  **Make backup** takes one with a name of your choice; named backups stay until you delete them.
+  Before every restore, copy or change the window first saves the file as it was. The older
+  `actionmaps.xml.backup-…` files of `bindings.py` are listed too (read-only).
+- **Bindings:** what the game uses now, per action and device (keyboard, mouse, each stick, gamepad):
+  your own binding, the game's default (grey) or cleared on purpose. Search by action or key, show only
+  your own, switch device columns off. Two actions of one group on the same input, with one of them
+  your own, are marked: the game then does only one of the two.
+- **Differences:** a backup against now, or LIVE against PTU, binding by binding.
+- **Restore** a backup, **Copy to PTU** (or back), and **change single bindings**: click a cell,
+  press the key or mouse button (or pick a stick button), and save. Nothing is written until you save.
+
+Writing only happens while Star Citizen and the RSI Launcher are closed (the game would write its own
+copy over it), always with a backup first, and stick bindings only change after you tick a box that
+says so. The backups are in `backups/keybinds/<CHANNEL>/` (not in git). Names of actions and groups,
+and the defaults, come from the extracted default profile (see
+[Default profile from the game](#default-profile-from-the-game-datap4k)); without it the window shows
+only your own bindings by their internal name. The automatic backups need a restart of the bridge
+after an update (`systemctl --user restart sc-bridge`); `keybinds: {backup: false}` in `config.yaml`
+turns them off.
 
 ## Default profile from the game (Data.p4k)
 
@@ -420,6 +500,52 @@ Green, amber and red mean the same in every theme (on, caution, warning). The fo
 so the panel needs no internet. For `maker` the bridge sends `sc_ship_maker`; without the game's
 texts it uses the maker code in the ship's class (e.g. `DRAK_Cutlass_Black` → `drake`).
 
+### Tray icon
+
+An icon in the system tray (bottom right, next to the clock) shows the bridge's state at a glance:
+the bar in it is green while the telemetry is live, amber while the bridge waits for the game or
+cannot reach Companion, and grey when the bridge is not running. A left click hides the panel or
+brings it back. The right-click menu shows the state (telemetry, the ship you sit in or on foot,
+Companion, channel) and has **Show or hide panel**, **Open panel in browser**, **Settings…** (the setup
+window), **Restart bridge** (or **Start bridge**) and **Close this icon**. Its texts follow the panel's
+language (`language:` in `dashboard.yaml`; auto = your desktop's language).
+
+It needs Qt for Python, which the bridge itself does not need:
+
+```sh
+.venv/bin/pip install PySide6-Essentials
+bash systemd/install.sh            # now also starts the icon at login, and right away
+```
+
+(Or use the system package, `sudo pacman -S pyside6`: `install.sh` finds it and starts the icon with
+`/usr/bin/python3`.) By hand: `.venv/bin/python -m bridge.tray`. A second start does not give a second
+icon. On KDE Plasma it goes through Plasma's own tray (StatusNotifierItem); other desktops need a
+system tray (on GNOME the AppIndicator extension).
+
+### Languages
+
+The panel speaks English, Dutch (Nederlands), German (Deutsch) and French (Français). Pick one under
+**Language** in the top bar (each device keeps its own), set the default for every device in
+`dashboard.yaml` (`language: auto`), or add `?lang=<code>` (`en`, `nl`, `de`, `fr`) to the address
+for one page. **Auto** follows the language the game runs in once the bridge can tell, and until then
+the language of the device. Numbers follow the language too (1,234.5 / 1.234,5 / 1 234,5).
+
+Translated: everything the panel writes itself, the button labels and group titles that come with
+the project, and the death recap and collision messages (the bridge sends those as messages, so each
+device shows them in its own language; the log and `logs/deaths.jsonl` stay in English). A label or
+title you wrote yourself in `dashboard.yaml` stays as you wrote it. Names from the game itself (ships,
+weapons, gear, places, mission texts) stay as the game sends them, and the warning lamps keep their
+cockpit abbreviations (PWR, THR, SHLD …). The setup page, the pairing page and the Companion buttons
+are still in English.
+
+**Adding a language:** copy `dash/lang-en.json` to `dash/lang-<code>.json` and translate the values.
+Keep the placeholders as they are: `{name}` is a value, `{name:1}` a number with one decimal,
+`{name:3s}` a number with three significant digits, and keys ending in `.one` / `.other` are the
+singular and plural. Then add the code to `LANGS` in `bridge/i18n.py` and to `LANGS` and `LOCALE` in
+`dash/i18n.js`, and run `pytest tests/test_i18n.py`: it checks that every key is there with the same
+placeholders. The German and French texts are a first version; corrections by native speakers are
+welcome.
+
 ### Gear on foot
 
 The telemetry says nothing about gear, but the game's own log (`Game.log`) writes a line each time an
@@ -490,26 +616,64 @@ OBJ of the ship (for example the one you 3D-print) in `models/`, named after its
 (`AEGS_Vulture.stl`), and it draws that one: see `models/README.md`. Nothing from the game is shipped
 with this project.
 
-### On a tablet or phone
+### On a tablet, phone, TV or another computer
 
-The panel can also run on a tablet or phone in your home network. This is **off** by default; then
+The panel can also run on other screens in your home network: a tablet or phone, a smart TV, or
+another computer (a laptop, a Raspberry Pi next to the cockpit). This is **off** by default; then
 everything stays on 127.0.0.1.
 
-1. Open the setup window, go to **Tablet and phone** and click **Switch on**. The bridge restarts
-   and opens a second, separate port (8768) that only offers the panel.
-2. Click **Pair a device**. The window shows an address (like `http://192.168.1.23:8768`) and a
-   6-digit code.
-3. On the tablet or phone, open that address and type the code. Done: the device keeps a key for a
-   year. Pick a screen with the menu at the top.
+1. Open the setup window, go to **Other screens** and click **Switch on**. The bridge restarts and
+   opens a second, separate port (8768) that only offers the panel. The window shows its address,
+   like `http://192.168.1.23:8768`.
+2. On the other screen, open that address in its browser. It shows a 4-digit code and asks the PC
+   for permission.
+3. The request appears in the setup window (and the tray icon shows a message; click it). Check that
+   the code is the same and choose **Allow, view only** or **Allow with buttons**. The screen opens
+   the panel by itself and keeps a key for a year.
 
-The setup window lists the paired devices; **Remove** locks one out at once. If a firewall is on
-(ufw or firewalld), the setup window shows the one command that lets your home network reach the
-port. How it is guarded: only addresses from the home network, a key per device (stored as a hash in
-`cache/remote.json`), a code that works for 5 minutes and 5 tries, buttons only from the panel's own
-page and only for actions that are on the panel, and nothing else of the bridge on that port. It is
-plain HTTP, meant for your own home network, not for the internet.
+Per device the setup window says whether it may press buttons; **Allow buttons** / **View only**
+changes that at any time, **Remove** locks a device out at once. A view-only screen shows no buttons
+and no screens that only have buttons, and the bridge refuses a key from it. A TV starts as view only.
+**Pair with a code** is the other way round: the window shows a 6-digit code to type on the device
+(choose **Type a code instead** there). If a firewall is on (ufw or firewalld), the setup window shows
+the one command that lets your home network reach the port.
 
-Keys from a tablet go to the game like keys from the panel on the PC: through the virtual
+**A smart TV.** Use its own browser (Samsung Internet, the LG browser, or a browser app on Android TV,
+Google TV or Fire TV) and save the address as a bookmark or start page. The panel knows a TV by its
+browser: bigger letters, a margin for TVs that cut off the edges, **◀ ▶** to change screens and
+**Cycle** to show the screens in turn (every 20 s; `?cycle=30` in the address for another pace). With
+the remote: left and right (or channel up and down) change the screen, 1–9 pick one, 0 switches
+between on foot, vehicle and automatic, up and down scroll, the red button turns cycling on or off.
+The pointer hides while it is not moved. `?tv=1` or `?tv=0` in the address forces it on or off. The
+panel needs a browser of about 2020 or newer (Chromium 69): Samsung and LG TVs from 2020 on. An older
+TV says so; use a streaming stick with a current browser or a small computer instead. On older TV
+browsers the themes stay off and the panel keeps its own look. Turn off the TV's automatic standby if
+it should stay on.
+
+**Another computer.** The pairing page on a computer also offers a starter for Windows, Mac and Linux.
+It opens the panel full screen in a browser profile of its own (Chrome, Edge, Brave, Chromium or
+Vivaldi; on Linux also Firefox), so the browser you use yourself stays as it is; the first time it
+asks for permission like any other screen.
+
+- Windows: double-click `sc-cockpit-panel.cmd`. F11 leaves full screen, Alt+F4 closes. To start it at
+  login: Win+R, `shell:startup`, and put a copy of the file there.
+- Mac: `bash ~/Downloads/sc-cockpit-panel.command` in Terminal.
+- Linux: `bash ~/Downloads/sc-cockpit-panel.sh`; `--window` for a window instead of full screen,
+  `--install` for the application menu, `--remove` to take that away again.
+- Raspberry Pi or another fixed screen: `bash ~/Downloads/sc-cockpit-panel.sh --autostart`. It then
+  opens at every login (XDG autostart, plus labwc or Wayfire on Raspberry Pi OS). Turn off screen
+  blanking: `sudo raspi-config`, Display Options, Screen Blanking.
+
+The starter holds the PC's address and nothing else. Give the gaming PC a fixed address in your router,
+or a starter (and a TV bookmark) stops working when the address changes.
+
+How it is guarded: only addresses from the home network, a key per device (stored as a hash in
+`cache/remote.json`), at most 5 waiting requests (one per address, 5 minutes each), a typed code that
+works for 5 minutes and 5 tries, buttons only from the panel's own page, only for actions that are on
+the panel and only from a device that may press buttons, and nothing else of the bridge on that port.
+It is plain HTTP, meant for your own home network, not for the internet.
+
+Keys from another screen go to the game like keys from the panel on the PC: through the virtual
 joystick, or through the keyboard with Star Citizen made the active window first.
 
 ### On a second monitor
@@ -540,7 +704,7 @@ in the application menu too. A fixed monitor goes in `config.yaml` as `panel: {s
   `/panel/show`).
 
 Hiding minimises the window through a tiny KWin script (KDE Plasma only); the browser keeps running.
-Tablets and phones cannot hide the PC panel: the home-network port only passes buttons.
+Other screens cannot hide the PC panel: the home-network port only passes buttons.
 
 The panel is a separate Firefox (own profile in `cache/panel-browser`, kiosk mode, as an X11
 window) with the window class `sc-panel`. A KWin rule (`~/.config/kwinrulesrc`, group `sc-panel`)
@@ -669,25 +833,29 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, panel, setup, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship |
 | `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |
-| `dash/` | the dashboard, the ship model, the pairing page and the setup window (HTML, CSS, JavaScript, font) |
+| `dash/` | the dashboard, the ship model, the pairing page, the setup window and the keybinds window (HTML, CSS, JavaScript, fonts, texts; `compat.js` for older TV browsers) |
 | `models/` | your own vehicle models for the wireframe (see `models/README.md`; the models stay out of git) |
 | `capture.py` | record the telemetry stream to JSONL |
 | `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |
+| `backups/` | snapshots of `actionmaps.xml` from the keybinds window and the bridge (not in git) |
 | `collect_info.sh` | collect system info into `system-info.md` |
 | `diagnose.sh` | collect the running state into `diagnose.txt` |
-| `systemd/` | `install.sh` and the user service template |
+| `install.sh`, `install.ps1` | install or update on Linux and on Windows (uv, `.venv`, start at login) |
+| `systemd/` | the Linux user service template and its `install.sh` |
+| `TESTING-WINDOWS.md` | the checklist for the first test on a real Windows PC |
+| `.github/workflows/tests.yml` | the tests on Linux and Windows for every push (GitHub Actions) |
 | `tests/` | unit tests and a replay of a recorded flight (`tests/data/recording_hyun.jsonl.gz`) |
 
 Made on your machine and not in git: `config.yaml`, `sc.desc` / `sc-<CHANNEL>.desc`,
 `bindings/razer_routes*.yaml`, the `*.companionconfig` exports, the models in `models/`, `cache/`
-(including `cache/remote.json` with the paired devices) and `logs/`.
+(including `cache/remote.json` with the paired devices), `backups/` and `logs/`.
 
 ## Credits
 

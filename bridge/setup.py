@@ -4,6 +4,7 @@ installation and the third-party software it needs.
     python -m bridge.setup              open the setup window
     python -m bridge.setup --no-window  only start it; open http://127.0.0.1:8767/ yourself
     python -m bridge.setup --report     print the checks in the terminal and stop
+    python -m bridge.setup --page keybinds   open the keybinds window (bindings, backups, compare)
 
 The window is a small web page served by this process, not by the bridge, so it also works
 while the bridge service is stopped or not installed yet. It listens on 127.0.0.1 only and
@@ -12,10 +13,12 @@ when its window closes, or after ten minutes in which the page asked for nothing
 
 What it changes, and nothing else:
 - config.yaml: `channel`, `paths.wine_prefix` and `remote.enabled` (only those lines; comments stay);
-- cache/remote.json: pairing codes and paired tablets/phones (bridge/remote.py);
+- cache/remote.json: pairing codes, screens that ask, paired devices (bridge/remote.py);
 - user.cfg of a channel: the two telemetry lines (with a backup first);
 - the bridge service: through systemd/install.sh and systemctl --user;
-- sc-<CHANNEL>.desc: through python -m bridge.schema.
+- sc-<CHANNEL>.desc: through python -m bridge.schema;
+- from the keybinds window, and only with the game closed and a backup first: actionmaps.xml of a channel
+  (restore a backup, copy to another channel, change single bindings) and backups/keybinds/ (bridge/keybinds.py).
 It never installs software: for anything missing it shows the command to run yourself.
 """
 from __future__ import annotations
@@ -39,11 +42,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
-from . import __version__, config
+from . import __version__, config, keybinds, system
 from .remote import RemoteStore, home_network
 from .gamefiles import GameLog, build_info, build_version, telemetry_keys, user_cfg_state  # noqa: F401
 
@@ -54,9 +57,12 @@ CHANNEL_OK = re.compile(r"^[A-Z][A-Z0-9-]{1,23}$")
 ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
 IDLE_S = 600
 PAGE_FILES = {"setup.css", "setup.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
-              "b612-mono-400.woff2", "b612-mono-700.woff2"}
+              "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
+              "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
+PAGES = {"/": "setup.html", "/setup.html": "setup.html", "/keybinds": "keybinds.html", "/keybinds.html": "keybinds.html"}
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8"}
+         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8",
+         ".json": "application/json; charset=utf-8"}
 SKIP_DIRS = {".cache", ".git", "node_modules", ".venv", "venv", "__pycache__", ".npm", ".cargo", ".rustup",
              ".mozilla", ".thunderbird", ".Trash", "snap", "proc", ".pytest_cache"}
 HIDDEN_OK = {".local", ".wine", ".steam", ".var", "share", ".games"}
@@ -164,21 +170,8 @@ def parse_show(text: str) -> dict[str, str]:
 
 
 def processes(proc: Path = Path("/proc")) -> list[tuple[int, list[str]]]:
-    found = []
-    try:
-        entries = list(proc.iterdir())
-    except OSError:
-        return found
-    for d in entries:
-        if not d.name.isdigit():
-            continue
-        try:
-            raw = (d / "cmdline").read_bytes()
-        except OSError:
-            continue
-        if raw:
-            found.append((int(d.name), [a.decode("utf-8", "replace") for a in raw.split(b"\0") if a]))
-    return found
+    """All processes with their command line (bridge/system.py: /proc on Linux, psutil on Windows)."""
+    return system.processes(proc)
 
 
 def bridge_pids(procs) -> list[int]:
@@ -226,6 +219,9 @@ def http_up(url: str, timeout: float = 0.5) -> bool:
 
 
 def distro(os_release: Path = Path("/etc/os-release")) -> str:
+    """The family of this Linux: arch, fedora, debian, suse; 'windows' on Windows; else its own ID."""
+    if system.IS_WINDOWS:
+        return "windows"
     try:
         text = os_release.read_text(encoding="utf-8")
     except OSError:
@@ -235,6 +231,49 @@ def distro(os_release: Path = Path("/etc/os-release")) -> str:
         if fam in ids:
             return "debian" if fam == "ubuntu" else fam
     return ids[0] if ids else "unknown"
+
+
+def distro_name(os_release: Path = Path("/etc/os-release")) -> str:
+    """PRETTY_NAME of this Linux (CachyOS, Bazzite, Pop!_OS …), or Windows."""
+    if system.IS_WINDOWS:
+        return "Windows"
+    try:
+        m = re.search(r'^PRETTY_NAME="?([^"\n]*)"?', os_release.read_text(encoding="utf-8"), re.MULTILINE)
+    except OSError:
+        return "Linux"
+    return m.group(1) if m else "Linux"
+
+
+def immutable(os_release: Path = Path("/etc/os-release"), ostree: Path = Path("/run/ostree-booted")) -> str | None:
+    """'ostree' (Bazzite, Silverblue, Kinoite …: rpm-ostree), 'steamos' (read-only system) or None."""
+    try:
+        text = os_release.read_text(encoding="utf-8").lower()
+    except OSError:
+        text = ""
+    if re.search(r'^id="?steamos', text, re.MULTILINE):
+        return "steamos"
+    if ostree.exists() or re.search(r'^(id|variant_id)="?(bazzite|silverblue|kinoite|aurora|bluefin)', text, re.MULTILINE):
+        return "ostree"
+    return None
+
+
+# a tool's package per family (None: comes with that desktop, or no package to name with confidence)
+PACKAGES = {
+    "firefox": {"arch": "firefox", "fedora": "firefox", "debian": "firefox", "suse": "MozillaFirefox"},
+    "kscreen": {"arch": "kscreen"}, "kconfig": {"arch": "kconfig"}, "dbus": {"arch": "dbus"},
+    "wireplumber": {f: "wireplumber" for f in ("arch", "fedora", "debian", "suse")},
+    "git": {f: "git" for f in ("arch", "fedora", "debian", "suse")},
+    "evtest": {f: "evtest" for f in ("arch", "fedora", "debian", "suse")},
+    "xdotool": {f: "xdotool" for f in ("arch", "fedora", "debian", "suse")},
+}
+DESKTOP_NAMES = {"kde": "KDE Plasma", "hyprland": "Hyprland", "sway": "Sway", "gnome": "GNOME (Wayland)",
+                 "x11": "X11 desktop", "wayland": "Wayland desktop", "unknown": "unknown", "windows": "Windows"}
+DESKTOP_WORKS = {"kde": "panel never takes the focus; focus back through KWin",
+                 "hyprland": "focus back through hyprctl", "sway": "focus back through swaymsg",
+                 "x11": "focus back through xdotool",
+                 "gnome": "GNOME does not let other programs switch windows"}
+INSTALL = {"arch": "sudo pacman -S --needed {}", "fedora": "sudo dnf install {}", "debian": "sudo apt install {}",
+           "suse": "sudo zypper install {}"}
 
 
 def joysticks(devices: Path = Path("/proc/bus/input/devices"), dev: Path = Path("/dev/input")) -> list[dict]:
@@ -305,6 +344,28 @@ def search_roots(home: Path) -> list[tuple[Path, int]]:
         except OSError:
             pass
     return roots
+
+
+WINDOWS_PLACES = ("Program Files/Roberts Space Industries/StarCitizen", "Roberts Space Industries/StarCitizen",
+                  "Games/Roberts Space Industries/StarCitizen", "Games/StarCitizen", "StarCitizen")
+
+
+def find_installs_windows(drives: str = "CDEFGHIJKLMNOPQRSTUVWXYZ", exists=os.path.isdir) -> list[dict]:
+    """Windows: the RSI Launcher's usual library folders on every drive. 'prefix' is the game folder."""
+    found = []
+    for d in drives:
+        for place in WINDOWS_PLACES:
+            root = Path(f"{d}:/") / place
+            if not exists(str(root)):
+                continue
+            try:
+                chans = sorted(c.name.upper() for c in root.iterdir()
+                               if c.is_dir() and config.find_ci(c, "Bin64/StarCitizen.exe"))
+            except OSError:
+                chans = []
+            found.append({"prefix": root.as_posix(), "root": root.as_posix(), "channels": chans,
+                          "prefix_short": root.as_posix()})
+    return found
 
 
 # ------------------------------------------------------------------ jobs (one at a time)
@@ -456,6 +517,11 @@ class Setup:
         self._schema_cache: dict[tuple[str, int], bool] = {}
         self._logs: dict[str, GameLog] = {}
         self.distro = distro()
+        self.distro_name = distro_name()
+        self.immutable = None if system.IS_WINDOWS else immutable()
+        from .focus import desktop
+
+        self.desktop = desktop()
 
     # -------------------------------------------------- config
     def cfg(self) -> dict:
@@ -475,6 +541,8 @@ class Setup:
         return ch
 
     def set_prefix(self, prefix: str) -> str:
+        if system.IS_WINDOWS:                        # pragma: no cover - Windows: the game folder itself
+            return self.set_game_folder(prefix)
         p = Path(os.path.expanduser(str(prefix or "").strip()))
         if not p.is_absolute() or not p.is_dir():
             raise SetupError(f"Folder not found: {prefix}")
@@ -484,9 +552,19 @@ class Setup:
         edit_config(self.cfg_path, ("paths", "wine_prefix"), value, self.project / "config.example.yaml")
         return value
 
+    def set_game_folder(self, folder: str) -> str:
+        """Windows: the StarCitizen folder (with LIVE, PTU …) goes into paths.game_root; no Wine prefix."""
+        p = Path(str(folder or "").strip())
+        if not p.is_absolute() or not p.is_dir() or not any(config.find_ci(p, c, "Bin64/StarCitizen.exe")
+                                                            for c in KNOWN_CHANNELS):
+            raise SetupError(f"No Star Citizen in {folder}.")
+        edit_config(self.cfg_path, ("paths", "wine_prefix"), "", self.project / "config.example.yaml")
+        edit_config(self.cfg_path, ("paths", "game_root"), p.as_posix(), self.project / "config.example.yaml")
+        return p.as_posix()
+
     # -------------------------------------------------- game
     def game_root(self, cfg: dict) -> Path | None:
-        prefix = config.resolve(cfg["paths"]["wine_prefix"], self.project)
+        prefix = config.resolve(cfg["paths"]["wine_prefix"] or "/", self.project)
         return config.find_ci(prefix, cfg["paths"]["game_root"])
 
     def channels(self, cfg: dict) -> list[dict]:
@@ -579,6 +657,8 @@ class Setup:
 
     # -------------------------------------------------- service
     def service(self) -> dict:
+        if system.IS_WINDOWS:
+            return self._windows_service()
         if not self.which("systemctl"):
             return {"available": False}
         props = "LoadState,ActiveState,SubState,UnitFileState,MainPID,ActiveEnterTimestamp,MemoryCurrent,WorkingDirectory"
@@ -605,6 +685,18 @@ class Setup:
             "this_project": (not installed) or not workdir or Path(workdir).resolve() == self.project.resolve(),
         }
 
+    def startup_link(self) -> Path:
+        """Windows: the shortcut in the Startup folder that starts the bridge at login (install.ps1)."""
+        appdata = Path(os.environ.get("APPDATA") or self.home / "AppData" / "Roaming")
+        return appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "SC Cockpit Relay bridge.lnk"
+
+    def _windows_service(self) -> dict:
+        pids = system.bridge_pids(processes(self.proc))
+        linked = self.startup_link().exists()
+        return {"available": True, "installed": linked, "enabled": linked, "kind": "windows",
+                "state": "active" if pids else "inactive", "sub": "", "pid": pids[0] if pids else None,
+                "since": None, "memory_mb": None, "workdir": None, "this_project": True}
+
     def log_lines(self, n: int = 40) -> list[str]:
         if self.which("journalctl"):
             try:
@@ -622,6 +714,8 @@ class Setup:
             return []
 
     def service_action(self, op: str) -> dict:
+        if system.IS_WINDOWS:
+            return self._windows_action(op)
         install = ["bash", str(self.project / "systemd" / "install.sh")]
         cmds = {
             "install": ("Install the bridge service", install),
@@ -634,6 +728,32 @@ class Setup:
             raise SetupError(f"Unknown service action: {op}")
         title, argv = cmds[op]
         return self.jobs.run(title, argv, self.project)
+
+    def _windows_action(self, op: str) -> dict:
+        """Windows has no user service: install.ps1 for the shortcuts, start and stop the process itself."""
+        ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.project / "install.ps1")]
+        if op == "install":
+            return self.jobs.run("Start the bridge at login", ps + ["-NoSetup"], self.project)
+        if op == "remove":
+            return self.jobs.run("Stop starting the bridge at login", ps + ["-Off"], self.project)
+        if op not in ("start", "stop", "restart"):
+            raise SetupError(f"Unknown service action: {op}")
+
+        def work(log):
+            if op in ("stop", "restart"):
+                for pid in system.bridge_pids(processes(self.proc)):
+                    log(f"Stopping the bridge (PID {pid})")
+                    system.stop_process(pid)
+                time.sleep(1)
+            if op in ("start", "restart"):
+                exe = system.python_for_project(self.project, windowless=True)
+                subprocess.Popen([exe, "-m", "bridge"], cwd=str(self.project), stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, **system.detached())
+                log("Bridge started.")
+            return None
+
+        return self.jobs.call({"start": "Start the bridge", "stop": "Stop the bridge",
+                               "restart": "Restart the bridge"}[op], work)
 
     def extract_schema(self, channel: str) -> dict:
         ch = str(channel or "").upper()
@@ -648,6 +768,17 @@ class Setup:
 
     def search(self) -> dict:
         game_root = self.cfg()["paths"]["game_root"]
+
+        if system.IS_WINDOWS:                            # pragma: no cover - Windows: the usual folders per drive
+            def work_windows(log):
+                found = find_installs_windows()
+                for f in found:
+                    log(f"Found: {f['root']} ({', '.join(f['channels']) or 'no channels'})")
+                if not found:
+                    log("No Star Citizen installation found in the usual folders.")
+                return found
+
+            return self.jobs.call("Search this PC for Star Citizen", work_windows)
 
         def work(log):
             roots = search_roots(self.home)
@@ -667,15 +798,24 @@ class Setup:
 
     # -------------------------------------------------- third-party software
     def _fix(self, pkg: str | None) -> str | None:
+        """The command that installs this tool here, or None (then the hint says where it comes from)."""
         if not pkg:
             return None
-        if self.distro == "arch":
-            if pkg.startswith("aur:"):
-                return f"paru -S {pkg[4:]}"
-            return f"sudo pacman -S --needed {pkg}"
-        return None
+        if pkg.startswith("aur:"):
+            return f"paru -S {pkg[4:]}" if self.distro == "arch" and not self.immutable else None
+        name = (PACKAGES.get(pkg) or {}).get(self.distro, pkg if self.distro == "arch" else None)
+        if not name:
+            return None
+        if self.immutable == "steamos":
+            return None                                   # read-only system: no packages
+        if self.immutable == "ostree":
+            return f"rpm-ostree install {name}  (then restart)"
+        tpl = INSTALL.get(self.distro)
+        return tpl.format(name) if tpl else None
 
     def software(self, cfg: dict, companion_up: bool) -> list[dict]:
+        if system.IS_WINDOWS:
+            return self._windows_software(cfg, companion_up)
         items = []
         venv_py = self.project / ".venv" / "bin" / "python"
         pip = f"{self.project}/.venv/bin/pip"
@@ -689,7 +829,7 @@ class Setup:
             f"Python {ver}", hint="Install a newer Python with your package manager.")
         add("venv", "Project environment (.venv)", "the service starts the bridge from it", "required",
             venv_py.exists(), home_short(venv_py, self.home) if venv_py.exists() else "not made yet",
-            fix=f"python -m venv {self.project}/.venv && {pip} install -r {self.project}/requirements.txt")
+            fix=f"bash {self.project}/install.sh")
         missing, have = [], []
         for mod, dist in (("grpc", "grpcio"), ("google.protobuf", "protobuf"), ("httpx", "httpx"),
                           ("yaml", "pyyaml"), ("evdev", "evdev")):
@@ -706,7 +846,7 @@ class Setup:
                     have.append(dist)
         add("packages", "Python packages", "telemetry, Companion, virtual joystick", "required", not missing,
             ("missing: " + ", ".join(missing)) if missing else ", ".join(have),
-            fix=f"{pip} install -r {self.project}/requirements.txt")
+            fix=f"bash {self.project}/install.sh --no-service")
         zstd = sys.version_info >= (3, 14) or importlib.util.find_spec("zstandard") is not None
         add("zstd", "zstd support", "reads the default key profile from Data.p4k", "optional", zstd,
             "built into Python 3.14" if sys.version_info >= (3, 14) else ("zstandard installed" if zstd else "missing"),
@@ -742,15 +882,26 @@ class Setup:
         browser = next((b for b in ("firefox", "chromium", "google-chrome-stable", "brave") if self.which(b)), None)
         add("browser", "Firefox or Chromium", "the cockpit panel and this window", "recommended", browser,
             browser or "none found", fix=None if browser else self._fix("firefox"))
+        add("desktop", "Desktop: " + DESKTOP_NAMES.get(self.desktop, self.desktop), "focus back to the game for "
+            "keys from the panel", "recommended", self.desktop in ("kde", "hyprland", "sway", "x11"),
+            DESKTOP_WORKS.get(self.desktop, "keys from the panel go to the active window"),
+            hint=None if self.desktop in ("kde", "hyprland", "sway", "x11") else
+            "Buttons through the virtual joystick work everywhere; for keys, click the game first, or use the "
+            "Razer or another screen.")
+        kde = self.desktop == "kde"
         for id_, tools, name, why, need, pkg in (
-            ("kscreen", ("kscreen-doctor",), "kscreen-doctor", "puts the panel on your second monitor", "recommended", "kscreen"),
-            ("kconfig", ("kwriteconfig6", "kreadconfig6"), "kwriteconfig6", "the KWin rule that keeps focus on the game",
-             "recommended", "kconfig"),
-            ("dbus", ("dbus-send",), "dbus-send", "applies the KWin rule right away", "recommended", "dbus"),
+            *((("kscreen", ("kscreen-doctor",), "kscreen-doctor", "puts the panel on your second monitor", "recommended", "kscreen"),
+               ("kconfig", ("kwriteconfig6", "kreadconfig6"), "kwriteconfig6", "the KWin rule that keeps focus on the game",
+                "recommended", "kconfig"),
+               ("dbus", ("dbus-send",), "dbus-send", "applies the KWin rule right away", "recommended", "dbus"))
+              if kde else ()),
+            *((("xdotool", ("xdotool",), "xdotool", "gives the focus back to the game", "recommended", "xdotool"),)
+              if self.desktop == "x11" else ()),
             ("systemd", ("systemctl", "journalctl"), "systemd user services", "starts the bridge at login", "required", None),
             ("wpctl", ("wpctl",), "wpctl (WirePlumber)", "volume buttons", "optional", "wireplumber"),
             ("git", ("git",), "git", "updating and sharing the project", "optional", "git"),
-            ("lug", ("lug-helper",), "LUG helper", "installs and manages Star Citizen on Linux", "optional", "aur:lug-helper"),
+            *((("lug", ("lug-helper",), "LUG helper", "installs and manages Star Citizen on Linux", "optional",
+                "aur:lug-helper"),) if self.distro == "arch" else ()),
             ("evtest", ("evtest",), "evtest", "checking the virtual joystick when something is wrong", "optional", "evtest"),
         ):
             paths = [self.which(t) for t in tools]
@@ -758,6 +909,49 @@ class Setup:
             add(id_, name, why, need, ok, "found" if ok else "missing: " + ", ".join(t for t, p in zip(tools, paths) if not p),
                 fix=None if ok else self._fix(pkg),
                 hint=None if ok or self._fix(pkg) else f"Install {(pkg or name).removeprefix('aur:')} with your package manager.")
+        if self.immutable:
+            add("immutable", f"{self.distro_name}: read-only system", "everything of the bridge stays in its own "
+                "folder (.venv)", "optional", True, "nothing has to be installed in the system for the bridge",
+                hint="Missing tools: rpm-ostree install (and a restart), a Flatpak, or Homebrew."
+                if self.immutable == "ostree" else "SteamOS keeps its system read-only: use the desktop mode tools.")
+        return items
+
+    def _windows_software(self, cfg: dict, companion_up: bool) -> list[dict]:  # pragma: no cover - Windows
+        from . import windows
+
+        items = []
+
+        def add(id_, name, why, need, ok, detail, fix=None, hint=None, link=None):
+            items.append({"id": id_, "name": name, "why": why, "need": need, "ok": bool(ok),
+                          "detail": detail, "fix": fix, "hint": hint, "link": link})
+
+        py = system.venv_python(self.project)
+        add("python", "Python 3.12 or newer", "runs the bridge", "required", sys.version_info >= (3, 12),
+            "Python " + ".".join(map(str, sys.version_info[:3])))
+        add("venv", "Project environment (.venv)", "the bridge starts from it", "required", py.exists(),
+            str(py) if py.exists() else "not made yet",
+            fix=f"powershell -ExecutionPolicy Bypass -File \"{self.project / 'install.ps1'}\"")
+        missing = [d for m, d in (("grpc", "grpcio"), ("google.protobuf", "protobuf"), ("httpx", "httpx"),
+                                  ("yaml", "pyyaml"), ("psutil", "psutil")) if importlib.util.find_spec(m) is None]
+        add("packages", "Python packages", "telemetry, Companion", "required", not missing,
+            ("missing: " + ", ".join(missing)) if missing else "all there",
+            fix=f"\"{py}\" -m pip install -r \"{self.project / 'requirements.txt'}\"" if missing else None)
+        vjoy = windows.describe()["vjoy"]
+        add("vjoy", "vJoy", "the touch strips as axes in the game (speed limiter, mining power)", "recommended", vjoy,
+            "installed" if vjoy else "not installed", link="https://github.com/BrunnerInnovation/vJoy/releases",
+            hint=None if vjoy else "Install the signed vJoy for Windows 10/11 and give device 1 the axes X, Y, Z and "
+            "Rx and 32 buttons (vJoyConf). Keys work without it.")
+        comp = next((p for p in (Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Companion" / "Companion.exe",
+                                 Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "companion" / "Companion.exe")
+                     if p.exists()), None)
+        add("companion", "Bitfocus Companion", "drives the Razer Stream Controller", "recommended", comp or companion_up,
+            "running" if companion_up else ("installed, not running" if comp else "not found"),
+            link="https://bitfocus.io/companion",
+            hint=None if (comp or companion_up) else "Close Razer Synapse / Loupedeck for the Stream Controller first.")
+        from .panel import win_browser
+
+        b = win_browser()
+        add("browser", "Edge or Chrome", "the cockpit panel and this window", "recommended", b, b or "none found")
         return items
 
     def companion_path(self) -> str | None:
@@ -810,7 +1004,7 @@ class Setup:
             raise SetupError("The black box is empty: no telemetry came in during the last minute.")
         return {"message": f"Saved: logs/blackbox/{saved}"}
 
-    # -------------------------------------------------- tablet and phone (bridge/remote.py)
+    # -------------------------------------------------- other screens (bridge/remote.py)
     def remote_store(self) -> RemoteStore:
         return RemoteStore(self.path("cache/remote.json"))
 
@@ -840,8 +1034,101 @@ class Setup:
             "enabled": bool(r["enabled"]), "port": port, "listening": listening,
             "addresses": [{**a, "url": f"http://{a['ip']}:{port}"} for a in addrs],
             "firewall": firewall(self.run, port, addrs) if r["enabled"] else {"name": None, "command": None},
-            "devices": store.devices(), "pairing": store.pairing(),
+            "devices": store.devices(), "pairing": store.pairing(), "asks": store.asks(),
         }
+
+    # -------------------------------------------------- keybinds window (bridge/keybinds.py)
+    def language(self) -> str:
+        """`language:` from dashboard.yaml (the panel's), for the keybinds window; auto = the browser's."""
+        try:
+            data = yaml.safe_load(self.path("dashboard.yaml").read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            return "auto"
+        return str(data.get("language") or "auto") if isinstance(data, dict) else "auto"
+
+    def kb_channel(self, channel) -> str:
+        cfg = self.cfg()
+        chans = keybinds.channels(cfg)
+        ch = str(channel or cfg["channel"]).strip().upper()
+        if ch not in chans:
+            if not chans:
+                raise SetupError("No Star Citizen installation found: set it under Star Citizen installation.")
+            ch = cfg["channel"] if cfg["channel"] in chans else next(iter(chans))
+        return ch
+
+    def kb_store(self, ch: str) -> keybinds.Store:
+        return keybinds.store_for(self.cfg(), ch, self.project)
+
+    def kb_defaults(self, ch: str) -> list:
+        own = self.path(config.per_channel("cache/sc", ch)) / "defaultProfile.xml"
+        prof = own if own.exists() else self.path("cache/sc") / "defaultProfile.xml"
+        key = (str(prof), prof.stat().st_mtime if prof.exists() else 0)
+        if getattr(self, "_kb_defaults", (None,))[0] != key:
+            self._kb_defaults = (key, keybinds.read_defaults(prof.parent))
+        return self._kb_defaults[1]
+
+    def kb_profile(self, ch: str, ref: str) -> keybinds.Profile:
+        """'now' (this channel's file), 'LIVE:now' (another channel's) or a snapshot id."""
+        ref = str(ref or "now")
+        if ref.endswith(":now"):
+            ch, ref = self.kb_channel(ref.split(":")[0]), "now"
+        store = self.kb_store(ch)
+        if ref == "now":
+            if store.actionmaps is None or not store.actionmaps.exists():
+                raise SetupError(f"{ch} has no actionmaps.xml yet: start the game once on {ch}.")
+            return keybinds.read_profile(store.actionmaps)
+        return keybinds.read_profile(store.get(ref).path)
+
+    def kb_state(self, channel) -> dict:
+        ch = self.kb_channel(channel)
+        store = self.kb_store(ch)
+        roles = {}
+        try:
+            sticks = yaml.safe_load(self.path("bindings/sticks.yaml").read_text(encoding="utf-8")) or {}
+            roles = {side: str(name) for side, name in (sticks.get("devices") or {}).items()}
+        except (OSError, yaml.YAMLError, AttributeError):
+            pass
+        return {"channels": list(keybinds.channels(self.cfg())), "channel": ch, "language": self.language(),
+                "game": game_processes(processes(self.proc)), "sticks": roles,
+                **keybinds.info(store, self.kb_defaults(ch))}
+
+    def kb_table(self, channel, ref, everything: bool) -> dict:
+        ch = self.kb_channel(channel)
+        return keybinds.table(self.kb_profile(ch, ref), self.kb_defaults(ch), everything)
+
+    def kb_diff(self, channel, a, b) -> dict:
+        ch = self.kb_channel(channel)
+        return {"changes": keybinds.diff(self.kb_profile(ch, a), self.kb_profile(ch, b), self.kb_defaults(ch))}
+
+    def kb_post(self, op: str, body: dict) -> dict:
+        ch = self.kb_channel(body.get("channel"))
+        store = self.kb_store(ch)
+        game = game_processes(processes(self.proc))
+        if op == "snapshot":
+            snap = store.take("manual", str(body.get("note") or ""), force=True)
+            return {"message": f"Backup made: {snap.id}.", "id": snap.id}
+        if op == "note":
+            store.set_note(str(body.get("id") or ""), str(body.get("note") or ""))
+            return {"message": "Note saved."}
+        if op == "delete":
+            store.delete(str(body.get("id") or ""))
+            return {"message": "Backup deleted."}
+        if op == "restore":
+            out = keybinds.restore(store, str(body.get("id") or ""), game)
+            return {"message": "Backup put back.", **out}
+        if op == "copy":
+            dest = self.kb_channel(body.get("to"))
+            if dest == ch:
+                raise SetupError("Pick another channel to copy to.")
+            out = keybinds.copy_channel(store.actionmaps, self.kb_store(dest), game)
+            return {"message": f"{ch} copied to {dest}.", **out}
+        if op == "apply":
+            changes = body.get("changes")
+            if not isinstance(changes, list) or len(changes) > 200:
+                raise SetupError("Send the changes as a list (at most 200).")
+            out = keybinds.apply(store, changes, game, sticks_ok=body.get("sticks_ok") is True)
+            return {"message": "Bindings saved.", **out}
+        raise SetupError("unknown keybinds request")
 
     # -------------------------------------------------- everything for the page
     def status(self) -> dict:
@@ -949,8 +1236,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(200, {"job": setup.jobs.state()})
         if path == "/api/log":
             return self._json(200, {"lines": setup.log_lines()})
-        if path in ("/", "/setup.html"):
-            html = (self.server.page_dir / "setup.html").read_text(encoding="utf-8")
+        if path.startswith("/api/keybinds"):
+            q = parse_qs(urlsplit(self.path).query)
+            arg = lambda k, d="": (q.get(k) or [d])[0]           # noqa: E731
+            try:
+                if path == "/api/keybinds":
+                    return self._json(200, setup.kb_state(arg("channel")))
+                if path == "/api/keybinds/table":
+                    return self._json(200, setup.kb_table(arg("channel"), arg("ref", "now"), arg("all") == "1"))
+                if path == "/api/keybinds/diff":
+                    return self._json(200, setup.kb_diff(arg("channel"), arg("a", "now"), arg("b", "now")))
+            except (SetupError, keybinds.KeybindsError) as err:
+                return self._json(400, {"error": str(err)})
+            return self._json(404, {"error": "unknown path"})
+        if path in PAGES:
+            html = (self.server.page_dir / PAGES[path]).read_text(encoding="utf-8")
             html = html.replace("__SETUP_TOKEN__", self.server.token)
             return self._send(200, html.encode("utf-8"), TYPES[".html"])
         name = path.lstrip("/")
@@ -1013,13 +1313,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/remote/cancel":
                 setup.remote_store().cancel_pairing()
                 return self._json(200, {"message": "Pairing code cancelled."})
+            if path.startswith("/api/keybinds/"):
+                return self._json(200, setup.kb_post(path.rsplit("/", 1)[1], body))
+            if path == "/api/remote/answer":
+                allow = body.get("allow") is True
+                if not setup.remote_store().answer(str(body.get("id") or ""), allow, body.get("buttons") is True):
+                    raise SetupError("That screen is no longer waiting: let it ask again.")
+                return self._json(200, {"message": ("Allowed with buttons. The screen opens the panel in a moment."
+                                                    if body.get("buttons") is True else
+                                                    "Allowed, view only. The screen opens the panel in a moment.")
+                                        if allow else "Refused."})
+            if path == "/api/remote/buttons":
+                on = body.get("on") is True
+                if not setup.remote_store().set_buttons(str(body.get("id") or ""), on):
+                    raise SetupError("That device is not paired.")
+                return self._json(200, {"message": "Buttons allowed on that device." if on
+                                        else "That device now only shows the panel."})
             if path == "/api/remote/remove":
                 if not setup.remote_store().remove(str(body.get("id") or "")):
                     raise SetupError("That device is not paired.")
                 return self._json(200, {"message": "Device removed. It needs a new code to come back."})
         except Busy as err:
             return self._json(409, {"error": str(err)})
-        except SetupError as err:
+        except (SetupError, keybinds.KeybindsError) as err:
             return self._json(400, {"error": str(err)})
         self._json(404, {"error": "unknown path"})
 
@@ -1027,6 +1343,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 # ------------------------------------------------------------------ window
 def window_command(url: str, profile: Path, which=shutil.which) -> list[str] | None:
     """An app window (Chromium family) or a window of its own (Firefox with its own profile)."""
+    if system.IS_WINDOWS:                             # pragma: no cover - Edge is always there
+        from .panel import win_browser
+
+        exe = win_browser()
+        return [exe, f"--user-data-dir={profile}", f"--app={url}", "--no-first-run", "--no-default-browser-check",
+                "--window-size=1240,900"] if exe else None
     for name in ("chromium", "google-chrome-stable", "google-chrome", "brave"):
         exe = which(name)
         if exe:
@@ -1051,7 +1373,7 @@ def open_window(url: str, project: Path) -> subprocess.Popen | None:
         print(f"No browser found. Open {url} yourself.")
         return None
     try:
-        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **system.detached())
     except OSError as err:
         print(f"Could not open a window ({err}). Open {url} yourself.")
         return None
@@ -1110,6 +1432,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, help="port (default setup.port from config.yaml, 8767)")
     ap.add_argument("--no-window", action="store_true", help="do not open a window")
     ap.add_argument("--report", action="store_true", help="print the checks and stop")
+    ap.add_argument("--page", choices=("setup", "keybinds"), default="setup",
+                    help="open this page (keybinds: the window with your Star Citizen key bindings)")
     args = ap.parse_args(argv)
 
     setup = Setup(cfg_path=args.config)
@@ -1117,11 +1441,11 @@ def main(argv: list[str] | None = None) -> int:
         print(report(setup.status()))
         return 0
     port = args.port or int(setup.cfg().get("setup", {}).get("port", 8767))
-    url = f"http://127.0.0.1:{port}/"
+    url = f"http://127.0.0.1:{port}/" + ("keybinds" if args.page == "keybinds" else "")
     try:
         server = Server(setup, port, config.PROJECT_DIR / "dash")
     except OSError:
-        if (http_json(url + "api/ping") or {}).get("app") == APP:
+        if (http_json(f"http://127.0.0.1:{port}/api/ping") or {}).get("app") == APP:
             print(f"The setup is already open on {url}")
             if not args.no_window:
                 open_window(url, setup.project)
@@ -1132,7 +1456,8 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     say(f"Setup on {url}  (Ctrl+C stops)")
     # Closing the terminal it was started from must not leave a window without its server behind.
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    if hasattr(signal, "SIGHUP"):                     # not on Windows
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt))
     win = None if args.no_window else open_window(url, setup.project)
     started = time.monotonic()
@@ -1166,7 +1491,10 @@ def close_window(win: subprocess.Popen | None) -> None:
     if win is None or win.poll() is not None:
         return
     try:
-        os.killpg(win.pid, signal.SIGTERM)
+        if system.IS_WINDOWS:                         # pragma: no cover
+            win.terminate()
+        else:
+            os.killpg(win.pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
         pass
 

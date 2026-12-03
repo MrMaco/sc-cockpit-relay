@@ -29,6 +29,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
+from .i18n import msg, render
+
 G_SPIKE_MIN = 20.0           # G above this is suspicious ...
 G_SPIKE_FACTOR = 3.0         # ... and so is 3 x the ship's own G limit
 G_ALWAYS = 200.0             # no ship brakes this hard by itself
@@ -206,10 +208,14 @@ class CollisionDetector:
         }
 
 
+def message(ev: dict) -> dict:
+    """The event as a message (bridge/i18n.py) for the panel and the death recap: 'Collision: 120 → 35 m/s (184 G)'."""
+    kind = ev.get("kind") if ev.get("kind") in ("bump", "collision", "crash") else "collision"
+    speeds = {"before": ev.get("speed_before", 0), "after": ev.get("speed_after", 0)}
+    line = msg("collision.line_g", **speeds, g=round(ev["g"])) if ev.get("g") else msg("collision.line", **speeds)
+    return msg("collision.note", kind=msg(f"collision.kind.{kind}"), line=line)
+
+
 def describe(ev: dict) -> str:
-    """'Collision: 120 → 35 m/s (184 G)' for the log, the panel and the death recap."""
-    what = {"bump": "Bump", "collision": "Collision", "crash": "Crash"}.get(ev.get("kind"), "Collision")
-    text = f"{what}: {ev.get('speed_before', 0)} → {ev.get('speed_after', 0)} m/s"
-    if ev.get("g"):
-        text += f" ({ev['g']:.0f} G)"
-    return text
+    """'Collision: 120 → 35 m/s (184 G)' for the log."""
+    return render(message(ev))

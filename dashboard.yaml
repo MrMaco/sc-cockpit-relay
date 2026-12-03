@@ -24,6 +24,13 @@
 # ?theme=<name> in the address works too, for one page.
 theme: overhead
 
+# Language of the panel on every device that has not picked its own (Language in the top bar):
+#   auto  the language the game runs in, when the bridge knows it; else the device's own language
+#   en    English    nl  Nederlands    de  Deutsch    fr  Français
+# ?lang=<code> in the address works too, for one page. Names from the game (ships, items, places,
+# missions) stay as the game writes them; the warning lamps keep their cockpit abbreviations.
+language: auto
+
 # Screens: what a screen shows, made of blocks. Each device (the panel window, a tablet, a phone)
 # picks a screen with the "Screen" menu at the top, or with ?screen=<id> in the address.
 #   columns: a list of columns, each a list of blocks from top to bottom

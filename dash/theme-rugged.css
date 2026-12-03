@@ -101,7 +101,7 @@
 }
 [data-look="rugged"] .sw[data-on="1"] .cap { background: var(--on); box-shadow: 0 0 8px var(--on); }
 [data-look="rugged"] .sw[data-armed] .cap { background: var(--caution); box-shadow: 0 0 8px var(--caution); }
-[data-look="rugged"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="rugged"] .sw[data-armed] .eng::after { content: attr(data-armed-text); color: var(--caution); margin-top: 3px; }
 [data-look="rugged"] .sw.failed .cap { background: var(--warning); box-shadow: 0 0 8px var(--warning); }
 [data-look="rugged"] .sw.danger { border: 5px solid transparent; border-image: var(--stripes) 5; }
 [data-look="rugged"] .sw.danger .eng { color: var(--danger-ink); }

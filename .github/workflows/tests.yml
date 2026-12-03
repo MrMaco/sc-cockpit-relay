@@ -1,0 +1,25 @@
+# The tests on every push: all of them on Linux; on Windows that every module loads and the Windows parts work
+# (bridge/windows.py with a fake user32). The real check on Windows is TESTING-WINDOWS.md.
+name: tests
+on: [push, pull_request]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12 && uv pip install -r requirements.txt "PySide6-Essentials>=6.6"
+      - run: QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv venv --python 3.12
+      - run: uv pip install -r requirements.txt
+      - name: Every module loads on Windows
+        run: .venv\Scripts\python -c "import importlib, pkgutil, bridge; [importlib.import_module('bridge.' + m.name) for m in pkgutil.iter_modules(bridge.__path__) if m.name != '__main__']; print('ok')"
+      - name: The Windows parts
+        run: .venv\Scripts\python -m pytest -q tests/test_windows.py tests/test_i18n.py

@@ -26,6 +26,9 @@ logs/
 *.jsonl.gz
 !tests/data/*.jsonl.gz
 
+# Backups of your key bindings (keybinds window, bridge)
+backups/
+
 # Scratch
 tools/
 _to_delete/

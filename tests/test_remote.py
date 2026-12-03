@@ -144,7 +144,7 @@ def test_pair_then_use_the_panel(srv):
     origin = {**c, "Origin": f"http://127.0.0.1:{s.port}"}
     assert call(s, "POST", "/key/gear", origin)[0] == 200
     deadline = time.monotonic() + 2
-    while not kb.log and time.monotonic() < deadline:
+    while ("np_1", True) not in kb.log and time.monotonic() < deadline:    # the whole combination, not its first key
         time.sleep(0.02)
     assert ("np_1", True) in kb.log
     assert call(s, "POST", "/key/exit", origin)[0] == 403     # not a button on the panel

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay keybinds</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="keybinds.css">
+</head>
+<body class="kbpage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="kb.title">keybinds</span></h1>
+  <div class="selector chans" id="chans" role="group" aria-label="Channel" data-i18n-attr="aria-label:kb.channel"></div>
+  <p class="ann" id="annGame" data-s="off"><i></i><span data-i18n="kb.game_state">Game</span><small id="annGameText">…</small></p>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<main class="kbmain">
+  <section class="plate rail" aria-labelledby="railTitle">
+    <div class="railhead">
+      <h2 id="railTitle" data-i18n="kb.backups">Backups</h2>
+      <button type="button" class="key go" id="make" data-i18n="kb.make">Make backup</button>
+    </div>
+    <ol class="timeline" id="timeline"></ol>
+    <p class="small" id="autoNote"></p>
+  </section>
+
+  <section class="plate view" aria-labelledby="viewTitle">
+    <div class="viewhead">
+      <div class="titles">
+        <h2 id="viewTitle">…</h2>
+        <p class="small" id="viewSub"></p>
+      </div>
+      <div class="keys" id="viewKeys"></div>
+    </div>
+    <p class="notice" id="notice" hidden></p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" id="tabBinds" aria-selected="true" data-i18n="kb.tab.bindings">Bindings</button>
+      <button type="button" role="tab" class="tab" id="tabDiff" aria-selected="false" data-i18n="kb.tab.diff">Differences</button>
+    </div>
+
+    <div id="paneBinds">
+      <div class="toolbar">
+        <input type="search" id="search" placeholder="Search action or key" data-i18n-attr="placeholder:kb.search;aria-label:kb.search">
+        <label class="check"><input type="checkbox" id="onlyOwn"> <span data-i18n="kb.only_own">Only my own</span></label>
+        <label class="check"><input type="checkbox" id="allActions"> <span data-i18n="kb.all_actions">Also hidden actions</span></label>
+        <div class="devs" id="devs"></div>
+      </div>
+      <div class="tablewrap" id="tableWrap"><table class="binds" id="binds"></table></div>
+    </div>
+
+    <div id="paneDiff" hidden>
+      <div class="toolbar">
+        <label class="check"><span data-i18n="kb.compare_with">Compare with</span> <select id="against"></select></label>
+        <span class="small" id="diffCount"></span>
+      </div>
+      <div class="tablewrap"><table class="binds diff" id="diff"></table></div>
+    </div>
+  </section>
+</main>
+
+<div class="pending" id="pending" hidden>
+  <b id="pendingText"></b>
+  <span class="small" id="pendingList"></span>
+  <button type="button" class="key" id="discard" data-i18n="kb.discard">Discard</button>
+  <button type="button" class="key go" id="save" data-i18n="kb.save">Save to the game</button>
+</div>
+
+<dialog class="dlg" id="editDlg">
+  <form method="dialog" class="dlgbody">
+    <h3 id="editTitle"></h3>
+    <p class="small" id="editNow"></p>
+    <div class="capture" id="capture" tabindex="0" role="button"></div>
+    <div class="pick" id="pick" hidden>
+      <label><span data-i18n="kb.pick">Input on the stick</span> <select id="pickSel"></select></label>
+      <input type="text" id="pickText" spellcheck="false" autocomplete="off" aria-label="Input">
+    </div>
+    <p class="small warn" id="editWarn" hidden></p>
+    <div class="keys">
+      <button type="button" class="key go" id="editUse" data-i18n="kb.use">Use this</button>
+      <button type="button" class="key" id="editClear" data-i18n="kb.clear">No binding</button>
+      <button type="button" class="key" id="editReset" data-i18n="kb.reset">Back to default</button>
+      <button type="submit" class="key" value="cancel" data-i18n="kb.cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="askDlg">
+  <form method="dialog" class="dlgbody">
+    <h3 id="askTitle"></h3>
+    <p id="askText"></p>
+    <ul class="asklist" id="askList"></ul>
+    <label class="check" id="askStick" hidden><input type="checkbox" id="askStickBox"> <span data-i18n="kb.sticks_ok">I want to change my stick bindings</span></label>
+    <input type="text" id="askInput" hidden maxlength="80" autocomplete="off">
+    <div class="keys">
+      <button type="submit" class="key go" value="ok" id="askOk">OK</button>
+      <button type="submit" class="key" value="cancel" data-i18n="kb.cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="keybinds.js"></script>
+</body>
+</html>

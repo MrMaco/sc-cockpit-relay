@@ -1,11 +1,22 @@
 // SC Cockpit Relay panel: reads the bridge's values (/dash/stream) and sends button presses to /key/<action>.
 "use strict";
+window.SC_STARTED = true;          // compat.js: this browser runs the panel
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const nf0 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const nf3 = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 });
+const t = (key, p) => I18N.t(key, p);     // dash/i18n.js
+// numbers in the notation of the panel's language (1,234.5 / 1.234,5 / 1 234,5); set again by useLanguage()
+let nf0, nf1, nf3, nfKm, nfPct;
+function numberFormats() {
+  const loc = I18N.locale;
+  nf0 = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
+  nf1 = new Intl.NumberFormat(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  nf3 = new Intl.NumberFormat(loc, { maximumFractionDigits: 3 });
+  nfKm = new Intl.NumberFormat(loc, { maximumFractionDigits: 1 });
+  nfPct = new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 0 });
+}
+const pct = (n) => nfPct.format(n / 100);           // 100% / 100 % as the language writes it
+numberFormats();
 
 const V = {};              // latest value per bridge variable
 let streamUp = false;      // connected to the bridge
@@ -16,8 +27,8 @@ let pending = false;
 let build = null;          // version of the page files; different after a restart = reload
 
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("scpanel." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("scpanel." + k, JSON.stringify(v)); } catch { /* no storage */ } },
+  get(k, d) { try { const v = localStorage.getItem("scpanel." + k); return v === null ? d : JSON.parse(v); } catch (_err) { return d; } },
+  set(k, v) { try { localStorage.setItem("scpanel." + k, JSON.stringify(v)); } catch (_err) { /* no storage */ } },
 };
 
 // ------------------------------------------------------------------ themes
@@ -28,9 +39,9 @@ const store = {
 // (sc_ship_maker from the bridge), else the overhead panel.
 const THEMES = [
   // id, name, look, group
-  ["overhead", "Overhead panel", "panel", "Styles"],
-  ["glass", "Glass MFD", "glass", "Styles"],
-  ["maker", "Ship maker (automatic)", "", "Styles"],
+  ["overhead", "theme.overhead", "panel", "Styles"],
+  ["glass", "theme.glass", "glass", "Styles"],
+  ["maker", "theme.maker", "", "Styles"],
   ["aegis", "Aegis Dynamics", "tabbed", "Ship makers"],
   ["anvil", "Anvil Aerospace", "glass", "Ship makers"],
   ["aopoa", "Aopoa", "organic", "Ship makers"],
@@ -71,23 +82,90 @@ function shipMaker() {
   return MAKER_CODES[String(V.sc_ship || "").split("_")[0].toUpperCase()] || "";
 }
 
+// a browser without :is() (compat.js: data-old, smart TVs before about 2022) keeps the panel's own look
+const OLD = document.documentElement.hasAttribute("data-old");
+
 function applyTheme() {
-  let t = themeChoice();
-  if (t === "maker") t = shipMaker() || "overhead";
-  const look = (THEMES.find(([id]) => id === t) || [])[2] || "panel";
+  let theme = OLD ? "overhead" : themeChoice();
+  if (theme === "maker") theme = shipMaker() || "overhead";
+  const look = (THEMES.find(([id]) => id === theme) || [])[2] || "panel";
   const root = document.documentElement;
-  if (root.dataset.theme !== t) root.dataset.theme = t;
+  if (root.dataset.theme !== theme) root.dataset.theme = theme;
   if (root.dataset.look !== look) root.dataset.look = look;
   const sel = $("#theme");
-  if (sel.options.length !== THEMES.length) {
+  if (sel.options.length !== THEMES.length || sel.dataset.lang !== I18N.lang) {
     const groups = new Map();
     for (const [id, name, , group] of THEMES) {
-      if (!groups.has(group)) { const g = document.createElement("optgroup"); g.label = group; groups.set(group, g); }
-      groups.get(group).append(new Option(name, id));
+      if (!groups.has(group)) {
+        const g = document.createElement("optgroup");
+        g.label = t(group === "Styles" ? "theme.group.styles" : "theme.group.makers");
+        groups.set(group, g);
+      }
+      groups.get(group).append(new Option(name.startsWith("theme.") ? t(name) : name, id));
     }
     sel.replaceChildren(...groups.values());
+    sel.dataset.lang = I18N.lang;
   }
   if (sel.value !== themeChoice()) sel.value = themeChoice();
+  sel.closest(".themepick").hidden = OLD;
+}
+
+// ------------------------------------------------------------------ language
+// The panel's language: ?lang=<code> in the address, else this device's choice (the Language menu), else
+// dashboard.yaml (language: ...), else "auto": the language the game runs in (when the bridge knows it),
+// else the browser's, else English. Texts that come from the game itself (ship and item names, places,
+// mission texts) stay as the game sends them; the lamps keep their cockpit abbreviations.
+let langDefault = store.get("langDefault", "auto");
+const langOk = (c) => c === "auto" || c in I18N.LANGS;
+
+function langChoice() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (langOk(q)) return q;
+  const mine = store.get("lang", "");
+  return langOk(mine) ? mine : langOk(langDefault) ? langDefault : "auto";
+}
+
+function langAuto() {
+  const game = String(V.bridge_game_language || "");          // the game's language, when the bridge knows it
+  return game in I18N.LANGS ? game : I18N.browser();
+}
+
+const langWanted = () => (langChoice() === "auto" ? langAuto() : langChoice());
+let langBusy = false;
+
+async function useLanguage() {
+  const want = langWanted();
+  if (langBusy || (want === I18N.lang && document.documentElement.dataset.langReady)) { langMenu(); return; }
+  langBusy = true;
+  try {
+    await I18N.use(want);
+    numberFormats();
+    document.documentElement.dataset.langReady = "1";
+    for (const w of $$(".blk")) {
+      const view = w.closest(".view");
+      if (view) $(".blk-title", w).textContent = blockTitle(view.id.slice("view-".length), w.dataset.wrap);
+    }
+    applyTheme();
+    setScreens(screens);
+    if (layoutNow) buildSwitches(layoutNow);
+    if (window.ShipModel && ShipModel.relabel) ShipModel.relabel();
+    langMenu();
+    schedule();
+  } finally {
+    langBusy = false;
+  }
+  if (langWanted() !== I18N.lang) useLanguage();            // changed again while loading
+}
+
+function langMenu() {
+  const sel = $("#lang");
+  if (sel.dataset.lang !== I18N.lang || sel.dataset.auto !== langAuto()) {
+    sel.replaceChildren(new Option(`${t("lang.auto")} (${I18N.LANGS[langAuto()]})`, "auto"),
+      ...Object.entries(I18N.LANGS).map(([code, name]) => new Option(name, code)));
+    sel.dataset.lang = I18N.lang;
+    sel.dataset.auto = langAuto();
+  }
+  if (sel.value !== langChoice()) sel.value = langChoice();
 }
 
 // Glass MFD: a speed tape beside the digits, the speed of the last 30 seconds and G against the ship's limit
@@ -132,7 +210,7 @@ function renderGlass(speed) {
     const scale = Math.ceil(gmax * 1.05);
     $("i", box).style.width = `${Math.min(100, Math.max(0, g || 0) / scale * 100)}%`;
     $("em", box).style.left = `${gmax / scale * 100}%`;
-    $("[data-gcap]").textContent = `limit ${nf1.format(gmax)} G`;
+    $("[data-gcap]").textContent = t("veh.g_limit", { g: gmax });
   }
 }
 
@@ -156,13 +234,15 @@ function wantedScreen() {
 
 // Every block gets a small title bar; a tap folds it up to just that bar and back. Each device
 // remembers which blocks it has folded, per view (On foot / Vehicle).
-const BLOCK_TITLES = {
-  foot: { readouts: "Vitals", body: "Food and drink", gear: "Gear", facts: "Radiation and drugs" },
-  vehicle: { readouts: "Instruments", facts: "Quantum and caution" },
-  any: { shields: "Shields and hull", fuel: "Fuel", arms: "Countermeasures and weapons", model: "Ship model",
-         systems: "Components",
-         lamps: "Warning lamps", contract: "Mission", switches: "Buttons" },
-};
+function blockTitle(vid, name) {
+  const own = `block.${name}_${vid}`;                 // readouts and facts differ per view
+  return t(I18N.has(own) ? own : `block.${name}`);
+}
+
+// a screen from dashboard.yaml keeps its own title; the built-in ones are translated
+function screenTitle(s) {
+  return I18N.same(`screen.${s.id}`, s.title);
+}
 let folded = new Set(store.get("folded", []));
 
 function wrapBlock(vid, name, block) {
@@ -185,7 +265,9 @@ function wrapBlock(vid, name, block) {
     block.before(w);
     w.append(head, block);
   }
-  $(".blk-title", w).textContent = (BLOCK_TITLES[vid] || {})[name] || BLOCK_TITLES.any[name] || name;
+  $(".blk-title", w).textContent = blockTitle(vid, name);
+  w.classList.toggle("with-readouts", block.classList.contains("readouts"));    // for dash.css (no :has())
+  w.classList.toggle("with-annun", block.classList.contains("annun"));
   applyFold(w, `${vid}:${name}`);
   return w;
 }
@@ -224,7 +306,7 @@ function compose(screen) {
     const cols = [];
     const widths = [];
     (own || screen.columns).forEach((names, i) => {
-      const here = names.filter((n) => blocks.has(n));
+      const here = names.filter((n) => blocks.has(n) && !(readonly && n === "switches"));
       if (!here.length) return;
       const col = document.createElement("div");
       col.className = "col";
@@ -241,8 +323,7 @@ function compose(screen) {
       col.className = "col";
       const p = document.createElement("p");
       p.className = "empty";
-      p.textContent = `${screen.title} has nothing to show ${vid === "foot" ? "on foot" : "in a vehicle"}. ` +
-        "Pick another screen at the top.";
+      p.textContent = t(vid === "foot" ? "screen.empty_foot" : "screen.empty_vehicle", { screen: screenTitle(screen) });
       col.append(p);
       cols.push(col);
       widths.push(1);
@@ -256,13 +337,21 @@ function compose(screen) {
     section.style.setProperty("--cols", widths.map((w) => `minmax(0, ${w}fr)`).join(" "));
   }
   document.body.dataset.screen = screen.id;
-  document.title = screen.id === "all" ? "SC Cockpit Relay" : `${screen.title} – SC Cockpit Relay`;
+  document.title = screen.id === "all" ? "SC Cockpit Relay" : `${screenTitle(screen)} – SC Cockpit Relay`;
+}
+
+// a screen that only has buttons is of no use where buttons are not allowed
+function usable(s) {
+  if (!readonly) return true;
+  const names = [].concat(...(s.columns || []), ...(s.foot || []), ...(s.vehicle || []));
+  return names.some((n) => n !== "switches");
 }
 
 function setScreens(list) {
   screens = Array.isArray(list) && list.length ? list : [FALLBACK_SCREEN];
+  if (screens.some(usable)) screens = screens.filter(usable);
   const pick = $("#screen");
-  pick.replaceChildren(...screens.map((s) => new Option(s.title, s.id)));
+  pick.replaceChildren(...screens.map((s) => new Option(screenTitle(s), s.id)));
   $("#screenpick").hidden = screens.length < 2;
   const want = wantedScreen();
   const s = screens.find((x) => x.id === want) || screens.find((x) => x.id === "all") || screens[0];
@@ -306,10 +395,10 @@ function setUnit(key, unit) {
   for (const el of $$(`.ro[data-k="${key}"] small`)) el.textContent = unit;
 }
 
-function setTape(key, pct, state = "") {
+function setTape(key, value, state = "") {
   for (const el of $$(`.tape[data-k="${key}"]`)) {
-    $(".bar i", el).style.width = pct === null ? "0" : Math.max(0, Math.min(100, pct)) + "%";
-    $("[data-v]", el).textContent = pct === null ? "—" : nf0.format(pct) + "%";
+    $(".bar i", el).style.width = value === null ? "0" : Math.max(0, Math.min(100, value)) + "%";
+    $("[data-v]", el).textContent = value === null ? "—" : pct(value);
     el.classList.toggle("caution", state === "caution");
     el.classList.toggle("warning", state === "warning");
   }
@@ -357,6 +446,7 @@ function toast(text, bad = false) {
 // ------------------------------------------------------------------ render
 function render() {
   pending = false;
+  if (langWanted() !== I18N.lang) useLanguage();
   applyTheme();
   const live = streamUp && is1(V.sc_connected);
   document.body.classList.toggle("stale", !live);
@@ -364,22 +454,19 @@ function render() {
   const link = $("#link");
   const tele = String(V.bridge_telemetry || "");      // what Game.log says while there is no telemetry
   link.dataset.state = !streamUp ? "down" : live ? "live" : tele === "off" ? "down" : "game";
-  $("#linkText").textContent = !streamUp ? "No connection to the bridge"
-    : live ? (num(V.bridge_game_actions) > 0 ? "Telemetry live, actions through the game" : "Telemetry live")
-    : tele === "off" ? "This game build sends no telemetry"
-    : tele === "running" ? "Telemetry on, waiting for your character to spawn"
-    : "Waiting for Star Citizen";
-  $("#link").title = tele === "off"
-    ? `Game.log of build ${V.bridge_build || "?"}: 'No services configured'. That is on the game's side; ` +
-      "the bridge connects by itself once a build turns the telemetry service on again."
-    : "";
+  $("#linkText").textContent = t(!streamUp ? "link.down"
+    : live ? (num(V.bridge_game_actions) > 0 ? "link.live_actions" : "link.live")
+    : tele === "off" ? "link.off"
+    : tele === "running" ? "link.running"
+    : "link.waiting");
+  $("#link").title = tele === "off" ? t("link.off_title", { build: String(V.bridge_build || "?") }) : "";
 
   const seated = is1(V.sc_seated);
   const onFoot = is1(V.sc_on_foot);
   const ground = is1(V.sc_ground);
-  $("#craft").textContent = seated ? (V.sc_ship_label || V.sc_ship || (ground ? "Vehicle" : "Ship"))
-    : onFoot ? "On foot" : "No ship";
-  const role = V.sc_role ? V.sc_role[0].toUpperCase() + V.sc_role.slice(1) : "";
+  $("#craft").textContent = seated ? (V.sc_ship_label || V.sc_ship || t(ground ? "top.vehicle" : "top.ship"))
+    : t(onFoot ? "top.on_foot" : "top.no_ship");
+  const role = V.sc_role ? (I18N.has(`role.${V.sc_role}`) ? t(`role.${V.sc_role}`) : V.sc_role[0].toUpperCase() + V.sc_role.slice(1)) : "";
   $("#seat").textContent = seated ? role : "";
   const master = $("#master");
   master.hidden = !(seated && V.sc_master_mode && !ground);
@@ -387,7 +474,7 @@ function render() {
   const op = $("#opmode");
   const opMode = V.sc_op_mode && V.sc_op_mode !== "none" ? String(V.sc_op_mode) : "";
   op.hidden = !(seated && opMode);
-  op.textContent = opMode ? opMode[0].toUpperCase() + opMode.slice(1) : "";
+  op.textContent = !opMode ? "" : I18N.has(`opmode.${opMode}`) ? t(`opmode.${opMode}`) : opMode[0].toUpperCase() + opMode.slice(1);
 
   if (auto) {
     const want = onFoot ? "foot" : seated ? "vehicle" : null;
@@ -416,7 +503,6 @@ function applyOnly() {
 }
 
 // ------------------------------------------------------------------ 5.0 and later only
-const nfKm = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 let contractShown = false;
 
 function clock(sec) {
@@ -444,7 +530,7 @@ function renderFive() {
   $("#armistice").hidden = !is1(V.sc_armistice);
   const cs = num(V.sc_crime_stat) || 0;
   $("#crime").hidden = cs <= 0;
-  $("#crime").textContent = `CrimeStat ${cs}`;
+  $("#crime").textContent = t("top.crimestat", { n: cs });
 
   // shield and hull
   const hasShield = is1(V.sc_has_shields), hasHull = is1(V.sc_has_hull);
@@ -459,7 +545,7 @@ function renderFive() {
   for (const el of $$("[data-face]")) {
     const v = num(V["sc_shield_" + el.dataset.face]);
     anyFace = anyFace || v !== null;
-    $("b", el).textContent = v === null ? "—" : `${nf0.format(v)}%`;
+    $("b", el).textContent = v === null ? "—" : pct(v);
     el.className = level(v, 40, 15);
   }
   $("[data-faces]").hidden = !(hasShield && anyFace);
@@ -488,13 +574,13 @@ setInterval(() => { if (contractShown || perfPending()) schedule(); }, 1000);
 // stay until it has been fine for a few seconds, so a short dip does not make the bar flicker.
 const PERF = [
   { key: "fps", read: () => num(V.sc_fps), poor: (v) => v > 0 && v < 25, bad: (v) => v < 15,
-    text: (v) => `FPS ${nf0.format(v)}` },
+    text: (v) => t("perf.fps", { v }) },
   { key: "server", read: () => num(V.sc_server_fps), poor: (v) => v > 0 && v < 10, bad: (v) => v < 5,
-    text: (v) => `server FPS ${nf0.format(v)}` },
+    text: (v) => t("perf.server", { v }) },
   { key: "ping", read: () => num(V.sc_ping), poor: (v) => v > 200, bad: (v) => v > 350,
-    text: (v) => `ping ${nf0.format(v)} ms` },
+    text: (v) => t("perf.ping", { v }) },
   { key: "vram", read: () => { const u = num(V.sc_vram_used), b = num(V.sc_vram_budget); return u && b ? u / b : null; },
-    poor: (v) => v > 0.9, bad: (v) => v > 0.97, text: (v) => `VRAM ${nf0.format(v * 100)}% full` },
+    poor: (v) => v > 0.9, bad: (v) => v > 0.97, text: (v) => t("perf.vram", { v: v * 100 }) },
 ];
 const PERF_SHOW_MS = 3000, PERF_HIDE_MS = 6000;
 const perfState = {};
@@ -558,14 +644,15 @@ function renderContract(box, title, has50) {
   for (const part of $$(".chead, .objective, .steps", box)) part.hidden = !title;
   if (!title) return;
   $('[data-c="title"]', box).textContent = title;
-  $('[data-c="giver"]', box).textContent = V.sc_contract_giver ? `for ${V.sc_contract_giver}` : "";
+  $('[data-c="giver"]', box).textContent = V.sc_contract_giver ? t("contract.for", { giver: String(V.sc_contract_giver) }) : "";
 
   const goal = String(V.sc_contract_goal || "");
   const goalEl = $('[data-c="goal"]', box);
-  if (goalEl.dataset.raw !== goal) {
-    const changed = goalEl.dataset.raw !== undefined && goalEl.dataset.raw !== "";
+  if (goalEl.dataset.raw !== goal || goalEl.dataset.lang !== I18N.lang) {
+    goalEl.dataset.lang = I18N.lang;
+    const changed = goalEl.dataset.raw !== undefined && goalEl.dataset.raw !== "" && goalEl.dataset.raw !== goal;
     goalEl.dataset.raw = goal;
-    richText(goalEl, goal || "No objective given");
+    richText(goalEl, goal || t("contract.no_objective"));
     if (changed) {                      // a new objective: lit up for a moment
       const obj = $('[data-c="objective"]', box);
       obj.classList.remove("new");
@@ -577,7 +664,7 @@ function renderContract(box, title, has50) {
   }
 
   const done = Math.max(0, num(V.sc_contract_done) || 0), total = num(V.sc_contract_total) || 0;
-  $('[data-c="step"]', box).textContent = total ? `Objective ${Math.min(done + 1, total)} of ${total}` : "Objective";
+  $('[data-c="step"]', box).textContent = total ? t("contract.step", { at: Math.min(done + 1, total), total }) : t("contract.objective");
   const steps = $('[data-c="steps"]', box);
   const want = total > 0 && total <= 24 ? total : 0;
   if (steps.children.length !== want) steps.replaceChildren(...Array.from({ length: want }, () => document.createElement("li")));
@@ -588,7 +675,7 @@ function renderContract(box, title, has50) {
   const left = ends ? (ends - Date.now()) / 1000 : null;
   const el = $('[data-c="left"]', box);
   el.parentElement.hidden = left === null;
-  el.textContent = left === null ? "" : left > 0 ? clock(left) : "expired";
+  el.textContent = left === null ? "" : left > 0 ? clock(left) : t("contract.expired");
   el.className = left === null ? "" : left < 60 ? "warning" : left < 300 ? "caution" : "";
 }
 
@@ -610,7 +697,7 @@ function renderFoot() {
   const air = is1(V.sc_breathable), airKnown = V.sc_breathable !== undefined;
   for (const el of $$("[data-air]")) {
     el.hidden = !airKnown;
-    $("span", el).textContent = air ? "Breathable air" : "No breathable air";
+    $("span", el).textContent = t(air ? "foot.air_yes" : "foot.air_no");
     setDot($(".dot", el), air ? "on" : "warning");
   }
   // radiation and drugs: a light on their own row
@@ -621,13 +708,13 @@ function renderFoot() {
   const radRate = num(V.sc_radiation);
   setFact("rad", radRate === null ? "—" : `${nf3.format(radRate)} REM/s`, rad === 2 ? "warning" : rad === 1 ? "caution" : "");
   const drugPct = num(V.sc_drugs);
-  setFact("drugs", drugPct === null ? "—" : `${nf0.format(drugPct)}%`, drugs === 2 ? "warning" : drugs === 1 ? "caution" : "");
+  setFact("drugs", drugPct === null ? "—" : pct(drugPct), drugs === 2 ? "warning" : drugs === 1 ? "caution" : "");
 }
 
 // Gear from Game.log (bridge/loadout.py): each slot with a light. Green = something in it, an open
 // ring = empty. The helmet row also says where the helmet is, and blinks red when it is not on
 // while there is no air.
-const HELMET = { on: ["on your head", "on"], hand: ["in your hand", "caution"], off: ["off", ""], none: ["no helmet", ""] };
+const HELMET = { on: ["helmet.on", "on"], hand: ["helmet.hand", "caution"], off: ["helmet.off", ""], none: ["helmet.none", ""] };
 const SLOTS = ["core", "arms", "legs", "undersuit", "backpack", "hands", "sidearm", "back", "tools"];
 
 function setDot(els, state, blink = false) {
@@ -640,7 +727,7 @@ function setDot(els, state, blink = false) {
 
 function setSlot(key, text, state) {
   for (const el of $$(`[data-g="${key}"]`)) {
-    el.textContent = text || "empty";
+    el.textContent = text || t("gear.empty");
     el.classList.toggle("none", !text);
   }
   setDot($$(`[data-gdot="${key}"]`), state);
@@ -659,30 +746,29 @@ function renderGear() {
     : is1(V.sc_helmet) ? "on" : logState === "hand" || logState === "none" ? logState : "off";
   const danger = state !== "on" && noAir;
   const name = known ? String(V.gear_helmet || "") : "";
-  for (const el of $$('[data-g="helmet"]')) el.textContent = name || (state === "none" ? "—" : "Helmet");
+  for (const el of $$('[data-g="helmet"]')) el.textContent = name || (state === "none" ? "—" : t("gear.helmet"));
   for (const el of $$('[data-g="helmet_state"]')) {
-    el.textContent = HELMET[state][0] + (danger ? ", no air!" : "");
+    el.textContent = danger ? t("helmet.no_air", { state: t(HELMET[state][0]) }) : t(HELMET[state][0]);
     el.className = danger ? "warning" : HELMET[state][1];
   }
   setDot($$('[data-gdot="helmet"]'), danger ? "warning" : HELMET[state][1], danger);
   if (!known) return;
 
   for (const k of SLOTS) {
-    const v = String(V["gear_" + k] ?? "");
+    const v = V["gear_" + k] === undefined || V["gear_" + k] === null ? "" : String(V["gear_" + k]);
     setSlot(k, v, v ? "on" : "");
   }
-  const count = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
   const med = num(V.gear_medpens) || 0, oxy = num(V.gear_oxypens) || 0;
-  setSlot("pens", [med && count(med, "med pen", "med pens"), oxy && count(oxy, "oxy pen", "oxy pens")].filter(Boolean).join(", "),
+  setSlot("pens", [med && t("gear.medpen", { n: med }), oxy && t("gear.oxypen", { n: oxy })].filter(Boolean).join(", "),
     med ? "on" : oxy ? "caution" : "");
   const gren = num(V.gear_grenades) || 0, mags = num(V.gear_mags) || 0;
-  setSlot("ammo", [gren && count(gren, "grenade", "grenades"), mags && count(mags, "magazine", "magazines")].filter(Boolean).join(", "),
+  setSlot("ammo", [gren && t("gear.grenade", { n: gren }), mags && t("gear.magazine", { n: mags })].filter(Boolean).join(", "),
     gren || mags ? "on" : "");
 }
 
 function renderVehicle() {
   setRo("kmh", fmt(num(V.sc_speed_kmh)));
-  for (const el of $$('.tape[data-k="h2"] .lbl')) el.textContent = is1(V.sc_ground) ? "Fuel" : "Hydrogen";
+  for (const el of $$('.tape[data-k="h2"] .lbl')) el.textContent = t(is1(V.sc_ground) ? "veh.fuel" : "veh.hydrogen");
   const speed = num(V.sc_speed);
   setRo("speed", fmt(speed === null ? null : Math.abs(speed)), is1(V.sc_at_limit) ? "caution" : "");
   const vs = num(V.sc_vspeed);
@@ -690,7 +776,7 @@ function renderVehicle() {
 
   const radar = num(V.sc_radar_alt);
   const alt = radar && radar > 0 ? radar : num(V.sc_altitude);
-  const label = radar && radar > 0 ? "Radar altitude" : "Altitude";
+  const label = t(radar && radar > 0 ? "veh.radar_alt" : "veh.altitude");
   // in space there is no altitude, and vertical speed means nothing: both step aside
   setEmpty('.ro[data-k="alt"], .ro[data-k="vspeed"]', alt === null);
   if (alt !== null && Math.abs(alt) >= 10000) {
@@ -744,11 +830,11 @@ function renderVehicle() {
   setLamp("decoupled", seated && V.sc_coupled !== undefined && !is1(V.sc_coupled) ? "caution" : "");
 
   const phase = num(V.sc_qt_phase) || 0;
-  const qtText = ["Not ready", "Spooling", "Ready", "Fault", "In transit"][phase] || "—";
+  const qtText = phase >= 0 && phase <= 4 ? t(`qt.${phase}`) : "—";
   setFact("qt", seated ? qtText : "—", phase === 3 ? "caution" : "");
   const cl = num(V.sc_caution_level) || 0;
-  setFact("caution", !seated ? "—" : cl ? String(V.sc_caution_text || "?") : "None", cl === 2 ? "warning" : cl === 1 ? "caution" : "");
-  setFact("limiter", !seated ? "—" : is1(V.sc_speed_limiter) ? (is1(V.sc_at_limit) ? "On, at the limit" : "On") : "Off");
+  setFact("caution", !seated ? "—" : cl ? String(V.sc_caution_text || "?") : t("veh.none"), cl === 2 ? "warning" : cl === 1 ? "caution" : "");
+  setFact("limiter", !seated ? "—" : t(is1(V.sc_speed_limiter) ? (is1(V.sc_at_limit) ? "veh.at_limit" : "veh.on") : "veh.off"));
 }
 
 // ------------------------------------------------------------------ components and weapons
@@ -774,17 +860,17 @@ function systemState(key, power, lamp) {
   // [text, light]: light is on / caution / warning / quiet (off) / "" (no data)
   if (key === "quantum") {
     const phase = num(V.sc_qt_phase) || 0;
-    if (lamp === 2) return ["Fault", "warning"];
-    return [["Off", "Spooling", "Ready", "Fault", "In transit"][phase] || "Off",
+    if (lamp === 2) return [t("sys.fault"), "warning"];
+    return [phase >= 1 && phase <= 4 ? t(`sys.qt.${phase}`) : t("sys.off"),
       phase === 3 ? "caution" : phase ? "on" : "quiet"];
   }
   if (power === null) return ["—", ""];
-  if (!power) return ["Off", "quiet"];
-  if (lamp === 2) return ["Fault", "warning"];
-  if (key === "weapons" && is1(V.sc_weapons_low)) return ["Reloading", "caution"];
-  if (lamp === 1) return ["Caution", "caution"];
-  if (key === "shields" && is1(V.sc_has_shields) && num(V.sc_shield_pct) !== null) return [`On, ${fmt(num(V.sc_shield_pct))}%`, "on"];
-  return ["On", "on"];
+  if (!power) return [t("sys.off"), "quiet"];
+  if (lamp === 2) return [t("sys.fault"), "warning"];
+  if (key === "weapons" && is1(V.sc_weapons_low)) return [t("sys.reloading"), "caution"];
+  if (lamp === 1) return [t("sys.caution"), "caution"];
+  if (key === "shields" && is1(V.sc_has_shields) && num(V.sc_shield_pct) !== null) return [t("sys.on_pct", { pct: num(V.sc_shield_pct) }), "on"];
+  return [t("sys.on"), "on"];
 }
 
 function renderSystems() {
@@ -813,7 +899,8 @@ function weaponRows() {
   const total = num(V.sc_weapons_total) || 0;
   const rows = [];
   for (let i = 1; i <= 8; i++) {
-    const name = String(V[`sc_wpn${i}_name`] || "");
+    const raw = String(V[`sc_wpn${i}_name`] || "");
+    const name = raw === "Other weapons" ? t("wpn.other") : raw;           // bridge/weapons.py
     const s = num(V["sc_wpn" + i]);
     if (!name || s === null || s < 0) continue;
     const size = num(V[`sc_wpn${i}_size`]);
@@ -829,18 +916,18 @@ function weaponRows() {
 }
 
 function weaponState(row) {
-  if (!row.group) return ["Not in group", "quiet"];
+  if (!row.group) return [t("wpn.not_in_group"), "quiet"];
   const n = row.states.length;
   const ready = row.states.filter((s) => s === 2).length;
-  if (ready === n) return ["Ready", "on"];
-  if (ready) return [`${ready} of ${n} ready`, "caution"];
-  if (row.states.some((s) => s === 1)) return ["Not ready", "caution"];
-  return ["No power", "quiet"];
+  if (ready === n) return [t("wpn.ready"), "on"];
+  if (ready) return [t("wpn.some_ready", { ready, total: n }), "caution"];
+  if (row.states.some((s) => s === 1)) return [t("wpn.not_ready"), "caution"];
+  return [t("wpn.no_power"), "quiet"];
 }
 
 function renderWeapons() {
   const rows = is1(V.sc_seated) ? weaponRows() : [];
-  const key = JSON.stringify(rows.map((r) => [r.name, r.size, r.count, r.group]));
+  const key = JSON.stringify([I18N.lang, rows.map((r) => [r.name, r.size, r.count, r.group])]);
   for (const list of $$("[data-wlist]")) {
     list.hidden = !rows.length;
     if (list.dataset.key !== key) {
@@ -885,12 +972,15 @@ function renderWeapons() {
   const preset = is1(V.sc_seated) ? String(V.sc_weapon_preset || "") : "";
   for (const el of $$("[data-wpreset]")) {
     el.hidden = !preset || !rows.length;
-    el.textContent = preset ? `Weapon group: ${preset}` : "";
+    el.textContent = preset ? t("wpn.group", { name: preset }) : "";
   }
 }
 
 // ------------------------------------------------------------------ buttons
+let layoutNow = null;
+
 function buildSwitches(layout) {
+  layoutNow = layout;
   views = {};
   for (const v of layout.views || []) views[v.id] = v;
   for (const host of $$("[data-switches]")) {
@@ -902,11 +992,16 @@ function buildSwitches(layout) {
       fs.className = "group" + (group.style === "keys" ? " keys" : "");
       if (group.only) fs.dataset.only = group.only;
       const lg = document.createElement("legend");
-      lg.textContent = group.title;
+      lg.textContent = I18N.known("group", group.title);
       fs.append(lg);
       for (const b of group.buttons) fs.append(makeSwitch(b));
       host.append(fs);
     }
+  }
+  if (langOk(layout.language) && layout.language !== langDefault) {
+    langDefault = layout.language;
+    store.set("langDefault", langDefault);
+    useLanguage();
   }
   if (themeOk(layout.theme) && layout.theme !== themeDefault) {
     themeDefault = layout.theme;
@@ -928,11 +1023,14 @@ function makeSwitch(b) {
   btn.className = "sw" + (b.confirm ? " danger" : "") + (b.wide ? " wide" : "");
   if (b.only === "ship" || b.only === "ground") btn.dataset.only = b.only;
   btn.innerHTML = '<span class="eng"></span><span class="cap"><span class="win hi"></span><span class="win lo"></span></span>';
-  $(".eng", btn).textContent = b.label;
-  $(".win.hi", btn).textContent = b.confirm ? "ARM" : "";
-  $(".win.lo", btn).textContent = b.state ? "ON" : "";
-  btn.title = b.off ? `${b.label}: not bound in the game`
-    : (b.confirm ? `${b.label}: tap twice` : b.label) + (b.game ? " (through the game)" : "");
+  const label = I18N.known("label", b.label);     // in the panel's language; a label of your own stays as it is
+  btn._label = label;
+  $(".eng", btn).textContent = label;
+  $(".win.hi", btn).textContent = b.confirm ? t("btn.arm") : "";
+  $(".win.lo", btn).textContent = b.state ? t("btn.on") : "";
+  $(".eng", btn).dataset.armedText = t("btn.armed");       // shown by some looks while armed (theme-*.css)
+  const title = b.confirm ? t("btn.tap_twice", { label }) : label;
+  btn.title = b.off ? t("btn.not_bound", { label }) : b.game ? t("btn.through_game", { label: title }) : title;
   if (b.off) btn.disabled = true;
   btn._b = b;
   btn.addEventListener("click", () => press(btn));
@@ -950,9 +1048,13 @@ function renderSwitches() {
 
 async function press(btn) {
   const b = btn._b;
+  if (readonly) {
+    toast(t("btn.view_only"), true);
+    return;
+  }
   if (b.confirm && !("armed" in btn.dataset)) {
     btn.dataset.armed = "";
-    toast(`${b.label}: tap again to confirm`);
+    toast(t("btn.tap_again", { label: btn._label }));
     btn._disarm = setTimeout(() => delete btn.dataset.armed, 3000);
     return;
   }
@@ -967,7 +1069,7 @@ async function press(btn) {
   } catch (err) {
     btn.classList.add("failed");
     setTimeout(() => btn.classList.remove("failed"), 2000);
-    toast(`${b.label} not sent: ${err.message}`, true);
+    toast(t("btn.not_sent", { label: btn._label, error: err.message }), true);
   }
 }
 
@@ -1005,7 +1107,8 @@ function events(diff) {
   }
   if (diff.bridge_recap) showRecap(diff.bridge_recap, true);
   if (diff.bridge_collision && diff.bridge_collision.text) {     // bridge/collision.py
-    toast(diff.bridge_collision.text, diff.bridge_collision.kind !== "bump");
+    toast(diff.bridge_collision.m ? I18N.msg(diff.bridge_collision.m) : diff.bridge_collision.text,
+      diff.bridge_collision.kind !== "bump");
     document.body.classList.add("hit");
     clearTimeout(hitTimer);
     hitTimer = setTimeout(() => document.body.classList.remove("hit"), 600);
@@ -1030,15 +1133,17 @@ function showRecap(r, fresh) {
   if (!fresh && store.get("recapSeen", "") === recapId(r)) return;
   chip.hidden = true;                                // the card is open: no need for the chip
   const dead = r.kind === "dead";
-  $("#recapKind").textContent = dead ? "You died" : "You went down";
+  const m = r.msg || {};                              // messages (bridge/recap.py); older recaps only have English
+  $("#recapKind").textContent = t(dead ? "recap.died" : "recap.down");
   $("#recap").dataset.kind = r.kind;
-  $("#recapTitle").textContent = r.cause || "Unknown cause";
-  $("#recapDetail").textContent = r.detail || "";
-  const when = new Date(r.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  $("#recapWhere").textContent = [r.vehicle ? `in ${String(r.vehicle).replace(/_/g, " ")}` : "", r.where ? `at ${r.where}` : "", when]
-    .filter(Boolean).join(", ");
+  $("#recapTitle").textContent = m.cause ? I18N.msg(m.cause) : r.cause || t("recap.cause.unknown");
+  $("#recapDetail").textContent = m.detail ? I18N.msg(m.detail) : r.detail || "";
+  const when = new Date(r.at).toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit" });
+  $("#recapWhere").textContent = [r.vehicle ? t("recap.in", { vehicle: String(r.vehicle).replace(/_/g, " ") }) : "",
+    r.where ? t("recap.at", { where: r.where }) : "", when].filter(Boolean).join(", ");
   const stats = $("#recapStats");
-  stats.replaceChildren(...(r.stats || []).map(([k, v]) => {
+  const rows = m.stats ? m.stats.map(([k, v]) => [I18N.msg(k), I18N.msg(v)]) : r.stats || [];
+  stats.replaceChildren(...rows.map(([k, v]) => {
     const div = document.createElement("div");
     const dt = document.createElement("dt");
     const dd = document.createElement("dd");
@@ -1052,15 +1157,15 @@ function showRecap(r, fresh) {
   line.replaceChildren(...(r.timeline || []).map((e) => {
     const li = document.createElement("li");
     const time = document.createElement("time");
-    time.textContent = e.dt < -0.5 ? `${Math.round(e.dt)} s` : "now";
+    time.textContent = e.dt < -0.5 ? t("recap.seconds", { s: Math.round(e.dt) }) : t("recap.now");
     const span = document.createElement("span");
-    span.textContent = e.text;
+    span.textContent = e.m ? I18N.msg(e.m) : e.text;
     li.className = e.level || "";
     li.append(time, span);
     return li;
   }));
   $("#recapLineBox").hidden = !line.children.length;
-  $("#recapAfter").textContent = r.after || (dead ? "" : "Waiting: revived or respawned?");
+  $("#recapAfter").textContent = m.after ? I18N.msg(m.after) : r.after || (dead ? "" : t("recap.waiting"));
   $("#recapAfter").hidden = !$("#recapAfter").textContent;
   $("#recap").hidden = false;
   $("#recap")._r = r;
@@ -1093,17 +1198,160 @@ async function loadLayout() {
     if (!r.ok) throw new Error(`error ${r.status}`);
     buildSwitches(await r.json());
   } catch (err) {
-    toast(`Buttons not loaded: ${err.message}`, true);
+    toast(t("btn.not_loaded", { error: err.message }), true);
   }
 }
 
-// On a tablet or phone (bridge/remote.py): when the device was removed in the setup window, go back
-// to the pairing page. On this PC "whoami" does not exist (404) and nothing happens.
+// On another screen (bridge/remote.py): "whoami" says whether this device may press buttons (else
+// view only: no buttons, no screens with only buttons); when the device was removed in the setup
+// window it goes back to the pairing page. On this PC "whoami" says "local": buttons, nothing to check.
+let readonly = false;
 let pairCheck = 0;
-function checkPaired() {
-  if (Date.now() - pairCheck < 10000) return;
+let remoteDevice = false;
+
+function whoami() {
   pairCheck = Date.now();
-  fetch("whoami").then((r) => { if (r.status === 401) location.replace("pair.html"); }).catch(() => {});
+  return fetch("whoami").then((r) => {
+    if (r.status === 401) location.replace("pair.html");
+    return r.ok ? r.json() : null;
+  }).then((d) => {
+    if (!d) return;
+    remoteDevice = d.kind !== "local";
+    const ro = d.buttons === false;
+    $("#viewonly").hidden = !ro;
+    if (ro === readonly) return;
+    readonly = ro;
+    document.documentElement.toggleAttribute("data-readonly", ro);
+    screenKey = "";
+    setScreens(store.get("screens", null));
+    schedule();
+  }).catch(() => {});
+}
+
+function checkPaired() {
+  if (Date.now() - pairCheck >= 10000) whoami();
+}
+setInterval(() => { if (remoteDevice) whoami(); }, 30000);     // buttons allowed or taken away meanwhile
+
+// ------------------------------------------------------------------ a TV: the remote control, screens in turn
+// Left/right (also channel up/down, page up/down, fast forward/rewind): the previous or next screen.
+// 1–9: that screen. 0: on foot, vehicle, automatic in turn. Up/down: scroll. Red or C: screens in turn
+// (every CYCLE_S seconds, or ?cycle=<s>). Works on any device; the buttons show on a TV (data-tv).
+// Some TV browsers move a pointer with the arrow keys: an arrow that moved the pointer does nothing more.
+const TV = document.documentElement.hasAttribute("data-tv");
+const CYCLE_S = 20;
+let cycleTimer = 0;
+let hintTimer = 0;
+let idleTimer = 0;
+
+function currentScreen() {
+  return screens.find((x) => x.id === $("#screen").value) || screens[0];
+}
+
+function hint(text, sub) {
+  const h = $("#tvhint");
+  h.replaceChildren(...(sub ? [Object.assign(document.createElement("small"), { textContent: sub })] : []), text);
+  h.classList.add("show");
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => h.classList.remove("show"), 1600);
+}
+
+function goScreen(i) {
+  if (screens.length < 2) return;
+  const s = screens[((i % screens.length) + screens.length) % screens.length];
+  $("#screen").value = s.id;
+  store.set("screen", s.id);
+  compose(s);
+  schedule();
+  hint(screenTitle(s), `${screens.indexOf(s) + 1}/${screens.length}`);
+}
+
+function stepScreen(d) {
+  goScreen(screens.indexOf(currentScreen()) + d);
+}
+
+function cycleSeconds() {
+  const q = Number(new URLSearchParams(location.search).get("cycle"));
+  if (q >= 0 && new URLSearchParams(location.search).has("cycle")) store.set("cycle", Math.min(3600, q));
+  return Number(store.get("cycle", 0)) || 0;
+}
+
+function setCycle(seconds) {
+  store.set("cycle", seconds);
+  clearInterval(cycleTimer);
+  cycleTimer = seconds > 0 ? setInterval(() => stepScreen(1), Math.max(5, seconds) * 1000) : 0;
+  $("#tvCycle").setAttribute("aria-pressed", String(seconds > 0));
+  $("#tvCycle").title = seconds > 0 ? t("tv.cycle_on", { s: Math.max(5, seconds) }) : t("tv.cycle_off");
+}
+
+function toggleCycle() {
+  const on = !(Number(store.get("cycle", 0)) > 0);
+  setCycle(on ? CYCLE_S : 0);
+  hint(on ? t("tv.cycle_on", { s: CYCLE_S }) : t("tv.cycle_off"));
+}
+
+function nextView() {
+  const order = ["foot", "vehicle", "auto"];
+  const now = auto ? "auto" : view;
+  const next = order[(order.indexOf(now) + 1) % order.length];
+  if (next === "auto") {
+    auto = true;
+    $("#auto").setAttribute("aria-pressed", "true");
+    store.set("auto", true);
+    schedule();
+  } else {
+    show(next, true);
+  }
+  hint(t(next === "auto" ? "view.auto" : `view.${next}`));
+}
+
+function scrollBy(dy) {
+  const v = $(".view.on");
+  if (!v) return;
+  const cols = $$(".col", v).filter((c) => c.scrollHeight > c.clientHeight);
+  for (const el of cols.length ? cols : [v]) el.scrollBy({ top: dy * el.clientHeight * 0.6, behavior: "smooth" });
+}
+
+const KEYS = {
+  prev: ["ArrowLeft", "PageDown", "ChannelDown", "MediaRewind", "MediaTrackPrevious", 37, 34, 428, 412],
+  next: ["ArrowRight", "PageUp", "ChannelUp", "MediaFastForward", "MediaTrackNext", 39, 33, 427, 417],
+  up: ["ArrowUp", 38], down: ["ArrowDown", 40],
+  view: ["0", 48], cycle: ["ColorF0Red", "c", "C", 403],
+};
+let arrowTimer = 0;
+function arrow(fn) {                     // wait a moment: a pointer that moves cancels it
+  clearTimeout(arrowTimer);
+  arrowTimer = TV ? setTimeout(fn, 180) : (fn(), 0);
+}
+addEventListener("mousemove", () => clearTimeout(arrowTimer), { passive: true });
+addEventListener("keydown", (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (/^(SELECT|INPUT|TEXTAREA)$/.test(tag) || e.altKey || e.ctrlKey || e.metaKey) return;
+  const is = (what) => KEYS[what].includes(e.key) || KEYS[what].includes(e.keyCode);
+  let done = true;
+  if (is("prev")) arrow(() => stepScreen(-1));
+  else if (is("next")) arrow(() => stepScreen(1));
+  else if (is("up")) arrow(() => scrollBy(-1));
+  else if (is("down")) arrow(() => scrollBy(1));
+  else if (/^[1-9]$/.test(e.key)) goScreen(Number(e.key) - 1);
+  else if (is("view")) nextView();
+  else if (is("cycle")) toggleCycle();
+  else done = false;
+  const isArrow = ["prev", "next", "up", "down"].some(is);
+  if (done && !(TV && isArrow)) e.preventDefault();        // on a TV the arrows may also move its pointer
+});
+$("#tvPrev").addEventListener("click", () => stepScreen(-1));
+$("#tvNext").addEventListener("click", () => stepScreen(1));
+$("#tvCycle").addEventListener("click", toggleCycle);
+
+// on a TV the pointer (Samsung, LG) hides while it is not moved
+if (TV) {
+  addEventListener("mousemove", () => {
+    document.documentElement.removeAttribute("data-idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.documentElement.setAttribute("data-idle", ""), 3000);
+  }, { passive: true });
+  document.documentElement.setAttribute("data-idle", "");
 }
 
 function connect() {
@@ -1157,11 +1405,29 @@ $("#theme").addEventListener("change", (e) => {
   schedule();
 });
 
-applyTheme();
-setScreens(store.get("screens", null));
-if (window.ShipModel) ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"));
-auto = store.get("auto", true);
-$("#auto").setAttribute("aria-pressed", String(auto));
-show(store.get("view", "foot"), false);
-connect();
-schedule();
+$("#lang").addEventListener("change", (e) => {
+  store.set("lang", e.target.value);
+  const u = new URL(location.href);
+  if (u.searchParams.has("lang")) {
+    u.searchParams.delete("lang");
+    history.replaceState(null, "", u);
+  }
+  useLanguage();
+});
+
+// start: the texts first (English stays in the page until the language file is there), then the rest
+I18N.use(langWanted()).finally(() => {
+  numberFormats();
+  document.documentElement.dataset.langReady = "1";
+  langMenu();
+  applyTheme();
+  setScreens(store.get("screens", null));
+  if (window.ShipModel) ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"));
+  auto = store.get("auto", true);
+  $("#auto").setAttribute("aria-pressed", String(auto));
+  show(store.get("view", "foot"), false);
+  setCycle(cycleSeconds());
+  whoami();
+  connect();
+  schedule();
+});

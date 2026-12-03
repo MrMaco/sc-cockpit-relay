@@ -89,7 +89,7 @@
 [data-look="tabbed"] .sw[data-on="1"] { background: var(--key-on); box-shadow: inset 0 3px 0 var(--on); }
 [data-look="tabbed"] .sw[data-on="1"] .eng { color: var(--press); }
 [data-look="tabbed"] .sw[data-armed] { box-shadow: inset 0 3px 0 var(--caution); }
-[data-look="tabbed"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="tabbed"] .sw[data-armed] .eng::after { content: attr(data-armed-text); color: var(--caution); margin-top: 3px; }
 [data-look="tabbed"] .sw.failed { box-shadow: inset 0 3px 0 var(--warning); }
 [data-look="tabbed"] .sw.danger { background: var(--danger-bg); box-shadow: inset 0 3px 0 var(--warning); }
 [data-look="tabbed"] .sw.danger .eng { color: var(--danger-ink); }

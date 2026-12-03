@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from bridge.blackbox import BlackBox
-from bridge.collision import CollisionDetector, describe
+from bridge.collision import CollisionDetector, describe, message
 from bridge.recap import DeathWatch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,7 +146,7 @@ def test_crash_in_the_death_recap():
     hp = {"actor": {"vitals": {"health": {"current": 100.0, "max": 100.0}}}}
     for i in range(20):
         dw.feed(i * 0.5, seat, hp)
-    dw.note(10.0, "Crash: 120 → 0 m/s (184 G)", "warning")
+    dw.note(10.0, message({"kind": "crash", "speed_before": 120, "speed_after": 0, "g": 184}), "warning")
     r = dw.feed(10.2, {**seat, "sc_speed": 0}, {"actor": {"vitals": {"health": {"max": 100.0}}}})
     assert r["cause"] == "Crash" and r["detail"] == "AEGS Vulture hit something: 120 → 0 m/s (184 G)."
 

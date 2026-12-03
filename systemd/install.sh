@@ -18,11 +18,14 @@ apps="$HOME/.local/share/applications"
 menu="$apps/sc-panel.desktop"
 setup_menu="$apps/sc-cockpit-relay-setup.desktop"
 toggle_menu="$apps/sc-panel-toggle.desktop"
+tray_auto="$autostart/sc-cockpit-relay-tray.desktop"
+tray_menu="$apps/sc-cockpit-relay-tray.desktop"
 legacy_menu="$apps/sc-paneel.desktop"     # name used by older versions
 
 if [[ "${1:-}" == "--off" ]]; then
     systemctl --user disable --now sc-bridge 2>/dev/null || true
-    rm -f "$units/sc-bridge.service" "$desktop" "$menu" "$setup_menu" "$toggle_menu" "$legacy_menu"
+    rm -f "$units/sc-bridge.service" "$desktop" "$menu" "$setup_menu" "$toggle_menu" "$legacy_menu" "$tray_auto" "$tray_menu"
+    pkill -f -- "-m bridge.tray" 2>/dev/null || true
     systemctl --user daemon-reload
     echo "Off: the bridge and Companion no longer start by themselves. (A Companion autostart of your own stays.)"
     echo "The panel and the setup are no longer in the menu. To remove the KWin rule: $here/.venv/bin/python -m bridge.panel --off"
@@ -108,6 +111,40 @@ Terminal=false
 Categories=Game;Settings;
 EOF
 echo "Setup: in the menu as SC Cockpit Relay setup ($setup_menu)."
+
+# 6. The icon in the system tray (bottom right): state, show or hide panel, settings. Needs Qt for Python,
+#    in the project's .venv (pip install PySide6-Essentials) or from the system (pyside6 / python-pyqt6).
+tray_py=""
+for py in "$here/.venv/bin/python" /usr/bin/python3; do
+    if [[ -x "$py" ]] && { "$py" -c "import PySide6.QtWidgets" 2>/dev/null || "$py" -c "import PyQt6.QtWidgets" 2>/dev/null; }; then
+        tray_py="$py"
+        break
+    fi
+done
+if [[ -n "$tray_py" ]]; then
+    mkdir -p "$autostart"
+    for f in "$tray_auto" "$tray_menu"; do
+        cat > "$f" <<EOF
+[Desktop Entry]
+Type=Application
+Name=SC Cockpit Relay tray icon
+Comment=State of the bridge, show or hide the panel, settings (icon in the system tray)
+Exec=$tray_py -m bridge.tray
+Path=$here
+Icon=$here/dash/favicon.svg
+Terminal=false
+Categories=Game;
+X-KDE-autostart-after=panel
+EOF
+    done
+    if ! pgrep -f -- "-m bridge.tray" >/dev/null; then
+        (cd "$here" && setsid "$tray_py" -m bridge.tray >/dev/null 2>&1 &)
+    fi
+    echo "Tray icon: starts at login and is running now ($tray_auto)."
+else
+    rm -f "$tray_auto" "$tray_menu"
+    echo "Tray icon: needs Qt for Python first: $here/.venv/bin/pip install PySide6-Essentials (then run this again)."
+fi
 
 echo
 systemctl --user --no-pager --lines=0 status sc-bridge | head -n 3 || true

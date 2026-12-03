@@ -1,10 +1,12 @@
-"""Give the keyboard focus back to Star Citizen before a key goes out (KDE Plasma, through KWin).
+"""Give the keyboard focus back to Star Citizen before a key goes out (KDE Plasma, Hyprland, Sway, X11, Windows).
 
 Keys from the virtual keyboard go to the window that has the focus. To click the cockpit panel you
 usually leave the game first (Alt+Tab, or a menu that frees the mouse), and then a key such as F1
 for the mobiGlas lands in the wrong window. Buttons of the virtual joystick reach the game anyway.
 So before a key from the panel goes out, the bridge asks KWin to activate the Star Citizen window,
-only when another window is active. It loads a tiny KWin script for that, runs it and unloads it.
+only when another window is active. On KDE Plasma it loads a tiny KWin script for that, runs it and
+unloads it; on Hyprland, Sway and X11 desktops (xdotool) it asks their own tool; on Windows see windows.py.
+GNOME on Wayland does not allow it: there keys from the panel go to the active window.
 
 Turn it off with keys: {refocus_game: false} in config.yaml.
 """
@@ -75,3 +77,93 @@ class GameFocus:
                 log.warning("Could not give the focus back to Star Citizen through KWin (%s); "
                             "keys from the panel then go to the active window", err)
                 return False
+
+
+# ------------------------------------------------------------------ other desktops
+class CommandFocus:
+    """Activate Star Citizen with a desktop's own tool (hyprctl, swaymsg, xdotool). False when not possible."""
+
+    def __init__(self, desktop: str, commands: list[list[str]], run=subprocess.run, settle_s: float = 0.05):
+        self.desktop = desktop
+        self.commands = commands
+        self.run = run
+        self.settle_s = settle_s
+        self.failed = False
+        self.lock = threading.Lock()
+
+    def __call__(self) -> bool:
+        if self.failed:
+            return False
+        with self.lock:
+            try:
+                for cmd in self.commands:
+                    res = self.run(cmd, capture_output=True, text=True, timeout=2)
+                    if res.returncode != 0:
+                        raise RuntimeError((res.stderr or res.stdout or f"exit {res.returncode}").strip())
+                time.sleep(self.settle_s)
+                return True
+            except (OSError, RuntimeError, subprocess.SubprocessError) as err:
+                self.failed = True
+                log.warning("Could not give the focus back to Star Citizen on %s (%s); keys from the panel then "
+                            "go to the active window", self.desktop, err)
+                return False
+
+
+class NoFocus:
+    """A desktop that does not let another program switch windows (GNOME on Wayland): say so once."""
+
+    def __init__(self, desktop: str):
+        self.desktop = desktop
+        self.said = False
+
+    def __call__(self) -> bool:
+        if not self.said:
+            self.said = True
+            log.info("%s does not let the bridge make Star Citizen the active window: keys from the panel go to "
+                     "the active window. Buttons through the virtual joystick are not affected.", self.desktop)
+        return False
+
+
+def desktop(env=None) -> str:
+    """kde, hyprland, sway, gnome, x11, wayland or windows: which window manager runs this session."""
+    import os
+    import sys
+
+    if sys.platform == "win32" and env is None:
+        return "windows"
+    env = os.environ if env is None else env
+    current = (env.get("XDG_CURRENT_DESKTOP") or env.get("DESKTOP_SESSION") or "").lower()
+    if env.get("HYPRLAND_INSTANCE_SIGNATURE") or "hyprland" in current:
+        return "hyprland"
+    if env.get("SWAYSOCK") or "sway" in current:
+        return "sway"
+    if "kde" in current or env.get("KDE_FULL_SESSION"):
+        return "kde"
+    if "gnome" in current or "ubuntu" in current or "pop" in current:
+        return "gnome" if env.get("WAYLAND_DISPLAY") else "x11"
+    if env.get("WAYLAND_DISPLAY"):
+        return "wayland"
+    return "x11" if env.get("DISPLAY") else "unknown"
+
+
+TITLE = "Star Citizen"
+
+
+def for_desktop(script_path: Path, env=None, which=shutil.which, run=subprocess.run):
+    """The right way to give Star Citizen the focus back on this desktop."""
+    d = desktop(env)
+    if d == "windows":                                    # pragma: no cover - Windows
+        from .windows import WindowsFocus
+
+        return WindowsFocus()
+    if d == "kde":
+        return GameFocus(script_path, run=run, which=which)
+    if d == "hyprland" and which("hyprctl"):
+        return CommandFocus("Hyprland", [["hyprctl", "dispatch", "focuswindow", f"title:^({TITLE})$"]], run=run)
+    if d == "sway" and which("swaymsg"):
+        return CommandFocus("Sway", [["swaymsg", f'[title="^{TITLE}$"] focus']], run=run)
+    if d == "x11" and which("xdotool"):
+        return CommandFocus("X11", [["xdotool", "search", "--name", f"^{TITLE}$", "windowactivate"]], run=run)
+    names = {"gnome": "GNOME", "wayland": "This Wayland desktop", "hyprland": "Hyprland without hyprctl",
+             "sway": "Sway without swaymsg", "x11": "This desktop (no xdotool)", "unknown": "This desktop"}
+    return NoFocus(names.get(d, "This desktop"))

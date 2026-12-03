@@ -6,7 +6,8 @@
 channel: LIVE
 
 paths:
-  wine_prefix: ~/Games/star-citizen          # LUG helper default
+  wine_prefix: ~/Games/star-citizen          # LUG helper default (Linux; on Windows this and game_root are ignored
+                                             # until you set game_root to C:/... yourself or in the setup window)
   game_root: drive_c/Program Files/Roberts Space Industries/StarCitizen
   schema: sc.desc                            # make it with: python -m bridge.schema
   fields: fields.yaml
@@ -72,6 +73,7 @@ joystick:
   name: SC Bridge                 # its name in actionmaps.xml (Product)
   keyboard_name: SC Bridge Keyboard
   axis_max: 1023
+  vjoy_device: 1                  # Windows: the vJoy device that is the bridge's joystick
   invert: []                      # e.g. [x] if the speed limiter runs the wrong way
   salvage_sub_scrape: [scrape, "1", module1, scraper]
   salvage_sub_tractor: [tractor, "2", module2]
@@ -93,9 +95,10 @@ log:
 
 # Optional sections, with their defaults:
 # dash: {enabled: true, layout: dashboard.yaml, max_hz: 10, models: models}   # panel on http://127.0.0.1:8766/dash/
-# remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on a tablet/phone at home (setup window)
+# remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on other screens at home (setup window)
 # game_actions: {enabled: true, timeout_s: 1.0}               # 5.0: buttons through the game (TriggerGameAction)
 # panel: {screen: null}                                       # monitor for python -m bridge.panel, e.g. DP-2
 # sticks: {follow: true}                                      # follow the mode buttons on the sticks (read-only)
 # faders: {left_max: null}                                    # fixed strip range instead of the learned one
 # setup: {port: 8767}                                         # setup window: python -m bridge.setup
+# keybinds: {backup: true}                                    # backup of actionmaps.xml after every change

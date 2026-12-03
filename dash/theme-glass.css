@@ -107,7 +107,7 @@
 [data-look="glass"] .sw[data-on="1"] .cap { background: var(--on); }
 [data-look="glass"] .sw[data-armed] { border-color: var(--caution); }
 [data-look="glass"] .sw[data-armed] .cap { background: var(--caution); }
-[data-look="glass"] .sw[data-armed] .eng::after { content: "ARMED"; color: var(--caution); margin-top: 3px; }
+[data-look="glass"] .sw[data-armed] .eng::after { content: attr(data-armed-text); color: var(--caution); margin-top: 3px; }
 [data-look="glass"] .sw.failed .cap { background: var(--warning); }
 [data-look="glass"] .sw.danger { border-color: var(--warning); }
 [data-look="glass"] .sw.danger .eng { color: var(--danger-ink); }

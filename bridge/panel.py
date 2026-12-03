@@ -41,7 +41,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import config
+from . import config, system
 
 APP_ID = "sc-panel"
 RULE = "sc-panel"
@@ -211,9 +211,7 @@ def pid_file() -> Path:
 def running() -> bool:
     """Is the panel's browser still running (from the pid file)?"""
     try:
-        pid = int(pid_file().read_text().strip())
-        os.kill(pid, 0)
-        return True
+        return system.pid_alive(int(pid_file().read_text().strip()))
     except (OSError, ValueError):
         return False
 
@@ -273,6 +271,93 @@ def stop() -> bool:
     return True
 
 
+# ------------------------------------------------------------------ Windows
+WIN_BROWSERS = (r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+                r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+                r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+                r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe",
+                r"%ProgramFiles%\BraveSoftware\Brave-Browser\Application\brave.exe")
+WIN_TITLE = "SC Cockpit Relay"
+
+
+def win_browser(expand=os.path.expandvars, exists=os.path.exists) -> str | None:
+    return next((expand(b) for b in WIN_BROWSERS if exists(expand(b))), None)
+
+
+def win_pick(mons: list[dict], wanted: str | None) -> dict | None:
+    """The monitor by name (\\\\.\\DISPLAY2, or DISPLAY2), else the first that is not the primary one."""
+    if wanted:
+        w = wanted.upper().lstrip("\\.")
+        return next((m for m in mons if m["name"].upper().lstrip("\\.") == w), None)
+    return next((m for m in mons if not m["primary"]), mons[0] if mons else None)
+
+
+def hwnd_file() -> Path:
+    return config.resolve("cache/panel.hwnd")
+
+
+def main_windows(args, cfg) -> int:                      # pragma: no cover - only on Windows
+    from . import windows as win
+
+    def hwnd():
+        try:
+            return int(hwnd_file().read_text().strip())
+        except (OSError, ValueError):
+            return None
+
+    if args.list:
+        for m in win.monitors():
+            print(f"{m['name']:14} {m['width']}x{m['height']} at {m['x']},{m['y']}" + ("  (primary)" if m["primary"] else ""))
+        return 0
+    if args.stop or args.off:
+        try:
+            pid = int(pid_file().read_text().strip())
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+            print("Panel closed.")
+        except (OSError, ValueError):
+            print("No panel was running.")
+        pid_file().unlink(missing_ok=True)
+        hwnd_file().unlink(missing_ok=True)
+        return 0
+    if (args.hide or args.toggle or args.show) and running() and hwnd():
+        show = args.show or (args.toggle and not win.is_visible(hwnd()))
+        win.show_panel(hwnd(), show)
+        print("Panel shown." if show else "Panel hidden.")
+        return 0
+    if args.hide:
+        print("No panel is running.")
+        return 0
+
+    url = f"http://127.0.0.1:{cfg['api']['port']}/dash/"
+    mon = win_pick(win.monitors(), args.screen or (cfg.get("panel") or {}).get("screen"))
+    exe = win_browser()
+    if exe is None:
+        print("No Edge, Chrome or Brave found.", file=sys.stderr)
+        return 2
+    profile = config.resolve("cache/panel-browser-win")
+    profile.mkdir(parents=True, exist_ok=True)
+    cmd = [exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+           "--disable-features=Translate"]
+    if mon:
+        cmd += [f"--window-position={mon['x']},{mon['y']}", f"--window-size={mon['width']},{mon['height']}"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **system.detached())
+    pid_file().parent.mkdir(parents=True, exist_ok=True)
+    pid_file().write_text(str(proc.pid))
+    for _ in range(40):                                  # the window appears after a moment
+        found = win.find_window(WIN_TITLE)
+        if found:
+            if mon and not args.no_rule:
+                win.place_panel(found, mon)
+            hwnd_file().write_text(str(found))
+            where = f" on {mon['name']}" if mon else ""
+            print(f"Panel opened{where}; it does not take the focus when you click it." if not args.no_rule
+                  else f"Panel opened{where}.")
+            return 0
+        time.sleep(0.25)
+    print("The panel window did not appear within 10 seconds.", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bridge.panel", description="SC Cockpit Relay panel on a second monitor")
     ap.add_argument("--config", help="other config file")
@@ -287,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
     shown.add_argument("--show", action="store_true", help="show the window again (opens it if needed)")
     args = ap.parse_args(argv)
     cfg = config.load(args.config)
+    if system.IS_WINDOWS:                                # pragma: no cover
+        return main_windows(args, cfg)
 
     if args.hide or ((args.toggle or args.show) and running()):
         action = "hide" if args.hide else "toggle" if args.toggle else "show"

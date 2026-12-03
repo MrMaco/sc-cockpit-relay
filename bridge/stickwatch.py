@@ -127,7 +127,10 @@ class StickWatcher(threading.Thread):
         except Exception as err:   # no evdev, no permissions, …
             found = {}
             if "error" not in self._reported:
-                log.warning("Cannot read the sticks: %s", err)
+                if sys.platform == "win32":
+                    log.info("Following the mode buttons on the sticks is not available on Windows yet")
+                else:
+                    log.warning("Cannot read the sticks: %s", err)
                 self._reported.add("error")
         for side, (dev, codes) in found.items():
             self.add(side, dev, codes)

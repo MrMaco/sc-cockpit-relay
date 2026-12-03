@@ -270,6 +270,8 @@ def test_dash_pages_and_headers(api):
     assert headers["X-Frame-Options"] == "DENY"
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert request(a, "GET", "/dash/layout")[0] == 200
+    status, _, body = request(a, "GET", "/dash/whoami")              # this PC: buttons, nothing to pair
+    assert status == 200 and json.loads(body) == {"name": "this PC", "kind": "local", "buttons": True}
     assert request(a, "GET", "/dash/..%2fconfig.yaml")[0] == 404
 
 

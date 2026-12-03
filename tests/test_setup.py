@@ -213,18 +213,88 @@ def test_parse_show_distro_and_joysticks(tmp_path):
 def test_software_shows_pacman_commands(env):
     s = env["setup"]
     s.which = lambda name: None
+    s.distro, s.desktop, s.immutable = "arch", "kde", None
     items = {i["id"]: i for i in s.software(s.cfg(), companion_up=False)}
     assert items["kscreen"]["fix"] == "sudo pacman -S --needed kscreen"
     assert items["kconfig"]["fix"] == "sudo pacman -S --needed kconfig"
     assert items["lug"]["fix"] == "paru -S lug-helper"
     assert items["browser"]["fix"] == "sudo pacman -S --needed firefox"
     assert items["companion"]["link"].startswith("https://bitfocus.io")
-    assert items["venv"]["fix"].endswith("requirements.txt")
+    assert items["venv"]["fix"].endswith("install.sh")
     s.distro = "fedora"
     items = {i["id"]: i for i in s.software(s.cfg(), companion_up=True)}
-    assert items["kscreen"]["fix"] is None and "kscreen" in items["kscreen"]["hint"]
-    assert items["lug"]["hint"] == "Install lug-helper with your package manager."
+    assert items["kscreen"]["fix"] is None and "kscreen" in items["kscreen"]["hint"]    # comes with Plasma
+    assert "lug" not in items                                                          # AUR only
+    assert items["browser"]["fix"] == "sudo dnf install firefox"
     assert items["companion"]["ok"]
+
+
+@pytest.mark.parametrize("family,immutable,desktop,expect", [
+    ("debian", None, "x11", {"browser": "sudo apt install firefox", "xdotool": "sudo apt install xdotool"}),
+    ("suse", None, "kde", {"browser": "sudo zypper install MozillaFirefox", "wpctl": "sudo zypper install wireplumber"}),
+    ("fedora", "ostree", "kde", {"browser": "rpm-ostree install firefox  (then restart)"}),
+    ("arch", "steamos", "kde", {"browser": None, "git": None}),
+])
+def test_software_per_distro(env, family, immutable, desktop, expect):
+    s = env["setup"]
+    s.which = lambda name: None
+    s.distro, s.immutable, s.desktop, s.distro_name = family, immutable, desktop, "Some Linux"
+    items = {i["id"]: i for i in s.software(s.cfg(), companion_up=False)}
+    for key, fix in expect.items():
+        assert items[key]["fix"] == fix, key
+    assert ("xdotool" in items) == (desktop == "x11") and ("kscreen" in items) == (desktop == "kde")
+    assert ("immutable" in items) == bool(immutable)
+    assert items["desktop"]["ok"] is True
+
+
+def test_gnome_has_no_focus_back(env):
+    s = env["setup"]
+    s.which = lambda name: None
+    s.distro, s.immutable, s.desktop = "fedora", None, "gnome"
+    item = {i["id"]: i for i in s.software(s.cfg(), companion_up=False)}["desktop"]
+    assert item["ok"] is False and "GNOME" in item["name"] and "Razer" in item["hint"]
+
+
+@pytest.mark.parametrize("text,family,name,frozen", [
+    ('NAME="CachyOS Linux"\nPRETTY_NAME="CachyOS"\nID=cachyos\nID_LIKE=arch\n', "arch", "CachyOS", None),
+    ('PRETTY_NAME="Bazzite"\nID=bazzite\nID_LIKE="fedora"\nVARIANT_ID=bazzite-deck\n', "fedora", "Bazzite", "ostree"),
+    ('PRETTY_NAME="SteamOS"\nID=steamos\nID_LIKE=arch\n', "arch", "SteamOS", "steamos"),
+    ('PRETTY_NAME="Nobara Linux 41"\nID=nobara\nID_LIKE="rhel centos fedora"\n', "fedora", "Nobara Linux 41", None),
+    ('PRETTY_NAME="Pop!_OS 24.04 LTS"\nID=pop\nID_LIKE="ubuntu debian"\n', "debian", "Pop!_OS 24.04 LTS", None),
+    ('PRETTY_NAME="Linux Mint 22"\nID=linuxmint\nID_LIKE="ubuntu debian"\n', "debian", "Linux Mint 22", None),
+    ('PRETTY_NAME="openSUSE Tumbleweed"\nID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\n', "suse",
+     "openSUSE Tumbleweed", None),
+])
+def test_gaming_distros(tmp_path, text, family, name, frozen):
+    f = tmp_path / "os-release"
+    f.write_text(text)
+    assert setup.distro(f) == family and setup.distro_name(f) == name
+    assert setup.immutable(f, tmp_path / "no-ostree") == frozen
+
+
+def test_desktops():
+    from bridge import focus
+
+    runs = []
+    run = lambda cmd, **kw: runs.append(cmd) or type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()  # noqa: E731
+    have = lambda name: f"/usr/bin/{name}"  # noqa: E731
+    f = focus.for_desktop(Path("/tmp/x.js"), {"HYPRLAND_INSTANCE_SIGNATURE": "x"}, which=have, run=run)
+    assert f() is True and runs[-1][:3] == ["hyprctl", "dispatch", "focuswindow"]
+    f = focus.for_desktop(Path("/tmp/x.js"), {"SWAYSOCK": "/run/s"}, which=have, run=run)
+    assert f() is True and runs[-1][0] == "swaymsg"
+    f = focus.for_desktop(Path("/tmp/x.js"), {"XDG_CURRENT_DESKTOP": "XFCE", "DISPLAY": ":0"}, which=have, run=run)
+    assert f() is True and runs[-1][:2] == ["xdotool", "search"]
+    assert isinstance(focus.for_desktop(Path("/tmp/x.js"), {"XDG_CURRENT_DESKTOP": "KDE"}, which=have, run=run),
+                      focus.GameFocus)
+    gnome = focus.for_desktop(Path("/tmp/x.js"), {"XDG_CURRENT_DESKTOP": "GNOME", "WAYLAND_DISPLAY": "w"},
+                              which=have, run=run)
+    assert gnome() is False and gnome() is False
+    none = focus.for_desktop(Path("/tmp/x.js"), {"XDG_CURRENT_DESKTOP": "XFCE", "DISPLAY": ":0"},
+                             which=lambda n: None, run=run)
+    assert none() is False                                           # no xdotool
+    bad = focus.CommandFocus("Sway", [["swaymsg", "x"]],
+                             run=lambda cmd, **kw: type("R", (), {"returncode": 2, "stdout": "", "stderr": "no"})())
+    assert bad() is False and bad.failed and bad() is False
 
 
 def test_service_status_from_systemctl(env):

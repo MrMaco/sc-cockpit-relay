@@ -7,13 +7,16 @@ from pathlib import Path
 
 import yaml
 
+from .system import IS_WINDOWS, default_game_paths
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+_PREFIX, _GAME_ROOT = default_game_paths()      # a Wine prefix on Linux, the plain game folder on Windows
 
 DEFAULTS: dict = {
     "channel": "LIVE",
     "paths": {
-        "wine_prefix": "~/Games/star-citizen",
-        "game_root": "drive_c/Program Files/Roberts Space Industries/StarCitizen",
+        "wine_prefix": _PREFIX,
+        "game_root": _GAME_ROOT,
         "fields": "fields.yaml",
         "ships": "ships.yaml",
         "razer": "bindings/razer.yaml",
@@ -91,6 +94,7 @@ DEFAULTS: dict = {
         "enabled": True,
         "name": "SC Bridge",
         "keyboard_name": "SC Bridge Keyboard",
+        "vjoy_device": 1,          # Windows: which vJoy device is the bridge's joystick
         "vendor": 0x1209,
         "product": 0x0001,
         "axis_max": 1023,
@@ -113,7 +117,7 @@ DEFAULTS: dict = {
         "models": "models",       # own vehicle models for the wireframe (models/README.md)
     },
     "remote": {
-        "enabled": False,         # the panel on a tablet or phone in the home network (off = 127.0.0.1 only)
+        "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)
         "host": "0.0.0.0",        # all network cards; or the address of one of them
         "port": 8768,             # only the panel lives here, with a key per device (python -m bridge.setup)
     },
@@ -126,6 +130,9 @@ DEFAULTS: dict = {
     },
     "setup": {
         "port": 8767,             # setup window: python -m bridge.setup (127.0.0.1 only)
+    },
+    "keybinds": {
+        "backup": True,           # a backup of actionmaps.xml in backups/keybinds/ after every change
     },
     "keys": {
         "tap_ms": 60,
@@ -166,6 +173,9 @@ def load(path: str | os.PathLike | None = None) -> dict:
     p = Path(path) if path else PROJECT_DIR / "config.yaml"
     user = load_yaml(p) if p.exists() else {}
     cfg = deep_merge(DEFAULTS, user)
+    if IS_WINDOWS and str(cfg["paths"]["game_root"]).lower().startswith("drive_c"):
+        # a config.yaml from the Linux example: on Windows there is no Wine prefix, the game folder is plain
+        cfg["paths"]["wine_prefix"], cfg["paths"]["game_root"] = _PREFIX, _GAME_ROOT
     cfg["_file"] = str(p) if p.exists() else None
     return cfg
 
@@ -214,6 +224,7 @@ def find_ci(base: Path, *parts: str) -> Path | None:
 
 
 def game_dir(cfg: dict) -> Path | None:
-    """Folder of the chosen channel (LIVE or PTU), or None if it does not exist."""
-    prefix = resolve(cfg["paths"]["wine_prefix"])
+    """Folder of the chosen channel (LIVE or PTU), or None if it does not exist.
+    On Windows wine_prefix is empty and game_root the full folder (C:/Program Files/...)."""
+    prefix = resolve(cfg["paths"]["wine_prefix"] or "/")
     return find_ci(prefix, cfg["paths"]["game_root"], cfg["channel"])

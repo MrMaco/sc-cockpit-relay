@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config
+from .i18n import LANGS
 
 log = logging.getLogger("bridge.dash")
 
@@ -261,9 +262,13 @@ def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | Non
     if theme not in THEMES:
         problems.append(f"theme '{theme}' does not exist (pick one of {', '.join(THEMES)})")
         theme = "overhead"
+    language = str(data.get("language") or "auto").strip().lower()
+    if language != "auto" and language not in LANGS:
+        problems.append(f"language '{language}' does not exist (pick auto or one of {', '.join(LANGS)})")
+        language = "auto"
     for p in problems:
         log.warning("dashboard.yaml: %s", p)
-    return {"views": views, "screens": screens, "theme": theme, "problems": problems,
+    return {"views": views, "screens": screens, "theme": theme, "language": language, "problems": problems,
             "settings": data.get("settings") or {}}
 
 

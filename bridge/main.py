@@ -27,6 +27,7 @@ from .companion import CompanionClient, InputPoller
 from .dash import DashHub, load_layout
 from .engine import COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 from .mapper import FieldMap
+from .keybinds import Watcher
 from .ships import Ships, load_vehicle_names
 
 log = logging.getLogger("bridge")
@@ -157,17 +158,18 @@ ALREADY_RUNNING = 3   # exit code; the systemd service then does not keep restar
 def single_instance_lock(directory: str | None = None):
     """One bridge at a time: every bridge creates its own virtual joystick, and Star Citizen sees two of
     them as two devices with the same name. Returns (file, None) or (None, pid of the running bridge)."""
-    import fcntl
     import os
-    import tempfile
 
-    base = Path(directory or os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+    from .system import runtime_dir, try_lock
+
+    base = Path(directory) if directory else runtime_dir()
     f = open(base / "sc-bridge.lock", "a+")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        f.seek(0)
-        pid = f.read().strip() or "?"
+    if not try_lock(f):
+        try:
+            f.seek(0)
+            pid = f.read().strip() or "?"
+        except OSError:                  # Windows: the locked byte cannot be read by others
+            pid = "?"
         f.close()
         return None, pid
     f.seek(0)
@@ -178,15 +180,10 @@ def single_instance_lock(directory: str | None = None):
 
 
 def memory_mb() -> float | None:
-    """Resident memory (RSS) of this process in MB, from /proc (Linux)."""
-    try:
-        with open("/proc/self/status", encoding="ascii") as fh:
-            for line in fh:
-                if line.startswith("VmRSS:"):
-                    return int(line.split()[1]) / 1024
-    except OSError:
-        pass
-    return None
+    """Resident memory (RSS) of this process in MB."""
+    from .system import memory_mb as mb
+
+    return mb()
 
 
 class App:
@@ -197,6 +194,9 @@ class App:
         self.stop_event = threading.Event()
         self.replay = bool(args.replay)
         self.demo = bool(args.demo)
+        # backups/keybinds/<CHANNEL>/: a snapshot of actionmaps.xml whenever it changed (bridge/keybinds.py)
+        self.keybinds_watch = None if (self.replay or self.demo or not cfg["keybinds"]["backup"]) \
+            else Watcher(cfg)
         schema = None if self.demo else load_schema(cfg)
         self.schema = schema
         self.engine = build_engine(cfg, schema)
@@ -219,9 +219,9 @@ class App:
         self.runner.state = self.game_state
         self.runner.on_trigger = self.on_action
         if use_uinput and k.get("refocus_game", True):
-            from .focus import GameFocus
+            from .focus import for_desktop
 
-            self.runner.refocus = GameFocus(config.resolve("cache/focus-game.js"))
+            self.runner.refocus = for_desktop(config.resolve("cache/focus-game.js"))
         self.dash = DashHub() if cfg["dash"]["enabled"] else None
         self.game_actions = None
         if not (self.replay or self.demo):
@@ -380,13 +380,23 @@ class App:
                 "game_actions": {"possible": self.game_actions is not None,
                                  "count": self.game_actions.count if self.game_actions else 0},
                 "remote": {"listening": bool(self.remote and self.remote.server),
-                           "port": self.remote.port if self.remote else None},
+                           "port": self.remote.port if self.remote else None,
+                           "asking": self._remote_asks()},
                 "values": last,
             }
 
+    def _remote_asks(self) -> list[dict]:
+        """Screens in the home network that wait to be allowed (for the tray icon's message)."""
+        if not self.remote:
+            return []
+        try:
+            return [{"name": a["name"], "code": a["code"]} for a in self.remote.store.asks()]
+        except (OSError, KeyError):
+            return []
+
     def _check_collision(self, frame: dict, now: float) -> None:
         """A collision in a vehicle: to the log, the panel and the death recap; the black box keeps it."""
-        from .collision import describe
+        from .collision import describe, message as collision_message
 
         ev = self.collisions.feed(frame, now)
         if not ev:
@@ -399,8 +409,9 @@ class App:
             return
         text = describe(ev)
         log.warning("%s", text)
-        self.deathwatch.note(now, text, "caution" if ev["kind"] == "bump" else "warning")
-        self._to_dash({"bridge_collision": {**ev, "text": text, "at": int(time.time() * 1000)}}, once=True)
+        self.deathwatch.note(now, collision_message(ev), "caution" if ev["kind"] == "bump" else "warning")
+        self._to_dash({"bridge_collision": {**ev, "text": text, "m": collision_message(ev),
+                                            "at": int(time.time() * 1000)}}, once=True)
         if self.blackbox is not None:
             self.blackbox.mark(now, ev["kind"])
 
@@ -484,6 +495,12 @@ class App:
                         self.check_game_log()
                 except Exception:  # never let a log file stop the bridge
                     log.debug("Game.log could not be read", exc_info=True)
+            if self.keybinds_watch is not None:   # a backup of the key bindings after every change
+                try:
+                    for made in self.keybinds_watch.tick(time.monotonic()):
+                        log.info("Key bindings changed: backup %s", made)
+                except Exception:  # never let a backup stop the bridge
+                    log.debug("Key binding backup failed", exc_info=True)
             if time.monotonic() >= mem_next:      # memory in the log: after 1 minute, then every 10 minutes
                 mem_next = time.monotonic() + 600
                 mb = memory_mb()
@@ -722,16 +739,25 @@ def check(cfg: dict) -> int:
     client.stop()
 
     print("\nVirtual input")
-    try:
-        import evdev  # noqa: F401
+    if sys.platform == "win32":
+        from .windows import describe
 
-        ok("python-evdev installed")
-    except ImportError:
-        bad("python-evdev is missing: pip install evdev")
-    if os.access("/dev/uinput", os.W_OK):
-        ok("/dev/uinput is writable")
+        ok("keys through SendInput (Windows)")
+        if describe()["vjoy"]:
+            ok("vJoy installed (the touch strips as axes)")
+        else:
+            bad("vJoy is not installed: the touch strips cannot move axes (keys still work)")
     else:
-        bad("/dev/uinput is not writable (needs a udev rule or the input group)")
+        try:
+            import evdev  # noqa: F401
+
+            ok("python-evdev installed")
+        except ImportError:
+            bad("python-evdev is missing: pip install evdev")
+        if os.access("/dev/uinput", os.W_OK):
+            ok("/dev/uinput is writable")
+        else:
+            bad("/dev/uinput is not writable (needs a udev rule or the input group)")
     from . import keyboard
 
     razer_path = config.resolve(cfg["paths"]["razer"])

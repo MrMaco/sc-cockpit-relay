@@ -8,6 +8,7 @@ phase 3b can use the same names.
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -106,6 +107,11 @@ class FakeKeyboard:
 def create(cfg: dict, enabled: bool = True):
     if not enabled:
         return FakeKeyboard()
+    if sys.platform == "win32":                          # pragma: no cover - Windows: SendInput
+        from .windows import SendInputKeyboard
+
+        log.info("Keys go to the game through SendInput (scan codes)")
+        return SendInputKeyboard()
     name = cfg["joystick"]["keyboard_name"]
     try:
         kb = UInputKeyboard(name)

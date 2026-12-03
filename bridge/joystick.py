@@ -11,6 +11,7 @@ can also be used as 'button' for actions in bindings/razer.yaml.
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 from typing import Any
 
@@ -89,6 +90,8 @@ def create(cfg: dict, enabled: bool = True):
     j = cfg["joystick"]
     if not enabled or not j.get("enabled", True):
         return FakeJoystick()
+    if sys.platform == "win32":                          # pragma: no cover - Windows: a vJoy device
+        return create_vjoy(j)
     try:
         dev = UInputJoystick(j["name"], int(j["vendor"]), int(j["product"]), int(j["axis_max"]))
         log.info("Virtual joystick '%s' created (%d buttons, axes X/Y/Z/RX)", j["name"], dev.button_count)
@@ -97,6 +100,21 @@ def create(cfg: dict, enabled: bool = True):
         log.warning("python-evdev is missing (pip install evdev): no virtual joystick")
     except OSError as err:
         log.warning("Cannot open /dev/uinput (%s): no virtual joystick", err)
+    return FakeJoystick()
+
+
+def create_vjoy(j: dict, dll=None):
+    """Windows: device vjoy_device (1) of the vJoy driver; without vJoy the strips do nothing, keys still work."""
+    from .windows import VJoyJoystick
+
+    try:
+        dev = VJoyJoystick(int(j.get("vjoy_device", 1)), int(j["axis_max"]), dll=dll)
+        log.info("vJoy device %d as the virtual joystick (%d buttons, axes X/Y/Z/RX)", dev.id, dev.button_count)
+        return dev
+    except ImportError as err:
+        log.warning("%s: the touch strips cannot move axes in the game. Install vJoy (see README).", err)
+    except OSError as err:
+        log.warning("vJoy: %s. The touch strips cannot move axes in the game.", err)
     return FakeJoystick()
 
 

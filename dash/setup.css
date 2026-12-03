@@ -207,7 +207,18 @@ pre {
   .key:active { transform: none; }
 }
 
-/* tablet and phone: the pairing code */
+/* other screens: a screen that asks to be allowed */
+.asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.asks li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: center;
+  padding: 12px 14px; border-radius: 4px; background: var(--well); border: 1.5px solid var(--caution);
+}
+.asks .who b { display: block; }
+.asks .who span { color: var(--faint); }
+.asks .code { font: 700 2rem/1 var(--code); letter-spacing: .14em; color: var(--caution); }
+.asks .keys { grid-column: 1 / -1; margin: 0; }
+
+/* other screens: the pairing code */
 .pinbox {
   display: grid; justify-items: start; gap: 8px; padding: 14px 16px; border-radius: 4px;
   background: var(--well); border: 1.5px solid var(--on);
@@ -221,3 +232,4 @@ pre {
 .bbox { display: grid; gap: 6px; margin-top: 6px; }
 .bbox h3 { margin: 0; font-size: 1rem; }
 .bbox .small { margin: 0; }
+a.key { color: var(--engrave); text-decoration: none; }

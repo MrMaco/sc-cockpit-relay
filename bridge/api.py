@@ -4,12 +4,13 @@ POST /key/<action>            tap (or hold for the hold_ms from razer.yaml)
 POST /key/<action>?hold_ms=N  hold for a custom duration
 POST /key/<action>/down       press (release with /up; released automatically after max_hold_s)
 POST /key/<action>/up         release
-POST /audio/up | /audio/down | /audio/mute   volume via wpctl
+POST /audio/up | /audio/down | /audio/mute   volume via wpctl (Windows: the volume media keys)
 GET  /status                  state of the bridge (JSON)
 GET  /actions                 all actions from bindings/razer.yaml (JSON)
 GET  /dash/                   the own dashboard (dash/ folder, see bridge/dash.py)
 GET  /dash/stream             live values for the dashboard (Server-Sent Events)
 GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
+GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/remote.py)
 
 A web page in your browser must not send keys to the game: requests with an
 Origin header are refused, except from the own dashboard (same origin), and so is a
@@ -160,9 +161,11 @@ class BridgeAPI:
                     self._audio(parts[1])
                 elif len(parts) == 2 and parts[0] == "panel" and parts[1] in ("toggle", "show", "hide"):
                     # hide or show the panel window (bridge/panel.py), e.g. from a Companion button
+                    from .system import detached
+
                     subprocess.Popen([sys.executable, "-m", "bridge.panel", f"--{parts[1]}"],
-                                     cwd=str(config.PROJECT_DIR), start_new_session=True,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                     cwd=str(config.PROJECT_DIR), stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, **detached())
                     log.info("Panel: %s", parts[1])
                     self._reply(200, "ok")
                 elif parts == ["blackbox"]:
@@ -189,6 +192,8 @@ class BridgeAPI:
                     self._stream()
                 elif name == "layout":
                     self._reply(200, api.layout() if api.layout else {"views": []})
+                elif name == "whoami":
+                    self._reply(200, {"name": "this PC", "kind": "local", "buttons": True})
                 elif name == "model":
                     code, body = model_reply(api.models, self.path)
                     self._reply(code, body)
@@ -245,6 +250,14 @@ class BridgeAPI:
                 self._reply(200, "ok")
 
             def _audio(self, kind: str) -> None:
+                if sys.platform == "win32":                    # pragma: no cover - Windows: media keys
+                    from .windows import volume
+
+                    if not volume(kind):
+                        self._reply(404, "use /audio/up, /audio/down or /audio/mute")
+                        return
+                    self._reply(200, "ok")
+                    return
                 try:
                     cmd = audio_command(kind, api.audio["target"], api.audio["step"], api.audio["max_volume"])
                 except ValueError:
