@@ -347,18 +347,18 @@ class DemoSource(threading.Thread):
         super().__init__(name="demo", daemon=True)
         self.on_frame = on_frame
         self.dt = 1.0 / fps
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self.start_time = time.time()
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     def loop_time(self) -> float:
         return time.time() - self.start_time
 
     def run(self) -> None:
         start = self.start_time = time.time()
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             now = time.time()
             self.on_frame(frame_at(now - start), now)
-            self._stop.wait(self.dt)
+            self._halt.wait(self.dt)

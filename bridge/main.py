@@ -104,7 +104,7 @@ class ReplaySource(threading.Thread):
         self.on_frame = on_frame
         self.speed = speed
         self.loop = loop
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self.done = threading.Event()
         self._t0 = None
         self._wall0 = None
@@ -118,11 +118,11 @@ class ReplaySource(threading.Thread):
         return self._t0 + (time.monotonic() - self._wall0) * self.speed
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     def run(self) -> None:
         try:
-            while not self._stop.is_set():
+            while not self._halt.is_set():
                 self._play_once()
                 if not self.loop:
                     break
@@ -134,7 +134,7 @@ class ReplaySource(threading.Thread):
         opener = gzip.open if str(self.path).endswith(".gz") else open
         with opener(self.path, "rt", encoding="utf-8") as f:
             for line in f:
-                if self._stop.is_set():
+                if self._halt.is_set():
                     return
                 line = line.strip()
                 if not line:
@@ -147,7 +147,7 @@ class ReplaySource(threading.Thread):
                 if self.speed > 0:
                     wait = (t - self._t0) / self.speed - (time.monotonic() - self._wall0)
                     if wait > 0:
-                        self._stop.wait(wait)
+                        self._halt.wait(wait)
                 self.frames += 1
                 self.on_frame(frame, t)
 

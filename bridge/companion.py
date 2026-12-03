@@ -58,7 +58,7 @@ class CompanionClient:
         self._http_read = httpx.Client(base_url=self.base, timeout=timeout_s, transport=transport)
         self._lock = threading.Lock()
         self._wake = threading.Event()
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self.known: dict[str, Any] = {}      # last value from the bridge
         self.sent: dict[str, Any] = {}       # last value Companion has
         self.forced: set[str] = set()
@@ -112,7 +112,7 @@ class CompanionClient:
                     del self.once[name]
             count += 1
         for name in self.pending():
-            if self._stop.is_set():
+            if self._halt.is_set():
                 break
             if name in self.missing and now - self.missing[name] < MISSING_RETRY_S:
                 continue
@@ -190,7 +190,7 @@ class CompanionClient:
         self._thread.start()
 
     def _run(self) -> None:
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             self._wake.wait(0.05)
             self._wake.clear()
             try:
@@ -199,7 +199,7 @@ class CompanionClient:
                 log.exception("Error while sending to Companion")
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
         self._wake.set()
         if self._thread:
             self._thread.join(timeout=2)
@@ -228,11 +228,11 @@ class InputPoller(threading.Thread):
         self.on_input = on_input
         self.fast_dt = 1.0 / fast_hz
         self.slow_every = max(1, round(fast_hz / slow_hz))
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self.last: dict[str, Any] = {}
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     def poll_once(self, slow: bool) -> None:
         names = self.FAST + (self.SLOW if slow else ())
@@ -246,14 +246,14 @@ class InputPoller(threading.Thread):
 
     def run(self) -> None:
         i = 0
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             if self.client.reachable is False and i % 20:
                 i += 1
-                self._stop.wait(self.fast_dt)
+                self._halt.wait(self.fast_dt)
                 continue
             try:
                 self.poll_once(slow=(i % self.slow_every == 0))
             except Exception:
                 log.exception("Error while reading from Companion")
             i += 1
-            self._stop.wait(self.fast_dt)
+            self._halt.wait(self.fast_dt)

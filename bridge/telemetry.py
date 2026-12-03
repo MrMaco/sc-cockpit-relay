@@ -76,12 +76,12 @@ class TelemetryClient(threading.Thread):
         self.on_frame = on_frame
         self.on_link = on_link
         self.reconnect_s = reconnect_s
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self._call = None
         self._waiting_logged = False
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
         call = self._call
         if call is not None:
             call.cancel()
@@ -89,7 +89,7 @@ class TelemetryClient(threading.Thread):
     def run(self) -> None:
         import grpc  # only load here: --replay and --demo do not need grpcio
 
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             channel = grpc.insecure_channel(self.address)
             try:
                 grpc.channel_ready_future(channel).result(timeout=self.reconnect_s)
@@ -103,7 +103,7 @@ class TelemetryClient(threading.Thread):
                 self._waiting_logged = False
                 self.on_link(True)
                 for msg in self._call:
-                    if self._stop.is_set():
+                    if self._halt.is_set():
                         break
                     self.on_frame(self.schema.to_dict(msg), time.time())
                 log.info("Telemetry stream ended")
@@ -112,7 +112,7 @@ class TelemetryClient(threading.Thread):
                     log.info("Waiting for Star Citizen on %s …", self.address)
                     self._waiting_logged = True
             except grpc.RpcError as e:
-                if not self._stop.is_set():
+                if not self._halt.is_set():
                     log.warning("Telemetry lost: %s %s", e.code().name, e.details())
             except Exception:  # never let the thread die
                 log.exception("Unexpected error in the telemetry client")
@@ -120,4 +120,4 @@ class TelemetryClient(threading.Thread):
                 self._call = None
                 self.on_link(False)
                 channel.close()
-            self._stop.wait(self.reconnect_s)
+            self._halt.wait(self.reconnect_s)

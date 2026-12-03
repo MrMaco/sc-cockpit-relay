@@ -93,11 +93,11 @@ class StickWatcher(threading.Thread):
         self.finder = finder
         self.devices: dict[str, object] = {}
         self.order: dict[str, list[int]] = {}
-        self._stop = threading.Event()
+        self._halt = threading.Event()
         self._reported: set[str] = set()
 
     def stop(self) -> None:
-        self._stop.set()
+        self._halt.set()
 
     # -------------------------------------------------- buttons
     def add(self, side: str, dev, key_codes) -> None:
@@ -141,12 +141,12 @@ class StickWatcher(threading.Thread):
                 self._reported.add(side)
 
     def run(self) -> None:
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             try:
                 self._loop()
             except Exception:   # never stop silently: report, wait a moment and try again
                 log.exception("Error while reading the sticks; trying again in %g s", self.rescan_s)
-                self._stop.wait(self.rescan_s)
+                self._halt.wait(self.rescan_s)
         for dev in self.devices.values():
             try:
                 dev.close()
@@ -155,13 +155,13 @@ class StickWatcher(threading.Thread):
 
     def _loop(self) -> None:
         last_scan = -1e9
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             now = time.monotonic()
             if len(self.devices) < len(self.sides) and now - last_scan >= self.rescan_s:
                 self._scan()
                 last_scan = now
             if not self.devices:
-                self._stop.wait(min(1.0, self.rescan_s))
+                self._halt.wait(min(1.0, self.rescan_s))
                 continue
             # by file number: an evdev InputDevice cannot be a dict key
             by_fd = {dev.fileno(): side for side, dev in self.devices.items()}
