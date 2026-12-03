@@ -75,6 +75,12 @@ function check(state, title, detail, button) {
     button || el("span"));
 }
 
+/** A list of field paths in one line: the first few, then how many more. */
+function short(list, max = 6) {
+  const head = list.slice(0, max).join(", ");
+  return list.length > max ? `${head} and ${list.length - max} more` : head;
+}
+
 function key(label, onclick, extra = {}) {
   return el("button", { type: "button", class: "key", onclick, ...extra, text: label });
 }
@@ -253,6 +259,21 @@ function renderChannel() {
   else if (sc.actions === true) rows.push(check("on", "Buttons through the game", "This schema has TriggerGameAction (5.0): buttons go straight to the game."));
   else if (sc.actions === false) rows.push(check("off", "Buttons through the game", "Not in this schema: buttons go through the virtual keyboard and joystick."));
   else rows.push(check("off", "Buttons through the game", "Known once the schema exists."));
+  if (sc.exists) {
+    const power = sc.power || [];
+    rows.push(power.length
+      ? check("caution", "Power distribution", `This schema has it: ${short(power)}. ` +
+        "The panel does not show it yet; update SC Cockpit Relay.")
+      : check("off", "Power distribution", "Not in this schema yet: the game only reports on or off per system."));
+    const ch = sc.changes;
+    if (ch) {
+      const parts = [];
+      if (ch.added.length) parts.push(`new: ${short(ch.added)}`);
+      if (ch.changed.length) parts.push(`changed: ${short(ch.changed.map(([p, a, b]) => `${p} (${a} → ${b})`))}`);
+      if (ch.removed.length) parts.push(`removed: ${short(ch.removed)}`);
+      rows.push(check("on", "New in this schema", `Since the schema of ${ch.since}, ${parts.join("; ")}.`));
+    }
+  }
   const r = c.routes;
   if (r.exists) rows.push(check("on", "Razer routes", r.file));
   else rows.push(check("caution", "Razer routes",

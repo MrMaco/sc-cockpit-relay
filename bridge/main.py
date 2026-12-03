@@ -72,6 +72,15 @@ def load_schema(cfg: dict):
     return Schema(path)
 
 
+def power_levels(schema) -> list[str]:
+    """Fields about the power distribution in this schema (empty: only on or off per system)."""
+    if schema is None:
+        return []
+    from .schema import load_types, power_levels as find
+
+    return find(load_types(Path(schema.path)) or {})
+
+
 def game_texts(cfg: dict) -> Path:
     """The game's texts (global.ini from python -m bridge.scdata): of the channel, else those of LIVE."""
     ini = config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / "global.ini"
@@ -200,6 +209,10 @@ class App:
         schema = None if self.demo else load_schema(cfg)
         self.schema = schema
         self.engine = build_engine(cfg, schema)
+        levels = power_levels(schema)
+        if levels:
+            log.warning("This schema has power distribution fields (%s); the panel does not show them yet",
+                        ", ".join(levels))
         c = cfg["companion"]
         self.companion = CompanionClient(c["host"], int(c["port"]), float(c["max_rate_hz"]),
                                          float(c["timeout_s"]), dry_run=args.dry_run)
@@ -675,6 +688,11 @@ def check(cfg: dict) -> int:
             ok("the schema knows TriggerGameAction: buttons go through the game when the game offers that")
         else:
             print("  -     no TriggerGameAction in this schema (from 5.0): buttons through keyboard/js3")
+        levels = power_levels(schema)
+        if levels:
+            warn("power distribution in this schema, not shown on the panel yet: " + ", ".join(levels))
+        else:
+            print("  -     power distribution: not in this schema yet (only on or off per system)")
     routes = config.channel_path(cfg, cfg["paths"].get("razer_routes", "bindings/razer_routes.yaml"))
     print(f"  -     Razer routes: {routes.name if routes.exists() else 'not made yet (bindings.py --apply)'}")
     try:
@@ -682,6 +700,8 @@ def check(cfg: dict) -> int:
         ok(f"fields.yaml: {len(engine.fm.entries)} fields usable, {len(engine.fm.unavailable)} from 5.0 or unknown")
         for name, path in engine.fm.unavailable.items():
             print(f"         - {name}: {path}")
+        for name, path in engine.fm.retyped.items():
+            warn(f"{name}: {path} is a group of fields in this schema now; check fields.yaml")
     except Exception as err:
         bad(f"fields.yaml or ships.yaml: {err}")
 

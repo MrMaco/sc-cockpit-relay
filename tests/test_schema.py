@@ -116,3 +116,73 @@ def test_channel_path_falls_back_to_live(tmp_path):
     assert config.channel_path(cfg, str(live), fallback=False) == tmp_path / "sc-PTU.desc"
     (tmp_path / "sc-PTU.desc").write_bytes(b"y")
     assert config.channel_path(cfg, str(live)) == tmp_path / "sc-PTU.desc"
+
+
+# ------------------------------------------------------------------ what a patch changes
+def with_power_levels(files):
+    """A future schema: shield_generators becomes a group with an allocation, plus a pip count."""
+    types = descriptor_pb2.FileDescriptorProto()
+    types.CopyFrom(next(f for f in files if f.name.endswith("types.proto")))
+    power = next(m for m in types.message_type if m.name == "VehiclePowerState")
+    alloc = types.message_type.add(name="PowerAllocation")
+    alloc.field.add(name="enabled", number=1, type=8, label=1)
+    alloc.field.add(name="allocated", number=2, type=13, label=1)
+    alloc.field.add(name="maximum", number=3, type=13, label=1)
+    gen = next(f for f in power.field if f.name == "shield_generators")
+    gen.type, gen.type_name = 11, ".sc.game.telemetry.v1.PowerAllocation"
+    power.field.add(name="free_pips", number=99, type=13, label=1)
+    return [types if f.name.endswith("types.proto") else f for f in files]
+
+
+def test_field_types_of_the_live_schema():
+    types = schema.field_types(live_fds())
+    assert types["vehicle.state.power.weapons"] == "bool"
+    assert types["vehicle.state.power"] == "message"
+    assert types["weapons.weapons"] == "repeated message"
+    assert schema.power_levels(types) == []                 # LIVE: only on or off per system
+    assert not any(p.startswith("weapons.settings") for p in schema.power_levels(types))  # aiming pips
+
+
+def test_power_levels_and_changes_of_a_new_schema():
+    old = schema.field_types(live_fds())
+    new = schema.field_types(schema.build_set(with_power_levels(live_files())))
+    assert schema.power_levels(new) == ["vehicle.state.power.free_pips",
+                                        "vehicle.state.power.shield_generators.allocated",
+                                        "vehicle.state.power.shield_generators.maximum"]
+    diff = schema.changes(old, new)
+    assert diff["changed"] == [["vehicle.state.power.shield_generators", "bool", "message"]]
+    assert "vehicle.state.power.free_pips" in diff["added"]
+    assert "vehicle.state.power.shield_generators.allocated" in diff["added"]
+    assert diff["removed"] == []
+    assert schema.changes(new, new) == {"added": [], "removed": [], "changed": []}
+
+
+def test_a_new_group_counts_once():
+    old = {"a": "message", "a.x": "bool"}
+    new = {"a": "message", "a.x": "bool", "b": "message", "b.y": "float", "b.z": "message", "b.z.q": "bool"}
+    assert schema.changes(old, new)["added"] == ["b"]
+    assert schema.changes(new, old)["removed"] == ["b"]
+
+
+def test_save_keeps_the_previous_schema_only_on_a_change(tmp_path):
+    out = tmp_path / "sc-PTU.desc"
+    live = live_fds()
+    assert schema.save(live, out) is None and not (tmp_path / "sc-PTU.desc.previous").exists()
+    assert schema.save(live, out) is None                   # same schema: nothing to compare with
+    new = schema.build_set(with_power_levels(live_files()))
+    prev = schema.save(new, out)
+    assert prev["vehicle.state.power.shield_generators"] == "bool"
+    assert schema.save(new, out)["vehicle.state.power.shield_generators"] == "bool"   # .previous stays
+    assert schema.load_types(tmp_path / "nothing.desc") is None
+    (tmp_path / "junk.desc").write_bytes(b"no schema")
+    assert schema.load_types(tmp_path / "junk.desc") is None
+
+
+def test_report_mentions_power_and_changes(capsys):
+    new = schema.build_set(with_power_levels(live_files()))
+    schema.report(new, {"variables": {}}, previous=schema.field_types(live_fds()))
+    out = capsys.readouterr().out
+    assert "Power distribution: YES" in out
+    assert "changed: vehicle.state.power.shield_generators (bool -> message)" in out
+    schema.report(live_fds(), {"variables": {}})
+    assert "Power distribution: not yet" in capsys.readouterr().out

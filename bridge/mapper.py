@@ -29,6 +29,9 @@ DEPLOY = {"RETRACTED": 0, "DEPLOYED": 1, "DEPLOYING": 2, "RETRACTING": 2}
 
 WEAPON_SLOTS = 8
 
+# Transforms that turn one value into one variable: they make no sense on a group of fields.
+ONE_VALUE = ("bool", "number", "pct01", "pct_auto", "g_clamp", "text", "deploy", "annunciator")
+
 
 def get_path(data: Any, path: str) -> Any:
     """Value at a dotted path, or MISSING if part of it is missing."""
@@ -68,6 +71,7 @@ class FieldMap:
         self.enums: dict[str, dict] = spec.get("enums", {}) or {}
         self.entries: dict[str, dict] = {}
         self.unavailable: dict[str, str] = {}  # variable -> reason
+        self.retyped: dict[str, str] = {}      # variable -> path that became a group of fields
         self.derived: list[str] = []
         self._seen: set[str] = set()
         for name, entry in (spec.get("variables") or {}).items():
@@ -87,6 +91,14 @@ class FieldMap:
                     log.warning("%s: field %s does not exist in %s; check fields.yaml", name, path, schema.path)
                 continue
             self.entries[name] = entry
+            transform = str(entry.get("transform", "number"))
+            kind = schema.field_type(path) if schema is not None and hasattr(schema, "field_type") else None
+            if (kind and kind.endswith("message") and "select" not in entry
+                    and (transform in ONE_VALUE or transform.startswith("enum:"))):
+                # e.g. power.shield_generators: bool -> {on, allocated, ...} after a patch
+                self.retyped[name] = path
+                log.warning("%s: %s is a group of fields in %s now, not one value; check fields.yaml",
+                            name, path, schema.path)
 
     def available(self, name: str) -> bool:
         return name in self.entries

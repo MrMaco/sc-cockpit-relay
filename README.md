@@ -157,8 +157,11 @@ Then extract the telemetry schema from your own `StarCitizen.exe` (the game may 
 ```
 
 This writes `sc.desc` (LIVE) or `sc-PTU.desc` (PTU) and prints a report: the game's services,
-whether **TriggerGameAction** is there, and which fields from `fields.yaml` the schema knows. Run it
-again after every patch.
+whether **TriggerGameAction** is there, which fields from `fields.yaml` the schema knows, whether it
+has the **power distribution** (how many pips each system gets), and what changed since the schema
+before it (new fields, fields that changed type, fields that are gone). Run it again after every
+patch. The setup window shows the same under the channel; the old schema stays as
+`sc-PTU.desc.previous` until a patch really changes it.
 
 ## First run, in this order
 
@@ -455,7 +458,10 @@ You can change these or add your own from the blocks `readouts`, `body`, `gear`,
 `shields` draws the four shield faces around the ship with the hull in its middle; until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of
 pips, one per system: lit when it has power, dark when not, amber or red for a caution or fault. The
-game reports power per system as on or off, not how many pips each system gets.
+game reports power per system as on or off, not how many pips each system gets. The
+distribution is expected in 5.0; once a build has it, the schema report and the setup window say so, the
+bridge logs which fields it found, and a field that turns from on/off into a group of values is
+logged as a warning instead of giving wrong values.
 A screen can lay out a view differently (`foot:` or `vehicle:`, with its own `widths`): All in one
 does that on foot, with the mission tracker at the top left. On a narrow screen (a phone) the columns
 stack. A button group with `style: keys` shows flat keys with the name on them, like the emotes.

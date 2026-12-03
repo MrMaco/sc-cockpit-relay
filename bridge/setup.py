@@ -515,6 +515,7 @@ class Setup:
         self.python = python
         self.jobs = Jobs()
         self._schema_cache: dict[tuple[str, int], bool] = {}
+        self._fields_cache: dict[str, tuple] = {}
         self._logs: dict[str, GameLog] = {}
         self.distro = distro()
         self.distro_name = distro_name()
@@ -597,6 +598,29 @@ class Setup:
             self._schema_cache[key] = b"TriggerGameAction" in desc.read_bytes()
         return self._schema_cache[key]
 
+    def _schema_fields(self, desc: Path) -> dict:
+        """What the last extraction changed (against .previous) and the power distribution fields."""
+        from . import schema as schema_mod
+
+        prev = desc.with_suffix(desc.suffix + ".previous")
+        try:
+            stamp = (desc.stat().st_mtime_ns, prev.stat().st_mtime_ns if prev.exists() else 0)
+        except OSError:
+            return {"changes": None, "power": []}
+        hit = self._fields_cache.get(str(desc))
+        if hit and hit[0] == stamp:
+            return hit[1]
+        types = schema_mod.load_types(desc)
+        old = schema_mod.load_types(prev) if prev.exists() else None
+        diff = schema_mod.changes(old, types) if types is not None and old is not None else None
+        if diff and any(diff.values()):
+            diff["since"] = dt.datetime.fromtimestamp(prev.stat().st_mtime).strftime("%Y-%m-%d")
+        else:
+            diff = None
+        out = {"changes": diff, "power": schema_mod.power_levels(types) if types else []}
+        self._fields_cache[str(desc)] = (stamp, out)
+        return out
+
     def channel_info(self, cfg: dict, ch: dict) -> dict:
         name, d, exe = ch["name"], ch["dir"], ch["exe"]
         exe_mtime = exe.stat().st_mtime if exe else None
@@ -610,6 +634,7 @@ class Setup:
             "stale": bool(own.exists() and exe_mtime and exe_mtime > own.stat().st_mtime),
             "date": dt.datetime.fromtimestamp(own.stat().st_mtime).strftime("%Y-%m-%d %H:%M") if own.exists() else None,
             "actions": self._has_actions(desc) if desc else None,
+            **(self._schema_fields(own) if own.exists() else {"changes": None, "power": []}),
         }
         rrel = cfg["paths"].get("razer_routes", "bindings/razer_routes.yaml")
         rown = self.path(config.per_channel(rrel, name))

@@ -112,6 +112,25 @@ def test_schema_state_per_channel(env):
     (project / "sc-PTU.desc").write_bytes(b"no actions")
     ptu = {c["name"]: c for c in s.status()["game"]["channels"]}["PTU"]["schema"]
     assert ptu["exists"] and not ptu["stale"] and not ptu["fallback"] and ptu["actions"] is False
+    assert ptu["power"] == [] and ptu["changes"] is None    # not a schema: nothing to show
+
+
+def test_schema_changes_and_power_per_channel(env):
+    from test_schema import live_files, with_power_levels
+
+    from bridge import schema as schema_mod
+    from conftest import live_fds
+
+    s, project = env["setup"], env["project"]
+    desc = project / "sc-PTU.desc"
+    desc.write_bytes(live_fds().SerializeToString())
+    ptu = {c["name"]: c for c in s.status()["game"]["channels"]}["PTU"]["schema"]
+    assert ptu["power"] == [] and ptu["changes"] is None    # no .previous yet
+    schema_mod.save(schema_mod.build_set(with_power_levels(live_files())), desc)
+    ptu = {c["name"]: c for c in s.status()["game"]["channels"]}["PTU"]["schema"]
+    assert "vehicle.state.power.shield_generators.allocated" in ptu["power"]
+    assert ptu["changes"]["changed"] == [["vehicle.state.power.shield_generators", "bool", "message"]]
+    assert ptu["changes"]["since"]
 
 
 def test_set_channel(env):

@@ -90,6 +90,31 @@ def test_schema_check(fields_spec, live_schema):
     assert wrong == []
     assert live_schema.has_path("vehicle.state.flight.instruments.g_meter.max")
     assert not live_schema.has_path("vehicle.state.flight.instruments.g_meter.max.x")
+    assert m.retyped == {}                                 # every field is still what fields.yaml expects
+    assert live_schema.field_type("vehicle.state.power.weapons") == "bool"
+    assert live_schema.field_type("weapons.weapons") == "repeated message"
+    assert live_schema.field_type("vehicle.state.power.nothing") is None
+
+
+def test_field_that_became_a_group(tmp_path, caplog):
+    """After a patch power.shield_generators is {enabled, allocated, maximum} instead of a bool."""
+    from test_schema import live_files, with_power_levels
+
+    from bridge import schema as schema_mod
+    from bridge.telemetry import Schema
+
+    desc = tmp_path / "future.desc"
+    desc.write_bytes(schema_mod.build_set(with_power_levels(live_files())).SerializeToString())
+    spec = {"variables": {
+        "sc_pwr_shields": {"path": "vehicle.state.power.shield_generators", "transform": "bool"},
+        "sc_pwr_weapons": {"path": "vehicle.state.power.weapons", "transform": "bool"},
+        "sc_has_power": {"path": "vehicle.state.power", "transform": "present"},
+    }}
+    with caplog.at_level("WARNING"):
+        m = FieldMap(spec, schema=Schema(desc))
+    assert m.retyped == {"sc_pwr_shields": "vehicle.state.power.shield_generators"}
+    assert "group of fields" in caplog.text
+    assert m.available("sc_pwr_shields")                   # still mapped, so nothing else breaks
 
 
 def test_get_path():

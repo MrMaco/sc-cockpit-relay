@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -167,6 +168,88 @@ def methods(fds: descriptor_pb2.FileDescriptorSet) -> list[str]:
     return out
 
 
+def _type_label(field) -> str:
+    """'bool', 'float', 'enum', 'message': message and enum names are left out on purpose,
+    so a renamed type with the same shape does not count as a change."""
+    from google.protobuf.descriptor import FieldDescriptor
+
+    if field.type == FieldDescriptor.TYPE_MESSAGE:
+        base = "message"
+    elif field.type == FieldDescriptor.TYPE_ENUM:
+        base = "enum"
+    else:
+        base = {v: k[5:].lower() for k, v in vars(FieldDescriptor).items()
+                if k.startswith("TYPE_") and isinstance(v, int)}.get(field.type, "?")
+    repeated = field.is_repeated if hasattr(field, "is_repeated") else field.label == FieldDescriptor.LABEL_REPEATED
+    return ("repeated " if repeated else "") + base
+
+
+def field_types(fds: descriptor_pb2.FileDescriptorSet) -> dict[str, str]:
+    """Every field path in a telemetry frame with its type, e.g. 'vehicle.state.power.weapons': 'bool'."""
+    pool = descriptor_pool.DescriptorPool()
+    for f in fds.file:
+        pool.Add(f)
+    root = pool.FindMessageTypeByName(f"{TELEMETRY_PACKAGE}.TelemetryStreamResponse")
+    out: dict[str, str] = {}
+
+    def walk(desc, prefix: str, chain: tuple) -> None:
+        for field in desc.fields:
+            path = prefix + field.name
+            out[path] = _type_label(field)
+            sub = field.message_type
+            if sub is not None and sub.full_name not in chain and not sub.GetOptions().map_entry:
+                walk(sub, path + ".", chain + (sub.full_name,))
+
+    walk(root, "", (root.full_name,))
+    return out
+
+
+def load_types(path: Path) -> dict[str, str] | None:
+    """field_types of a .desc file; None when it is missing or not a schema."""
+    try:
+        return field_types(descriptor_pb2.FileDescriptorSet.FromString(Path(path).read_bytes()))
+    except (OSError, DecodeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def changes(old: dict[str, str], new: dict[str, str]) -> dict[str, list]:
+    """What a new schema adds, removes or changes. A new group counts once, not with all its fields."""
+    def top(paths, other, here):
+        keep = []
+        for p in sorted(paths):
+            parent = p.rpartition(".")[0]
+            if parent and parent in here and parent not in other:
+                continue                       # its group is already in the list
+            keep.append(p)
+        return keep
+
+    return {
+        "added": top([p for p in new if p not in old], old, new),
+        "removed": top([p for p in old if p not in new], new, old),
+        "changed": [[p, old[p], new[p]] for p in sorted(new) if p in old and old[p] != new[p]],
+    }
+
+
+ALLOC_WORDS = {"alloc", "allocated", "allocation", "distribution"}
+POWER_CONTEXT = ("power", "resource", "energy")
+
+
+def power_levels(types: dict[str, str]) -> list[str]:
+    """Fields that look like the power distribution (how much power each system gets).
+
+    Until now the game only says on or off per system (vehicle.state.power.*: bool). A number or
+    other value about power (or the resource network), or a field about allocation, is what the
+    power row waits for. Aiming pips (weapons.settings.use_lag_pips) do not count."""
+    out = []
+    for path, typ in types.items():
+        if typ.endswith("message"):
+            continue
+        words = set(path.rpartition(".")[2].split("_"))
+        if (typ != "bool" and any(w in path for w in POWER_CONTEXT)) or words & ALLOC_WORDS:
+            out.append(path)
+    return sorted(out)
+
+
 def field_report(fds: descriptor_pb2.FileDescriptorSet, fields_spec: dict) -> tuple[list[str], list[str]]:
     """(present, missing) for the field paths from fields.yaml."""
     import tempfile
@@ -187,10 +270,27 @@ def field_report(fds: descriptor_pb2.FileDescriptorSet, fields_spec: dict) -> tu
     return have, missing
 
 
-def report(fds: descriptor_pb2.FileDescriptorSet, fields_spec: dict, out=None) -> None:
+def report_changes(diff: dict, out=None) -> None:
+    out = out or sys.stdout
+    n = sum(len(v) for v in diff.values())
+    if not n:
+        print("Compared with the previous schema: no field changes.", file=out)
+        return
+    print(f"Compared with the previous schema: {len(diff['added'])} new, {len(diff['changed'])} changed, "
+          f"{len(diff['removed'])} removed.", file=out)
+    for p in diff["added"]:
+        print("  new: " + p, file=out)
+    for p, a, b in diff["changed"]:
+        print(f"  changed: {p} ({a} -> {b})", file=out)
+    for p in diff["removed"]:
+        print("  removed: " + p, file=out)
+
+
+def report(fds: descriptor_pb2.FileDescriptorSet, fields_spec: dict, out=None,
+           previous: dict[str, str] | None = None) -> None:
     out = out or sys.stdout
     print(f"{len(fds.file)} files: " + ", ".join(f.name for f in fds.file), file=out)
-    print("Diensten:", file=out)
+    print("Services:", file=out)
     for m in methods(fds):
         print("  " + m, file=out)
     trig = any(m.endswith("/TriggerGameAction") for m in methods(fds))
@@ -201,6 +301,30 @@ def report(fds: descriptor_pb2.FileDescriptorSet, fields_spec: dict, out=None) -
           f"{len(five)} of the 5.0 fields present.", file=out)
     for m in missing:
         print("  missing: " + m, file=out)
+    types = field_types(fds)
+    levels = power_levels(types)
+    if levels:
+        print("Power distribution: YES, in " + ", ".join(levels), file=out)
+    else:
+        print("Power distribution: not yet (only on or off per system)", file=out)
+    if previous is not None:
+        report_changes(changes(previous, types), out)
+
+
+def save(fds: descriptor_pb2.FileDescriptorSet, out: Path) -> dict[str, str] | None:
+    """Write the schema; returns the field types of the one before it (None if there is none).
+
+    Only a real change replaces <out>.previous, so the setup page keeps showing what the last
+    patch changed when you extract the same schema twice."""
+    data = fds.SerializeToString()
+    backup = out.with_suffix(out.suffix + ".previous")
+    if out.exists() and out.read_bytes() != data:
+        shutil.copy2(out, backup)                # keeps its date: when the old schema was made
+        print(f"Old version kept as {backup.name}")
+    elif out.exists():
+        print("Same schema as before.")
+    out.write_bytes(data)                        # also when unchanged: newer than the exe again
+    return load_types(backup) if backup.exists() else None
 
 
 def default_out(channel: str) -> str:
@@ -222,7 +346,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.report:
         fds = descriptor_pb2.FileDescriptorSet.FromString(Path(args.report).read_bytes())
-        report(fds, fields_spec)
+        prev = Path(args.report + ".previous")
+        report(fds, fields_spec, previous=load_types(prev) if prev.exists() else None)
         return 0
 
     if args.exe:
@@ -240,13 +365,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No usable schema found: {err}", file=sys.stderr)
         return 1
     out = config.resolve(args.out or default_out(cfg["channel"]))
-    if out.exists():
-        backup = out.with_suffix(out.suffix + ".previous")
-        backup.write_bytes(out.read_bytes())
-        print(f"Old version kept as {backup.name}")
-    out.write_bytes(fds.SerializeToString())
+    previous = save(fds, out)
     print(f"Written: {out}")
-    report(fds, fields_spec)
+    report(fds, fields_spec, previous=previous)
     return 0
 
 

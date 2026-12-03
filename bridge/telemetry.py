@@ -52,6 +52,20 @@ class Schema:
             desc = field.message_type
         return True
 
+    def field_type(self, path: str) -> str | None:
+        """'bool', 'float', 'enum', 'message', 'repeated message', ... of a field path; None if it is not there."""
+        from .schema import _type_label
+
+        desc, field = self.response_desc, None
+        for name in path.split("."):
+            if desc is None:
+                return None
+            field = desc.fields_by_name.get(name)
+            if field is None:
+                return None
+            desc = field.message_type
+        return _type_label(field) if field is not None else None
+
     def to_dict(self, msg) -> dict:
         return json_format.MessageToDict(msg, preserving_proto_field_name=True)
 
