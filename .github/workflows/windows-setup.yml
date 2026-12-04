@@ -44,6 +44,7 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
           if ($p.ExitCode -ne 0) { throw "setup stopped with $($p.ExitCode)" }
           Get-Content "$dir\installed-version.txt"
+          Set-Location $dir                                  # python -c finds the package bridge in the current folder
           & "$dir\.venv\Scripts\python.exe" -c "import struct, sys, bridge.main, bridge.scgeom, bridge.scdata as s; s._zstd(b'\x28\xb5\x2f\xfd\x20\x00\x01\x00\x00'); print('the bridge loads:', sys.version.split()[0], struct.calcsize('P') * 8, 'bit, zstd ok')"
           if ($LASTEXITCODE -ne 0) { throw "the bridge does not load" }
           foreach ($f in "install.ps1", "uninstall.exe", "bridge\main.py", "dash\index.html") {
