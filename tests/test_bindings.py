@@ -89,3 +89,19 @@ def test_real_sticks_yaml_is_valid_against_the_sample_layout():
     assert set(spec["devices"]) == {"left", "right"}
     names = [n for side in ("left", "right") for lst in spec[side].values() for n in (lst or [])]
     assert len(names) == len(set(names)), "an action is in sticks.yaml twice"
+
+
+def test_a_stick_that_was_never_there_is_skipped_an_unplugged_one_stops():
+    """sticks.yaml is the author's layout: someone else's actionmaps.xml never had those sticks."""
+    spec = dict(SPEC, devices={"left": "Thrustmaster T.16000M", "right": "Virpil Alpha"})
+    changes, notes = b.plan_sticks(root(), spec, seen=set())
+    assert any("Virpil Alpha (right) has never been" in n for n in notes)
+    assert all(c.side == "left" for c in changes)
+    with pytest.raises(b.BindingsError, match="Unplugged"):
+        b.plan_sticks(root(), spec, seen={"virpil alpha {0000}"})        # it was there before
+
+
+def test_devices_seen_in_earlier_files(tmp_path):
+    (tmp_path / "a.xml").write_text('<options type="joystick" instance="2" Product="Logitech Extreme 3D  {C215}"/>'
+                                    '<options type="keyboard" instance="1" Product="Wine Keyboard  {6F1D}"/>')
+    assert b.devices_seen([tmp_path / "a.xml", tmp_path / "gone.xml"]) == {"logitech extreme 3d {c215}"}

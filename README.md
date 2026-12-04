@@ -207,7 +207,10 @@ The log is in `logs/bridge.log`.
 
 `bindings/sticks.yaml` says per stick which actions go on which button, hat or axis; an empty list
 frees a button. It holds the author's setup (Thrustmaster T.16000M left, Logitech Extreme 3D Pro
-right), so change it to yours.
+right), so change it to yours. A stick from that file that has never been in your `actionmaps.xml`
+(nor in its backups) is skipped with a note, so `bindings.py` also works with other sticks without
+touching them. One that was there before but is missing now stops `bindings.py`: it is probably
+unplugged, and then the game numbers the joysticks differently.
 
 `python bindings.py` shows what would change in `actionmaps.xml` and writes nothing.
 `python bindings.py --apply` really writes it, but only while Star Citizen and the RSI Launcher are
@@ -230,6 +233,10 @@ Every action in `bindings/razer.yaml` has an `sc_action` (`actionmap/action`, se
 | is on a stick | keyboard: the game's key if it is unique, otherwise a combination of its own (RCtrl + numpad and so on) |
 | has a default key | button of the virtual joystick (js3); your keyboard keeps its key |
 | has no key | a keyboard combination of its own |
+
+"A stick" is every real joystick in your `actionmaps.xml`, not only those in `sticks.yaml`. When the
+56 buttons of js3 are not enough (sticks that carry few actions), actions whose own key can be sent
+as it is use that key instead, from the end of the list.
 
 The touch strips are axes of js3 (`axes:` at the top of `razer.yaml`): X = speed limiter (abs),
 Y = mining laser power (the game inverts that axis by default; `bindings.py` turns that off for

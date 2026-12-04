@@ -20,6 +20,7 @@ import copy
 import datetime as dt
 import shutil
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -115,6 +116,31 @@ def joystick_instance(root: ET.Element, product: str) -> int | None:
     return None
 
 
+def physical_joysticks(root: ET.Element) -> set[int]:
+    """jsN of every real joystick in the file: all joysticks except the bridge's virtual one."""
+    out = set()
+    for opt in root.iter("options"):
+        if opt.get("type") == "joystick" and not norm(opt.get("Product", "")).startswith(norm(BRIDGE_JOYSTICK)):
+            try:
+                out.add(int(opt.get("instance")))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def devices_seen(files) -> set[str]:
+    """The joystick names (normalised) in earlier versions of actionmaps.xml (backups)."""
+    seen: set[str] = set()
+    for f in files:
+        try:
+            text = Path(f).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in re.finditer(r'<options\b[^>]*\btype="joystick"[^>]*\bProduct="([^"]*)"', text):
+            seen.add(norm(m.group(1)))
+    return seen
+
+
 def action_index(root: ET.Element) -> dict[str, list[tuple[str, ET.Element]]]:
     """action name -> [(actionmap, element)]"""
     idx: dict[str, list[tuple[str, ET.Element]]] = {}
@@ -206,7 +232,11 @@ def effective_kb(idx, defaults, am: str, name: str) -> str | None:
 
 # ---------------------------------------------------------------- plan: sticks
 def plan_sticks(root: ET.Element, spec: dict, known: dict[str, set[str]] | None = None,
-                defaults=None) -> tuple[list[Change], list[str]]:
+                defaults=None, seen: set[str] | None = None) -> tuple[list[Change], list[str]]:
+    """seen: device names (Product) of earlier versions of your actionmaps.xml. A stick from
+    sticks.yaml that is missing now but was there before is unplugged: stop, because the game
+    has numbered the joysticks differently. One that was never there is not yours (sticks.yaml
+    is the author's layout): its bindings are skipped. None = every missing stick stops."""
     idx = action_index(root)
     if known is None:
         known = known_from(defaults)
@@ -215,7 +245,13 @@ def plan_sticks(root: ET.Element, spec: dict, known: dict[str, set[str]] | None 
     for side, product in (spec.get("devices") or {}).items():
         n = joystick_instance(root, product)
         if n is None:
-            raise BindingsError(f"{product} not found in actionmaps.xml (start the game once with the stick plugged in)")
+            if seen is not None and not any(s.startswith(norm(product)) for s in seen):
+                notes.append(f"{product} ({side}) has never been in your actionmaps.xml: its bindings from "
+                             "sticks.yaml are skipped. sticks.yaml is the author's layout; adapt it to your sticks "
+                             "if you want bindings.py to set them.")
+                continue
+            raise BindingsError(f"{product} not found in actionmaps.xml. Unplugged? Plug it in, start the game once "
+                                "and close it again. Not your stick? Take it out of bindings/sticks.yaml.")
         instances[side] = n
 
     # wanted: (actionmap, action) -> (side, input)
@@ -332,7 +368,9 @@ def plan_razer(root: ET.Element, razer: dict, defaults, sticks_spec: dict,
     if bridge is None:
         raise BindingsError(f"the virtual joystick '{BRIDGE_JOYSTICK}' is not in actionmaps.xml "
                             "(start the bridge, then the game once)")
-    sticks = {joystick_instance(root, p) for p in (sticks_spec.get("devices") or {}).values()} - {None}
+    # Every real joystick counts, not only those in sticks.yaml: an action on someone's own stick
+    # goes through the keyboard, so the stick keeps it (an action has one joystick slot).
+    sticks = physical_joysticks(root)
 
     # Keys already in use (so own combinations do not clash). The combinations from
     # POOL belong to the bridge: they do not count as 'in use' nor as 'the game's key'.
@@ -396,6 +434,7 @@ def plan_razer(root: ET.Element, razer: dict, defaults, sticks_spec: dict,
         else:
             kind = "button"       # js3 button
         plans.append(dict(am=am, sc=sc_name, names=names, kind=kind, kb=kb, js=js, hold_ms=hold_ms,
+                          game_key_ok=bool(kb and sendable(kb) and not others),
                           lost=kb if kind == "key" and on_stick else None,
                           cur_kb=rebind_for(act, "kb"), cur_js=js_rebind(act)))
 
@@ -419,6 +458,21 @@ def plan_razer(root: ET.Element, razer: dict, defaults, sticks_spec: dict,
                     p["value"] = n
                     p["kind"] = "button"
                     taken_buttons.add(n)
+
+    # 3a. Not enough buttons on the virtual joystick for everything (someone whose sticks carry few
+    # actions)? Then actions whose own key can be sent as it is use that key instead, from the end of
+    # the list: nothing changes in actionmaps.xml for them and your keyboard keeps the key.
+    open_buttons = [p for p in plans if "value" not in p and p["kind"] == "button"]
+    open_keys = [p for p in plans if "value" not in p and p["kind"] == "key"]
+    free_b = button_count - len(taken_buttons)
+    free_c = len([c for c in pool if c not in taken_combos])
+    short = len(open_buttons) + max(0, len(open_keys) - free_c) - free_b
+    for p in reversed(open_buttons):
+        if short <= 0:
+            break
+        if p["game_key_ok"]:
+            p["kind"] = "key_game"
+            short -= 1
 
     # 3. the rest gets the first free one
     free_buttons = (n for n in range(1, button_count + 1) if n not in taken_buttons)
@@ -665,8 +719,11 @@ def main(argv=None) -> int:
     razer_changes: list[Change] = []
     routes: dict[str, Route] = {}
     razer_notes: list[str] = []
+    from .keybinds import STORE
+
+    earlier = list(config.resolve(STORE).glob("*/*.xml")) + list(path.parent.glob(path.name + ".backup-*"))
     try:
-        changes, notes = plan_sticks(tree.getroot(), spec, defaults=defaults)
+        changes, notes = plan_sticks(tree.getroot(), spec, defaults=defaults, seen=devices_seen(earlier))
         if not args.sticks_only and defaults is not None:
             work = copy.deepcopy(tree.getroot())
             apply_changes(work, changes)

@@ -212,3 +212,27 @@ def test_pool_avoids_the_digit_row_and_moves_old_digit_combos():
     _, changes, routes, _ = plan(r)
     assert routes["doors"].kind == "key" and not routes["doors"].value.endswith("+1")
     assert any(c.action == "v_toggle_all_doors" and c.old == "kb1_rctrl+1" for c in changes)
+
+
+def test_too_few_buttons_use_the_games_own_key():
+    """Someone whose sticks carry few actions needs more js3 buttons than there are: an action
+    whose own key can be sent as it is uses that key instead of failing."""
+    r = root()
+    b.apply_changes(r, b.plan_sticks(r, STICKS, defaults=DEFAULTS)[0])
+    _, routes, _ = b.plan_razer(r, RAZER, DEFAULTS, STICKS, button_count=1)
+    assert (routes["gear"].kind, routes["gear"].value) == ("button", 1)
+    assert (routes["holster"].kind, routes["holster"].value) == ("key_game", "r")  # the last one: its own key
+    assert routes["holster"].hold_ms > 500                                         # still held long enough
+
+
+def test_every_real_joystick_counts_as_a_stick():
+    """An action on someone else's stick (not in sticks.yaml) stays there: the Razer uses the keyboard."""
+    r = root()
+    for opt in r.iter("options"):
+        if opt.get("Product", "").startswith("Logitech"):
+            opt.set("Product", "VKB-Sim Gladiator NXT EVO  {0000}")
+    assert b.physical_joysticks(r) == {1, 2}
+    mine = {"devices": {"left": "Thrustmaster T.16000M"}, "left": STICKS["left"]}
+    b.apply_changes(r, b.plan_sticks(r, mine, defaults=DEFAULTS)[0])
+    _, routes, _ = b.plan_razer(r, RAZER, DEFAULTS, mine)
+    assert routes["decoy"].kind == "key_game"         # decoy is on a stick button (js?_button3 default)
