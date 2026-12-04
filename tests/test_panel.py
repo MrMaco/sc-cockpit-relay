@@ -125,7 +125,7 @@ def test_window_loads_and_unloads_a_kwin_script(monkeypatch, tmp_path):
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     assert panel.window("toggle", run=run, which=lambda n: "/usr/bin/" + n)
-    methods = [c[5] for c in calls]
+    methods = [c[5] for c in calls if "/Scripting" in c]
     assert methods == ["org.kde.kwin.Scripting.unloadScript", "org.kde.kwin.Scripting.loadScript",
                        "org.kde.kwin.Scripting.start", "org.kde.kwin.Scripting.unloadScript"]
     script = (tmp_path / "cache/panel-window.js").read_text()
@@ -283,3 +283,26 @@ def test_running_and_stop_cover_every_window(monkeypatch, tmp_path):
     monkeypatch.setattr(panel.os, "killpg", lambda pid, sig: killed.append(pid))
     assert panel.stop() and killed == [__import__("os").getpid()]
     assert not list((tmp_path / "cache").glob("panel*.pid"))
+
+
+def test_hiding_lets_go_of_the_focus_rule_for_a_moment(monkeypatch, tmp_path):
+    """KWin does not minimise a window that may never take the focus: the rule steps aside, then back."""
+    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
+    monkeypatch.setattr(panel.time, "sleep", lambda s: None)
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        out = "abc,sc-panel-dp-1" if "kreadconfig6" in cmd[0] else ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    which = lambda n: "/usr/bin/" + n                                     # noqa: E731
+    assert panel.window("hide", run=run, which=which)
+    steps = [("rule " + c[-1]) if "acceptfocusrule" in c else "start" if "org.kde.kwin.Scripting.start" in c
+             else None for c in calls]
+    steps = [x for x in steps if x]
+    assert steps == ["rule 0", "start", "rule 2"]
+    assert not any("--group" in c and "abc" in c for c in calls)        # someone else's rule stays
+    calls.clear()
+    assert panel.window("show", run=run, which=which)
+    assert not any("acceptfocusrule" in c for c in calls)               # showing needs no focus

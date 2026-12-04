@@ -328,8 +328,26 @@ for (let i = 0; i < list.length; i++) {
 """
 
 
-def window(action: str, run=subprocess.run, which=shutil.which) -> bool:
-    """Minimise ('hide'), restore ('show') or flip ('toggle') the panel window through a KWin script."""
+def _focus_rules(value: str, run, which) -> bool:
+    """Set acceptfocusrule of every panel rule (2 = force 'no focus', 0 = leave it to the window).
+
+    KWin only minimises a window that can take the focus (X11Window::isMinimizable asks
+    wantsTabFocus), and the rule says it never may. So hiding lets go of that rule for a moment."""
+    write = next((which(n) for n in ("kwriteconfig6", "kwriteconfig5", "kwriteconfig") if which(n)), None)
+    read = next((which(n) for n in ("kreadconfig6", "kreadconfig5", "kreadconfig") if which(n)), None)
+    if not write or not read:
+        return False
+    cur = run([read, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
+              capture_output=True, text=True).stdout.strip()
+    groups = [r for r in cur.split(",") if r and _ours(r)]
+    for g in groups:
+        run([write, "--file", "kwinrulesrc", "--group", g, "--key", "acceptfocusrule", value], check=False)
+    reconfigure(run)
+    return bool(groups)
+
+
+def window(action: str, run=subprocess.run, which=shutil.which, settle_s: float = 0.45) -> bool:
+    """Minimise ('hide'), restore ('show') or flip ('toggle') the panel windows through a KWin script."""
     dbus = which("dbus-send")
     if not dbus or action not in ("hide", "show", "toggle"):
         return False
@@ -343,7 +361,12 @@ def window(action: str, run=subprocess.run, which=shutil.which) -> bool:
                   capture_output=True, text=True, timeout=3)
         return res.returncode == 0
 
+    relaxed = False
     try:
+        if action != "show":                         # showing needs no focus; hiding does (see above)
+            relaxed = _focus_rules("0", run, which)
+            if relaxed:
+                time.sleep(settle_s)                 # KWin rereads its rules 200 ms after reconfigure
         call("org.kde.kwin.Scripting.unloadScript", f"string:{name}")
         ok = call("org.kde.kwin.Scripting.loadScript", f"string:{path}", f"string:{name}")
         ok = ok and call("org.kde.kwin.Scripting.start")
@@ -352,6 +375,9 @@ def window(action: str, run=subprocess.run, which=shutil.which) -> bool:
         return ok
     except (OSError, subprocess.SubprocessError):
         return False
+    finally:
+        if relaxed:
+            _focus_rules("2", run, which)            # never takes the focus again
 
 
 def stop() -> bool:
