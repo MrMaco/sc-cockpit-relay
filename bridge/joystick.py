@@ -198,6 +198,16 @@ class FaderCalibration:
         return round((v - lo) * FADER_MAX / (hi - lo), 1)
 
 
+def _strip(value) -> float | None:
+    """A strip position from Companion as a number; empty or not a number (a variable just made) = none."""
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class FaderRouter:
     """Sends the strip values to the right axis, without a jump after a page change."""
 
@@ -231,11 +241,11 @@ class FaderRouter:
 
     def update(self, inputs: dict) -> None:
         with self._lock:
-            left = inputs.get("sc_fader_left")
+            left = _strip(inputs.get("sc_fader_left"))
             if left is not None:
                 self._set("x", left)
             target = self.right_target(inputs.get("sc_op_mode"), inputs.get("sc_salvage_sub"))
-            right = inputs.get("sc_fader_right")
+            right = _strip(inputs.get("sc_fader_right"))
             if target != self._target:
                 # Take over without a jump: the new axis only follows once the strip moves again.
                 self._target = target

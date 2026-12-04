@@ -38,3 +38,7 @@ diagnose.txt
 # own vehicle models (models/README.md)
 models/*
 !models/README.md
+
+# Companion module: build output (the .tgz package is kept)
+companion-module/node_modules/
+companion-module/pkg/

@@ -21,7 +21,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import config
+from .companion_module import LABEL as MODULE
 from .companion_vars import COMPANION_DEFAULTS
+from .engine import COMPANION_VARIABLES
 from .keyboard import ActionRunner, Action, FakeKeyboard, load_actions
 from .joystick import FakeJoystick
 
@@ -322,7 +324,9 @@ class CompanionSim:
     def lookup(self, ref: str) -> Any:
         scope, _, name = ref.partition(":")
         if scope == "custom":
-            return self.vars.get(name)
+            return self.vars.get(name) if name in COMPANION_VARIABLES else None   # only what Companion keeps
+        if scope == MODULE:                     # the Companion module: the bridge's values
+            return self.vars.get(name) if name not in COMPANION_VARIABLES else None
         if scope == "this":
             return {"step": self.step, "active": False, "actions_running": False}.get(name)
         return None

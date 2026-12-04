@@ -5,6 +5,10 @@ fill, border), so no feedbacks. Important if you change this: in Companion
 expressions `+` always adds; joining text goes with template strings
 (`${...}`), and `\\n` is not converted in those. Use separate text layers instead.
 
+The bridge's values come from the Companion module (companion-module/, connection "scb"):
+$(scb:sc_speed). Only what Companion keeps itself, because buttons set it (sc_op_mode, the strips,
+sc_auto_page ...: engine.COMPANION_VARIABLES), is a custom variable: $(custom:sc_op_mode).
+
 Layout of the Razer Stream Controller in Companion (8 x 4):
   column 0     left dials (rows 0-2)
   column 1     left strip (3 cells)
@@ -20,6 +24,9 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any
+
+from .companion_module import LABEL as MODULE
+from .engine import COMPANION_VARIABLES
 
 FILE_VERSION = 12
 DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"
@@ -52,9 +59,14 @@ LED_OFF = 0x000000
 LED_REST = 0x101010
 
 
+def var_id(name: str) -> str:
+    """Where a variable lives in Companion: the module's (scb:sc_speed) or a custom one (custom:sc_op_mode)."""
+    return f"custom:{name}" if name in COMPANION_VARIABLES else f"{MODULE}:{name}"
+
+
 def c(name: str) -> str:
-    """Reference to a custom variable in an expression."""
-    return f"$(custom:{name})"
+    """Reference to a variable in an expression or a text."""
+    return f"$({var_id(name)})"
 
 
 class E(str):
@@ -532,7 +544,7 @@ def fuel_key(ids: Ids) -> dict:
          fill_bar(ids, "QT", E(f"{qt} === '' ? 0 : {qt}"), 54, 38, 22, 94, E(fuel_color(qt, PURPLE))),
          text(ids, "H2 name", "H2", x=4, y=2, w=46, h=20, size=40, bold=True),
          text(ids, "QT name", "QT", x=50, y=2, w=46, h=20, size=40, bold=True),
-         text(ids, "H2 number", "$(custom:sc_h2_pct)", x=8, y=55, w=38, h=24, size=40),
+         text(ids, "H2 number", c("sc_h2_pct"), x=8, y=55, w=38, h=24, size=40),
          text(ids, "QT number", E(f"{qt} === '' ? '—' : `${{{qt}}}`"), x=54, y=55, w=38, h=24, size=40),
          overlay(ids, touch=False)],
         notes="H2 left, quantum fuel right (LIVE sends no quantum fuel)")
@@ -620,7 +632,7 @@ def speed_g_key(ids: Ids) -> dict:
         [box(ids, "Background", usage="color", color=offline(f"{DARK:#x}")),
          box(ids, "G-safe border", color=TRANSPARENT, border_width=3,
              border_color=E(f"{c('sc_gsafe')} == 1 ? {GREEN:#x} : {GREY:#x}")),
-         text(ids, "Speed", "$(custom:sc_speed)", y=6, h=46, bold=True),
+         text(ids, "Speed", c("sc_speed"), y=6, h=46, bold=True),
          text(ids, "Unit", "m/s", y=48, h=16, size=40, color=GREY_TEXT),
          text(ids, "G", E(f"`G ${{{g}}}`"), y=66, h=28, size=60, color=E(
              f"{g} == '!!' ? {RED_BRIGHT:#x} : ({gmax} > 0 && {g} >= {gmax} ? {RED_BRIGHT:#x} : "
@@ -651,10 +663,10 @@ def caution_key(ids: Ids) -> dict:
         [box(ids, "Background", usage="color", color=offline(
             f"{lvl} == 2 ? ({flash} && blink(400) ? {RED_DARK:#x} : {RED:#x}) : "
             f"({lvl} == 1 ? ({flash} && blink(400) ? {ORANGE_DARK:#x} : {ORANGE:#x}) : {DARK:#x})")),
-         text(ids, "Text", "$(custom:sc_caution_text)", y=20, h=56, bold=True,
+         text(ids, "Text", c("sc_caution_text"), y=20, h=56, bold=True,
               color=E(f"{lvl} == 0 ? {GREY_TEXT:#x} : {WHITE:#x}")),
          text(ids, "Header", "CAUTION", y=2, h=16, size=30, color=GREY_TEXT),
-         text(ids, "Count", "$(custom:sc_caution_count)", x=70, y=80, w=26, h=18, size=40, halign="right",
+         text(ids, "Count", c("sc_caution_count"), x=70, y=80, w=26, h=18, size=40, halign="right",
               enabled=E(f"{c('sc_caution_count')} > 1")),
          overlay(ids)],
         down=[set_var(ids, "sc_caution_ack", E("1"))], notes="Tap = acknowledge (stops the flashing)")
@@ -1155,7 +1167,7 @@ def page_trigger(surface_id: str) -> dict:
             "options": {"expression": ev(f"{c('sc_auto_page')} == 1")}, "isInverted": ev(False),
         }],
         "events": [{"id": ids("event"), "type": "variable_changed", "enabled": True,
-                    "options": {"variableId": "custom:sc_page"}}],
+                    "options": {"variableId": var_id("sc_page")}}],
         "localVariables": [],
     }
 

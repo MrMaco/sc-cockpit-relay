@@ -410,9 +410,12 @@ def sse(event: str, payload: Any) -> bytes:
 
 
 def stream(hub: DashHub, write: Callable[[bytes], None], max_hz: float, keepalive_s: float = 15.0,
-           stop: Callable[[], bool] = lambda: False, build: str = "") -> None:
+           stop: Callable[[], bool] = lambda: False, build: str = "",
+           convert: Callable[[Any], Any] | None = None) -> None:
     """Send everything first, then changes; stops when writing fails or the hub closes."""
     seq, values = hub.snapshot()
+    if convert:
+        values = {k: convert(v) for k, v in values.items()}
     write(sse("full", {"seq": seq, "t": time.time(), "build": build, "values": values}))
     gap = 1.0 / max(0.5, float(max_hz))
     while not (hub.closed or stop()):
@@ -421,6 +424,8 @@ def stream(hub: DashHub, write: Callable[[bytes], None], max_hz: float, keepaliv
             break
         if diff:
             seq = seq2
+            if convert:
+                diff = {k: convert(v) for k, v in diff.items()}
             write(sse("diff", {"seq": seq, "t": time.time(), "values": diff}))
             time.sleep(gap)
         else:

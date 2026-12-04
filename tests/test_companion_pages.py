@@ -84,7 +84,13 @@ def test_page_uses_existing_actions_and_variables(full_engine, page):
     known = set(full_engine.variable_names()) | set(COMPANION_VARIABLES)
     referenced = set()
     for _, expr in cp.iter_expressions(data):
-        referenced |= set(re.findall(r"\$\(custom:(\w+)\)", expr))
+        custom = set(re.findall(r"\$\(custom:(\w+)\)", expr))
+        module = set(re.findall(r"\$\(scb:(\w+)\)", expr))
+        assert custom <= set(COMPANION_VARIABLES), "a bridge value as a custom variable: the module has it"
+        assert not module & set(COMPANION_VARIABLES), "Companion keeps this one: a custom variable"
+        assert re.findall(r"\$\((\w+):", expr) == [s for s in re.findall(r"\$\((\w+):", expr)
+                                                       if s in ("custom", "scb", "this")]
+        referenced |= custom | module
         assert "\\n" not in expr                      # Companion does not convert \n in expressions
         assert '" +' not in expr and "' +" not in expr  # + adds, it does not join text
     assert referenced - known == set(), "unknown variable in an expression"
@@ -121,15 +127,15 @@ def test_reproducible(tmp_path):
 def test_full_export_with_trigger(full_engine):
     from bridge import companion_vars as cv
 
-    data = cp.build_full_export("loupedeck:TEST", cv.build_export(full_engine))
+    data = cp.build_full_export("loupedeck:TEST", cv.build_export(full_engine, kept_only=True))
     assert data["type"] == "full" and set(data["pages"]) == {str(n) for _, n, _ in cp.PAGES.values()}
-    assert len(data["custom_variables"]) > 100
+    assert set(data["custom_variables"]) == set(COMPANION_VARIABLES)   # the rest comes from the module
     trig = data["triggers"]["scbridge_page"]
     assert trig["events"] == [{"id": trig["events"][0]["id"], "type": "variable_changed", "enabled": True,
-                               "options": {"variableId": "custom:sc_page"}}]
+                               "options": {"variableId": "scb:sc_page"}}]
     act = trig["actions"][0]
     assert act["definitionId"] == "set_page" and act["options"]["surfaceId"]["value"] == "loupedeck:TEST"
-    assert act["options"]["page"] == {"value": "$(custom:sc_page)", "isExpression": True}
+    assert act["options"]["page"] == {"value": "$(scb:sc_page)", "isExpression": True}
     # page numbers equal to config.yaml, so sc_page is right
     pages = config.load()["pages"]
     assert {k: n for k, (_, n, _) in cp.PAGES.items()} == pages
@@ -259,12 +265,12 @@ def test_info_row_is_the_same(page):
 def test_strip_values_are_shown_on_keys():
     """In slider mode the Razer draws no text on the strips; the values are on keys."""
     scm = cp.build_page_export("scm")["page"]["controls"]
-    assert "`LIM ${round($(custom:sc_strip_left)" in str(scm["2"]["3"])
+    assert "`LIM ${round($(scb:sc_strip_left)" in str(scm["2"]["3"])
     mining = cp.build_page_export("mining")["page"]["controls"]
-    assert "`PWR ${round($(custom:sc_strip_right)" in str(mining["0"]["4"])
+    assert "`PWR ${round($(scb:sc_strip_right)" in str(mining["0"]["4"])
     assert any(a["options"]["url"]["value"].endswith("/key/laser") for a in _down(mining["0"]["4"]))
     salvage = cp.build_page_export("salvage")["page"]["controls"]
-    assert "`RANGE ${round($(custom:sc_strip_right)" in str(salvage["0"]["3"])
+    assert "`RANGE ${round($(scb:sc_strip_right)" in str(salvage["0"]["3"])
 
 
 @pytest.mark.parametrize("page,cell", [("scm", (0, 0)), ("turret", (1, 7))])

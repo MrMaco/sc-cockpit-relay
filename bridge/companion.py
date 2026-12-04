@@ -4,6 +4,8 @@
 - Read:  GET  /api/custom-variable/<name>/value
 - Only send when a value changes, at most max_rate_hz times per second per variable.
 - Companion unreachable: log and carry on; as soon as it is back, send everything again.
+- With the Companion module (bridge/companion_module.py) every value also goes to its hub; a custom
+  variable that does not exist is then no reason for a warning: the module has it.
 """
 from __future__ import annotations
 
@@ -49,6 +51,8 @@ class CompanionClient:
         dry_run: bool = False,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
+        hub: Any = None,
+        module_active: Callable[[], bool] = lambda: False,
     ):
         self.base = f"http://{host}:{port}"
         self.min_interval = 1.0 / max_rate_hz if max_rate_hz else 0.0
@@ -69,6 +73,8 @@ class CompanionClient:
         self._retry_at = 0.0
         self.sent_count = 0
         self._thread: threading.Thread | None = None
+        self.hub = hub                       # dash.DashHub for the Companion module (/companion/stream)
+        self.module_active = module_active
 
     # ------------------------------------------------------------------ set
     def update(self, values: dict[str, Any], force: Iterable[str] = ()) -> None:
@@ -78,6 +84,8 @@ class CompanionClient:
             for name in force:
                 if name in self.known:
                     self.forced.add(name)
+        if self.hub is not None:
+            self.hub.publish(values)
         self._wake.set()
 
     def send_once(self, values: dict[str, Any]) -> None:
@@ -86,6 +94,8 @@ class CompanionClient:
             return
         with self._lock:
             self.once.update(values)
+        if self.hub is not None:
+            self.hub.publish(values, once=True)
         self._wake.set()
 
     def pending(self) -> list[str]:
@@ -148,7 +158,11 @@ class CompanionClient:
         self._set_reachable(True)
         if r.status_code == 404:
             if name not in self.missing:
-                log.warning("Variable '%s' does not exist in Companion: create it under Variables → Custom Variables", name)
+                if self.module_active():
+                    log.debug("Custom variable '%s' not in Companion: the module has it", name)
+                else:
+                    log.warning("Variable '%s' does not exist in Companion: install the Companion module "
+                                "(companion-module/README.md) or create it under Variables → Custom Variables", name)
             self.missing[name] = self.clock()
             return False
         if r.status_code >= 400:

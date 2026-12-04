@@ -218,8 +218,15 @@ class App:
             log.warning("This schema has power distribution fields (%s); the panel does not show them yet",
                         ", ".join(levels))
         c = cfg["companion"]
+        # the Companion module (companion-module/) reads the same values from /companion/stream
+        from .companion_module import ModuleClients, variables as module_variables
+
+        self.module_hub = DashHub()
+        self.module_clients = ModuleClients()
+        self.module_defs = module_variables(self.engine)
         self.companion = CompanionClient(c["host"], int(c["port"]), float(c["max_rate_hz"]),
-                                         float(c["timeout_s"]), dry_run=args.dry_run)
+                                         float(c["timeout_s"]), dry_run=args.dry_run,
+                                         hub=self.module_hub, module_active=self.module_clients.active)
         self.poller = None if args.dry_run else InputPoller(self.companion, self.on_input,
                                                             float(c["fader_hz"]), float(c["input_hz"]))
         use_uinput = not (args.no_uinput or args.dry_run)
@@ -266,7 +273,8 @@ class App:
             self.models = ModelCache(config.resolve(cfg["dash"].get("models") or "models"),
                                      config.resolve("cache/models"))
             self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
-                                 models=self.models, blackbox=self.blackbox)
+                                 models=self.models, blackbox=self.blackbox,
+                                 module=(self.module_hub, lambda: self.module_defs, self.module_clients))
         self.remote = None
         if self.api and self.dash is not None and cfg["remote"]["enabled"]:
             from .remote import RemoteServer, RemoteStore
@@ -392,7 +400,8 @@ class App:
                 "frames": self.engine.frames,
                 "hits": self.engine.hits.hits,
                 "companion_reachable": self.companion.reachable,
-                "companion_missing": sorted(self.companion.missing),
+                "companion_missing": [] if self.module_clients.active() else sorted(self.companion.missing),
+                "companion_module": self.module_clients.count,
                 "inputs": dict(self.engine.inputs),
                 "game_actions": {"possible": self.game_actions is not None,
                                  "count": self.game_actions.count if self.game_actions else 0},
@@ -757,15 +766,24 @@ def check(cfg: dict) -> int:
     try:
         httpx.get(f"http://{c['host']}:{c['port']}/", timeout=1.0)
         ok(f"reachable on {c['host']}:{c['port']}")
-        if engine:
-            names = engine.variable_names() + list(COMPANION_VARIABLES)
-            missing = [n for n in names if client.get(n) is None]
-            if missing:
-                warn(f"{len(missing)} of {len(names)} variables do not exist in Companion yet:")
-                for i in range(0, len(missing), 4):
-                    print("         " + "  ".join(missing[i:i + 4]))
-            else:
-                ok(f"all {len(names)} variables exist")
+        from .companion_module import connection_state
+
+        try:
+            r = httpx.get(f"http://{c['host']}:{c['port']}/api/connections", timeout=1.0)
+            conns = r.json() if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            conns = None
+        good, text = connection_state(conns)
+        (ok if good else warn)(text)
+        # only what Companion keeps itself is a custom variable now; the module has the rest
+        names = list(COMPANION_VARIABLES)
+        missing = [n for n in names if client.get(n) is None]
+        if missing:
+            warn(f"{len(missing)} of {len(names)} custom variables do not exist in Companion yet: "
+                 + "  ".join(missing))
+            print("         make them with --companion-all (Custom Variables on when importing)")
+        else:
+            ok(f"the {len(names)} custom variables Companion keeps exist")
     except httpx.HTTPError:
         warn(f"not reachable on {c['host']}:{c['port']} (is Companion running?)")
     client.stop()
@@ -876,12 +894,15 @@ def main(argv=None) -> int:
         if not surface:
             print("Set companion.surface in config.yaml (the id of your Razer, see Surfaces in Companion)")
             return 2
-        data = cp.build_full_export(surface, cv.build_export(build_engine(cfg, None)))
+        merge = cv.read_companion_file(args.merge) if args.merge else None
+        data = cp.build_full_export(surface, cv.build_export(build_engine(cfg, None), merge=merge, kept_only=True))
         cp.write(data, args.companion_all)
         print(f"{args.companion_all}: {len(data['pages'])} pages, page trigger, "
-              f"{len(data['custom_variables'])} variables")
-        print("Companion: Import/Export → Import → this file → switch on Buttons and Triggers "
-              "(Custom Variables is fine too) → 'Import Preserving Unselected'. NOT 'Full Reset & Import'.")
+              f"{len(data['custom_variables'])} custom variables (the rest comes from the Companion module)")
+        print("First: the Companion module (companion-module/README.md), connection named 'scb'.")
+        print("Companion: Import/Export → Import → this file → switch on Buttons and Triggers → "
+              "'Import Preserving Unselected'. NOT 'Full Reset & Import'. Custom Variables only when "
+              "--check says some are missing: it replaces all your custom variables.")
         return 0
     if args.companion_vars:
         logging.basicConfig(level=logging.ERROR)

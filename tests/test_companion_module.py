@@ -1,0 +1,152 @@
+"""The Companion module's side of the bridge: variable definitions and the value stream."""
+import http.client
+import json
+import logging
+
+import httpx
+import pytest
+
+from bridge import dash
+from bridge.api import BridgeAPI
+from bridge.companion import CompanionClient
+from bridge.companion_module import LABEL, ModuleClients, plain, variables, version
+from bridge.demo import PERIOD, frame_at
+from bridge.engine import COMPANION_VARIABLES
+from bridge.joystick import FaderRouter
+
+from test_dash import make_runner
+
+
+def test_definitions_cover_everything_the_bridge_sends(full_engine):
+    """Every value the bridge sends to Companion during a demo loop is a module variable; what
+    Companion keeps itself (sc_op_mode, the faders ...) is not: buttons set those."""
+    defs = variables(full_engine)
+    ids = {d["id"] for d in defs}
+    assert not ids & set(COMPANION_VARIABLES)
+    assert {"sc_speed", "sc_ground", "sc_no_vehicle_data", "sc_wpn1_name", "sc_ship_label", "sc_page"} <= ids
+    assert all(d["name"].startswith(d["id"] + " · ") for d in defs)
+    sent = set()
+    t = 0.0
+    while t < PERIOD:
+        up = full_engine.process(frame_at(t), 1000.0 + t)
+        sent |= set(up.values) | set(up.once)
+        t += 1 / 5
+    assert sent - set(COMPANION_VARIABLES) <= ids, sorted(sent - set(COMPANION_VARIABLES) - ids)
+
+
+def test_version_changes_with_the_variables():
+    a = [{"id": "sc_a", "name": "a"}, {"id": "sc_b", "name": "b"}]
+    assert version(a) == version([dict(d, name="other text") for d in a])   # only the names count
+    assert version(a) != version(a + [{"id": "sc_c", "name": "c"}])
+
+
+def test_plain_values():
+    assert plain(None) == "" and plain(3) == 3 and plain(1.5) == 1.5 and plain("x") == "x" and plain(True) is True
+    assert plain([1, 2]) == "[1, 2]"
+
+
+def test_client_feeds_the_module_hub_and_keeps_quiet_about_missing_variables(caplog):
+    hub = dash.DashHub()
+    clients = ModuleClients()
+    transport = httpx.MockTransport(lambda request: httpx.Response(404, text="Not found"))
+    c = CompanionClient(transport=transport, hub=hub, module_active=clients.active)
+    c.update({"sc_speed": 12})
+    c.send_once({"sc_caution_ack": 0})
+    assert hub.snapshot()[1] == {"sc_speed": 12, "sc_caution_ack": 0}
+    caplog.set_level(logging.INFO, logger="bridge.companion")
+    with clients:
+        c.flush()
+    assert "does not exist in Companion" not in caplog.text and "sc_speed" in c.missing
+    c2 = CompanionClient(transport=transport)
+    c2.update({"sc_speed": 12})
+    c2.flush()
+    assert "Variable 'sc_speed' does not exist in Companion: install the Companion module" in caplog.text
+
+
+def test_empty_strip_value_is_no_error(cfg):
+    """A strip variable that exists but has no value yet ('' from Companion) crashed the reader."""
+    moved = []
+    joy = type("Joy", (), {"axis": lambda self, a, v: moved.append((a, v))})()
+    r = FaderRouter(joy, cfg)
+    r.update({"sc_fader_left": "", "sc_fader_right": "", "sc_op_mode": "mining"})
+    r.update({"sc_fader_left": 128, "sc_fader_right": "", "sc_op_mode": "mining"})
+    assert moved and moved[0][0] == "x"
+
+
+# ---------------------------------------------------------------- via HTTP
+@pytest.fixture
+def module_api(cfg):
+    cfg["api"]["port"] = 0
+    runner, _, _ = make_runner()
+    hub = dash.DashHub()
+    clients = ModuleClients()
+    defs = [{"id": "sc_speed", "name": "sc_speed · m/s"}, {"id": "sc_ground", "name": "sc_ground · 0/1"}]
+    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, module=(hub, lambda: defs, clients))
+    a.start()
+    yield a, hub, clients, defs
+    a.stop()
+
+
+def get(a, path):
+    conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+    conn.request("GET", path)
+    r = conn.getresponse()
+    body = r.read()
+    conn.close()
+    return r.status, body
+
+
+def read_event(r) -> tuple[str, dict]:
+    raw = b""
+    while not raw.endswith(b"\n\n"):
+        raw += r.read(1)
+    lines = dict(line.split(": ", 1) for line in raw.decode().strip().splitlines() if not line.startswith(":"))
+    return lines["event"], json.loads(lines["data"])
+
+
+def test_variables_over_http(module_api):
+    a, _, _, defs = module_api
+    status, body = get(a, "/companion/variables")
+    data = json.loads(body)
+    assert status == 200 and data["label"] == LABEL == "scb"
+    assert data["variables"] == defs and data["version"] == version(defs)
+    assert get(a, "/companion/other")[0] == 404
+
+
+def test_stream_over_http_counts_the_module(module_api):
+    a, hub, clients, defs = module_api
+    hub.publish({"sc_speed": 42, "sc_ship_label": None})
+    conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+    conn.request("GET", "/companion/stream")
+    r = conn.getresponse()
+    assert r.status == 200 and r.getheader("Content-Type").startswith("text/event-stream")
+    kind, data = read_event(r)
+    assert kind == "full" and data["values"] == {"sc_speed": 42, "sc_ship_label": ""}
+    assert data["build"] == version(defs) and clients.active()
+    hub.publish({"sc_speed": 43})
+    kind, data = read_event(r)
+    assert kind == "diff" and data["values"] == {"sc_speed": 43}
+    conn.close()
+
+
+def test_no_module_support_gives_404(cfg):
+    cfg["api"]["port"] = 0
+    runner, _, _ = make_runner()
+    a = BridgeAPI(runner, dict, cfg)
+    a.start()
+    try:
+        assert get(a, "/companion/variables")[0] == 404
+    finally:
+        a.stop()
+
+
+def test_connection_state_in_companion():
+    from bridge.companion_module import connection_state
+
+    assert connection_state(None)[0] is False
+    assert "not added" in connection_state([{"label": "obs", "moduleId": "obs-studio"}])[1]
+    good, text = connection_state([{"label": "scb_2", "moduleId": "sc-cockpit-relay", "enabled": True}])
+    assert not good and "rename it to 'scb'" in text
+    good, text = connection_state([{"label": "scb", "moduleId": "sc-cockpit-relay", "enabled": False}])
+    assert not good and "switched off" in text
+    assert connection_state([{"label": "scb", "moduleId": "sc-cockpit-relay", "enabled": True}])[0]

@@ -188,7 +188,7 @@ Record your own telemetry with `python capture.py --seconds 120` (read-only; wri
 | `--check` | check everything and stop |
 | `--list-variables` | list all variables and stop |
 | `--sim-auto` | test run without game and Companion: all automatic states and work modes (on foot, SCM, NAV, turret, MODE, AUTO, salvage, mining, scan) with the real engine, pages and bindings; shows OK or FAIL per step |
-| `--companion-all FILE` | full export: all pages, the page trigger and the variables |
+| `--companion-all FILE` | full export: all pages, the page trigger and the custom variables Companion keeps (the rest comes from the Companion module) |
 | `--companion-page NAME FILE` | import file for one page |
 | `--companion-vars FILE` | import file with all variables (`--merge EXPORT` keeps your own variables) |
 | `--demo` | fake data (a 120 s loop: on foot, power-up, combat, NAV, quantum, landing, EVA, a ground vehicle) |
@@ -312,21 +312,27 @@ after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`
 
 - **Never choose "Full Reset & Import"**: it wipes your whole Companion configuration. Always use
   **Import Preserving Unselected**.
-- **Variables:** make the import file with
-  `python -m bridge --companion-vars companion/sc_variables.companionconfig`, then
-  Import/Export → Import → that file → only **Custom Variables** on → **Import Preserving
-  Unselected**. Buttons, triggers, connections and surfaces stay as they are, but your existing
-  custom variables are replaced. If you have your own, first make a full export (Export → Full) and
-  build the file with `--merge <export>`; your own variables then stay in. Do the same after a change
-  in `fields.yaml`.
+- **Variables: the Companion module.** The bridge's values reach Companion through its own module
+  (`companion-module/`): Modules → **Import module package** →
+  `companion-module/sc-cockpit-relay-1.0.0.tgz`, then Connections → add **SC Cockpit Relay** and keep
+  the name **scb**. Every value is then `$(scb:sc_speed)` and so on, with its meaning in the variables
+  list. A variable a bridge update adds appears by itself once the bridge restarts: nothing to import
+  by hand. Only what Companion keeps itself, because buttons set it (`sc_op_mode`, `sc_auto_page`,
+  the strips and a few more), stays a custom variable. `python -m bridge --check` says whether the
+  connection is there under the right name. More in `companion-module/README.md`.
+- **Variables without the module** (old way): `python -m bridge --companion-vars
+  companion/sc_variables.companionconfig`, then Import/Export → Import → only **Custom Variables** on
+  → **Import Preserving Unselected** (it replaces your custom variables; `--merge <full export>`
+  keeps your own). Pages made with `--companion-all` refer to the module, though.
 - **All pages at once:** put the id of your Razer in `config.yaml` under `companion.surface` (see
   Surfaces in Companion) and run
   `python -m bridge --companion-all companion/sc_razer_all_pages.companionconfig`. The file holds
   fifteen pages (1 on foot, 2 SCM, 3 NAV, 4 turret, 5 salvage, 6 mining, 7 missiles, 8 refuel,
-  9 work selector, 10 scan, 11-14 emotes, 15 ground vehicles), the trigger "SC: switch pages automatically" and the
-  custom variables. Import it with Buttons and Triggers on (Custom Variables is fine too) →
-  **Import Preserving Unselected**. Note: Buttons replaces *all* existing pages. The connection
-  `scbridge` is reused by name.
+  9 work selector, 10 scan, 11-14 emotes, 15 ground vehicles), the trigger "SC: switch pages
+  automatically" and the eight custom variables Companion keeps. Add the Companion module first.
+  Import it with Buttons and Triggers on → **Import Preserving Unselected**. Switch on Custom
+  Variables only when `--check` says some of those eight are missing: it replaces all your custom
+  variables. Note: Buttons replaces *all* existing pages. The connection `scbridge` is reused by name.
 - **One page:** `python -m bridge --companion-page <name> <file>` (names: on_foot, scm, nav, turret,
   salvage, mining, missile, refuel, work, scan, emotes1-4, ground). Import → *Destination Page* → link
   `scbridge`.
@@ -334,8 +340,10 @@ after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`
   (no feedbacks). The red border on a hit and the white border on touch are in the top layer
   "Border". The actions use full URLs to `http://127.0.0.1:8766`, so the connection's base URL does
   not matter.
-- **Setting variables:** the bridge sets them with `POST /api/custom-variable/<name>/value`; numbers
-  stay numbers, so expressions like `$(custom:sc_h2_pct) < 25` work directly.
+- **Setting variables:** the module gets them from the bridge as numbers and text, so expressions like
+  `$(scb:sc_h2_pct) < 25` work directly. The bridge also still sets custom variables with the same
+  name where they exist (`POST /api/custom-variable/<name>/value`), for buttons of your own; one that
+  does not exist is only a warning while the module is not connected.
 - **Buttons to the game:** add the **Generic HTTP** module with base URL `http://127.0.0.1:8766`.
   A button then gets a POST action to `/key/<action>`, for example `/key/gear`. All actions are in
   `bindings/razer.yaml` (`GET /actions` lists them too).
@@ -907,10 +915,11 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
-| `ships.yaml` | modes and modules per ship |
+| `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
+| `companion-module/` | the Companion module (`sc-cockpit-relay-1.0.0.tgz` to import; source in `src/`) |
 | `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |

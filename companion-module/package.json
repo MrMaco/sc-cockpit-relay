@@ -1,0 +1,22 @@
+{
+  "name": "sc-cockpit-relay",
+  "version": "1.0.0",
+  "description": "Companion module for SC Cockpit Relay: the bridge's Star Citizen values as Companion variables",
+  "main": "src/main.js",
+  "type": "commonjs",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "companion-module-build",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": "^22.8"
+  },
+  "dependencies": {
+    "@companion-module/base": "~1.15.1"
+  },
+  "devDependencies": {
+    "@companion-module/tools": "~2.9.1"
+  }
+}

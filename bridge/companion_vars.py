@@ -106,8 +106,12 @@ def defaults(engine: Engine) -> dict[str, Any]:
     return values
 
 
-def build_export(engine: Engine, build: str | None = None, merge: dict | None = None) -> dict:
-    names = engine.variable_names()
+def build_export(engine: Engine, build: str | None = None, merge: dict | None = None,
+                 kept_only: bool = False) -> dict:
+    """kept_only: only the variables Companion keeps itself (COMPANION_VARIABLES); the rest comes from
+    the Companion module (bridge/companion_module.py), and old custom variables of the bridge are left out."""
+    bridge_names = engine.variable_names()
+    names = [] if kept_only else bridge_names
     start = defaults(engine)
     variables: dict[str, dict] = {}
     collections: list[dict] = []
@@ -116,7 +120,7 @@ def build_export(engine: Engine, build: str | None = None, merge: dict | None = 
     if merge:  # keep the user's existing variables and collections
         for name, info in sorted((merge.get("custom_variables") or {}).items(),
                                  key=lambda kv: kv[1].get("sortOrder", 0)):
-            if name in names or name in COMPANION_VARIABLES:
+            if name in bridge_names or name in COMPANION_VARIABLES:
                 continue
             info = dict(info)
             info["sortOrder"] = order
