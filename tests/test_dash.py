@@ -289,16 +289,16 @@ def test_only_own_page_may_press(api):
 
 
 def test_panel_hide_and_show_route(api, monkeypatch):
-    from bridge import api as api_mod
+    from bridge import panel
     a, _, _ = api
     started = []
-    monkeypatch.setattr(api_mod.subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+    monkeypatch.setattr(panel, "spawn", started.append)        # in a scope of its own (test_panel.py)
     own = {"Origin": f"http://127.0.0.1:{a.port}"}
     assert request(a, "POST", "/panel/toggle", own)[0] == 200
     assert request(a, "POST", "/panel/hide", own)[0] == 200
     assert request(a, "POST", "/panel/explode", own)[0] == 404
     assert request(a, "POST", "/panel/toggle", {"Origin": "http://evil.example"})[0] == 403
-    assert [c[-3:] for c in started] == [["-m", "bridge.panel", "--toggle"], ["-m", "bridge.panel", "--hide"]]
+    assert started == ["--toggle", "--hide"]
 
 
 def test_stream_over_http(api):

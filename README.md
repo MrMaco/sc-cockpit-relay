@@ -735,6 +735,13 @@ window (own browser profile and window class, `sc-panel-dp-2`, with its own KWin
 close work on all of them at once. KDE Plasma, Hyprland, Sway and Windows put each window on its
 monitor; on GNOME and other desktops each window opens where the desktop puts it.
 
+**With the game:** in the same section, **With the game** shows the panel windows by itself when
+Star Citizen starts (`panel: {with_game: show}`), and if you like hides them again when it stops
+(`show_hide`). The bridge looks every 3 seconds whether `StarCitizen.exe` runs (the RSI Launcher alone
+does not count); a closed panel opens, a hidden one comes back. A panel window the bridge opens gets a
+systemd scope of its own (`systemd-run --scope`), so the browser does not count against the
+bridge's memory limit and stays open when the bridge restarts.
+
 **Touchscreens:** the same list (and `--list`, or `python -m bridge.displays`) shows per monitor
 whether it has a touchscreen, and which one. That only looks; linking a touchscreen to its monitor is
 the desktop's job: KDE knows it per device (System Settings > Touchscreen), Hyprland from

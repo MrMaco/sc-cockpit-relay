@@ -206,6 +206,10 @@ class App:
         # backups/keybinds/<CHANNEL>/: a snapshot of actionmaps.xml whenever it changed (bridge/keybinds.py)
         self.keybinds_watch = None if (self.replay or self.demo or not cfg["keybinds"]["backup"]) \
             else Watcher(cfg)
+        # the panel windows come up when Star Citizen starts (panel.with_game, bridge/panel.py)
+        from .panel import WithGame
+
+        self.with_game = None if (self.replay or self.demo) else WithGame(getattr(args, "config", None))
         schema = None if self.demo else load_schema(cfg)
         self.schema = schema
         self.engine = build_engine(cfg, schema)
@@ -508,6 +512,14 @@ class App:
                         self.check_game_log()
                 except Exception:  # never let a log file stop the bridge
                     log.debug("Game.log could not be read", exc_info=True)
+            if self.with_game is not None:
+                try:
+                    done = self.with_game.tick(time.monotonic())
+                    if done:
+                        log.info("Star Citizen %s: panel %s", "started" if done == "show" else "stopped",
+                                 "shown" if done == "show" else "hidden")
+                except Exception:  # never let this stop the bridge
+                    log.debug("Showing the panel with the game failed", exc_info=True)
             if self.keybinds_watch is not None:   # a backup of the key bindings after every change
                 try:
                     for made in self.keybinds_watch.tick(time.monotonic()):

@@ -401,6 +401,76 @@ def stop() -> bool:
     return any_
 
 
+# ------------------------------------------------------------------ started by the bridge
+def spawn(flag: str, popen=subprocess.Popen, which=shutil.which, env: dict | None = None) -> None:
+    """python -m bridge.panel <flag> in the background, from the bridge (a Companion button, the game).
+
+    The bridge usually runs as a systemd service; a browser started from there would count against the
+    service's memory limit and close with every restart of the bridge. So it gets a scope of its own
+    (systemd-run --scope), with the desktop's DISPLAY or WAYLAND_DISPLAY when the service lacks them."""
+    cmd = [sys.executable, "-m", "bridge.panel", flag]
+    env = system.desktop_env(env)
+    if not system.IS_WINDOWS and env.get("INVOCATION_ID") and which("systemd-run"):
+        unit = f"sc-cockpit-panel-{os.getpid()}-{int(time.time() * 1000)}"
+        cmd = ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}", "--", *cmd]
+    popen(cmd, cwd=str(config.PROJECT_DIR), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+          **system.detached())
+
+
+# ------------------------------------------------------------------ with the game
+WITH_GAME = ("off", "show", "show_hide")
+
+
+def game_running(procs=None) -> bool:
+    """Is StarCitizen.exe running (under Wine or on Windows)? The RSI Launcher alone does not count."""
+    for _pid, argv in system.processes() if procs is None else procs:
+        for arg in argv[:3]:
+            if re.split(r"[\\/]", arg)[-1].lower() == "starcitizen.exe":
+                return True
+    return False
+
+
+class WithGame:
+    """Shows the panel windows when Star Citizen starts, and hides them again when it stops if you
+    want (panel.with_game in config.yaml: off, show or show_hide). Read again at every start, so the
+    setup window can change it without a restart. Looks every few seconds; only a change counts,
+    so a bridge that starts while the game runs leaves the panel as it is."""
+
+    def __init__(self, cfg_path=None, every: float = 3.0, spawn_fn=None, procs=None, load=None):
+        self.cfg_path = cfg_path
+        self.every = every
+        self.spawn = spawn_fn or spawn
+        self.procs = procs
+        self.load = load or config.load
+        self.was: bool | None = None
+        self._next = 0.0
+
+    def mode(self) -> str:
+        try:
+            value = str((self.load(self.cfg_path).get("panel") or {}).get("with_game") or "off")
+        except Exception:                            # noqa: BLE001 - a broken config.yaml: do nothing
+            return "off"
+        return value if value in WITH_GAME else "off"
+
+    def tick(self, now: float) -> str | None:
+        if now < self._next:
+            return None
+        self._next = now + self.every
+        running = game_running(self.procs() if callable(self.procs) else self.procs)
+        if self.was is None or running == self.was:
+            self.was = running
+            return None
+        self.was = running
+        mode = self.mode()
+        if running and mode in ("show", "show_hide"):
+            self.spawn("--show")
+            return "show"
+        if not running and mode == "show_hide":
+            self.spawn("--hide")
+            return "hide"
+        return None
+
+
 # ------------------------------------------------------------------ Hyprland and Sway
 def _clients(desktop: str, run) -> set[str]:
     """Window classes that are open now."""

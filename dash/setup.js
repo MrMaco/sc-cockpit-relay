@@ -418,7 +418,10 @@ function renderPanel() {
   $("#kPanelHide").disabled = !p.running;
   $("#kPanelClose").disabled = !p.running;
   renderMonitors(p);
+  const wg = $("#withGame");
+  if (document.activeElement !== wg) wg.value = p.with_game || "off";
 }
+$("#withGame").addEventListener("change", (e) => post("/api/panel", { op: "with_game", value: e.target.value }));
 for (const b of document.querySelectorAll("[data-panel]")) b.addEventListener("click", () => post("/api/panel", { op: b.dataset.panel }));
 
 // monitors: what each one shows, and whether it is a touchscreen (bridge/displays.py)

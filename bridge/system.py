@@ -81,6 +81,32 @@ def session_env(env: dict | None = None, uid: int | None = None, run_root: Path 
     return env
 
 
+# What a program needs to open a window on the desktop. A systemd user service (the bridge) may have
+# started before the desktop handed these to systemd; systemctl --user show-environment has them now.
+DESKTOP_VARS = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE",
+                "XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "KDE_FULL_SESSION", "KDE_SESSION_VERSION",
+                "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "I3SOCK")
+
+
+def desktop_env(env: dict | None = None, run=None) -> dict:
+    """The environment with the desktop's display variables filled in from the user's systemd."""
+    env = session_env(env)
+    if IS_WINDOWS or env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"):
+        return env
+    import subprocess
+
+    try:
+        res = (run or subprocess.run)(["systemctl", "--user", "show-environment"], capture_output=True,
+                                      text=True, timeout=3, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return env
+    for line in (res.stdout or "").splitlines():
+        key, _, value = line.partition("=")
+        if key in DESKTOP_VARS and not env.get(key) and not value.startswith("$'"):
+            env[key] = value
+    return env
+
+
 def session_problem(env: dict | None = None, uid: int | None = None, run_root: Path = Path("/run/user")
                     ) -> str | None:
     """Why the bridge service (systemctl --user) cannot work from here, in words; None when it can."""

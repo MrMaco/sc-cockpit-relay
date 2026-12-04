@@ -97,8 +97,9 @@ log:
 # dash: {enabled: true, layout: dashboard.yaml, max_hz: 10, models: models}   # panel on http://127.0.0.1:8766/dash/
 # remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on other screens at home (setup window)
 # game_actions: {enabled: true, timeout_s: 1.0}               # 5.0: buttons through the game (TriggerGameAction)
-# panel: {screen: null, windows: ""}                          # monitor for python -m bridge.panel, e.g. DP-2;
-#                                                             # several: windows: "DP-2=vehicle, HDMI-A-1=combat"
+# panel: {screen: null, windows: "", with_game: "off"}         # monitor for python -m bridge.panel, e.g. DP-2;
+#                                                             # several: windows: "DP-2=vehicle, HDMI-A-1=combat";
+#                                                             # with_game: show (when the game starts) or show_hide
 # sticks: {follow: true}                                      # follow the mode buttons on the sticks (read-only)
 # faders: {left_max: null}                                    # fixed strip range instead of the learned one
 # setup: {port: 8767}                                         # setup window: python -m bridge.setup

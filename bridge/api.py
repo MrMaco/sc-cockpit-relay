@@ -161,12 +161,10 @@ class BridgeAPI:
                 elif len(parts) == 2 and parts[0] == "audio":
                     self._audio(parts[1])
                 elif len(parts) == 2 and parts[0] == "panel" and parts[1] in ("toggle", "show", "hide"):
-                    # hide or show the panel window (bridge/panel.py), e.g. from a Companion button
-                    from .system import detached
+                    # hide or show the panel windows (bridge/panel.py), e.g. from a Companion button
+                    from .panel import spawn
 
-                    subprocess.Popen([sys.executable, "-m", "bridge.panel", f"--{parts[1]}"],
-                                     cwd=str(config.PROJECT_DIR), stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL, **detached())
+                    spawn(f"--{parts[1]}")
                     log.info("Panel: %s", parts[1])
                     self._reply(200, "ok")
                 elif parts == ["blackbox"]:

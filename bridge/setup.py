@@ -1002,8 +1002,22 @@ class Setup:
         from . import panel
 
         cfg = self.cfg()
-        return {"running": panel.running(), "windows": panel.parse_windows((cfg.get("panel") or {}).get("windows")),
-                **self.monitors()}
+        p = cfg.get("panel") or {}
+        with_game = str(p.get("with_game") or "off")
+        return {"running": panel.running(), "windows": panel.parse_windows(p.get("windows")),
+                "with_game": with_game if with_game in panel.WITH_GAME else "off", **self.monitors()}
+
+    def set_with_game(self, value) -> dict:
+        """panel.with_game: show the panel windows when Star Citizen starts (and hide them when it stops)."""
+        from . import panel
+
+        value = str(value or "")
+        if value not in panel.WITH_GAME:
+            raise SetupError("Choose off, show or show_hide.")
+        edit_config(self.cfg_path, ("panel", "with_game"), value, self.project / "config.example.yaml")
+        return {"message": {"off": "The panel no longer comes up with the game.",
+                            "show": "The panel comes up when Star Citizen starts.",
+                            "show_hide": "The panel comes up when Star Citizen starts and hides when it stops."}[value]}
 
     def _survey(self) -> dict:
         from . import displays
@@ -1403,6 +1417,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 op = str(body.get("op") or "")
                 if op == "save":
                     return self._json(200, setup.save_windows(body.get("windows")))
+                if op == "with_game":
+                    return self._json(200, setup.set_with_game(body.get("value")))
                 if op == "rescan":
                     return self._json(200, {"message": "Monitors read again.", "panel": {**setup.monitors(fresh=True)}})
                 return self._json(200, setup.panel_action(op))

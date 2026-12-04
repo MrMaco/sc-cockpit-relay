@@ -306,3 +306,69 @@ def test_hiding_lets_go_of_the_focus_rule_for_a_moment(monkeypatch, tmp_path):
     calls.clear()
     assert panel.window("show", run=run, which=which)
     assert not any("acceptfocusrule" in c for c in calls)               # showing needs no focus
+
+
+# ------------------------------------------------------------------ with the game
+GAME = (4711, ["C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Bin64\\StarCitizen.exe", "-envtag"])
+LAUNCHER = (4700, ["C:\\Program Files\\Roberts Space Industries\\RSI Launcher\\RSI Launcher.exe"])
+
+
+def test_game_running_means_the_game_not_the_launcher():
+    assert panel.game_running([LAUNCHER, GAME])
+    assert panel.game_running([(1, ["wine", "Z:\\games\\StarCitizen.exe"])])
+    assert not panel.game_running([LAUNCHER, (2, ["/usr/bin/firefox", "starcitizen.exe.html"])])
+    assert not panel.game_running([])
+
+
+def test_panel_comes_up_with_the_game():
+    procs, spawned, mode = [[LAUNCHER]], [], {"v": "show_hide"}
+    w = panel.WithGame(every=3, spawn_fn=spawned.append, procs=lambda: procs[0],
+                       load=lambda path: {"panel": {"with_game": mode["v"]}})
+    assert w.tick(0) is None                                   # the first look only notes how it is
+    procs[0] = [LAUNCHER, GAME]
+    assert w.tick(1) is None                                   # looks every 3 s
+    assert w.tick(3) == "show" and spawned == ["--show"]
+    assert w.tick(6) is None and spawned == ["--show"]         # still running: nothing again
+    procs[0] = [LAUNCHER]
+    assert w.tick(9) == "hide" and spawned == ["--show", "--hide"]
+    mode["v"] = "show"                                         # show only: no hiding afterwards
+    procs[0] = [GAME]
+    assert w.tick(12) == "show"
+    procs[0] = []
+    assert w.tick(15) is None and spawned == ["--show", "--hide", "--show"]
+    mode["v"] = "nonsense"                                     # a wrong value counts as off
+    procs[0] = [GAME]
+    assert w.tick(18) is None
+    w = panel.WithGame(spawn_fn=spawned.append, procs=[GAME], load=lambda path: {})
+    w.tick(0)
+    assert w.mode() == "off"
+
+
+def test_a_bridge_that_starts_during_the_game_leaves_the_panel_alone():
+    spawned = []
+    w = panel.WithGame(spawn_fn=spawned.append, procs=[GAME], load=lambda path: {"panel": {"with_game": "show"}})
+    assert w.tick(0) is None and w.tick(5) is None and spawned == []
+
+
+def test_spawn_in_a_scope_of_its_own_with_the_desktop(monkeypatch):
+    started = []
+    monkeypatch.setattr(panel.system, "IS_WINDOWS", False)
+    monkeypatch.setattr(panel.system, "desktop_env", lambda env=None: dict(env or {}, DISPLAY=":0"))
+    panel.spawn("--show", popen=lambda cmd, **kw: started.append((cmd, kw)), which=lambda n: "/usr/bin/" + n,
+                env={"INVOCATION_ID": "abc"})                  # run by systemd: in a scope of its own
+    cmd, kw = started[0]
+    assert cmd[:4] == ["systemd-run", "--user", "--scope", "--quiet"] and cmd[-3:] == ["-m", "bridge.panel", "--show"]
+    assert kw["env"]["DISPLAY"] == ":0"
+    panel.spawn("--hide", popen=lambda cmd, **kw: started.append((cmd, kw)), which=lambda n: "/usr/bin/" + n, env={})
+    assert started[1][0][1:] == ["-m", "bridge.panel", "--hide"]  # started by hand: as it is
+
+
+def test_desktop_env_from_the_users_systemd():
+    from bridge import system
+
+    out = "HOME=/home/m\nDISPLAY=:1\nWAYLAND_DISPLAY=wayland-0\nXAUTHORITY=/run/user/1000/xauth_x\nODD=$'a\\nb'\n"
+    run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")   # noqa: E731
+    env = system.desktop_env({"XDG_RUNTIME_DIR": "/run/user/1000"}, run=run)
+    assert env["DISPLAY"] == ":1" and env["WAYLAND_DISPLAY"] == "wayland-0" and "ODD" not in env and "HOME" not in env
+    mine = system.desktop_env({"XDG_RUNTIME_DIR": "/x", "DISPLAY": ":5"}, run=run)
+    assert mine["DISPLAY"] == ":5" and "WAYLAND_DISPLAY" not in mine   # already on the desktop: as it is

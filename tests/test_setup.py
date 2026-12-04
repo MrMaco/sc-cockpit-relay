@@ -624,3 +624,17 @@ def test_monitors_and_a_screen_per_monitor(env, monkeypatch):
     assert config.load(s.cfg_path)["panel"]["windows"] == ""
     s.monitors(fresh=True)
     assert len(calls) == 2
+
+
+def test_panel_with_the_game(env, monkeypatch):
+    from bridge import config, panel
+
+    s = env["setup"]
+    s.survey = lambda: {"desktop": "kde", "monitors": [], "loose": [], "hint": ""}
+    assert s.panel_state()["with_game"] == "off"
+    assert "comes up" in s.set_with_game("show_hide")["message"]
+    assert config.load(s.cfg_path)["panel"]["with_game"] == "show_hide"
+    assert s.panel_state()["with_game"] == "show_hide"
+    with pytest.raises(setup.SetupError):
+        s.set_with_game("always")
+    assert panel.WithGame(s.cfg_path).mode() == "show_hide"       # the bridge reads it at the next start
