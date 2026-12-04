@@ -1,7 +1,8 @@
 // SC Cockpit Relay panel: a wireframe of the vehicle with its shields, drawn on a canvas.
 //
-// The shape is the ship's own model when models/ has one (served by the bridge as a light set of
-// edges, see bridge/models.py), otherwise a generic shape for the kind of vehicle. The shield is a
+// The shape is the ship's own model (served by the bridge as a light set of edges, see bridge/models.py):
+// a file in models/, or the game's own model after python -m bridge.scdata; otherwise a generic shape
+// for the kind of vehicle. The shield is a
 // ring around it in four faces (front, right, back, left) coloured by strength; the hull lines turn
 // amber or red with the hull state and flash on a hull hit. It is seen from behind (left is left, as
 // from the pilot's seat) and sways a little; drag to turn it, double-tap to go back.
@@ -167,7 +168,8 @@ const ShipModel = (() => {
   function generic(k) {
     const make = GENERIC[k] || GENERIC.ship;
     setShape(pack(make()), shipClass ? shipClass.replace(/_/g, " ") : { k: "model.none", en: "No vehicle" },
-      shipClass ? { k: "model.hint", en: "Generic shape. Your own model: see models/README.md" } : "");
+      shipClass ? { k: "model.hint",
+        en: "Generic shape. The game's own: python -m bridge.scdata; your own model: models/README.md" } : "");
   }
 
   async function loadOwn(cls) {
@@ -181,7 +183,8 @@ const ShipModel = (() => {
       if (loading !== cls) return;
       const f = new Float32Array(d.edges.length);
       for (let i = 0; i < f.length; i++) f[i] = d.edges[i] / 1000;
-      setShape(f, cls.replace(/_/g, " "), `Own model: ${d.file}`);
+      setShape(f, d.name || cls.replace(/_/g, " "),
+        d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}`);
       ownFor = cls;
     } catch (_err) {
       ownFor = cls;          // keep the generic shape; try again when the ship changes

@@ -1,10 +1,12 @@
-"""Own vehicle models for the panel's wireframe: models/<class>.stl or .obj → a light set of edges.
+"""Vehicle models for the panel's wireframe: models/<class>.stl or .obj → a light set of edges.
 
-The panel (dash/model.js) draws a generic shape for every vehicle. Put a model of a ship in the
-models/ folder, named after its class as the game reports it (sc_ship, for example AEGS_Vulture.stl),
-and the panel draws that one instead. A file whose name is the start of the class works for every
-variant (RSI_Constellation.stl for RSI_Constellation_Andromeda and _Taurus). models/models.yaml can
-point a class to another file and turn a model that lies the wrong way:
+The panel (dash/model.js) draws the ship you sit in. After python -m bridge.scdata it is the game's own
+model of it (bridge/scgeom.py: read from your Data.p4k, kept in cache/), otherwise a generic shape for
+the kind of vehicle. Put a model of a ship in the models/ folder, named after its class as the game
+reports it (sc_ship, for example AEGS_Vulture.stl), and the panel draws that one instead. A file
+whose name is the start of the class works for every variant (RSI_Constellation.stl for
+RSI_Constellation_Andromeda and _Taurus). models/models.yaml can point a class to another file and
+turn a model that lies the wrong way:
 
     AEGS_Vulture: {file: vulture-print.stl, rotate: [0, 0, 180]}   # degrees around x, y, z
 
@@ -177,6 +179,7 @@ def _auto_orient(verts):
 
 # ------------------------------------------------------------------ edges
 CREASES = (30.0, 20.0, 12.0, 6.0)   # degrees; the lowest that still gives a light drawing is used
+GAME_CREASES = (60.0, 45.0) + CREASES   # the game's models are detailed: they may need fewer lines
 TARGET_EDGES = 3500
 
 
@@ -237,29 +240,25 @@ def edges(verts, tris, grid: int = GRID) -> list[tuple[float, tuple[float, float
     return out
 
 
-def pick(lines, target: int = TARGET_EDGES):
+def pick(lines, target: int = TARGET_EDGES, creases: tuple[float, ...] = CREASES):
     """The edges that make the shape: sharp creases, and finer ones as long as the drawing stays light."""
-    chosen = CREASES[0]
-    for crease in CREASES[1:]:
+    chosen = creases[0]
+    for crease in creases[1:]:
         if sum(1 for e in lines if e[0] >= crease) > target:
             break
         chosen = crease
     return [(a, b) for angle, a, b in lines if angle >= chosen]
 
 
-def build(path: Path, rotate: list[float] | None = None) -> dict:
-    """{'file', 'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius)}."""
-    verts, tris = read(path)
+def shape(verts, tris, creases: tuple[float, ...] = CREASES) -> dict:
+    """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'}."""
     if not tris:
         raise ModelError("no triangles")
-    verts = _auto_orient(verts)
-    if rotate:
-        verts = _rotate(verts, rotate)
     grid = GRID
-    lines = pick(edges(verts, tris, grid))
+    lines = pick(edges(verts, tris, grid), creases=creases)
     while len(lines) > MAX_EDGES and grid > 20:
         grid = int(grid * 0.75)
-        lines = pick(edges(verts, tris, grid))
+        lines = pick(edges(verts, tris, grid), creases=creases)
     if len(lines) > MAX_EDGES:            # still too many: keep the longest
         lines.sort(key=lambda e: -sum((e[0][i] - e[1][i]) ** 2 for i in range(3)))
         lines = lines[:MAX_EDGES]
@@ -269,25 +268,57 @@ def build(path: Path, rotate: list[float] | None = None) -> dict:
     center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
     radius = max(math.dist(p, center) for p in pts) or 1.0
     flat = [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
-    return {"file": path.name, "edges": flat, "triangles": len(tris), "grid": grid}
+    return {"edges": flat, "triangles": len(tris), "grid": grid}
+
+
+def build(path: Path, rotate: list[float] | None = None) -> dict:
+    """An own model file as edges: {'file', 'edges', 'triangles', 'grid'}."""
+    verts, tris = read(path)
+    if not tris:
+        raise ModelError("no triangles")
+    verts = _auto_orient(verts)
+    if rotate:
+        verts = _rotate(verts, rotate)
+    return {"file": path.name, **shape(verts, tris)}
+
+
+def build_game(game, ship_class: str) -> dict:
+    """The game's own model (bridge/scgeom.py) as edges; it already lies the right way."""
+    m = game.load(ship_class)
+    return {"file": m["file"], "name": m["name"], "source": "game", **shape(m["verts"], m["tris"], GAME_CREASES)}
 
 
 class ModelCache:
-    """Built models in memory and in cache/models/, so a big file is only worked through once."""
+    """Built models in memory and in cache/models/, so a big file is only worked through once.
+    An own file in models/ comes first; without one, the game's own model when there is one (game:
+    a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    def __init__(self, folder: Path, cache_dir: Path):
+    GAME_RECIPE = "game-1"           # change when the way game models are drawn changes
+
+    def __init__(self, folder: Path, cache_dir: Path, game=None):
         self.folder = Path(folder)
         self.cache_dir = Path(cache_dir)
+        self.game = game
         self._mem: dict[str, dict] = {}
         self._lock = threading.Lock()
 
     def get(self, ship_class: str) -> dict | None:
         found = find(self.folder, ship_class)
-        if found is None:
+        if found is not None:
+            path, rotate = found
+            st = path.stat()
+            key = f"{path.name}:{st.st_size}:{st.st_mtime_ns}:{rotate}"
+            return self._cached(key, f"Model {path.name} for {ship_class}", lambda: build(path, rotate))
+        if self.game is None or not CLASS_OK.match(ship_class or ""):
             return None
-        path, rotate = found
-        st = path.stat()
-        key = hashlib.sha1(f"{path.name}:{st.st_size}:{st.st_mtime_ns}:{rotate}".encode()).hexdigest()[:16]
+        made_from = self.game.key(ship_class)
+        if made_from is None:
+            return None
+        return self._cached(f"{self.GAME_RECIPE}:{made_from}", f"Game model for {ship_class}",
+                            lambda: build_game(self.game, ship_class))
+
+    def _cached(self, made_from: str, what: str, make) -> dict:
+        key = hashlib.sha1(made_from.encode()).hexdigest()[:16]
         with self._lock:
             if key in self._mem:
                 return self._mem[key]
@@ -295,9 +326,10 @@ class ModelCache:
             try:
                 model = json.loads(disk.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                log.info("Model %s for %s: working through it…", path.name, ship_class)
-                model = build(path, rotate)
-                log.info("Model %s: %d triangles → %d edges", path.name, model["triangles"], len(model["edges"]) // 6)
+                log.info("%s: working through it…", what)
+                model = make()
+                log.info("%s (%s): %d triangles → %d edges", what, model["file"], model["triangles"],
+                         len(model["edges"]) // 6)
                 try:
                     self.cache_dir.mkdir(parents=True, exist_ok=True)
                     disk.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")

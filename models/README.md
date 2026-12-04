@@ -1,8 +1,9 @@
 # Own vehicle models
 
 The panel's **Ship model** screen draws a wireframe of the vehicle you sit in, with the shield
-faces around it. Without a file here it draws a generic shape for the kind of vehicle (ship,
-ground vehicle, gravlev bike, boat). With a file here it draws your own model.
+faces around it. After `python -m bridge.scdata` that is the game's own model of the ship, read from
+your `Data.p4k`; without it, a generic shape for the kind of vehicle (ship, ground vehicle, gravlev
+bike, boat). With a file here it draws your own model instead.
 
 ## Adding a model
 

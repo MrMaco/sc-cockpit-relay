@@ -48,7 +48,8 @@ def audio_command(kind: str, target: str, step: str, max_volume: float) -> list[
 
 
 def model_reply(models, path: str) -> tuple[int, Any]:
-    """GET /dash/model?ship=<class>: the own model of that vehicle as edges, or 404 (the panel draws a generic one)."""
+    """GET /dash/model?ship=<class>: the model of that vehicle as edges (own file, or the game's own with
+    source 'game'), or 404 (the panel draws a generic one)."""
     ship = (parse_qs(urlparse(path).query).get("ship") or [""])[0]
     if models is None or not ship:
         return 404, {"error": "no own model"}
@@ -59,7 +60,9 @@ def model_reply(models, path: str) -> tuple[int, Any]:
         return 404, {"error": f"model could not be read: {err}"}
     if model is None:
         return 404, {"error": "no own model"}
-    return 200, {"file": model["file"], "edges": model["edges"]}
+    reply = {"file": model["file"], "edges": model["edges"]}
+    reply.update({k: model[k] for k in ("source", "name") if model.get(k)})
+    return 200, reply
 
 
 class BridgeAPI:

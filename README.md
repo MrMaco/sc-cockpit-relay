@@ -306,7 +306,8 @@ turns them off.
 (read-only, the game may be running) and puts them in `cache/sc/`: `defaultProfile.xml`,
 `global.ini` and `actions.tsv` (per action the English name and the default keys), and from the game
 database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock and salvage piece and
-where they spawn (see *Scan signatures*). Run it again after a patch.
+where they spawn (see *Scan signatures*), and `vehicles.json`: every vehicle's name and where its 3D
+model is in `Data.p4k`, for the panel's ship model (see *Ship model*). Run it again after a patch.
 
 ## Scan signatures
 
@@ -672,10 +673,18 @@ alarm: keep that file, it is what the thresholds in `bridge/collision.py` are tu
 The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
 faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
 lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
-go back. Without a model of your own it draws a generic shape for the kind of vehicle. Put an STL or
-OBJ of the ship (for example the one you 3D-print) in `models/`, named after its class
-(`AEGS_Vulture.stl`), and it draws that one: see `models/README.md`. Nothing from the game is shipped
-with this project.
+go back.
+
+The shape is the game's own model of the ship, the one its holograms are made of: after
+`python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
+version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
+After a patch the files move: until you run `python -m bridge.scdata` again the panel draws a generic
+shape for the kind of vehicle, as it does without `vehicles.json`. Reading the models needs zstd
+(Python 3.14 or the `zstandard` package) in the bridge's Python too.
+
+An STL or OBJ of your own (for example the one you 3D-print) in `models/`, named after the ship's class
+(`AEGS_Vulture.stl`), comes first: see `models/README.md`. Nothing from the game is shipped with this
+project: the models are read from your own game files and stay on your machine.
 
 ### On a tablet, phone, TV or another computer
 
@@ -940,7 +949,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
@@ -949,7 +958,7 @@ have the same `js` numbers.
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |
 | `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`) |
-| `models/` | your own vehicle models for the wireframe (see `models/README.md`; the models stay out of git) |
+| `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |
 | `capture.py` | record the telemetry stream to JSONL |
 | `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |
 | `backups/` | snapshots of `actionmaps.xml` from the keybinds window and the bridge (not in git) |

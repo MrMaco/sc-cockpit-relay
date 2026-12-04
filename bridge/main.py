@@ -273,9 +273,17 @@ class App:
             from .api import BridgeAPI
 
             from .models import ModelCache
+            from .scgeom import GameModels
 
+            def data_p4k():
+                gdir = config.game_dir(cfg)
+                return config.find_ci(gdir, "Data.p4k") if gdir else None
+
+            # the ship's own model: a file in models/, else the game's (python -m bridge.scdata)
+            game_models = GameModels(config.resolve(config.per_channel("cache/sc", cfg["channel"])) / "vehicles.json",
+                                     data_p4k)
             self.models = ModelCache(config.resolve(cfg["dash"].get("models") or "models"),
-                                     config.resolve("cache/models"))
+                                     config.resolve("cache/models"), game=game_models)
             self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
                                  models=self.models, blackbox=self.blackbox,
                                  module=(self.module_hub, lambda: self.module_defs, self.module_clients),

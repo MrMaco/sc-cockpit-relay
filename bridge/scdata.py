@@ -10,6 +10,8 @@ What it makes (in cache/sc/, not in git):
   actions.tsv          per action: actionmap, name, English name, keyboard, joystick, mouse
   signatures.json      scan signatures of rocks and salvage, and where they spawn
                        (from the game database Data/Game2.dcb: bridge/datacore.py, bridge/signatures.py)
+  vehicles.json        every vehicle's name and where its 3D model is in Data.p4k; the panel draws
+                       the ship you sit in from that (bridge/scgeom.py, bridge/models.py)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -150,28 +152,48 @@ class P4K:
         return [e for e in self.entries if rx.search(e.name)]
 
     def read(self, entry: Entry) -> bytes:
-        head = self._read_at(entry.offset, 30)
-        if head[:4] not in (b"PK\x03\x04", b"PK\x03\x14"):
-            raise ScDataError(f"No file header for {entry.name}.")
-        nlen, xlen = struct.unpack_from("<HH", head, 26)
-        raw = self._read_at(entry.offset + 30 + nlen + xlen, entry.csize)
-        try:
-            if entry.method == 0:
-                data = raw
-            elif entry.method == 8:
-                data = zlib.decompress(raw, -15)
-            elif entry.method == 100:
-                data = _zstd(raw)
-            else:
-                raise ScDataError(f"Unknown compression method {entry.method} for {entry.name}.")
-        except ScDataError:
-            raise
-        except Exception as err:
-            raise ScDataError(f"Unpacking {entry.name} failed ({err}); possibly encrypted "
-                              f"(extra fields {[hex(i) for i in entry.extra_ids]}).") from err
-        if entry.usize and len(data) != entry.usize:
-            raise ScDataError(f"{entry.name}: {len(data)} bytes unpacked, {entry.usize} expected.")
-        return data
+        return _read_entry(self.fh, entry)
+
+
+def _read_entry(fh, entry: Entry, expect_name: bool = False) -> bytes:
+    """One file from an open Data.p4k; expect_name: check that the file at that place is still that file."""
+    fh.seek(entry.offset)
+    head = fh.read(30)
+    if len(head) < 30 or head[:4] not in (b"PK\x03\x04", b"PK\x03\x14"):
+        raise ScDataError(f"No file header for {entry.name}.")
+    nlen, xlen = struct.unpack_from("<HH", head, 26)
+    if expect_name:
+        name = fh.read(nlen).decode("utf-8", "replace")
+        if name.lower().replace("\\", "/") != entry.name.lower().replace("\\", "/"):
+            raise ScDataError(f"Data.p4k has changed: {name} where {entry.name} was.")
+    fh.seek(entry.offset + 30 + nlen + xlen)
+    raw = fh.read(entry.csize)
+    if len(raw) != entry.csize:
+        raise ScDataError(f"Unexpected end of Data.p4k in {entry.name}.")
+    try:
+        if entry.method == 0:
+            data = raw
+        elif entry.method == 8:
+            data = zlib.decompress(raw, -15)
+        elif entry.method == 100:
+            data = _zstd(raw)
+        else:
+            raise ScDataError(f"Unknown compression method {entry.method} for {entry.name}.")
+    except ScDataError:
+        raise
+    except Exception as err:
+        raise ScDataError(f"Unpacking {entry.name} failed ({err}); possibly encrypted "
+                          f"(extra fields {[hex(i) for i in entry.extra_ids]}).") from err
+    if entry.usize and len(data) != entry.usize:
+        raise ScDataError(f"{entry.name}: {len(data)} bytes unpacked, {entry.usize} expected.")
+    return data
+
+
+def read_entries(p4k_path: str | Path, entries: list[Entry]) -> list[bytes]:
+    """Files from Data.p4k by their place (as an earlier run noted it), without reading its directory.
+    Each place is checked: after a patch the files move, and then this says so."""
+    with open(p4k_path, "rb") as fh:
+        return [_read_entry(fh, e, expect_name=True) for e in entries]
 
 
 # ---------------------------------------------------------------- CryXmlB → XML
@@ -332,21 +354,35 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 
 
 # ---------------------------------------------------------------- opdrachtregel
-def extract_signatures(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> str:
-    """signatures.json from the game database; a line for the summary (never stops the rest)."""
-    from . import datacore, signatures
+def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> list[str]:
+    """From the game database: signatures.json and vehicles.json; a line per file for the summary.
+    A part that fails says so and never stops the rest."""
+    from . import datacore, scgeom, signatures
 
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
-        return "signatures: Data/Game2.dcb not found"
+        return ["signatures, vehicle shapes: Data/Game2.dcb not found"]
     try:
         dc = datacore.DataCore(pak.read(entry))
+    except (datacore.DataCoreError, ScDataError) as err:
+        return [f"signatures, vehicle shapes: the game database could not be read ({err})"]
+    notes = []
+    try:
         data = signatures.extract(dc, labels, build)
-    except (datacore.DataCoreError, ScDataError, KeyError, ValueError, IndexError) as err:
-        return f"signatures: the game database could not be read ({err})"
-    signatures.write(data, out_dir)
-    return (f"{len(data['deposits'])} scan signatures at {len(data['locations'])} places "
-            f"→ {out_dir / signatures.FILE}")
+        signatures.write(data, out_dir)
+        notes.append(f"{len(data['deposits'])} scan signatures at {len(data['locations'])} places "
+                     f"→ {out_dir / signatures.FILE}")
+    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
+        notes.append(f"signatures: the game database could not be read ({err})")
+    try:
+        found = scgeom.vehicles(dc, labels)
+        index = scgeom.index(pak.entries, found, pak.path.stat().st_size, build)
+        scgeom.write(index, out_dir)
+        notes.append(f"{len(index['vehicles'])} vehicle shapes ({len(index['files'])} models) "
+                     f"→ {out_dir / scgeom.FILE}")
+    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
+        notes.append(f"vehicle shapes: the game database could not be read ({err})")
+    return notes
 
 
 def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> list[ActionInfo]:
@@ -362,8 +398,8 @@ def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> li
         if notes is not None:
             from .gamefiles import build_version
 
-            notes.append(extract_signatures(pak, parse_ini(ini_text), out_dir,
-                                            build_version(p4k_path.parent) or ""))
+            notes.extend(extract_game_data(pak, parse_ini(ini_text), out_dir,
+                                           build_version(p4k_path.parent) or ""))
     tree = ET.ElementTree(profile)
     ET.indent(tree, space=" ")
     tree.write(out_dir / "defaultProfile.xml", encoding="utf-8", xml_declaration=True)
