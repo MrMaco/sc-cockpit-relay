@@ -45,6 +45,33 @@ def test_capture4_quick_test(live_engine):
     assert 0 in seen["sc_qt_phase"] and 2 in seen["sc_qt_phase"]
 
 
+def test_roc_ds_mining_seat_without_vehicle_data(live_engine, caplog):
+    """Recording of 04-12-2026 (ROC-DS, LIVE 4.x): in the mining seat the game sends no vehicle block,
+    only the seat (GRIN_ROC_DS_Turret_Mining_...) and the gunner role. The seat name tells the vehicle."""
+    caplog.set_level("INFO", logger="bridge.engine")
+    frames = load_capture("recording_roc_ds_mining.jsonl.gz")
+    assert not any(f.get("vehicle") for f in frames)                  # what the game really sends
+    seen, _ = replay(live_engine, frames)
+    seated = [i for i, s in enumerate(seen["sc_seated"]) if s == 1]
+    assert seated and seated[0] == 0
+    for name, want in (("sc_ground", 1), ("sc_vehicle_type", "ground"), ("sc_ship", "GRIN_ROC_DS"),
+                       ("sc_vehicle_data", 0), ("sc_can_mining", 1), ("sc_ship_profile", "ROC")):
+        assert {seen[name][i] for i in seated} == {want}, name
+    assert seen["sc_page"][seated[0]] == live_engine.pages["mining"]
+    assert seen["sc_ground"][-1] == 0 and seen["sc_on_foot"][-1] == 1   # got out
+    assert seen["sc_page"][-1] == live_engine.pages["on_foot"]
+    assert "Ship: GRIN_ROC_DS (vehicle type: ground; from the seat name" in caplog.text
+
+
+def test_unknown_seat_without_vehicle_data_is_logged_once(live_engine, caplog):
+    caplog.set_level("INFO", logger="bridge.engine")
+    frame = {"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+                                 "seat_name": "KRIG_Newbuggy_Seat_Driver_123"}}}
+    seen, _ = replay(live_engine, [dict(frame, _t=100.0 + i) for i in range(10)])
+    assert set(seen["sc_ground"]) == {0}
+    assert caplog.text.count("Seated in KRIG_Newbuggy, but the game sends no vehicle data") == 1
+
+
 def test_demo_round_trip(full_engine):
     """One demo loop: everything the Companion pages must show appears at least once."""
     seen = {}

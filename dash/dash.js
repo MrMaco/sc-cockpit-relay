@@ -292,7 +292,22 @@ addEventListener("resize", markMore);
 function syncWraps() {
   for (const w of $$(".blk")) {
     const block = w.lastElementChild;
-    w.hidden = !!(block && block.hidden);
+    w.hidden = !!(block && (block.hidden || block.hasAttribute("data-empty")));
+  }
+  // a column whose blocks all stepped aside (a ground vehicle without data) gives its room to the others
+  for (const section of $$(".view")) {
+    const cols = [...section.children].filter((c) => c.classList.contains("col"));
+    let changed = false;
+    for (const col of cols) {
+      const blks = [...col.children].filter((c) => c.classList.contains("blk"));
+      const hide = blks.length > 0 && blks.every((w) => w.hidden);
+      if (col.hidden !== hide) { col.hidden = hide; changed = true; }
+    }
+    if (changed) {
+      const shown = cols.filter((c) => !c.hidden);
+      section.style.setProperty("--cols", shown.map((c) => `minmax(0, ${c.dataset.w || 1}fr)`).join(" "));
+      section.dataset.cols = String(shown.length);
+    }
   }
 }
 
@@ -318,6 +333,7 @@ function compose(screen) {
       }
       cols.push(col);
       widths.push((own ? screen[`${vid}_widths`] || [] : screen.widths || [])[i] || 1);
+      col.dataset.w = String(widths[widths.length - 1]);
     });
     if (!cols.length) {
       const col = document.createElement("div");
@@ -471,7 +487,9 @@ function render() {
   $("#craft").textContent = seated ? (V.sc_ship_label || V.sc_ship || t(ground ? "top.vehicle" : "top.ship"))
     : t(onFoot ? "top.on_foot" : "top.no_ship");
   const role = V.sc_role ? (I18N.has(`role.${V.sc_role}`) ? t(`role.${V.sc_role}`) : V.sc_role[0].toUpperCase() + V.sc_role.slice(1)) : "";
-  $("#seat").textContent = seated ? role : "";
+  // the ROC-DS's mining seat is a turret to the game, so its role is "gunner": mining says more
+  const mining = ground && /mining/i.test(String(V.sc_seat_name || ""));
+  $("#seat").textContent = seated ? (mining ? t("opmode.mining") : role) : "";
   const master = $("#master");
   master.hidden = !(seated && V.sc_master_mode && !ground);
   master.textContent = V.sc_master_mode || "";
@@ -486,6 +504,7 @@ function render() {
   }
 
   applyOnly();
+  applyNoData();
   renderFoot();
   renderGear();
   renderVehicle();
@@ -504,6 +523,16 @@ function render() {
 function applyOnly() {
   const ground = is1(V.sc_ground);
   for (const el of $$("[data-only]")) el.hidden = el.dataset.only === "ground" ? !ground : ground;
+}
+
+// Star Citizen 4.x sends no data for ground vehicles, only the seat (sc_vehicle_data 0): the blocks that
+// would only show dashes step aside, and the readouts say why. The buttons stay.
+const NEEDS_DATA = ["shields", "fuel", "arms", "power", "systems", "model", "lamps", "facts"];
+function applyNoData() {
+  const none = is1(V.sc_seated) && is1(V.sc_ground) && String(V.sc_vehicle_data) === "0";
+  for (const name of NEEDS_DATA) setEmpty(`#view-vehicle [data-block="${name}"]`, none);
+  setEmpty("#view-vehicle .readouts .ro", none);           // renderVehicle sets alt and vspeed again
+  setHidden("[data-vnote]", !none);
 }
 
 // ------------------------------------------------------------------ 5.0 and later only

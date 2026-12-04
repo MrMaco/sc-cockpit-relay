@@ -365,13 +365,20 @@ after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`
 - **Texts on the Razer** are in English, as in the game (SHLD | HULL, JETTISON, MISSILES, caution
   with the lamp names PWR, WPN, THR, SHLD …). The pages are called ON FOOT, SCM, NAV, TURRET,
   SALVAGE, MINING, MISSILES, REFUEL, WORK, SCAN, EMOTES 1-4 and GROUND.
-- **Ground vehicles:** the game reports the vehicle type (spaceship, ground vehicle, gravlev bike or
-  boat). In a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1) the Razer goes to the GROUND
+- **Ground vehicles:** the telemetry has a vehicle type (spaceship, ground vehicle, gravlev bike or
+  boat), but Star Citizen 4.x sends no vehicle data at all for ground vehicles: no name, type, speed or
+  fuel, only the seat you sit in (a ROC-DS: `GRIN_ROC_DS_Turret_Mining_…`). The bridge therefore knows
+  them by the start of that seat name, from the list `ground_vehicles` in `ships.yaml` (ROC, Cyclone,
+  Ursa, Mule, CSV-SM, Nox, Dragonfly and the rest; `sc_vehicle_data` = 0 then). A vehicle type the
+  game does send always counts. A vehicle missing from the list? The bridge log says
+  `Seated in <name>, but the game sends no vehicle data`: add that name with a `*` behind it.
+  In a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1) the Razer goes to the GROUND
   page (15): power, engines, weapons, headlights, HORN (sounds while you hold it), AUTO BRAKE, doors
   and EXIT, with hull, speed in km/h (`sc_speed_kmh`), fuel and caution on the bottom row. A work
-  mode (mining in a ROC, say) still gets its own page. The horn and auto brake use the game's own
-  keys (Space and C), so they need no `bindings.py --apply`. The bridge log names the type with
-  each new vehicle: `Ship: TMBL_Cyclone (vehicle type: ground)`.
+  mode (mining in a ROC, say) still gets its own page, and the mining seat of a ROC-DS goes straight
+  to MINING. The horn and auto brake use the game's own keys (Space and C), so they need no
+  `bindings.py --apply`. The bridge log names the type with each new vehicle:
+  `Ship: GRIN_ROC_DS (vehicle type: ground; from the seat name, the game sends no vehicle data)`.
 - **Modes:** the work selector sets `sc_op_mode` (salvage, mining, refuel or scan; missiles are on
   SCM). SCAN is a work mode with its own page (10): ping, scan target (hold), scan angle and radius
   on the right dials, and switches to mining and salvage. The SCAN key on salvage and mining goes
@@ -409,7 +416,9 @@ the bridge runs. Without the game you can look at it with `python -m bridge --de
     power, flight, quantum, defense and leaving;
   - in a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1): speed in km/h and m/s, hull
     (from 5.0), fuel, boost and weapons; the parts that only fit a ship (altitude, G-force, quantum,
-    countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear.
+    countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear. As long as
+    the game sends no data for the vehicle (Star Citizen 4.x), every block that would only show dashes
+    steps aside, the readouts say so, and the buttons get the room.
   On a wide screen (wider than 1100 px) the Vehicle view fills the screen height: every column is as
   tall as the screen and scrolls by itself when it holds more (a shadow along the bottom edge then
   shows there is more). The gauges take what their column has left, so the digits grow, and the

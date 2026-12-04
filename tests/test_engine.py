@@ -189,6 +189,40 @@ def test_ship_label_from_the_game_texts(tmp_path):
     assert calls == [1]                                                            # global.ini read once
 
 
+def test_ground_vehicle_from_the_seat_name():
+    from bridge.ships import GROUND_VEHICLES, Ships
+
+    names = {"grin_roc": "Greycat ROC", "grin_roc_ds": "Greycat ROC-DS", "rsi_ursa_rover": "RSI Ursa",
+             "orig_x1": "Origin X1"}
+    ships = Ships({}, names=lambda: names)                     # no list in ships.yaml: the built-in one
+    assert ships.ground_patterns and len(ships.ground_patterns) == sum(map(len, GROUND_VEHICLES.values()))
+    assert ships.ground_type("GRIN_ROC_DS_Turret_Mining_930600597383") == "ground"
+    assert ships.ground_type("grin_roc_ds") == "ground"                     # case does not matter
+    assert ships.ground_type("ORIG_X1_Seat_Driver_12") == "gravlev"
+    assert ships.ground_type("CNOU_Mustang_Seat_Pilot_5") == "" and ships.ground_type("") == ""
+    assert ships.vehicle_from_seat("GRIN_ROC_DS_Turret_Mining_930600597383") == "GRIN_ROC_DS"
+    assert ships.vehicle_from_seat("GRIN_ROC_Dashboard_Driver_1") == "GRIN_ROC"
+    assert ships.vehicle_from_seat("RSI_Ursa_Rover_Seat_Driver") == "RSI_Ursa_Rover"
+    assert ships.vehicle_from_seat("ORIG_X1_Velocity_Seat_77") == "ORIG_X1"   # only X1 is in global.ini
+    assert ships.vehicle_from_seat("KRIG_Newbuggy_Seat_Driver_123") == "KRIG_Newbuggy"
+    assert ships.label("GRIN_ROC_DS") == "Greycat ROC-DS"
+
+    own = Ships({"ground_vehicles": {"ground": ["KRIG_*"], "boat": ["*_Boat*"]}})
+    assert own.ground_type("KRIG_Newbuggy_Seat_Driver") == "ground"
+    assert own.ground_type("MISC_Fishing_Boat_Seat") == "boat"
+    assert own.ground_type("GRIN_ROC_DS_Turret") == ""                      # the list replaces the built-in one
+
+
+def test_ground_vehicle_with_vehicle_data_but_no_type(full_engine):
+    f = ship_frame(class_name="TMBL_Cyclone")
+    f["vehicle"]["state"].pop("type", None)
+    out, _, _ = run(full_engine, [f] * 2)
+    assert out["sc_vehicle_type"] == "ground" and out["sc_ground"] == 1 and out["sc_vehicle_data"] == 1
+    f = ship_frame(class_name="TMBL_Cyclone")                               # type SPACESHIP
+    out, _, _ = run(full_engine, [f] * 2, start=50)
+    assert out["sc_ground"] == 0                                             # what the game says counts
+
+
 def test_ship_maker_from_the_full_name(tmp_path):
     from bridge.ships import Ships, load_vehicle_names, vehicle_maker
 

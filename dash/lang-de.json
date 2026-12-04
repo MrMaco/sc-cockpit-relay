@@ -146,6 +146,7 @@
   "veh.on": "An",
   "veh.off": "Aus",
   "veh.at_limit": "An, am Limit",
+  "veh.no_data": "Star Citizen sendet noch keine Daten dieses Fahrzeugs, nur auf welchem Sitz du sitzt. Geschwindigkeit, Treibstoff und Schaden bleiben leer; die Tasten funktionieren.",
   "qt.0": "Nicht bereit",
   "qt.1": "Lädt auf",
   "qt.2": "Bereit",

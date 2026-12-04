@@ -146,6 +146,7 @@
   "veh.on": "Marche",
   "veh.off": "Arrêt",
   "veh.at_limit": "Marche, à la limite",
+  "veh.no_data": "Star Citizen n'envoie pas encore de données pour ce véhicule, seulement le siège que vous occupez. Vitesse, carburant et dégâts restent vides ; les boutons fonctionnent.",
   "qt.0": "Pas prêt",
   "qt.1": "Chargement",
   "qt.2": "Prêt",

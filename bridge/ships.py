@@ -39,6 +39,24 @@ def load_vehicle_names(ini: Path) -> dict[str, str]:
     return names
 
 
+# Ground vehicles, gravlev bikes and boats, by how their class or seat name starts (case-insensitive,
+# * = anything). Star Citizen 4.x sends no vehicle data for them: no vehicle block at all, only the
+# seat you sit in (a ROC-DS, December 2026: GRIN_ROC_DS_Turret_Mining_930600597383). The list in
+# ships.yaml (ground_vehicles) replaces this one. A vehicle type the game does send always counts.
+GROUND_VEHICLES = {
+    "ground": ["GRIN_ROC*", "GRIN_PTV*", "GRIN_STV*", "GRIN_UTV*", "GRIN_MTC*", "GRIN_MDC*",
+               "TMBL_Cyclone*", "TMBL_Nova*", "TMBL_Storm*", "TMBL_Ranger*",
+               "RSI_Ursa*", "RSI_Lynx*", "ANVL_Ballista*", "ANVL_Centurion*", "ANVL_Spartan*",
+               "DRAK_Mule*", "ARGO_CSV*", "ORIG_G12*"],
+    "gravlev": ["DRAK_Dragonfly*", "MRAI_Pulse*", "ORIG_X1*", "XIAN_Nox*", "CNOU_HoverQuad*"],
+    "boat": [],
+}
+VEHICLE_KINDS = ("ground", "gravlev", "boat")
+# where the vehicle's class ends in a seat name: GRIN_ROC_DS | _Turret_Mining_930600597383
+SEAT_WORDS = ("seat", "turret", "dashboard", "driver", "pilot", "copilot", "gunner", "passenger",
+              "bench", "cockpit", "operator", "bed")
+
+
 # the maker, from the first word of the game's full ship name (Mirai Fury is MISC_Fury inside the game,
 # so the class code alone is not enough), else from the code; the ids are the panel's themes
 MAKER_WORDS = {"aegis": "aegis", "anvil": "anvil", "aopoa": "aopoa", "argo": "argo", "banu": "banu",
@@ -101,6 +119,43 @@ class Ships:
             pattern = str(prof.get("match", name))
             self.profiles.append((name, pattern.lower(), prof))
         self._warned: set[str] = set()
+        listed = (data or {}).get("ground_vehicles")
+        source = listed if isinstance(listed, dict) else GROUND_VEHICLES
+        self.ground_patterns = [(str(p).lower(), kind) for kind in VEHICLE_KINDS
+                                for p in (source.get(kind) or []) if str(p).strip()]
+        self._kinds: dict[str, str] = {}
+        self._seats: dict[str, str] = {}
+
+    def ground_type(self, name: str) -> str:
+        """'ground', 'gravlev' or 'boat' when a class or seat name is in the list of ground vehicles, else ''."""
+        key = (name or "").strip().lower()
+        if not key:
+            return ""
+        if key not in self._kinds:
+            self._kinds[key] = next((kind for pattern, kind in self.ground_patterns
+                                     if fnmatch.fnmatchcase(key, pattern)), "")
+        return self._kinds[key]
+
+    def vehicle_from_seat(self, seat: str) -> str:
+        """The vehicle's class from a seat name: the part before the first seat word or number
+        (GRIN_ROC_DS_Turret_Mining_930600597383 -> GRIN_ROC_DS), shortened to a class from
+        global.ini when only a shorter one is known there."""
+        seat = (seat or "").strip()
+        if seat not in self._seats:
+            parts = seat.split("_")
+            cut = seat
+            for i, part in enumerate(parts[1:], 1):
+                if part.isdigit() or part.lower().startswith(SEAT_WORDS):
+                    cut = "_".join(parts[:i])
+                    break
+            low = cut.lower()
+            names = self._known()
+            if low not in names:
+                keys = [k for k in names if not k.endswith("_short") and low.startswith(k + "_")]
+                if keys:
+                    cut = cut[:len(max(keys, key=len))]
+            self._seats[seat] = cut
+        return self._seats[seat]
 
     def lookup(self, class_name: str) -> tuple[str, dict] | None:
         cn = (class_name or "").lower()

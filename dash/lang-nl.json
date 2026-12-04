@@ -146,6 +146,7 @@
   "veh.on": "Aan",
   "veh.off": "Uit",
   "veh.at_limit": "Aan, op de grens",
+  "veh.no_data": "Star Citizen stuurt nog geen gegevens van dit voertuig, alleen in welke stoel je zit. Snelheid, brandstof en schade blijven leeg; de knoppen werken.",
   "qt.0": "Niet klaar",
   "qt.1": "Opladen",
   "qt.2": "Klaar",

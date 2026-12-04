@@ -146,6 +146,7 @@
   "veh.on": "On",
   "veh.off": "Off",
   "veh.at_limit": "On, at the limit",
+  "veh.no_data": "Star Citizen sends no data for this vehicle yet, only the seat you sit in. Speed, fuel and damage stay empty; the buttons work.",
   "qt.0": "Not ready",
   "qt.1": "Spooling",
   "qt.2": "Ready",

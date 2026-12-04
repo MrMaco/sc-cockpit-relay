@@ -85,7 +85,8 @@ ENGINE_VARIABLES = {
     "sc_page": "page number that belongs to the current state (for a trigger in Companion)",
     "sc_helmet": "0/1 · helmet on (from Game.log; outside without air from the oxygen; else the HELMET key)",
     "sc_flashlight": "0/1 · flashlight on, as the bridge counts the FLASHLIGHT presses (the game only has a toggle and does not report it)",
-    "sc_ground": "0/1 · seated in a ground vehicle, gravlev bike or boat (from the vehicle type the game reports)",
+    "sc_ground": "0/1 · seated in a ground vehicle, gravlev bike or boat (the vehicle type the game reports, else ships.yaml ground_vehicles by the seat name)",
+    "sc_vehicle_data": "0/1 · the game sends data of the vehicle you sit in (Star Citizen 4.x sends none for ground vehicles, only the seat)",
     "sc_speed_kmh": "speed in km/h, rounded (for ground vehicles)",
     "sc_strip_left": "0-256 · left strip after calibration (all the way up = 256), for the texts on the Razer",
     "sc_strip_right": "0-256 · right strip after calibration, for the texts on the Razer",
@@ -159,6 +160,8 @@ class Engine:
         self._flashlight = 0
         self._peak: dict[str, float] = {}   # highest radiation/drugs seen (for the log)
         self._on_since: dict[str, float] = {}
+        self._bare_seat: tuple[str, float] = ("", 0.0)   # seat without vehicle data, since when
+        self._bare_logged: set[str] = set()
         self.last: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ input
@@ -249,6 +252,23 @@ class Engine:
         in_vehicle = isinstance(vstate, dict) and bool(vstate)
         ship_name = mapped.get("sc_ship_name", "") if in_vehicle else ""
         seated = int(mapped.get("sc_seated", 0))
+        v["sc_vehicle_data"] = int(in_vehicle)
+
+        # Ground vehicles: Star Citizen 4.x sends no vehicle block for them, only the seat
+        # (GRIN_ROC_DS_Turret_Mining_...). The list in ships.yaml says which seats are a ground vehicle.
+        seat = str(mapped.get("sc_seat_name") or "")
+        seat_class = ""
+        if seated and not in_vehicle and self.ships.ground_type(seat):
+            seat_class = self.ships.vehicle_from_seat(seat)
+            ship_name = seat_class
+            v["sc_ship"] = seat_class
+            v["sc_vehicle_type"] = self.ships.ground_type(seat)
+        elif in_vehicle and not v.get("sc_vehicle_type"):
+            kind = self.ships.ground_type(str(v.get("sc_ship") or "")) or self.ships.ground_type(seat)
+            if kind:
+                v["sc_vehicle_type"] = kind
+        aboard = in_vehicle or bool(seat_class)    # in a vehicle, with or without its data
+        self._note_unknown_seat(seat if seated and not aboard else "", now)
         ann = get_path(frame, "vehicle.state.annunciators")
         ann = ann if isinstance(ann, dict) else {}
 
@@ -264,8 +284,9 @@ class Engine:
             self._cm_max = {"decoy": 0, "noise": 0}
             self.fm.reset_seen()
             if ship_name:
-                log.info("Ship: %s (vehicle type: %s)", mapped.get("sc_ship", ship_name),
-                         mapped.get("sc_vehicle_type") or "not sent")
+                log.info("Ship: %s (vehicle type: %s%s)", v.get("sc_ship") or ship_name,
+                         v.get("sc_vehicle_type") or "not sent",
+                         "; from the seat name, the game sends no vehicle data" if seat_class else "")
         if seated and not self._prev_seated:
             self._cm_max = {"decoy": 0, "noise": 0}
 
@@ -370,10 +391,10 @@ class Engine:
                 self.inputs["sc_op_mode"] = "none"
 
         # Weapon names (the state per weapon is sc_wpnN from the mapper).
-        v.update(weapon_variables(get_path(frame, "weapons.weapons") if in_vehicle else None, self._item_names()))
+        v.update(weapon_variables(get_path(frame, "weapons.weapons") if aboard else None, self._item_names()))
 
         # Ship profile.
-        v.update(self.ships.variables(mapped.get("sc_ship", ""), in_vehicle, str(self.inputs.get("sc_op_mode", ""))))
+        v.update(self.ships.variables(str(v.get("sc_ship") or ""), aboard, str(self.inputs.get("sc_op_mode", ""))))
 
         # Caution.
         self._caution = self._caution_list(ann, levels, quiet)
@@ -389,14 +410,14 @@ class Engine:
                                           warn=float(self.t["drugs_warn"]))
 
         # Ground vehicles: their own page and panel view.
-        v["sc_ground"] = 1 if in_vehicle and str(v.get("sc_vehicle_type") or "") in GROUND_TYPES else 0
+        v["sc_ground"] = 1 if aboard and str(v.get("sc_vehicle_type") or "") in GROUND_TYPES else 0
         try:
             v["sc_speed_kmh"] = round(abs(float(v.get("sc_speed"))) * 3.6)
         except (TypeError, ValueError):
             v["sc_speed_kmh"] = ""
 
         # Page.
-        page = self._choose_page(v, in_vehicle, master)
+        page = self._choose_page(v, aboard, master)
         if page is not None:
             self._page = page
 
@@ -443,6 +464,18 @@ class Engine:
         return Update(values=v)
 
     # ------------------------------------------------------------------ helpers
+    def _note_unknown_seat(self, seat: str, now: float) -> None:
+        """Seated for a while without vehicle data in a seat that is not in the list: a ground vehicle the
+        list does not know yet (boarding a ship also gives a second or so without data: not that)."""
+        if seat != self._bare_seat[0]:
+            self._bare_seat = (seat, now)
+            return
+        name = self.ships.vehicle_from_seat(seat) if seat else ""
+        if name and now - self._bare_seat[1] >= 5.0 and name not in self._bare_logged:
+            self._bare_logged.add(name)
+            log.info("Seated in %s, but the game sends no vehicle data. A ground vehicle? "
+                     "Add %s* to ground_vehicles in ships.yaml", name, name)
+
     def _debounce(self, key: str, level: int, now: float) -> int:
         if level <= 0:
             self._on_since.pop(key, None)
@@ -492,6 +525,8 @@ class Engine:
             return p["on_foot"]
         if not in_vehicle:
             return None
+        if v.get("sc_ground") and "mining" in str(v.get("sc_seat_name") or "").lower():
+            return p["mining"]          # the mining seat of a ROC-DS (the game calls it a turret, you a gunner)
         if v.get("sc_in_turret"):
             return p["turret"]
         op = str(self.inputs.get("sc_op_mode") or "none")

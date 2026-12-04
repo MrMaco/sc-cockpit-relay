@@ -37,3 +37,22 @@ ships:
   Sabre Raven EX:
     match: "*Sabre_Raven*"
     modes: []            # combat, no industrial mode
+
+  ROC:
+    match: "GRIN_ROC*"   # ROC and ROC-DS (from the seat name: the game sends no vehicle data for them)
+    modes: [mining]
+    mining_modules: [Fracture, Extraction]
+
+# Ground vehicles, gravlev bikes and boats. Star Citizen 4.x sends no vehicle data for them: no name,
+# type, speed or fuel, only the seat you sit in (in a ROC-DS: GRIN_ROC_DS_Turret_Mining_930600597383).
+# The bridge knows the vehicle by how that seat name starts (case-insensitive, * = anything) and then
+# gives it the GROUND page and the ground view of the panel. A vehicle type the game does send always
+# counts. A vehicle missing here? Sit in it: logs/bridge.log then says "Seated in <name>, but the game
+# sends no vehicle data". Add that name with a * behind it.
+ground_vehicles:
+  ground: [GRIN_ROC*, GRIN_PTV*, GRIN_STV*, GRIN_UTV*, GRIN_MTC*, GRIN_MDC*,
+           TMBL_Cyclone*, TMBL_Nova*, TMBL_Storm*, TMBL_Ranger*,
+           RSI_Ursa*, RSI_Lynx*, ANVL_Ballista*, ANVL_Centurion*, ANVL_Spartan*,
+           DRAK_Mule*, ARGO_CSV*, ORIG_G12*]
+  gravlev: [DRAK_Dragonfly*, MRAI_Pulse*, ORIG_X1*, XIAN_Nox*, CNOU_HoverQuad*]
+  boat: []
