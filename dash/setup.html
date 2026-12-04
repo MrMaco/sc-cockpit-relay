@@ -64,14 +64,13 @@
 
   <section class="plate" id="panel" aria-labelledby="panelTitle">
     <h2 id="panelTitle">Cockpit panel</h2>
-    <p class="intro">The panel on your other monitors. Hidden, it keeps running and stays up to date;
-      Show brings it back. For a keyboard shortcut, give "SC Cockpit Relay: show or hide panel" one in
+    <p class="intro">The panel on your other monitors. Hide closes its windows, Show opens them again
+      (a second or two). For a keyboard shortcut, give "SC Cockpit Relay: show or hide panel" one in
       the system settings (Shortcuts).</p>
-    <div class="lamps"><span class="lamp" id="lPanel">RUNNING</span></div>
+    <div class="lamps"><span class="lamp" id="lPanel">SHOWN</span></div>
     <div class="keys">
       <button type="button" class="key go" data-panel="show" id="kPanelShow">Show</button>
       <button type="button" class="key" data-panel="hide" id="kPanelHide">Hide</button>
-      <button type="button" class="key danger" data-panel="close" id="kPanelClose">Close</button>
     </div>
     <label class="field" for="withGame">With the game
       <select id="withGame">

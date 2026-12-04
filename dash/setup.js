@@ -414,9 +414,8 @@ function softwareRow(i) {
 function renderPanel() {
   const p = S.panel || {};
   lamp("lPanel", p.running ? "on" : null);
-  $("#kPanelShow").textContent = p.running ? "Show" : "Open";
+  $("#kPanelShow").disabled = !!p.running;
   $("#kPanelHide").disabled = !p.running;
-  $("#kPanelClose").disabled = !p.running;
   renderMonitors(p);
   const wg = $("#withGame");
   if (document.activeElement !== wg) wg.value = p.with_game || "off";

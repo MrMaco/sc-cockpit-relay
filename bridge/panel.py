@@ -4,16 +4,19 @@
                                             on panel.screen (or the second monitor)
     python -m bridge.panel --screen DP-2    one window on this monitor (names: --list)
     python -m bridge.panel --list           list the monitors, with their touchscreens
-    python -m bridge.panel --stop           close the window
-    python -m bridge.panel --off            close the window and remove the KWin rule
-    python -m bridge.panel --toggle         hide the window, or show it again (opens it when it is not running)
-    python -m bridge.panel --hide           hide it (minimised; it keeps running and stays up to date)
-    python -m bridge.panel --show           show it again (opens it when it is not running)
+    python -m bridge.panel --hide           hide it: the windows close (same as --stop)
+    python -m bridge.panel --show           show it: the windows open (when they are not open yet)
+    python -m bridge.panel --toggle         hide it when it is open, show it when it is not
+    python -m bridge.panel --stop           close the windows
+    python -m bridge.panel --off            close the windows and remove the KWin rules
 
-Hiding and showing go through a tiny KWin script, because the window is kept out of the task bar
-and Alt+Tab on purpose. The same is in the setup window, in the menu ("SC Cockpit Relay: show or hide
-panel", which you can give a keyboard shortcut in the system settings) and on the bridge:
-POST http://127.0.0.1:8766/panel/toggle (or /show, /hide), for a Companion button.
+Hiding closes the windows and showing opens them again (a second or two). Minimising is not
+possible on KDE: KWin only minimises a window that may take the focus (X11Window::isMinimizable
+asks wantsTabFocus), and the rule below says it never may. Closing works on every desktop and gives
+the memory back while the game runs. The same is in the setup window, in the menu ("SC Cockpit Relay:
+show or hide panel", which you can give a keyboard shortcut in the system settings) and on the bridge:
+POST http://127.0.0.1:8766/panel/toggle (or /show, /hide), for a Companion button. On Windows the
+window is hidden and shown as it is (ShowWindow).
 
 Why like this: the buttons send keys through the virtual keyboard, and those go to the window
 that has the focus. A normal browser window takes the focus as soon as you click it, and then
@@ -315,71 +318,6 @@ def running() -> bool:
     return any(_alive(p) for p in pid_files())
 
 
-# ------------------------------------------------------------------ hide and show (KWin)
-WINDOW_SCRIPT = """// Made by SC Cockpit Relay (bridge/panel.py): hide or show the cockpit panel window.
-const ACTION = "@ACTION@";
-const six = workspace.windowList !== undefined;
-const list = six ? workspace.windowList() : workspace.clientList();
-for (let i = 0; i < list.length; i++) {
-    const w = list[i];
-    if (String(w.resourceClass).toLowerCase().indexOf("@APP@") < 0) continue;
-    w.minimized = ACTION === "hide" || (ACTION === "toggle" && !w.minimized);
-}
-"""
-
-
-def _focus_rules(value: str, run, which) -> bool:
-    """Set acceptfocusrule of every panel rule (2 = force 'no focus', 0 = leave it to the window).
-
-    KWin only minimises a window that can take the focus (X11Window::isMinimizable asks
-    wantsTabFocus), and the rule says it never may. So hiding lets go of that rule for a moment."""
-    write = next((which(n) for n in ("kwriteconfig6", "kwriteconfig5", "kwriteconfig") if which(n)), None)
-    read = next((which(n) for n in ("kreadconfig6", "kreadconfig5", "kreadconfig") if which(n)), None)
-    if not write or not read:
-        return False
-    cur = run([read, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
-              capture_output=True, text=True).stdout.strip()
-    groups = [r for r in cur.split(",") if r and _ours(r)]
-    for g in groups:
-        run([write, "--file", "kwinrulesrc", "--group", g, "--key", "acceptfocusrule", value], check=False)
-    reconfigure(run)
-    return bool(groups)
-
-
-def window(action: str, run=subprocess.run, which=shutil.which, settle_s: float = 0.45) -> bool:
-    """Minimise ('hide'), restore ('show') or flip ('toggle') the panel windows through a KWin script."""
-    dbus = which("dbus-send")
-    if not dbus or action not in ("hide", "show", "toggle"):
-        return False
-    name = "sc-cockpit-relay-panel"
-    path = config.resolve("cache/panel-window.js")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(WINDOW_SCRIPT.replace("@ACTION@", action).replace("@APP@", APP_ID), encoding="utf-8")
-
-    def call(*args: str) -> bool:
-        res = run([dbus, "--session", "--print-reply", "--dest=org.kde.KWin", "/Scripting", *args],
-                  capture_output=True, text=True, timeout=3)
-        return res.returncode == 0
-
-    relaxed = False
-    try:
-        if action != "show":                         # showing needs no focus; hiding does (see above)
-            relaxed = _focus_rules("0", run, which)
-            if relaxed:
-                time.sleep(settle_s)                 # KWin rereads its rules 200 ms after reconfigure
-        call("org.kde.kwin.Scripting.unloadScript", f"string:{name}")
-        ok = call("org.kde.kwin.Scripting.loadScript", f"string:{path}", f"string:{name}")
-        ok = ok and call("org.kde.kwin.Scripting.start")
-        time.sleep(0.1)
-        call("org.kde.kwin.Scripting.unloadScript", f"string:{name}")
-        return ok
-    except (OSError, subprocess.SubprocessError):
-        return False
-    finally:
-        if relaxed:
-            _focus_rules("2", run, which)            # never takes the focus again
-
-
 def stop() -> bool:
     """Close every panel window. True when there was one."""
     any_ = False
@@ -637,24 +575,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--off", action="store_true", help="close the panel windows and remove the KWin rules")
     ap.add_argument("--no-rule", action="store_true", help="do not set a KWin rule (the window then takes focus)")
     shown = ap.add_mutually_exclusive_group()
-    shown.add_argument("--toggle", action="store_true", help="hide the window, or show it again (opens it if needed)")
-    shown.add_argument("--hide", action="store_true", help="hide the window (it keeps running)")
-    shown.add_argument("--show", action="store_true", help="show the window again (opens it if needed)")
+    shown.add_argument("--toggle", action="store_true", help="hide the panel when it is open, show it when not")
+    shown.add_argument("--hide", action="store_true", help="hide the panel (its windows close)")
+    shown.add_argument("--show", action="store_true", help="show the panel (its windows open)")
     args = ap.parse_args(argv)
     cfg = config.load(args.config)
     if system.IS_WINDOWS:                                # pragma: no cover
         return main_windows(args, cfg)
 
-    if args.hide or ((args.toggle or args.show) and running()):
-        action = "hide" if args.hide else "toggle" if args.toggle else "show"
-        if args.hide and not running():
-            print("No panel is running.")
-            return 0
-        if window(action):
-            print({"hide": "Panel hidden.", "show": "Panel shown.", "toggle": "Panel hidden or shown."}[action])
-            return 0
-        print("Could not reach KWin to hide or show the panel (KDE Plasma only).", file=sys.stderr)
-        return 1
+    # hiding closes the windows, showing opens them (see the top of this file)
+    if args.hide or (args.toggle and running()):
+        print("Panel hidden." if stop() else "No panel is running.")
+        return 0
+    if args.show and running():
+        print("The panel is already shown.")
+        return 0
     # --toggle / --show while nothing runs: open it (below)
 
     if args.list:

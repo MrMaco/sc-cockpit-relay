@@ -115,66 +115,28 @@ def test_running_reads_the_pid_file(monkeypatch, tmp_path):
     assert not panel.running()
 
 
-def test_window_loads_and_unloads_a_kwin_script(monkeypatch, tmp_path):
-    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
-    monkeypatch.setattr(panel.time, "sleep", lambda s: None)
-    calls = []
+def test_hide_closes_and_show_opens(monkeypatch, capsys):
+    """KWin does not minimise a window that may never take the focus: hiding closes the windows."""
+    state = {"running": True}
+    opened = []
+    monkeypatch.setattr(panel, "running", lambda: state["running"])
+    def stop():
+        was = state["running"]
+        state["running"] = False
+        return was
 
-    def run(cmd, **kw):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    assert panel.window("toggle", run=run, which=lambda n: "/usr/bin/" + n)
-    methods = [c[5] for c in calls if "/Scripting" in c]
-    assert methods == ["org.kde.kwin.Scripting.unloadScript", "org.kde.kwin.Scripting.loadScript",
-                       "org.kde.kwin.Scripting.start", "org.kde.kwin.Scripting.unloadScript"]
-    script = (tmp_path / "cache/panel-window.js").read_text()
-    assert 'const ACTION = "toggle";' in script and panel.APP_ID in script
-    assert "@" not in script                          # every placeholder filled in
-
-
-def test_window_needs_dbus_and_a_known_action(monkeypatch, tmp_path):
-    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
-    assert not panel.window("hide", run=fake_run(""), which=lambda n: None)
-    assert not panel.window("explode", run=fake_run(""), which=lambda n: "/usr/bin/" + n)
+    monkeypatch.setattr(panel, "stop", stop)
+    monkeypatch.setattr(panel, "open_windows", lambda cfg, screen, no_rule: opened.append(screen) or 0)
+    assert panel.main(["--hide"]) == 0 and "Panel hidden" in capsys.readouterr().out
+    assert panel.main(["--hide"]) == 0 and "No panel is running" in capsys.readouterr().out
+    assert panel.main(["--toggle"]) == 0 and opened == [None]          # not running: open
+    state["running"] = True
+    assert panel.main(["--show"]) == 0 and opened == [None]            # already shown: nothing
+    assert "already shown" in capsys.readouterr().out
+    assert panel.main(["--toggle"]) == 0 and not state["running"]      # running: close
+    assert panel.main(["--show"]) == 0 and opened == [None, None]
 
 
-def test_window_reports_a_failed_load(monkeypatch, tmp_path):
-    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
-    monkeypatch.setattr(panel.time, "sleep", lambda s: None)
-
-    def run(cmd, **kw):
-        bad = "loadScript" in cmd[5]
-        return subprocess.CompletedProcess(cmd, 1 if bad else 0, stdout="", stderr="")
-
-    assert not panel.window("show", run=run, which=lambda n: "/usr/bin/" + n)
-
-
-def test_main_hide_without_a_panel(monkeypatch, capsys):
-    monkeypatch.setattr(panel, "running", lambda: False)
-    monkeypatch.setattr(panel, "window", lambda a: (_ for _ in ()).throw(AssertionError("no KWin call")))
-    assert panel.main(["--hide"]) == 0
-    assert "No panel is running" in capsys.readouterr().out
-
-
-def test_main_toggle_and_show_use_kwin_when_running(monkeypatch, capsys):
-    monkeypatch.setattr(panel, "running", lambda: True)
-    seen = []
-    monkeypatch.setattr(panel, "window", lambda a: seen.append(a) or True)
-    assert panel.main(["--toggle"]) == 0
-    assert panel.main(["--show"]) == 0
-    assert panel.main(["--hide"]) == 0
-    assert seen == ["toggle", "show", "hide"]
-
-
-def test_main_reports_when_kwin_is_missing(monkeypatch, capsys):
-    monkeypatch.setattr(panel, "running", lambda: True)
-    monkeypatch.setattr(panel, "window", lambda a: False)
-    assert panel.main(["--toggle"]) == 1
-    assert "KWin" in capsys.readouterr().err
-
-
-# ------------------------------------------------------------------ several monitors
 def test_parse_and_format_windows():
     wins = panel.parse_windows("DP-2=vehicle, HDMI-A-1=all; dp-2=combat, =x, DP-3")
     assert wins == [{"output": "DP-2", "screen": "vehicle"}, {"output": "HDMI-A-1", "screen": "all"},
@@ -283,29 +245,6 @@ def test_running_and_stop_cover_every_window(monkeypatch, tmp_path):
     monkeypatch.setattr(panel.os, "killpg", lambda pid, sig: killed.append(pid))
     assert panel.stop() and killed == [__import__("os").getpid()]
     assert not list((tmp_path / "cache").glob("panel*.pid"))
-
-
-def test_hiding_lets_go_of_the_focus_rule_for_a_moment(monkeypatch, tmp_path):
-    """KWin does not minimise a window that may never take the focus: the rule steps aside, then back."""
-    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
-    monkeypatch.setattr(panel.time, "sleep", lambda s: None)
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd)
-        out = "abc,sc-panel-dp-1" if "kreadconfig6" in cmd[0] else ""
-        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
-
-    which = lambda n: "/usr/bin/" + n                                     # noqa: E731
-    assert panel.window("hide", run=run, which=which)
-    steps = [("rule " + c[-1]) if "acceptfocusrule" in c else "start" if "org.kde.kwin.Scripting.start" in c
-             else None for c in calls]
-    steps = [x for x in steps if x]
-    assert steps == ["rule 0", "start", "rule 2"]
-    assert not any("--group" in c and "abc" in c for c in calls)        # someone else's rule stays
-    calls.clear()
-    assert panel.window("show", run=run, which=which)
-    assert not any("acceptfocusrule" in c for c in calls)               # showing needs no focus
 
 
 # ------------------------------------------------------------------ with the game

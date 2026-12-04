@@ -718,11 +718,10 @@ click it, and then the key never reaches the game. So open it like this:
 .venv/bin/python -m bridge.panel --list         # list the monitors and their touchscreens
 .venv/bin/python -m bridge.panel                # open on the second monitor (or on every chosen one)
 .venv/bin/python -m bridge.panel --screen DP-2  # or one window on this monitor
-.venv/bin/python -m bridge.panel --hide         # hide it (it keeps running and stays up to date)
-.venv/bin/python -m bridge.panel --show         # show it again (opens it if it was not running)
+.venv/bin/python -m bridge.panel --hide         # hide it: its windows close
+.venv/bin/python -m bridge.panel --show         # show it: its windows open again
 .venv/bin/python -m bridge.panel --toggle       # hide or show, whichever it is not now
-.venv/bin/python -m bridge.panel --stop         # close it
-.venv/bin/python -m bridge.panel --off          # close it and remove the KWin rule
+.venv/bin/python -m bridge.panel --off          # close it and remove the KWin rules
 ```
 
 After `bash systemd/install.sh`, **SC Cockpit Relay** and **SC Cockpit Relay: show or hide panel** are
@@ -731,14 +730,14 @@ in the application menu too. A fixed monitor goes in `config.yaml` as `panel: {s
 **Several monitors:** in the setup window, under **Cockpit panel > Monitors**, choose per monitor
 which screen from `dashboard.yaml` it shows (or "No panel"). That goes into `config.yaml` as
 `panel: {windows: "DP-2=instruments, HDMI-A-1=ship"}`, and every monitor in it gets its own panel
-window (own browser profile and window class, `sc-panel-dp-2`, with its own KWin rule). Hide, show and
-close work on all of them at once. KDE Plasma, Hyprland, Sway and Windows put each window on its
+window (own browser profile and window class, `sc-panel-dp-2`, with its own KWin rule). Hide and show
+work on all of them at once. KDE Plasma, Hyprland, Sway and Windows put each window on its
 monitor; on GNOME and other desktops each window opens where the desktop puts it.
 
 **With the game:** in the same section, **With the game** shows the panel windows by itself when
 Star Citizen starts (`panel: {with_game: show}`), and if you like hides them again when it stops
 (`show_hide`). The bridge looks every 3 seconds whether `StarCitizen.exe` runs (the RSI Launcher alone
-does not count); a closed panel opens, a hidden one comes back. A panel window the bridge opens gets a
+does not count). A panel window the bridge opens gets a
 systemd scope of its own (`systemd-run --scope`), so the browser does not count against the
 bridge's memory limit and stays open when the bridge restarts.
 
@@ -751,15 +750,17 @@ monitor is listed separately, with where to link it.
 
 **Hiding and showing:** the panel stays out of the taskbar, so it has its own ways back:
 
-- the **Cockpit panel** plate in the setup window (Show, Hide, Close);
+- the **Cockpit panel** plate in the setup window (Show, Hide);
 - a keyboard shortcut: in the system settings under Shortcuts, add the menu entry
   "SC Cockpit Relay: show or hide panel" and give it a key;
 - a Companion button with an HTTP POST to `http://127.0.0.1:8766/panel/toggle` (or `/panel/hide`,
   `/panel/show`).
 
-Hiding minimises the window through a tiny KWin script (KDE Plasma and Windows only); the browser
-keeps running. On Hyprland and Sway a panel window can take the focus when you click it; the bridge
-then gives the game the focus back before a key goes out.
+Hiding closes the panel windows and showing opens them again, which takes a second or two. KWin
+cannot minimise them: it only minimises a window that may take the focus, and the panel's rule says
+it never may. Closing works on every desktop and gives the memory back while you play. (On Windows
+the window is hidden and shown as it is.) On Hyprland and Sway a panel window can take the focus when
+you click it; the bridge then gives the game the focus back before a key goes out.
 Other screens cannot hide the PC panel: the home-network port only passes buttons.
 
 The panel is a separate Firefox (own profile in `cache/panel-browser`, kiosk mode, as an X11
