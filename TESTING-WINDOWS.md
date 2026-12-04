@@ -20,6 +20,8 @@ Stream Controller and Companion are optional (step 8).
    - [ ] *Settings*, *Apps* lists "SC Cockpit Relay".
    - [ ] `%LOCALAPPDATA%\Programs\sc-cockpit-relay\installed-version.txt` says which version you have
      (paste it into your report).
+   - If it stops: send `%TEMP%\sc-cockpit-relay-setup.log` (paste that into Explorer's address bar), it
+     has every line of the installation.
 
    With Git instead (if you have it, or want it: `winget install --id Git.Git -e`):
    ```powershell

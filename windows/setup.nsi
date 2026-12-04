@@ -32,6 +32,10 @@ VIAddVersionKey "LegalCopyright" "${REPO}"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "x64.nsh"
+
+Var PS   ; the 64-bit Windows PowerShell: this setup program is 32-bit, and from it Windows starts the 32-bit
+         ; one, which would get a 32-bit uv and Python (PySide6 has no 32-bit packages)
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
@@ -56,17 +60,27 @@ To update later, run this setup program again: it always installs the newest ver
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+!macro FindPowerShell
+  StrCpy $PS "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ${If} ${RunningX64}
+  ${AndIf} ${FileExists} "$WINDIR\sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    StrCpy $PS "$WINDIR\sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ${EndIf}
+!macroend
+
 Section "Install"
   InitPluginsDir
   File "/oname=$PLUGINSDIR\get.ps1" "get.ps1"
   System::Call 'Kernel32::SetEnvironmentVariable(t "SCCR_DIR", t "$INSTDIR") i'
+  !insertmacro FindPowerShell
   DetailPrint "Downloading and installing; the first time this takes a few minutes."
-  nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\get.ps1"'
+  nsExec::ExecToLog '"$PS" -NoProfile -InputFormat None -ExecutionPolicy Bypass -File "$PLUGINSDIR\get.ps1"'
   Pop $0
   ${If} $0 != "0"
-    DetailPrint "Stopped ($0). The lines above say why."
+    DetailPrint "Stopped ($0). The lines above say why; they are also in $TEMP\sc-cockpit-relay-setup.log"
     SetErrorLevel 3
-    MessageBox MB_ICONSTOP|MB_OK "The installation stopped. The lines in the window say why.$\r$\n$\r$\n\
+    MessageBox MB_ICONSTOP|MB_OK "The installation stopped. The lines in the window say why; they are also in$\r$\n\
+$TEMP\sc-cockpit-relay-setup.log$\r$\n$\r$\n\
 Often it is the internet connection or a virus scanner; running this again continues where it stopped." /SD IDOK
     Abort
   ${EndIf}
@@ -85,13 +99,14 @@ SectionEnd
 
 Section "Uninstall"
   DetailPrint "Stopping the bridge and the icon, and their start at login"
+  !insertmacro FindPowerShell
   ${If} ${FileExists} "$INSTDIR\install.ps1"
-    nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\install.ps1" -Off'
+    nsExec::ExecToLog '"$PS" -NoProfile -InputFormat None -ExecutionPolicy Bypass -File "$INSTDIR\install.ps1" -Off'
     Pop $0
   ${EndIf}
   RMDir /r "$SMPROGRAMS\${NAME}"
   DetailPrint "Removing the program; your config.yaml, backups and models stay in $INSTDIR"
-  nsExec::ExecToLog `powershell.exe -NoProfile -Command "Get-ChildItem -LiteralPath '$INSTDIR' -Force | Where-Object { $$_.Name -notin @('config.yaml', 'backups', 'models') } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog `"$PS" -NoProfile -InputFormat None -Command "Get-ChildItem -LiteralPath '$INSTDIR' -Force | Where-Object { $$_.Name -notin @('config.yaml', 'backups', 'models') } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"`
   Pop $0
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"

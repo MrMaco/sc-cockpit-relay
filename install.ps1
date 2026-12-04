@@ -26,6 +26,10 @@ $trayLink = Join-Path $startup "SC Cockpit Relay tray.lnk"
 
 function Say($text) { Write-Host ""; Write-Host "== $text" }
 
+# Programs such as uv run with "Continue" and their lines shown as plain text: uv writes its progress to the
+# error output, and when this script's own output goes to another program (the setup program, a log) Windows
+# PowerShell turns those lines into errors, which with "Stop" end the script. $LASTEXITCODE says if it worked.
+
 function Stop-Ours($pattern) {
     Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
         Where-Object { $_.CommandLine -match $pattern } |
@@ -54,7 +58,10 @@ $uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
 if (-not $uv) { $uv = Join-Path $env:USERPROFILE ".local\bin\uv.exe" }
 if (-not (Test-Path $uv)) {
     Say "uv is not installed: getting it from astral.sh (no administrator needed)"
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
+    $ErrorActionPreference = "Continue"
+    powershell.exe -NoProfile -InputFormat None -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex" 2>&1 |
+        ForEach-Object { Write-Host "$_" }
+    $ErrorActionPreference = "Stop"
     if (-not (Test-Path $uv)) { throw "uv could not be installed. Install it yourself (winget install astral-sh.uv) and run this again." }
 }
 
@@ -66,10 +73,16 @@ if ($ok) {
 } else {
     Say "Environment: making .venv with Python 3.12 or newer"
     if (Test-Path $venv) { Rename-Item $venv "$venv.old-$(Get-Date -Format yyyyMMdd-HHmmss)" }
-    & $uv venv --python ">=3.12" $venv
+    $ErrorActionPreference = "Continue"
+    & $uv venv --python ">=3.12" $venv 2>&1 | ForEach-Object { Write-Host "$_" }
+    $ErrorActionPreference = "Stop"
+    if ($LASTEXITCODE -ne 0) { throw "uv could not make .venv (see above)." }
 }
 Say "Packages"
-& $uv pip install --python $py -r (Join-Path $here "requirements.txt") "PySide6-Essentials>=6.6"
+$ErrorActionPreference = "Continue"
+& $uv pip install --python $py -r (Join-Path $here "requirements.txt") "PySide6-Essentials>=6.6" 2>&1 |
+    ForEach-Object { Write-Host "$_" }
+$ErrorActionPreference = "Stop"
 if ($LASTEXITCODE -ne 0) { throw "The packages could not be installed (see above)." }
 
 # 3. the Start menu

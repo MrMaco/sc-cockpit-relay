@@ -38,11 +38,13 @@ jobs:
       - name: Install
         shell: pwsh
         run: |
-          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(1200000)) { throw "setup did not finish in 20 minutes" }
           $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
           if ($p.ExitCode -ne 0) { throw "setup stopped with $($p.ExitCode)" }
           Get-Content "$dir\installed-version.txt"
-          & "$dir\.venv\Scripts\python.exe" -c "import bridge.main, bridge.scdata, bridge.scgeom, zstandard; print('the bridge loads')"
+          & "$dir\.venv\Scripts\python.exe" -c "import struct, sys, bridge.main, bridge.scgeom, bridge.scdata as s; s._zstd(b'\x28\xb5\x2f\xfd\x20\x00\x01\x00\x00'); print('the bridge loads:', sys.version.split()[0], struct.calcsize('P') * 8, 'bit, zstd ok')"
           if ($LASTEXITCODE -ne 0) { throw "the bridge does not load" }
           foreach ($f in "install.ps1", "uninstall.exe", "bridge\main.py", "dash\index.html") {
             if (-not (Test-Path "$dir\$f")) { throw "missing: $f" }
@@ -57,24 +59,61 @@ jobs:
           Set-Content "$dir\config.yaml" "channel: LIVE"
           Add-Content "$dir\dashboard.yaml" "# changed by hand"
           New-Item -ItemType File -Force "$dir\bridge\stale_module.py" | Out-Null
-          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(1200000)) { throw "the update did not finish in 20 minutes" }
           if ($p.ExitCode -ne 0) { throw "update stopped with $($p.ExitCode)" }
           if ((Get-Content "$dir\config.yaml") -ne "channel: LIVE") { throw "config.yaml was not kept" }
           if (Test-Path "$dir\bridge\stale_module.py") { throw "an old program file stayed in bridge\" }
           $saved = Get-ChildItem "$dir\backups\before-update-*\dashboard.yaml"
           if (-not $saved) { throw "the changed dashboard.yaml was not saved first" }
           if (Select-String -Path "$dir\dashboard.yaml" -Pattern "changed by hand" -Quiet) { throw "dashboard.yaml was not replaced" }
+      - name: As a user would, with the bridge and the icon starting (the setup program must still finish)
+        shell: pwsh
+        env:
+          SCCR_INSTALL_ARGS: "-NoSetup"
+        run: |
+          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(1200000)) { throw "setup did not finish: does it wait for the bridge it started?" }
+          if ($p.ExitCode -ne 0) { throw "setup stopped with $($p.ExitCode)" }
+          $startup = [Environment]::GetFolderPath("Startup")
+          if (-not (Test-Path "$startup\SC Cockpit Relay bridge.lnk")) { throw "no start at login" }
+          $ok = $false
+          foreach ($i in 1..30) {
+            try { Invoke-WebRequest http://127.0.0.1:8766/dash/ -UseBasicParsing | Out-Null; $ok = $true; break } catch { Start-Sleep 2 }
+          }
+          if (-not $ok) { throw "the bridge does not answer on 127.0.0.1:8766" }
+          "the bridge runs and answers"
       - name: Uninstall
         shell: pwsh
         run: |
           $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
-          $p = Start-Process "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait -PassThru
+          $p = Start-Process "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { throw "uninstall did not finish" }
           if ($p.ExitCode -ne 0) { throw "uninstall stopped with $($p.ExitCode)" }
+          $startup = [Environment]::GetFolderPath("Startup")
+          if (Test-Path "$startup\SC Cockpit Relay bridge.lnk") { throw "still starts at login" }
+          if (Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match '-m bridge' }) { throw "the bridge still runs" }
           if (Test-Path "$dir\.venv") { throw ".venv is still there" }
           if (Test-Path "$dir\bridge") { throw "bridge\ is still there" }
           if (-not (Test-Path "$dir\config.yaml")) { throw "config.yaml was removed" }
           if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sc-cockpit-relay") { throw "still in Apps" }
           "uninstalled; kept: $((Get-ChildItem $dir -Force).Name -join ', ')"
+
+      - name: The setup log (on the run's summary page)
+        if: always()
+        shell: pwsh
+        run: |
+          $log = Join-Path ([IO.Path]::GetTempPath()) "sc-cockpit-relay-setup.log"
+          if (Test-Path $log) {
+            Get-Content $log
+            Add-Content $env:GITHUB_STEP_SUMMARY '### The last setup log'
+            Add-Content $env:GITHUB_STEP_SUMMARY '```'
+            Get-Content $log | Select-Object -Last 80 | Add-Content $env:GITHUB_STEP_SUMMARY
+            Add-Content $env:GITHUB_STEP_SUMMARY '```'
+          } else { "no setup log at $log" }
 
   publish:
     needs: try-on-windows
