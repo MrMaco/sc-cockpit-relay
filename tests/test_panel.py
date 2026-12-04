@@ -213,6 +213,8 @@ def test_install_rules_one_per_window_and_old_ones_go(monkeypatch):
     assert panel.install_rules(wins, run=run)
     sets = {(c[4], c[6]): c[7] for c in calls if c[0] == "kwriteconfig6" and len(c) == 8}
     assert sets[("sc-panel-dp-2", "wmclass")] == "sc-panel-dp-2" and sets[("sc-panel-dp-2", "wmclassmatch")] == "1"
+    # KWin compares "name class" when wmclasscomplete is on: then an exact match never fits
+    assert sets[("sc-panel-dp-2", "wmclasscomplete")] == "false"
     assert sets[("sc-panel-dp-2", "position")] == "0,0" and sets[("sc-panel-dp-2", "acceptfocus")] == "false"
     assert sets[("General", "rules")] == "abc,sc-panel-dp-2,sc-panel-hdmi-a-1"
     dropped = {c[4] for c in calls if "--delete" in c and c[4] not in ("sc-panel-hdmi-a-1",)}

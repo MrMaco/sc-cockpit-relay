@@ -226,9 +226,11 @@ def install_rules(wins: list[tuple[Win, dict | None]], run=subprocess.run) -> bo
     wanted = []
     for win, out in wins:
         entries = rule_entries(out)
-        if win.key:                                  # exact class: sc-panel-dp-2, not every sc-panel*
+        if win.key:
+            # exactly this class (sc-panel-dp-2), not every sc-panel*. wmclasscomplete must be off:
+            # with it KWin compares "name class" ("sc-panel-dp-2 sc-panel-dp-2"), and an exact match fails.
             entries.update({"Description": entries["Description"] + f" ({win.output})",
-                            "wmclass": win.app_id, "wmclassmatch": "1"})
+                            "wmclass": win.app_id, "wmclassmatch": "1", "wmclasscomplete": "false"})
         for key, value in entries.items():
             run([write, "--file", "kwinrulesrc", "--group", win.rule, "--key", key, value], check=True)
         if not out:
