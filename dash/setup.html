@@ -64,7 +64,7 @@
 
   <section class="plate" id="panel" aria-labelledby="panelTitle">
     <h2 id="panelTitle">Cockpit panel</h2>
-    <p class="intro">The panel on your second monitor. Hidden, it keeps running and stays up to date;
+    <p class="intro">The panel on your other monitors. Hidden, it keeps running and stays up to date;
       Show brings it back. For a keyboard shortcut, give "SC Cockpit Relay: show or hide panel" one in
       the system settings (Shortcuts).</p>
     <div class="lamps"><span class="lamp" id="lPanel">RUNNING</span></div>
@@ -72,6 +72,20 @@
       <button type="button" class="key go" data-panel="show" id="kPanelShow">Show</button>
       <button type="button" class="key" data-panel="hide" id="kPanelHide">Hide</button>
       <button type="button" class="key danger" data-panel="close" id="kPanelClose">Close</button>
+    </div>
+    <h3 class="sub">Monitors</h3>
+    <p class="intro">Choose what each monitor shows. Every monitor with a screen gets its own panel
+      window; leave the main monitor on "No panel" for the game.</p>
+    <p class="notice warn" id="panelPlaceNote" hidden></p>
+    <table class="table mons" id="monTable">
+      <thead><tr><th scope="col">Monitor</th><th scope="col">Size</th><th scope="col">Touch</th><th scope="col">Shows</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="notice" id="monEmpty" hidden>No monitors found. The panel opens on the second monitor.</p>
+    <ul class="found" id="touchLoose" hidden></ul>
+    <div class="keys">
+      <button type="button" class="key go" id="kMonSave" disabled>Save</button>
+      <button type="button" class="key" id="kMonScan">Look again</button>
     </div>
   </section>
 

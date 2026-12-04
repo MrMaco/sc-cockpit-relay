@@ -417,8 +417,72 @@ function renderPanel() {
   $("#kPanelShow").textContent = p.running ? "Show" : "Open";
   $("#kPanelHide").disabled = !p.running;
   $("#kPanelClose").disabled = !p.running;
+  renderMonitors(p);
 }
 for (const b of document.querySelectorAll("[data-panel]")) b.addEventListener("click", () => post("/api/panel", { op: b.dataset.panel }));
+
+// monitors: what each one shows, and whether it is a touchscreen (bridge/displays.py)
+const monChoice = new Map();          // output -> screen id ("" = no panel), until it is saved
+
+function chosenScreens(p) {
+  const saved = new Map((p.windows || []).map((w) => [w.output, w.screen || "all"]));
+  const names = (p.monitors || []).map((m) => m.name);
+  // a monitor from config.yaml that is not connected now keeps its choice
+  for (const o of saved.keys()) if (!names.includes(o)) names.push(o);
+  return names.map((n) => [n, monChoice.has(n) ? monChoice.get(n) : (saved.get(n) || "")]);
+}
+
+let monSig = "";
+
+function renderMonitors(p) {
+  const mons = p.monitors || [];
+  const screens = p.screens || [];
+  // rebuild only when something changed: a rebuild closes a list that is open
+  const sig = JSON.stringify([chosenScreens(p), mons, screens, p.loose, p.placement, p.hint]);
+  if (sig === monSig) return;
+  monSig = sig;
+  const byName = new Map(mons.map((m) => [m.name, m]));
+  const rows = chosenScreens(p).map(([name, chosen]) => {
+    const m = byName.get(name);
+    const what = m ? (m.label || [m.make, m.model].filter(Boolean).join(" ")) : "";
+    const sel = el("select", { "aria-label": `What ${name} shows` },
+      el("option", { value: "", text: "No panel" }),
+      ...screens.map((s) => el("option", { value: s.id, text: s.title })));
+    sel.value = screens.some((s) => s.id === chosen) ? chosen : "";
+    sel.addEventListener("change", () => { monChoice.set(name, sel.value); $("#kMonSave").disabled = false; });
+    const touch = m ? (m.touch || []) : [];
+    return el("tr", chosen ? { data: { chosen: "" } } : {},
+      el("td", {}, name, el("small", { text: [what, m && m.primary ? "main monitor" : "", m ? "" : "not connected"].filter(Boolean).join(" · ") })),
+      el("td", { text: m && m.placed !== false && m.w ? `${m.w}×${m.h}` : "—" }),
+      !m ? el("td", { text: "—" })
+        : touch.length
+          ? el("td", { class: "yes" }, touch.some((t) => t.kind === "touch") ? "Yes" : "Pen",
+            el("small", { text: touch.map((t) => t.name + (t.sure ? "" : " (probably)")).join(", ") }))
+          : el("td", { text: "No" }),
+      el("td", {}, sel));
+  });
+  $("#monTable tbody").replaceChildren(...rows);
+  $("#monTable").hidden = !rows.length;
+  $("#monEmpty").hidden = rows.length > 0;
+  const note = $("#panelPlaceNote");
+  note.hidden = p.placement !== false || !mons.length;
+  note.textContent = "On this desktop the panel cannot be put on a chosen monitor: each window opens where the " +
+    "desktop puts it. Placing works on KDE Plasma, Hyprland, Sway and Windows.";
+  const loose = p.loose || [];
+  const ul = $("#touchLoose");
+  ul.hidden = !loose.length;
+  ul.replaceChildren(...loose.map((t) => el("li", {},
+    el("div", {}, el("b", { text: t.name }), el("br"),
+      el("small", { text: `${t.kind === "pen" ? "Pen display" : "Touchscreen"}, not linked to a monitor. ${p.hint || ""}` })))));
+}
+
+$("#kMonSave").addEventListener("click", async () => {
+  const p = (S && S.panel) || {};
+  const windows = chosenScreens(p).map(([output, screen]) => ({ output, screen }));
+  const res = await post("/api/panel", { op: "save", windows });
+  if (res) { monChoice.clear(); $("#kMonSave").disabled = true; }
+});
+$("#kMonScan").addEventListener("click", () => post("/api/panel", { op: "rescan" }));
 
 // ------------------------------------------------------------------ black box
 function renderBlackbox() {

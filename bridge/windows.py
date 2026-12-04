@@ -267,6 +267,37 @@ def monitors(user32=None) -> list[dict]:
     return out
 
 
+class POINTER_DEVICE_INFO(ctypes.Structure):
+    _fields_ = [("displayOrientation", wintypes.DWORD), ("device", wintypes.HANDLE),
+                ("pointerDeviceType", wintypes.DWORD), ("monitor", wintypes.HMONITOR),
+                ("startingCursorId", wintypes.ULONG), ("maxActiveContacts", wintypes.USHORT),
+                ("productString", wintypes.WCHAR * 520)]
+
+
+POINTER_KIND = {1: "pen", 2: "pen", 3: "touch"}       # 4 = touchpad: not a screen
+
+
+def pointer_devices(user32=None) -> list[dict]:
+    """Touch and pen devices with the monitor each belongs to (Windows links them itself)."""
+    u = user32 or _user32()
+    count = wintypes.UINT(0)
+    if not u.GetPointerDevices(ctypes.byref(count), None) or not count.value:
+        return []
+    devs = (POINTER_DEVICE_INFO * count.value)()
+    if not u.GetPointerDevices(ctypes.byref(count), devs):
+        return []
+    out = []
+    for d in devs[:count.value]:
+        kind = POINTER_KIND.get(d.pointerDeviceType)
+        if kind is None:
+            continue
+        info = MONITORINFOEXW()
+        info.cbSize = ctypes.sizeof(MONITORINFOEXW)
+        mon = info.szDevice if d.monitor and u.GetMonitorInfoW(d.monitor, ctypes.byref(info)) else ""
+        out.append({"monitor": mon, "kind": kind, "name": d.productString.strip(), "contacts": d.maxActiveContacts})
+    return out
+
+
 def find_window(title_part: str, user32=None):
     """The first visible top-level window whose title contains this text."""
     u = user32 or _user32()

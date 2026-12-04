@@ -1,8 +1,9 @@
 """The cockpit panel in its own window on a second monitor, without taking the focus away from the game.
 
-    python -m bridge.panel                  open it (on the monitor from panel.screen, otherwise the second one)
-    python -m bridge.panel --screen DP-2    on this monitor (names: --list)
-    python -m bridge.panel --list           list the monitors
+    python -m bridge.panel                  open it: one window per monitor in panel.windows, otherwise one
+                                            on panel.screen (or the second monitor)
+    python -m bridge.panel --screen DP-2    one window on this monitor (names: --list)
+    python -m bridge.panel --list           list the monitors, with their touchscreens
     python -m bridge.panel --stop           close the window
     python -m bridge.panel --off            close the window and remove the KWin rule
     python -m bridge.panel --toggle         hide the window, or show it again (opens it when it is not running)
@@ -27,18 +28,28 @@ From 5.0 most buttons go straight through the game (bridge/gameactions.py) and t
 no longer matters for them; the rule still keeps the window out of the way.
 
 The KWin rule lives in ~/.config/kwinrulesrc (group "sc-panel") and goes away with --off.
+
+Several monitors: panel.windows in config.yaml (the setup window writes it), e.g.
+"DP-2=vehicle, HDMI-A-1=combat" opens a window per monitor, each with its own screen from
+dashboard.yaml. Every window has its own browser profile and window class (sc-panel-dp-2), so
+KWin gets a rule per window. Hyprland and Sway have no rule for "never take the focus": there the
+window is moved to its monitor (hyprctl / swaymsg) and the bridge gives the game the focus back
+before a key from the panel (bridge/focus.py). Hiding and showing work on KDE and Windows.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import config, system
@@ -95,6 +106,76 @@ def pick_output(outs: list[dict], wanted: str | None) -> dict | None:
     return others[0] if others else (outs[0] if outs else None)
 
 
+# ------------------------------------------------------------------ one window per monitor
+def slug(name: str | None) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(name or "").lower()).strip("-")
+
+
+def parse_windows(value) -> list[dict]:
+    """panel.windows: "DP-2=vehicle, HDMI-A-1=all", or a YAML list of {output, screen}."""
+    if isinstance(value, list):
+        items = [(str(v.get("output") or ""), str(v.get("screen") or "")) for v in value if isinstance(v, dict)]
+    else:
+        items = [tuple(x.strip() for x in part.partition("=")[::2])
+                 for part in re.split(r"[,;]", str(value or "")) if part.strip()]
+    out, seen = [], set()
+    for output, screen in items:
+        output = output.strip()
+        if output and slug(output) and slug(output) not in seen:
+            seen.add(slug(output))
+            out.append({"output": output, "screen": screen.strip() or None})
+    return out
+
+
+def format_windows(wins: list[dict]) -> str:
+    return ", ".join(f"{w['output']}={w.get('screen') or 'all'}" for w in wins)
+
+
+@dataclass
+class Win:
+    """One panel window. key "" = the single window of before (class sc-panel, cache/panel.pid)."""
+    output: str | None = None
+    screen: str | None = None
+    key: str = ""
+
+    @property
+    def app_id(self) -> str:
+        return f"{APP_ID}-{self.key}" if self.key else APP_ID
+
+    @property
+    def rule(self) -> str:
+        return self.app_id
+
+    def pid_file(self) -> Path:
+        return config.resolve(f"cache/panel-{self.key}.pid" if self.key else "cache/panel.pid")
+
+    def hwnd_file(self) -> Path:
+        return config.resolve(f"cache/panel-{self.key}.hwnd" if self.key else "cache/panel.hwnd")
+
+    def profile(self, windows: bool = False) -> Path:
+        base = "cache/panel-browser-win" if windows else "cache/panel-browser"
+        return config.resolve(f"{base}-{self.key}" if self.key else base)
+
+    def url(self, port: int) -> str:
+        q = {k: v for k, v in (("screen", self.screen), ("win", self.key)) if v}
+        return f"http://127.0.0.1:{port}/dash/" + ("?" + urllib.parse.urlencode(q) if q else "")
+
+
+def planned(cfg: dict, screen: str | None = None) -> list[Win]:
+    """--screen: one window there. Otherwise panel.windows, or the single window on panel.screen."""
+    p = cfg.get("panel") or {}
+    if screen:
+        return [Win(screen)]
+    wins = parse_windows(p.get("windows"))
+    if wins:
+        return [Win(w["output"], w["screen"], slug(w["output"])) for w in wins]
+    return [Win(p.get("screen"))]
+
+
+def pid_files() -> list[Path]:
+    return sorted(config.resolve("cache").glob("panel*.pid"))
+
+
 # ------------------------------------------------------------------ KWin rule
 def rule_entries(out: dict | None) -> dict[str, str]:
     """The keys of the KWin rule (2 = force, wmclassmatch 2 = contains)."""
@@ -131,28 +212,41 @@ def _drop_group(group: str, write: str, run) -> None:
         run([write, "--file", "kwinrulesrc", "--group", group, "--key", key, "--delete"], check=False)
 
 
-def install_rule(out: dict | None, run=subprocess.run) -> bool:
+def _ours(rule: str) -> bool:
+    return rule == RULE or rule.startswith(RULE + "-") or rule in LEGACY_RULES
+
+
+def install_rules(wins: list[tuple[Win, dict | None]], run=subprocess.run) -> bool:
+    """A KWin rule per window; rules of panel windows that are no longer wanted go."""
     write, read = _kconf("kwriteconfig"), _kconf("kreadconfig")
     if not write or not read:
         print("kwriteconfig6/kreadconfig6 not found: without a KWin rule the panel does take the focus.",
               file=sys.stderr)
         return False
-    for key, value in rule_entries(out).items():
-        run([write, "--file", "kwinrulesrc", "--group", RULE, "--key", key, value], check=True)
-    if not out:
-        for key in ("position", "positionrule", "size", "sizerule"):
-            run([write, "--file", "kwinrulesrc", "--group", RULE, "--key", key, "--delete"], check=False)
+    wanted = []
+    for win, out in wins:
+        entries = rule_entries(out)
+        if win.key:                                  # exact class: sc-panel-dp-2, not every sc-panel*
+            entries.update({"Description": entries["Description"] + f" ({win.output})",
+                            "wmclass": win.app_id, "wmclassmatch": "1"})
+        for key, value in entries.items():
+            run([write, "--file", "kwinrulesrc", "--group", win.rule, "--key", key, value], check=True)
+        if not out:
+            for key in ("position", "positionrule", "size", "sizerule"):
+                run([write, "--file", "kwinrulesrc", "--group", win.rule, "--key", key, "--delete"], check=False)
+        wanted.append(win.rule)
     cur = run([read, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
               capture_output=True, text=True).stdout.strip()
-    rules = [r for r in cur.split(",") if r and r not in LEGACY_RULES]
-    for old in LEGACY_RULES:
-        if old in cur.split(","):
-            _drop_group(old, write, run)
-    if RULE not in rules:
-        rules.append(RULE)
-    _set_rules(rules, write, run)
+    rules = [r for r in cur.split(",") if r and not _ours(r)]
+    for old in (r for r in cur.split(",") if r and _ours(r) and r not in wanted):
+        _drop_group(old, write, run)
+    _set_rules(rules + wanted, write, run)
     reconfigure(run)
     return True
+
+
+def install_rule(out: dict | None, run=subprocess.run) -> bool:
+    return install_rules([(Win(), out)], run)
 
 
 def remove_rule(run=subprocess.run) -> None:
@@ -161,9 +255,8 @@ def remove_rule(run=subprocess.run) -> None:
         return
     cur = run([read, "--file", "kwinrulesrc", "--group", "General", "--key", "rules"],
               capture_output=True, text=True).stdout.strip()
-    gone = (RULE, *LEGACY_RULES)
-    _set_rules([r for r in cur.split(",") if r and r not in gone], write, run)
-    for group in gone:
+    _set_rules([r for r in cur.split(",") if r and not _ours(r)], write, run)
+    for group in {*(r for r in cur.split(",") if r and _ours(r)), RULE, *LEGACY_RULES}:
         _drop_group(group, write, run)
     reconfigure(run)
 
@@ -174,16 +267,16 @@ def reconfigure(run=subprocess.run) -> None:
 
 
 # ------------------------------------------------------------------ browser
-def browser_command(url: str, profile: Path, which=shutil.which) -> list[str] | None:
-    """Kiosk window with window class sc-panel. Firefox first (it is usually installed already)."""
+def browser_command(url: str, profile: Path, which=shutil.which, app_id: str = APP_ID) -> list[str] | None:
+    """Kiosk window with window class sc-panel(-<monitor>). Firefox first (it is usually installed already)."""
     ff = which("firefox")
     if ff:
         return [ff, "--new-instance", "--no-remote", "--profile", str(profile),
-                "--class", APP_ID, "--name", APP_ID, "--kiosk", url]
+                "--class", app_id, "--name", app_id, "--kiosk", url]
     for name in ("chromium", "google-chrome-stable", "google-chrome", "brave"):
         exe = which(name)
         if exe:
-            return [exe, f"--user-data-dir={profile}", f"--class={APP_ID}", "--ozone-platform=x11",
+            return [exe, f"--user-data-dir={profile}", f"--class={app_id}", "--ozone-platform=x11",
                     "--no-first-run", "--no-default-browser-check", "--kiosk", f"--app={url}"]
     return None
 
@@ -208,12 +301,16 @@ def pid_file() -> Path:
     return config.resolve("cache/panel.pid")
 
 
-def running() -> bool:
-    """Is the panel's browser still running (from the pid file)?"""
+def _alive(path: Path) -> bool:
     try:
-        return system.pid_alive(int(pid_file().read_text().strip()))
+        return system.pid_alive(int(path.read_text().strip()))
     except (OSError, ValueError):
         return False
+
+
+def running() -> bool:
+    """Is a panel window still running (from the pid files)?"""
+    return any(_alive(p) for p in pid_files())
 
 
 # ------------------------------------------------------------------ hide and show (KWin)
@@ -256,18 +353,70 @@ def window(action: str, run=subprocess.run, which=shutil.which) -> bool:
 
 
 def stop() -> bool:
-    p = pid_file()
+    """Close every panel window. True when there was one."""
+    any_ = False
+    for p in pid_files():
+        try:
+            pid = int(p.read_text().strip())
+        except (OSError, ValueError):
+            p.unlink(missing_ok=True)
+            continue
+        if system.pid_alive(pid):
+            any_ = True
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                os.kill(pid, signal.SIGTERM)
+        p.unlink(missing_ok=True)
+    return any_
+
+
+# ------------------------------------------------------------------ Hyprland and Sway
+def _clients(desktop: str, run) -> set[str]:
+    """Window classes that are open now."""
     try:
-        pid = int(p.read_text().strip())
-    except (OSError, ValueError):
+        if desktop == "hyprland":
+            res = run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3)
+            return {str(c.get("class") or "") for c in json.loads(res.stdout or "[]")}
+        res = run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=3)
+        found: set[str] = set()
+
+        def walk(node):
+            props = node.get("window_properties") or {}
+            found.update(x for x in (props.get("class"), node.get("app_id")) if x)
+            for child in (node.get("nodes") or []) + (node.get("floating_nodes") or []):
+                walk(child)
+
+        walk(json.loads(res.stdout or "{}"))
+        return found
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return set()
+
+
+def place(desktop: str, win: Win, out: dict | None, run=subprocess.run, tries: int = 40,
+          sleep=time.sleep) -> bool:
+    """Hyprland and Sway: wait for the window, then move it to its monitor (full screen there)."""
+    for _ in range(tries):
+        if win.app_id in _clients(desktop, run):
+            break
+        sleep(0.25)
+    else:
         return False
-    try:
-        os.killpg(pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        os.kill(pid, signal.SIGTERM)
-    p.unlink(missing_ok=True)
+    if out is None:
+        return True
+    if desktop == "hyprland":
+        sel = f"class:^({win.app_id})$"
+        if out.get("workspace") is not None:
+            run(["hyprctl", "dispatch", "movetoworkspacesilent", f"{out['workspace']},{sel}"],
+                capture_output=True, text=True, timeout=3)
+        for prop in ("nofocus", "no_focus"):        # the name changed between Hyprland versions
+            run(["hyprctl", "setprop", sel, prop, "1"], capture_output=True, text=True, timeout=3)
+        return True
+    crit = f'[class="^{win.app_id}$"]'
+    run(["swaymsg", f"{crit} move container to output {out['name']}"], capture_output=True, text=True, timeout=3)
+    run(["swaymsg", f"{crit} fullscreen enable"], capture_output=True, text=True, timeout=3)
     return True
 
 
@@ -292,79 +441,102 @@ def win_pick(mons: list[dict], wanted: str | None) -> dict | None:
     return next((m for m in mons if not m["primary"]), mons[0] if mons else None)
 
 
-def hwnd_file() -> Path:
-    return config.resolve("cache/panel.hwnd")
+def hwnd_files() -> list[Path]:
+    return sorted(config.resolve("cache").glob("panel*.hwnd"))
+
+
+def _hwnds() -> list[int]:
+    out = []
+    for f in hwnd_files():
+        try:
+            out.append(int(f.read_text().strip()))
+        except (OSError, ValueError):
+            continue
+    return out
 
 
 def main_windows(args, cfg) -> int:                      # pragma: no cover - only on Windows
     from . import windows as win
 
-    def hwnd():
-        try:
-            return int(hwnd_file().read_text().strip())
-        except (OSError, ValueError):
-            return None
-
     if args.list:
-        for m in win.monitors():
-            print(f"{m['name']:14} {m['width']}x{m['height']} at {m['x']},{m['y']}" + ("  (primary)" if m["primary"] else ""))
+        from .displays import describe, survey
+
+        lines = describe(survey())
+        print("\n".join(lines) if lines else "No monitors found.")
         return 0
     if args.stop or args.off:
-        try:
-            pid = int(pid_file().read_text().strip())
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
-            print("Panel closed.")
-        except (OSError, ValueError):
-            print("No panel was running.")
-        pid_file().unlink(missing_ok=True)
-        hwnd_file().unlink(missing_ok=True)
+        closed = False
+        for p in pid_files():
+            try:
+                pid = int(p.read_text().strip())
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+                closed = True
+            except (OSError, ValueError):
+                pass
+            p.unlink(missing_ok=True)
+        for f in hwnd_files():
+            f.unlink(missing_ok=True)
+        print("Panel closed." if closed else "No panel was running.")
         return 0
-    if (args.hide or args.toggle or args.show) and running() and hwnd():
-        show = args.show or (args.toggle and not win.is_visible(hwnd()))
-        win.show_panel(hwnd(), show)
+    if (args.hide or args.toggle or args.show) and running() and _hwnds():
+        hw = _hwnds()
+        show = args.show or (args.toggle and not any(win.is_visible(h) for h in hw))
+        for h in hw:
+            win.show_panel(h, show)
         print("Panel shown." if show else "Panel hidden.")
         return 0
     if args.hide:
         print("No panel is running.")
         return 0
 
-    url = f"http://127.0.0.1:{cfg['api']['port']}/dash/"
-    mon = win_pick(win.monitors(), args.screen or (cfg.get("panel") or {}).get("screen"))
     exe = win_browser()
     if exe is None:
         print("No Edge, Chrome or Brave found.", file=sys.stderr)
         return 2
-    profile = config.resolve("cache/panel-browser-win")
-    profile.mkdir(parents=True, exist_ok=True)
-    cmd = [exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
-           "--disable-features=Translate"]
-    if mon:
-        cmd += [f"--window-position={mon['x']},{mon['y']}", f"--window-size={mon['width']},{mon['height']}"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **system.detached())
-    pid_file().parent.mkdir(parents=True, exist_ok=True)
-    pid_file().write_text(str(proc.pid))
-    for _ in range(40):                                  # the window appears after a moment
-        found = win.find_window(WIN_TITLE)
-        if found:
-            if mon and not args.no_rule:
-                win.place_panel(found, mon)
-            hwnd_file().write_text(str(found))
-            where = f" on {mon['name']}" if mon else ""
-            print(f"Panel opened{where}; it does not take the focus when you click it." if not args.no_rule
-                  else f"Panel opened{where}.")
-            return 0
-        time.sleep(0.25)
-    print("The panel window did not appear within 10 seconds.", file=sys.stderr)
-    return 1
+    mons = win.monitors()
+    port = cfg["api"]["port"]
+    opened = []
+    for w in planned(cfg, args.screen):
+        mon = win_pick(mons, w.output)
+        if w.output and mon is None:
+            print(f"Monitor {w.output} not found; check with --list.", file=sys.stderr)
+            continue
+        profile = w.profile(windows=True)
+        profile.mkdir(parents=True, exist_ok=True)
+        cmd = [exe, f"--app={w.url(port)}", f"--user-data-dir={profile}", "--no-first-run",
+               "--no-default-browser-check", "--disable-features=Translate"]
+        if mon:
+            cmd += [f"--window-position={mon['x']},{mon['y']}", f"--window-size={mon['width']},{mon['height']}"]
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **system.detached())
+        w.pid_file().parent.mkdir(parents=True, exist_ok=True)
+        w.pid_file().write_text(str(proc.pid))
+        title = f"[{w.key}]" if w.key else WIN_TITLE    # the panel puts [key] in its title (dash.js)
+        for _ in range(40):                              # the window appears after a moment
+            found = win.find_window(title)
+            if found:
+                if mon and not args.no_rule:
+                    win.place_panel(found, mon)
+                w.hwnd_file().write_text(str(found))
+                opened.append((mon["name"] if mon else "") + (f" ({w.screen})" if w.screen else ""))
+                break
+            time.sleep(0.25)
+        else:
+            print(f"The panel window for {w.output or 'the panel'} did not appear within 10 seconds.", file=sys.stderr)
+    if not opened:
+        return 1
+    where = ", ".join(o for o in opened if o)
+    print(f"Panel opened{' on ' + where if where else ''}; it does not take the focus when you click it.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bridge.panel", description="SC Cockpit Relay panel on a second monitor")
     ap.add_argument("--config", help="other config file")
-    ap.add_argument("--screen", help="monitor (name from --list), otherwise panel.screen or the second monitor")
-    ap.add_argument("--list", action="store_true", help="list the monitors")
-    ap.add_argument("--stop", action="store_true", help="close the window")
-    ap.add_argument("--off", action="store_true", help="close the window and remove the KWin rule")
+    ap.add_argument("--screen", help="one window on this monitor (name from --list); otherwise panel.windows, "
+                                     "panel.screen or the second monitor")
+    ap.add_argument("--list", action="store_true", help="list the monitors and their touchscreens")
+    ap.add_argument("--stop", action="store_true", help="close the panel windows")
+    ap.add_argument("--off", action="store_true", help="close the panel windows and remove the KWin rules")
     ap.add_argument("--no-rule", action="store_true", help="do not set a KWin rule (the window then takes focus)")
     shown = ap.add_mutually_exclusive_group()
     shown.add_argument("--toggle", action="store_true", help="hide the window, or show it again (opens it if needed)")
@@ -388,11 +560,10 @@ def main(argv: list[str] | None = None) -> int:
     # --toggle / --show while nothing runs: open it (below)
 
     if args.list:
-        outs = outputs()
-        if not outs:
-            print("No monitors found (kscreen-doctor is missing or returned nothing).")
-        for o in outs:
-            print(f"{o['name']:10} {o['w']}x{o['h']} at {o['x']},{o['y']}" + ("  (primary)" if o["primary"] else ""))
+        from .displays import describe, survey
+
+        lines = describe(survey())
+        print("\n".join(lines) if lines else "No monitors found.")
         return 0
     if args.stop or args.off:
         print("Panel closed." if stop() else "No panel was running.")
@@ -400,37 +571,72 @@ def main(argv: list[str] | None = None) -> int:
             remove_rule()
             print("KWin rule 'sc-panel' removed.")
         return 0
+    return open_windows(cfg, args.screen, args.no_rule)
 
-    url = f"http://127.0.0.1:{cfg['api']['port']}/dash/"
-    if not bridge_up(url):
-        print(f"Note: the bridge does not answer on {url}. The panel keeps trying by itself.", file=sys.stderr)
 
-    out = pick_output(outputs(), args.screen or (cfg.get("panel") or {}).get("screen"))
-    if args.screen and out is None:
-        print(f"Monitor {args.screen} not found; check with --list.", file=sys.stderr)
+def monitors_for(desktop: str, run=subprocess.run) -> list[dict]:
+    """Monitors with position, for placing the windows (KDE, Hyprland, Sway)."""
+    if desktop == "kde":
+        return outputs(run)
+    if desktop in ("hyprland", "sway"):
+        from . import displays
+
+        return (displays.monitors_hyprland if desktop == "hyprland" else displays.monitors_sway)(run)
+    return []
+
+
+def open_windows(cfg: dict, screen: str | None = None, no_rule: bool = False, run=subprocess.run,
+                 which=shutil.which, desktop: str | None = None, popen=subprocess.Popen) -> int:
+    from . import focus
+
+    port = cfg["api"]["port"]
+    if not bridge_up(f"http://127.0.0.1:{port}/dash/"):
+        print(f"Note: the bridge does not answer on http://127.0.0.1:{port}/dash/. The panel keeps trying by itself.",
+              file=sys.stderr)
+    d = desktop or focus.desktop()
+    mons = monitors_for(d, run)
+    placed: list[tuple[Win, dict | None]] = []
+    for win in planned(cfg, screen):
+        out = pick_output(mons, win.output) if mons else None
+        if win.output and out is None and (mons or screen):
+            print(f"Monitor {win.output} not found; check with --list.", file=sys.stderr)
+            if screen:
+                return 2
+            continue
+        placed.append((win, out))
+    if not placed:
+        print("None of the monitors in panel.windows is connected.", file=sys.stderr)
         return 2
-    if not args.no_rule:
-        if install_rule(out):
-            where = f" on {out['name']} ({out['w']}x{out['h']})" if out else ""
-            print(f"KWin rule set: the panel does not take the focus{where}.")
-
-    profile = config.resolve("cache/panel-browser")
-    profile.mkdir(parents=True, exist_ok=True)
-    (profile / "user.js").write_text(PREFS, encoding="utf-8")
-    cmd = browser_command(url, profile)
-    if cmd is None:
-        print("No Firefox or Chromium found.", file=sys.stderr)
-        return 2
-    stop()  # close an old panel first
-    proc = subprocess.Popen(cmd, env=browser_env(), start_new_session=True,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pid_file().parent.mkdir(parents=True, exist_ok=True)
-    pid_file().write_text(str(proc.pid))
-    time.sleep(0.5)
-    if proc.poll() is not None:
-        print(f"The browser stopped right away (code {proc.returncode}). Command: {' '.join(cmd)}", file=sys.stderr)
-        return 1
-    print(f"Panel opened ({Path(cmd[0]).name}). Close it: python -m bridge.panel --stop")
+    if d == "kde" and not no_rule and install_rules(placed, run):
+        print("KWin rule set: the panel does not take the focus.")
+    stop()  # close old panels first
+    opened, exe = [], ""
+    for win, out in placed:
+        profile = win.profile()
+        profile.mkdir(parents=True, exist_ok=True)
+        (profile / "user.js").write_text(PREFS, encoding="utf-8")
+        cmd = browser_command(win.url(port), profile, which, win.app_id)
+        if cmd is None:
+            print("No Firefox or Chromium found.", file=sys.stderr)
+            return 2
+        exe = Path(cmd[0]).name
+        proc = popen(cmd, env=browser_env(), start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        win.pid_file().parent.mkdir(parents=True, exist_ok=True)
+        win.pid_file().write_text(str(proc.pid))
+        time.sleep(0.5)
+        if proc.poll() is not None:
+            print(f"The browser stopped right away (code {proc.returncode}). Command: {' '.join(cmd)}", file=sys.stderr)
+            return 1
+        if d in ("hyprland", "sway") and not place(d, win, out, run):
+            print(f"The window for {win.output or 'the panel'} did not appear; it stays where it opened.",
+                  file=sys.stderr)
+        where = out["name"] if out else (win.output or "")
+        opened.append(where + (f" ({win.screen})" if win.screen else ""))
+    if d in ("hyprland", "sway"):
+        focus.for_desktop(config.resolve("cache/focus-game.js"), which=which, run=run)()   # the game again
+    where = ", ".join(o for o in opened if o)
+    print(f"Panel opened{' on ' + where if where else ''} ({exe}). Close it: python -m bridge.panel --stop")
     return 0
 
 

@@ -338,7 +338,10 @@ function compose(screen) {
     section.style.setProperty("--cols", widths.map((w) => `minmax(0, ${w}fr)`).join(" "));
   }
   document.body.dataset.screen = screen.id;
-  document.title = screen.id === "all" ? "SC Cockpit Relay" : `${screenTitle(screen)} – SC Cockpit Relay`;
+  // ?win=<monitor>: one of several panel windows on this PC; Windows finds its window by this mark
+  const win = new URLSearchParams(location.search).get("win");
+  document.title = (screen.id === "all" ? "SC Cockpit Relay" : `${screenTitle(screen)} – SC Cockpit Relay`) +
+    (win ? ` [${win}]` : "");
 }
 
 // a screen that only has buttons is of no use where buttons are not allowed

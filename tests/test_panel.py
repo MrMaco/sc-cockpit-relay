@@ -172,3 +172,112 @@ def test_main_reports_when_kwin_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(panel, "window", lambda a: False)
     assert panel.main(["--toggle"]) == 1
     assert "KWin" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ several monitors
+def test_parse_and_format_windows():
+    wins = panel.parse_windows("DP-2=vehicle, HDMI-A-1=all; dp-2=combat, =x, DP-3")
+    assert wins == [{"output": "DP-2", "screen": "vehicle"}, {"output": "HDMI-A-1", "screen": "all"},
+                    {"output": "DP-3", "screen": None}]                 # a monitor counts once
+    assert panel.format_windows(wins) == "DP-2=vehicle, HDMI-A-1=all, DP-3=all"
+    assert panel.parse_windows([{"output": "DP-2", "screen": "combat"}, "junk"]) == [{"output": "DP-2", "screen": "combat"}]
+    assert panel.parse_windows(None) == [] and panel.parse_windows("") == []
+
+
+def test_planned_windows(monkeypatch, tmp_path):
+    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
+    cfg = {"panel": {"screen": "DP-9", "windows": "DP-2=vehicle, HDMI-A-1=all"}}
+    wins = panel.planned(cfg)
+    assert [(w.output, w.screen, w.key, w.app_id) for w in wins] == [
+        ("DP-2", "vehicle", "dp-2", "sc-panel-dp-2"), ("HDMI-A-1", "all", "hdmi-a-1", "sc-panel-hdmi-a-1")]
+    assert wins[0].url(8766) == "http://127.0.0.1:8766/dash/?screen=vehicle&win=dp-2"
+    assert wins[0].pid_file() == tmp_path / "cache/panel-dp-2.pid"
+    assert wins[0].profile() == tmp_path / "cache/panel-browser-dp-2"
+    one = panel.planned(cfg, screen="DP-1")                              # --screen: just that one, as before
+    assert [(w.output, w.key, w.app_id) for w in one] == [("DP-1", "", "sc-panel")]
+    assert one[0].url(8766) == "http://127.0.0.1:8766/dash/" and one[0].pid_file() == tmp_path / "cache/panel.pid"
+    assert [w.output for w in panel.planned({"panel": {"screen": "DP-9"}})] == ["DP-9"]
+
+
+def test_install_rules_one_per_window_and_old_ones_go(monkeypatch):
+    monkeypatch.setattr(panel.shutil, "which", lambda n: "/usr/bin/" + n if n.endswith("6") else None)
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        out = "abc,sc-panel,sc-panel-dp-9" if "kreadconfig6" in cmd[0] else ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    wins = [(panel.Win("DP-2", "vehicle", "dp-2"), {"x": 0, "y": 0, "w": 800, "h": 480}),
+            (panel.Win("HDMI-A-1", "all", "hdmi-a-1"), None)]
+    assert panel.install_rules(wins, run=run)
+    sets = {(c[4], c[6]): c[7] for c in calls if c[0] == "kwriteconfig6" and len(c) == 8}
+    assert sets[("sc-panel-dp-2", "wmclass")] == "sc-panel-dp-2" and sets[("sc-panel-dp-2", "wmclassmatch")] == "1"
+    assert sets[("sc-panel-dp-2", "position")] == "0,0" and sets[("sc-panel-dp-2", "acceptfocus")] == "false"
+    assert sets[("General", "rules")] == "abc,sc-panel-dp-2,sc-panel-hdmi-a-1"
+    dropped = {c[4] for c in calls if "--delete" in c and c[4] not in ("sc-panel-hdmi-a-1",)}
+    assert {"sc-panel", "sc-panel-dp-9"} <= dropped                     # the single window's and a stale one
+
+
+def test_open_windows_on_kde_one_browser_per_monitor(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
+    monkeypatch.setattr(panel, "bridge_up", lambda url: True)
+    mons = panel.outputs(run=fake_run(json.dumps(KSCREEN)))
+    monkeypatch.setattr(panel, "outputs", lambda run=None: mons)
+    monkeypatch.setattr(panel, "install_rules", lambda wins, run=None: True)
+    monkeypatch.setattr(panel.time, "sleep", lambda s: None)
+    started = []
+
+    class Proc:
+        pid, returncode = 4242, None
+
+        def poll(self):
+            return None
+
+    def popen(cmd, **kw):
+        started.append(cmd)
+        return Proc()
+
+    cfg = {"api": {"port": 8766}, "panel": {"windows": "HDMI-A-1=vehicle, DP-1=all, DP-7=combat"}}
+    which = lambda n: "/usr/bin/firefox" if n == "firefox" else None     # noqa: E731
+    assert panel.open_windows(cfg, which=which, desktop="kde", popen=popen) == 0
+    assert [c[c.index("--class") + 1] for c in started] == ["sc-panel-hdmi-a-1", "sc-panel-dp-1"]
+    assert started[0][-1] == "http://127.0.0.1:8766/dash/?screen=vehicle&win=hdmi-a-1"
+    assert (tmp_path / "cache/panel-hdmi-a-1.pid").read_text() == "4242"
+    out = capsys.readouterr()
+    assert "Monitor DP-7 not found" in out.err and "HDMI-A-1 (vehicle), DP-1 (all)" in out.out
+
+
+def test_place_on_hyprland_and_sway():
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        if cmd[:2] == ["hyprctl", "clients"]:
+            out = json.dumps([{"class": "sc-panel-dp-2"}])
+        elif "get_tree" in cmd:
+            out = json.dumps({"nodes": [{"nodes": [{"window_properties": {"class": "sc-panel-dp-2"}}]}]})
+        else:
+            out = ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    win = panel.Win("DP-2", "vehicle", "dp-2")
+    assert panel.place("hyprland", win, {"name": "DP-2", "workspace": 4}, run, sleep=lambda s: None)
+    assert ["hyprctl", "dispatch", "movetoworkspacesilent", "4,class:^(sc-panel-dp-2)$"] in calls
+    calls.clear()
+    assert panel.place("sway", win, {"name": "DP-2"}, run, sleep=lambda s: None)
+    assert ["swaymsg", '[class="^sc-panel-dp-2$"] move container to output DP-2'] in calls
+    assert not panel.place("sway", panel.Win("X", None, "x"), {"name": "X"}, run, tries=2, sleep=lambda s: None)
+
+
+def test_running_and_stop_cover_every_window(monkeypatch, tmp_path):
+    monkeypatch.setattr(panel.config, "resolve", lambda p, base=None: tmp_path / p)
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache/panel-dp-2.pid").write_text("999999")             # gone
+    assert not panel.running()
+    (tmp_path / "cache/panel-hdmi-a-1.pid").write_text(str(__import__("os").getpid()))
+    assert panel.running()
+    killed = []
+    monkeypatch.setattr(panel.os, "killpg", lambda pid, sig: killed.append(pid))
+    assert panel.stop() and killed == [__import__("os").getpid()]
+    assert not list((tmp_path / "cache").glob("panel*.pid"))

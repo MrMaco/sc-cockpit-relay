@@ -148,6 +148,15 @@ main {
 .table th { text-align: left; color: var(--faint); font-weight: 400; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line); }
 .table td { padding: 7px 8px 7px 0; border-bottom: 1px solid #3a4247; vertical-align: top; }
 .table td:first-child { font: 700 1rem var(--mono); letter-spacing: .05em; }
+.sub { margin: 18px 0 4px; font: 700 .95rem var(--mono); letter-spacing: .08em; color: var(--faint); }
+.mons td { vertical-align: middle; }
+.mons td small { display: block; color: var(--faint); font: 400 .82rem var(--sans); letter-spacing: 0; }
+.mons select {
+  width: 100%; min-width: 150px; padding: 6px 8px; color: var(--engrave); font: inherit;
+  background: var(--well); border: 1px solid #000; border-radius: 4px;
+  box-shadow: inset 0 2px 0 #2f363b;
+}
+.mons tr[data-chosen] td:first-child { color: var(--on); }
 .yes { color: var(--on); }
 .no { color: var(--caution); }
 

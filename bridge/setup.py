@@ -29,6 +29,7 @@ import http.server
 import importlib.metadata
 import importlib.util
 import json
+import logging
 import os
 import re
 import secrets
@@ -505,7 +506,7 @@ class Jobs:
 class Setup:
     def __init__(self, cfg_path: str | Path | None = None, project: Path = config.PROJECT_DIR,
                  run=subprocess.run, which=shutil.which, proc: Path = Path("/proc"), home: Path | None = None,
-                 python: str = sys.executable, session=None):
+                 python: str = sys.executable, session=None, survey=None):
         self.project = Path(project)
         self.cfg_path = Path(cfg_path) if cfg_path else self.project / "config.yaml"
         self.run = run
@@ -518,6 +519,8 @@ class Setup:
         self.jobs = Jobs()
         self._schema_cache: dict[tuple[str, int], bool] = {}
         self._fields_cache: dict[str, tuple] = {}
+        self._monitors: tuple[float, dict] | None = None
+        self.survey = survey or self._survey
         self._logs: dict[str, GameLog] = {}
         self.distro = distro()
         self.distro_name = distro_name()
@@ -998,15 +1001,76 @@ class Setup:
     def panel_state(self) -> dict:
         from . import panel
 
-        return {"running": panel.running()}
+        cfg = self.cfg()
+        return {"running": panel.running(), "windows": panel.parse_windows((cfg.get("panel") or {}).get("windows")),
+                **self.monitors()}
+
+    def _survey(self) -> dict:
+        from . import displays
+
+        return displays.survey(None if system.IS_WINDOWS else self.desktop, self.run)
+
+    def monitors(self, fresh: bool = False) -> dict:
+        """Monitors with their touchscreens (bridge/displays.py), at most every 15 s: it asks the desktop."""
+        now = time.monotonic()
+        if fresh or self._monitors is None or now - self._monitors[0] > 15:
+            try:
+                found = self.survey()
+            except Exception as err:                     # noqa: BLE001 - shown, not fatal
+                logging.getLogger(__name__).warning("Monitors not read: %s", err)
+                found = {"desktop": self.desktop, "monitors": [], "loose": [], "hint": ""}
+            self._monitors = (now, found)
+        found = self._monitors[1]
+        return {**found, "screens": self.screens(),
+                "placement": found.get("desktop") in ("kde", "hyprland", "sway", "windows")}
+
+    def screens(self) -> list[dict]:
+        """The screens from dashboard.yaml (id and title), for the monitor choice."""
+        from . import dash
+
+        problems: list[str] = []
+        try:
+            data = config.load_yaml(config.resolve(self.cfg()["dash"]["layout"]))
+        except Exception:                                # noqa: BLE001 - no layout: the built-in screens
+            data = {}
+        raw = data.get("screens") if isinstance(data, dict) else None
+        return [{"id": s["id"], "title": s["title"]} for s in dash.load_screens(raw, problems)]
+
+    def save_windows(self, wins) -> dict:
+        """panel.windows from the setup page: [{output, screen}], an empty screen = no panel there."""
+        from . import panel
+
+        if not isinstance(wins, list):
+            raise SetupError("No monitors given.")
+        ids = {s["id"] for s in self.screens()}
+        keep = []
+        for w in wins:
+            if not isinstance(w, dict):
+                continue
+            out, scr = str(w.get("output") or "").strip(), str(w.get("screen") or "").strip()
+            if not scr:
+                continue
+            if not re.fullmatch(r"[\w.:\\-]+", out):
+                raise SetupError(f"'{out}' is not a monitor name.")
+            if scr not in ids:
+                raise SetupError(f"There is no screen '{scr}' in dashboard.yaml.")
+            keep.append({"output": out, "screen": scr})
+        edit_config(self.cfg_path, ("panel", "windows"), panel.format_windows(keep),
+                    self.project / "config.example.yaml")
+        if panel.running():
+            self.panel_action("reopen")
+            return {"message": f"Saved; the panel opens again on {len(keep)} monitor{'s' if len(keep) != 1 else ''}."
+                    if keep else "Saved; the panel opens again on one monitor."}
+        return {"message": "Saved. Open the panel to see it." if keep
+                else "Saved: one panel window, on the second monitor."}
 
     def panel_action(self, op: str) -> dict:
-        flag = {"open": "--show", "show": "--show", "hide": "--hide", "close": "--stop"}.get(op)
+        flag = {"open": ["--show"], "show": ["--show"], "hide": ["--hide"], "close": ["--stop"], "reopen": []}.get(op)
         if flag is None:
             raise SetupError("Unknown panel action.")
         try:
-            res = self.run([sys.executable, "-m", "bridge.panel", flag], cwd=str(self.project),
-                           capture_output=True, text=True, timeout=20)
+            res = self.run([sys.executable, "-m", "bridge.panel", *flag], cwd=str(self.project),
+                           capture_output=True, text=True, timeout=40)
         except (OSError, subprocess.SubprocessError) as err:
             raise SetupError(f"The panel did not start: {err}") from err
         text = ((res.stdout or "") + (res.stderr or "")).strip().splitlines()
@@ -1336,7 +1400,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/search":
                 return self._json(200, {"job": setup.search()})
             if path == "/api/panel":
-                return self._json(200, setup.panel_action(str(body.get("op") or "")))
+                op = str(body.get("op") or "")
+                if op == "save":
+                    return self._json(200, setup.save_windows(body.get("windows")))
+                if op == "rescan":
+                    return self._json(200, {"message": "Monitors read again.", "panel": {**setup.monitors(fresh=True)}})
+                return self._json(200, setup.panel_action(op))
             if path == "/api/blackbox":
                 return self._json(200, setup.blackbox_save())
             if path == "/api/remote/enable":

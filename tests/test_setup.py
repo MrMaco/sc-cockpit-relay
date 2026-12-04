@@ -587,7 +587,40 @@ def test_panel_actions(env, server, monkeypatch):
 
     from bridge import panel
     monkeypatch.setattr(panel, "running", lambda: True)
-    assert s.panel_state() == {"running": True}
+    assert s.panel_state()["running"] is True
     code, _, body = call(server, "/api/panel", {"op": "nope"}, {"X-Setup-Token": server.token})
     assert code == 400
     assert call(server, "/api/panel", {"op": "hide"}, {})[0] == 403          # no token
+
+
+def test_monitors_and_a_screen_per_monitor(env, monkeypatch):
+    from bridge import config, panel
+
+    s = env["setup"]
+    calls = []
+    s.survey = lambda: calls.append(1) or {
+        "desktop": "kde", "hint": "",
+        "monitors": [{"name": "DP-1", "x": 0, "y": 0, "w": 2560, "h": 1440, "primary": True, "touch": []},
+                     {"name": "HDMI-A-1", "x": 2560, "y": 0, "w": 1024, "h": 600, "primary": False,
+                      "touch": [{"name": "ILITEK ILITEK-TP", "kind": "touch", "sure": True}]}],
+        "loose": []}
+    st = s.status()["panel"]
+    assert st["placement"] and st["windows"] == [] and st["monitors"][1]["touch"][0]["name"] == "ILITEK ILITEK-TP"
+    assert {"id": "all", "title": "All in one"} in st["screens"] or st["screens"][0]["id"] == "all"
+    s.status()
+    assert len(calls) == 1                                 # asked the desktop once, not every second
+    monkeypatch.setattr(panel, "running", lambda: False)
+    ids = [x["id"] for x in st["screens"]]
+    res = s.save_windows([{"output": "HDMI-A-1", "screen": ids[-1]}, {"output": "DP-1", "screen": ""}])
+    assert "Saved" in res["message"]
+    cfg = config.load(s.cfg_path)
+    assert cfg["panel"]["windows"] == f"HDMI-A-1={ids[-1]}"
+    assert s.status()["panel"]["windows"] == [{"output": "HDMI-A-1", "screen": ids[-1]}]
+    with pytest.raises(setup.SetupError, match="no screen"):
+        s.save_windows([{"output": "HDMI-A-1", "screen": "nope"}])
+    with pytest.raises(setup.SetupError, match="monitor name"):
+        s.save_windows([{"output": "DP-1; rm -rf", "screen": "all"}])
+    s.save_windows([])
+    assert config.load(s.cfg_path)["panel"]["windows"] == ""
+    s.monitors(fresh=True)
+    assert len(calls) == 2

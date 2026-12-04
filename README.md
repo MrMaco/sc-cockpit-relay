@@ -699,9 +699,9 @@ Keys go to the window that has focus. In a normal browser the dashboard takes fo
 click it, and then the key never reaches the game. So open it like this:
 
 ```sh
-.venv/bin/python -m bridge.panel --list         # list the monitors
-.venv/bin/python -m bridge.panel                # open on the second monitor
-.venv/bin/python -m bridge.panel --screen DP-2  # or on this monitor
+.venv/bin/python -m bridge.panel --list         # list the monitors and their touchscreens
+.venv/bin/python -m bridge.panel                # open on the second monitor (or on every chosen one)
+.venv/bin/python -m bridge.panel --screen DP-2  # or one window on this monitor
 .venv/bin/python -m bridge.panel --hide         # hide it (it keeps running and stays up to date)
 .venv/bin/python -m bridge.panel --show         # show it again (opens it if it was not running)
 .venv/bin/python -m bridge.panel --toggle       # hide or show, whichever it is not now
@@ -712,6 +712,20 @@ click it, and then the key never reaches the game. So open it like this:
 After `bash systemd/install.sh`, **SC Cockpit Relay** and **SC Cockpit Relay: show or hide panel** are
 in the application menu too. A fixed monitor goes in `config.yaml` as `panel: {screen: DP-2}`.
 
+**Several monitors:** in the setup window, under **Cockpit panel > Monitors**, choose per monitor
+which screen from `dashboard.yaml` it shows (or "No panel"). That goes into `config.yaml` as
+`panel: {windows: "DP-2=instruments, HDMI-A-1=ship"}`, and every monitor in it gets its own panel
+window (own browser profile and window class, `sc-panel-dp-2`, with its own KWin rule). Hide, show and
+close work on all of them at once. KDE Plasma, Hyprland, Sway and Windows put each window on its
+monitor; on GNOME and other desktops each window opens where the desktop puts it.
+
+**Touchscreens:** the same list (and `--list`, or `python -m bridge.displays`) shows per monitor
+whether it has a touchscreen, and which one. That only looks; linking a touchscreen to its monitor is
+the desktop's job: KDE knows it per device (System Settings > Touchscreen), Hyprland from
+`input:touchdevice:output`, Windows by itself. Sway does not report it; a touchscreen whose name
+contains the monitor's model name is then shown as "probably" that monitor. One that belongs to no
+monitor is listed separately, with where to link it.
+
 **Hiding and showing:** the panel stays out of the taskbar, so it has its own ways back:
 
 - the **Cockpit panel** plate in the setup window (Show, Hide, Close);
@@ -720,7 +734,9 @@ in the application menu too. A fixed monitor goes in `config.yaml` as `panel: {s
 - a Companion button with an HTTP POST to `http://127.0.0.1:8766/panel/toggle` (or `/panel/hide`,
   `/panel/show`).
 
-Hiding minimises the window through a tiny KWin script (KDE Plasma only); the browser keeps running.
+Hiding minimises the window through a tiny KWin script (KDE Plasma and Windows only); the browser
+keeps running. On Hyprland and Sway a panel window can take the focus when you click it; the bridge
+then gives the game the focus back before a key goes out.
 Other screens cannot hide the PC panel: the home-network port only passes buttons.
 
 The panel is a separate Firefox (own profile in `cache/panel-browser`, kiosk mode, as an X11
@@ -856,7 +872,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship |

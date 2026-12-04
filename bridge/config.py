@@ -127,6 +127,7 @@ DEFAULTS: dict = {
     },
     "panel": {
         "screen": None,           # monitor for python -m bridge.panel (name from --list); empty = the second one
+        "windows": "",            # several monitors: "DP-2=vehicle, HDMI-A-1=combat" (monitor=screen), setup window
     },
     "setup": {
         "port": 8767,             # setup window: python -m bridge.setup (127.0.0.1 only)
