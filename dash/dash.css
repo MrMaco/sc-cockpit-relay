@@ -231,6 +231,39 @@ body.hit .defense .arc { animation: shieldhit .6s; }
   .contract .goal { font-size: 1.35rem; }
 }
 
+/* ---------------------------------------------------------------- scan signatures */
+.scanid { background: var(--well); border-radius: 4px; padding: 12px 14px; display: grid; gap: 10px; }
+.sid-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.sid-value {
+  font: 700 1.9rem var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; min-width: 7ch;
+  color: var(--engrave); border-radius: 3px;
+}
+.sid-value.done { color: var(--on); }
+.sid-place { display: flex; align-items: center; gap: 8px; color: var(--faint); }
+.sid-place select {
+  font: inherit; color: var(--engrave); background: var(--panel); border: 1px solid var(--rim);
+  border-radius: 3px; padding: 4px 6px; max-width: 15rem;
+}
+.sid-body { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.sid-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: 0 1 230px; min-width: 180px; }
+.sid-pad button {
+  font: 700 1.25rem var(--mono); padding: 10px 0; background: var(--panel); color: var(--engrave); cursor: pointer;
+  border: 1px solid var(--rim); border-radius: 4px; box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo);
+  transition: transform .06s;
+}
+.sid-pad button:active { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
+.sid-pad .ok { color: var(--on); }
+.sid-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; align-content: start; flex: 1 1 220px; min-width: 0; }
+.sid-hit { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 5px 10px; border-left: 3px solid var(--line); }
+.sid-hit.best { border-left-color: var(--on); }
+.sid-hit.away { opacity: .6; }
+.sid-name { font-size: 1.05rem; overflow-wrap: anywhere; }
+.sid-count { font: 700 1.15rem var(--mono); justify-self: end; white-space: nowrap; }
+.sid-hit.best .sid-name { font-size: 1.35rem; }
+.sid-hit.best .sid-count { font-size: 1.5rem; color: var(--on); }
+.sid-hit small { grid-column: 1 / -1; color: var(--faint); }
+.sid-note { margin: 0; color: var(--faint); font-size: .85rem; }
+
 /* a group of flat keys with the name on them (emotes) */
 .group.keys { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 9vh, 120px), 1fr)); gap: 8px; }
 .group.keys .sw .cap { display: none; }

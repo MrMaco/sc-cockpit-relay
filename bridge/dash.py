@@ -124,7 +124,7 @@ ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
 BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "model", "lamps", "facts",
-          "contract", "switches")
+          "contract", "scan", "switches")
 DEFAULT_SCREENS: dict[str, dict] = {
     "all": {"title": "All in one", "widths": [1.05, 0.9, 1.5],
             "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],

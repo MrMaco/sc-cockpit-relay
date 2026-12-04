@@ -66,7 +66,7 @@ class BridgeAPI:
     def __init__(self, runner, status: Callable[[], dict], cfg: dict,
                  run_cmd: Callable[[list[str]], Any] | None = None,
                  dash: "dashmod.DashHub | None" = None, layout: Callable[[], dict] | None = None,
-                 dash_dir=None, models=None, blackbox=None, module=None):
+                 dash_dir=None, models=None, blackbox=None, module=None, scan=None):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -87,6 +87,7 @@ class BridgeAPI:
         self.blackbox = blackbox            # bridge/blackbox.py: POST /blackbox saves the last minute
         # the Companion module (bridge/companion_module.py): (hub, definitions(), ModuleClients)
         self.module = module
+        self.scan = scan                    # GET /dash/scan: what a scan signature is (bridge/signatures.py)
 
     def own_origin(self, origin: str) -> bool:
         """Does this request come from the own dashboard (http://127.0.0.1:<port>)?"""
@@ -203,6 +204,8 @@ class BridgeAPI:
                 elif name == "model":
                     code, body = model_reply(api.models, self.path)
                     self._reply(code, body)
+                elif name == "scan":
+                    self._reply(200, api.scan(urlparse(self.path).query) if api.scan else {"ready": False})
                 else:
                     found = dashmod.static_file(name, api.dash_dir)
                     if found is None:

@@ -51,6 +51,8 @@ language: auto
 #   lamps     warning lamps (in a vehicle; on foot the lights sit next to the gear and the facts)
 #   facts     quantum, destination, caution, speed limiter / radiation and drugs with a light
 #   contract  the active contract
+#   scan      scan signatures: type the number your scanner shows, it says which rock and how many
+#             (values from your own game files: python -m bridge.scdata)
 #   switches  the buttons from "views" below
 screens:
   all:
@@ -86,6 +88,15 @@ screens:
     title: Buttons
     columns:
       - [switches]
+  scan:
+    title: Scanning
+    widths: [1.4, 1]
+    columns:
+      - [scan]
+      - [readouts, fuel]
+    foot:
+      - [scan]
+      - [readouts, body]
   alerts:
     title: Warnings and mission
     columns:

@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .engine import COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
+from .engine import BRIDGE_VARIABLES, COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 
 FILE_VERSION = 12
 DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"  # Companion version this was built against
@@ -33,6 +33,7 @@ GROUPS = [
         "sc_landed", "sc_gear", "sc_vtol", "sc_lights", "sc_doors_*", "sc_has_doors", "sc_coupled", "sc_gsafe",
         "sc_esp", "sc_cruise", "sc_prox", "sc_at_limit", "sc_strip_*"]),
     ("scb-quantum", "SC · quantum", ["sc_qt_*", "sc_spooled"]),
+    ("scb-scan", "SC · scan signatures (panel)", ["sc_scan_*"]),
     ("scb-weapons", "SC · weapons and countermeasures", ["sc_weapons_*", "sc_weapon_preset", "sc_wpn*",
                                                       "sc_gimbal_lock", "sc_cm_*"]),
     ("scb-foot", "SC · on foot", [
@@ -79,6 +80,8 @@ def group_of(name: str) -> tuple[str, str]:
 def describe(name: str, engine: Engine) -> str:
     if name in ENGINE_VARIABLES:
         return ENGINE_VARIABLES[name]
+    if name in BRIDGE_VARIABLES:
+        return BRIDGE_VARIABLES[name]
     if name in COMPANION_VARIABLES:
         return COMPANION_VARIABLES[name]
     entry = engine.fm.entries.get(name)

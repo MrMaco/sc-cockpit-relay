@@ -149,6 +149,8 @@ async function useLanguage() {
     setScreens(screens);
     if (layoutNow) buildSwitches(layoutNow);
     if (window.ShipModel && ShipModel.relabel) ShipModel.relabel();
+    fillScanPlaces();
+    renderScan();
     langMenu();
     schedule();
   } finally {
@@ -536,6 +538,161 @@ function applyNoData() {
   if (!none) setEmpty('#view-vehicle [data-block="shields"]', ground && !is1(V.sc_has_hull));
   setEmpty("#view-vehicle .readouts .ro", none);           // renderVehicle sets alt and vspeed again
   setHidden("[data-vnote]", !none);
+}
+
+// ------------------------------------------------------------------ scan signatures
+// Type the number your scanner shows after a ping; the bridge says what it is (GET scan, from the game's
+// own data: python -m bridge.scdata). OK also sends it to Companion (sc_scan_text for a Razer key).
+const SCAN_MAX = 7;
+const scan = { digits: "", done: false, timer: 0, answer: null, places: null, asked: "" };
+const SCAN_KINDS = ["ship", "roc", "hand", "salvage", "plant"];
+
+function scanQuery(set) {
+  const q = new URLSearchParams();
+  if (scan.digits) q.set("value", scan.digits);
+  const loc = store.get("scanLoc", "");
+  if (loc) q.set("loc", loc);
+  if (!scan.places) q.set("locations", "1");
+  if (set && !readonly) q.set("set", "1");
+  return q.toString();
+}
+
+async function scanAsk(set = false) {
+  const q = scanQuery(set);
+  scan.asked = q;
+  try {
+    const r = await fetch(`scan?${q}`);
+    const answer = await r.json();
+    if (scan.asked !== q && !set) return;        // a newer question is on its way
+    scan.answer = answer;
+    if (Array.isArray(answer.locations)) {
+      scan.places = answer.locations;
+      fillScanPlaces();
+    }
+  } catch (_err) {
+    scan.answer = null;
+  }
+  renderScan();
+}
+
+function scanKey(k) {
+  if (k === "ok") {
+    scan.done = true;
+    if (scan.digits) scanAsk(true);
+    return;
+  }
+  if (scan.done && k !== "back") scan.digits = "";     // after OK a new number starts
+  scan.done = false;
+  if (k === "back") scan.digits = scan.digits.slice(0, -1);
+  else if (/^\d$/.test(k) && scan.digits.length < SCAN_MAX && !(k === "0" && !scan.digits)) scan.digits += k;
+  renderScanValue();
+  clearTimeout(scan.timer);
+  scan.timer = setTimeout(() => scanAsk(false), 220);   // the answer follows while you type
+}
+
+function renderScanValue() {
+  const text = scan.digits ? nf0.format(Number(scan.digits)) : "—";
+  for (const el of $$("[data-scan-value]")) {
+    el.textContent = text;
+    el.classList.toggle("done", scan.done);
+  }
+}
+
+function fillScanPlaces() {
+  const a = scan.answer || {};
+  for (const sel of $$("[data-scan-loc]")) {
+    const keep = store.get("scanLoc", "");
+    sel.replaceChildren();
+    if (a.location_from_game) {
+      sel.append(new Option(t("scan.from_game", { place: a.location_name || a.location }), a.location));
+      sel.disabled = true;
+      continue;
+    }
+    sel.disabled = false;
+    sel.append(new Option(t("scan.anywhere"), ""));
+    const bySystem = new Map();
+    for (const p of scan.places || []) {
+      const key = p.system || "";
+      if (!bySystem.has(key)) bySystem.set(key, []);
+      bySystem.get(key).push(p);
+    }
+    for (const [system, list] of bySystem) {
+      const og = document.createElement("optgroup");
+      og.label = system || t("scan.other");
+      for (const p of list) og.append(new Option(p.name, p.key));
+      sel.append(og);
+    }
+    sel.value = keep;
+    if (sel.value !== keep) sel.value = "";
+  }
+}
+
+function scanName(r) {
+  if (r.kind === "ship") return r.names.join(" / ");
+  return t(`scan.kind.${r.kind}`);
+}
+
+function renderScan() {
+  const a = scan.answer;
+  for (const box of $$("[data-scan-results]")) {
+    box.replaceChildren();
+    for (const [i, r] of ((a && a.results) || []).entries()) {
+      const li = document.createElement("li");
+      li.className = "sid-hit" + (i === 0 ? " best" : "") + (a.location && !r.here ? " away" : "");
+      const name = document.createElement("b");
+      name.className = "sid-name";
+      name.textContent = scanName(r);
+      const count = document.createElement("span");
+      count.className = "sid-count";
+      count.textContent = `× ${r.count}`;
+      const info = document.createElement("small");
+      const bits = [];
+      const pct = (n) => `${n.toLocaleString(I18N.lang)}%`;
+      if (r.kind === "ship") {
+        bits.push(t("scan.kind.ship"));
+        if (r.rarity) bits.push(r.rarity);
+        if (a.location && r.here) bits.push(t("scan.here", { p: r.chance.toLocaleString(I18N.lang) }));
+      } else if (r.shares && r.shares.length) {
+        bits.push(r.names.map((n, j) => `${n} ${pct(r.shares[j])}`).join(", "));   // which gem, how often here
+      } else bits.push(r.names.join(", "));
+      if (a.location && !r.here) bits.push(t("scan.not_here", { place: a.location_name }));
+      if (!r.cluster_fits) bits.push(t("scan.odd_cluster"));
+      info.textContent = bits.join(" · ");
+      li.append(name, count, info);
+      box.append(li);
+    }
+  }
+  let note;
+  if (a && a.ready === false) note = t("scan.notready");
+  else if (a && a.value && !(a.results || []).length) note = t("scan.none", { value: nf0.format(a.value) });
+  else if (a && a.value) note = a.build ? t("scan.source", { build: a.build }) : "";
+  else note = t("scan.hint");
+  for (const el of $$("[data-scan-note]")) el.textContent = note;
+}
+
+for (const pad of $$(".sid-pad")) {
+  pad.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-k]");
+    if (b) scanKey(b.dataset.k);
+  });
+}
+for (const sel of $$("[data-scan-loc]")) {
+  sel.addEventListener("change", () => {
+    store.set("scanLoc", sel.value);
+    for (const other of $$("[data-scan-loc]")) if (other !== sel) other.value = sel.value;
+    scanAsk(false);
+  });
+}
+// a keyboard types into the scan block once you click it (elsewhere the digits pick a screen)
+for (const block of $$(".scanid")) {
+  block.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = /^\d$/.test(e.key) ? e.key : e.key === "Backspace" ? "back" : e.key === "Enter" ? "ok" : "";
+    if (!k) return;
+    e.preventDefault();
+    e.stopPropagation();
+    scanKey(k);
+  });
 }
 
 // ------------------------------------------------------------------ 5.0 and later only
@@ -1491,5 +1648,6 @@ I18N.use(langWanted()).finally(() => {
   setCycle(cycleSeconds());
   whoami();
   connect();
+  scanAsk(false);          // the places to choose from, and whether the signatures are there
   schedule();
 });

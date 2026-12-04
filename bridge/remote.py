@@ -397,7 +397,7 @@ def panel_actions(layout: dict) -> set[str]:
 # ------------------------------------------------------------------ the listener
 class RemoteServer:
     def __init__(self, cfg: dict, hub, layout: Callable[[], dict], runner, store: RemoteStore,
-                 models=None, dash_dir: Path | None = None):
+                 models=None, dash_dir: Path | None = None, scan: Callable[[str], dict] | None = None):
         r = cfg["remote"]
         self.host = str(r.get("host") or "0.0.0.0")
         self.port = int(r.get("port") or 8768)
@@ -407,6 +407,7 @@ class RemoteServer:
         self.runner = runner
         self.store = store
         self.models = models
+        self.scan = scan
         self.dash_dir = dash_dir or dashmod.DASH_DIR
         self.hz = float((cfg.get("dash") or {}).get("max_hz", 10))
         self.server: ThreadingHTTPServer | None = None
@@ -516,6 +517,8 @@ class RemoteServer:
 
                     code, body = model_reply(remote.models, self.path)
                     return self._json(code, body)
+                if name == "scan":
+                    return self._json(200, remote.scan(urlparse(self.path).query) if remote.scan else {"ready": False})
                 return self._file(name)
 
             def _starter(self, system: str) -> None:

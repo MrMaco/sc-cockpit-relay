@@ -171,7 +171,7 @@ def test_layout_vehicle_view_adapts(cfg):
 def test_screens_from_dashboard_yaml(cfg):
     layout = dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))
     screens = {s["id"]: s for s in layout["screens"]}
-    assert list(screens) == ["all", "instruments", "ship", "buttons", "alerts", "model"]
+    assert list(screens) == ["all", "instruments", "ship", "buttons", "scan", "alerts", "model"]
     assert screens["buttons"]["columns"] == [["switches"]]
     assert screens["all"]["widths"] == [1.05, 0.9, 1.5]
     assert screens["model"]["foot"] == [["gear"], ["readouts", "body", "facts"]]
@@ -334,3 +334,23 @@ def test_dash_off_gives_404(cfg):
 def test_config_has_dash_defaults():
     d = config.DEFAULTS["dash"]
     assert d["enabled"] is True and d["layout"] == "dashboard.yaml" and d["max_hz"] > 0
+
+
+def test_scan_route(cfg):
+    cfg["api"]["port"] = 0
+    runner, _, _ = make_runner()
+    asked = []
+    a = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []},
+                  scan=lambda q: asked.append(q) or {"ready": True, "value": 17080})
+    a.start()
+    try:
+        status, _, body = request(a, "GET", "/dash/scan?value=17080&loc=Stanton2b")
+        assert status == 200 and b'"value": 17080' in body and asked == ["value=17080&loc=Stanton2b"]
+    finally:
+        a.stop()
+    b = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []})
+    b.start()
+    try:
+        assert b'"ready": false' in request(b, "GET", "/dash/scan?value=1")[2]
+    finally:
+        b.stop()

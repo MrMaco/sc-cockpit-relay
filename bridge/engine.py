@@ -109,6 +109,14 @@ ENGINE_VARIABLES = {
     **WEAPON_DESCRIPTIONS,
 }
 
+# Variables the bridge sets itself, outside the frames (the panel's scan block: bridge/signatures.py).
+BRIDGE_VARIABLES = {
+    "sc_scan_value": "number · the last scan signature looked up on the panel (scan block)",
+    "sc_scan_text": "text · what it probably is, short: IRON ×4, ROC ×3 (? = nothing fits)",
+    "sc_scan_count": "number · how many rocks or panels that signature is",
+    "sc_scan_kind": "ship/roc/hand/salvage/plant · the kind of the best match",
+}
+
 # Mapper output the engine replaces or only uses internally.
 INTERNAL = {"sc_in_turret_block", "sc_master_mode_game", "sc_op_mode_game"}
 
@@ -554,4 +562,4 @@ class Engine:
     def variable_names(self) -> list[str]:
         """All variables the bridge can set (for --list-variables and tests)."""
         names = {k for k in self.fm.map({}) if k not in INTERNAL}
-        return sorted(names | set(ENGINE_VARIABLES))
+        return sorted(names | set(ENGINE_VARIABLES) | set(BRIDGE_VARIABLES))

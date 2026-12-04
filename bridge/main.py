@@ -247,6 +247,10 @@ class App:
 
             self.runner.refocus = for_desktop(config.resolve("cache/focus-game.js"))
         self.dash = DashHub() if cfg["dash"]["enabled"] else None
+        from .signatures import Signatures
+
+        # scan signatures from the game files (python -m bridge.scdata): the panel's scan block
+        self.signatures = Signatures(config.resolve(config.per_channel("cache/sc", cfg["channel"])) / "signatures.json")
         self.game_actions = None
         if not (self.replay or self.demo):
             from .gameactions import GameActions
@@ -274,13 +278,15 @@ class App:
                                      config.resolve("cache/models"))
             self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
                                  models=self.models, blackbox=self.blackbox,
-                                 module=(self.module_hub, lambda: self.module_defs, self.module_clients))
+                                 module=(self.module_hub, lambda: self.module_defs, self.module_clients),
+                                 scan=self.scan_lookup)
         self.remote = None
         if self.api and self.dash is not None and cfg["remote"]["enabled"]:
             from .remote import RemoteServer, RemoteStore
 
             self.remote = RemoteServer(cfg, self.dash, self.dash_layout, self.runner,
-                                       RemoteStore(config.resolve("cache/remote.json")), models=self.models)
+                                       RemoteStore(config.resolve("cache/remote.json")), models=self.models,
+                                       scan=self.scan_lookup)
         self.sticks = None
         if not (self.replay or self.demo):
             from . import stickwatch
@@ -366,6 +372,22 @@ class App:
             self._to_dash({"sc_connected": 1 if up else 0})
         if self.game_actions is not None:
             self.game_actions.on_link(up)
+
+    def scan_lookup(self, query: str) -> dict:
+        """GET /dash/scan: what a scan signature is; with set=1 the answer also goes to Companion."""
+        from urllib.parse import parse_qs
+
+        from .signatures import reply
+
+        with self.lock:
+            last = dict(self.engine.last)
+            last.setdefault("sc_op_mode", self.engine.inputs.get("sc_op_mode"))
+        answer, values = reply(self.signatures, parse_qs(query), last)
+        if values:
+            log.info("Scan %s: %s", values["sc_scan_value"], values["sc_scan_text"])
+            self.companion.update(values)
+            self._to_dash(values)
+        return answer
 
     def _to_dash(self, values: dict, once: bool = False) -> None:
         if self.dash is not None and values:

@@ -304,8 +304,32 @@ turns them off.
 
 `python -m bridge.scdata` takes the default key profile and the English texts from `Data.p4k`
 (read-only, the game may be running) and puts them in `cache/sc/`: `defaultProfile.xml`,
-`global.ini` and `actions.tsv` (per action the English name and the default keys). Run it again
-after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`. Needs Python 3.14
+`global.ini` and `actions.tsv` (per action the English name and the default keys), and from the game
+database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock and salvage piece and
+where they spawn (see *Scan signatures*). Run it again after a patch.
+
+## Scan signatures
+
+After a ping your scanner shows a number per contact, the resource signature. Every kind of rock has
+its own number and a group of rocks shows it that many times: 17,080 is 4 × 4,270, four iron rocks.
+The game does not send that number in its telemetry, so you type it on the panel: the block **scan**
+(the screen *Scanning*, or add `scan` to a screen of your own) has a number pad, and the answer comes
+while you type: the rock, how many, and its rarity. OK also sends it to Companion as `sc_scan_text`
+(`IRON ×4`), `sc_scan_count`, `sc_scan_kind` and `sc_scan_value`, for a key on the Razer. With the
+panel's keyboard: click the number first, then type, Backspace and Enter.
+
+- **Where you are:** pick the moon or belt under *Place* and what spawns there goes first, with its
+  share (Daymar: 34.7 % of the ship rocks are quartz). From 5.0 the game says where you are and the
+  bridge picks it by itself.
+- **What you are doing:** when two kinds fit, the one that fits goes first: on foot gems by hand, in
+  a ground vehicle the ROC gems, in a ship ship mining (salvage first in the salvage mode).
+- **ROC and hand gems** all share one number (4,000 and 3,000), so the number gives the count; at a
+  place you chose the list shows which gems spawn there and how often. A salvage panel is 2,000.
+- **Group size:** ship rocks come in groups of a known size; a count outside it is marked
+  *unusual group size* (12,680 = 4 × quantainium, which comes in groups of 1 or 2).
+- The numbers come from your own game files (`bridge/datacore.py` reads the game database,
+  `bridge/signatures.py` makes `cache/sc/signatures.json`), so after a patch they are right once you
+  have run `python -m bridge.scdata` again. Searching the archive: `python -m bridge.scdata --list <pattern>`. Needs Python 3.14
 (zstd built in) or the `zstandard` package.
 
 ## Set up Companion
@@ -476,11 +500,12 @@ defined under `screens:` in `dashboard.yaml`:
 | Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
 | Components and weapons | the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
+| Scanning | the scan block (type a scan signature, see what rock it is) next to the gauges and fuel |
 | Warnings and mission | the contract, quantum and caution, and the lamps |
 | Ship model | a wireframe of the vehicle with its shield faces, next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`, `arms`,
-`systems`, `power`, `model`, `lamps`, `facts`, `contract` and `switches` (the list is in `dashboard.yaml`).
+`systems`, `power`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the list is in `dashboard.yaml`).
 `shields` draws the four shield faces around the ship with the hull in its middle; until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of
 pips, one per system: lit when it has power, dark when not, amber or red for a caution or fault. The
@@ -915,7 +940,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |

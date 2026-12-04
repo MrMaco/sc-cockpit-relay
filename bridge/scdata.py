@@ -8,6 +8,8 @@ What it makes (in cache/sc/, not in git):
   defaultProfile.xml   all actions with their default bindings (converted from binary CryXmlB)
   global.ini           English texts (labels of the actions)
   actions.tsv          per action: actionmap, name, English name, keyboard, joystick, mouse
+  signatures.json      scan signatures of rocks and salvage, and where they spawn
+                       (from the game database Data/Game2.dcb: bridge/datacore.py, bridge/signatures.py)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -28,6 +30,7 @@ from . import config
 
 PROFILE_SUFFIX = "libs/config/defaultprofile.xml"
 INI_SUFFIX = "localization/english/global.ini"
+DATACORE_SUFFIX = "data/game2.dcb"
 DEVICES = ("keyboard", "mouse", "joystick", "gamepad")
 
 
@@ -329,7 +332,24 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 
 
 # ---------------------------------------------------------------- opdrachtregel
-def extract(p4k_path: Path, out_dir: Path) -> list[ActionInfo]:
+def extract_signatures(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> str:
+    """signatures.json from the game database; a line for the summary (never stops the rest)."""
+    from . import datacore, signatures
+
+    entry = pak.find(DATACORE_SUFFIX)
+    if entry is None:
+        return "signatures: Data/Game2.dcb not found"
+    try:
+        dc = datacore.DataCore(pak.read(entry))
+        data = signatures.extract(dc, labels, build)
+    except (datacore.DataCoreError, ScDataError, KeyError, ValueError, IndexError) as err:
+        return f"signatures: the game database could not be read ({err})"
+    signatures.write(data, out_dir)
+    return (f"{len(data['deposits'])} scan signatures at {len(data['locations'])} places "
+            f"→ {out_dir / signatures.FILE}")
+
+
+def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> list[ActionInfo]:
     out_dir.mkdir(parents=True, exist_ok=True)
     with P4K(p4k_path) as pak:
         prof_entry = pak.find(PROFILE_SUFFIX)
@@ -339,6 +359,11 @@ def extract(p4k_path: Path, out_dir: Path) -> list[ActionInfo]:
         profile = cryxml_to_element(pak.read(prof_entry))
         ini_entry = pak.find(INI_SUFFIX)
         ini_text = pak.read(ini_entry).decode("utf-8-sig", "replace") if ini_entry else ""
+        if notes is not None:
+            from .gamefiles import build_version
+
+            notes.append(extract_signatures(pak, parse_ini(ini_text), out_dir,
+                                            build_version(p4k_path.parent) or ""))
     tree = ET.ElementTree(profile)
     ET.indent(tree, space=" ")
     tree.write(out_dir / "defaultProfile.xml", encoding="utf-8", xml_declaration=True)
@@ -373,13 +398,16 @@ def main(argv=None) -> int:
                 print(f"{len(hits)} matches (of {len(pak.entries)} files).")
             return 0
         out = config.resolve(args.out or config.per_channel("cache/sc", cfg["channel"]))
-        rows = extract(p4k, out)
+        notes: list[str] = []
+        rows = extract(p4k, out, notes)
     except ScDataError as err:
         print(f"Error: {err}")
         return 2
     maps = len({r.actionmap for r in rows})
     kb = sum(1 for r in rows if r.defaults["keyboard"])
     print(f"{len(rows)} actions in {maps} actionmaps ({kb} with a default key) → {out}")
+    for note in notes:
+        print(note)
     return 0
 
 
