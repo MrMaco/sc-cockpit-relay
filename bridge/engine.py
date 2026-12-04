@@ -40,6 +40,8 @@ GROUND_TYPES = ("ground", "gravlev", "boat")
 # Boarding gives a second or two without vehicle data, also in a vehicle that sends it (a Dragonfly: 2 s).
 # Only after this long without it does the bridge take it that the game sends none for this vehicle.
 NO_DATA_AFTER_S = 3.0
+# A seat outside the list without data this long is worth a line in the log (a Pitbull took 6 s to send its data).
+UNKNOWN_SEAT_S = 20.0
 
 OP_MODE_PAGES = {"missile": "missile", "salvage": "salvage", "mining": "mining", "refuel": "refuel", "scan": "scan"}
 
@@ -276,7 +278,7 @@ class Engine:
             kind = self.ships.ground_type(str(v.get("sc_ship") or "")) or self.ships.ground_type(seat)
             if kind:
                 v["sc_vehicle_type"] = kind
-        elif no_data and now - self._bare_seat[1] >= 5.0:
+        elif no_data and now - self._bare_seat[1] >= UNKNOWN_SEAT_S:
             self._note_unknown_seat(seat)
         v["sc_no_vehicle_data"] = int(no_data)
         aboard = in_vehicle or bool(seat_class)    # in a vehicle, with or without its data
