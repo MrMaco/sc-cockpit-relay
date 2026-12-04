@@ -52,8 +52,9 @@ GROUND_VEHICLES = {
     "boat": [],
 }
 VEHICLE_KINDS = ("ground", "gravlev", "boat")
-# where the vehicle's class ends in a seat name: GRIN_ROC_DS | _Turret_Mining_930600597383
-SEAT_WORDS = ("seat", "turret", "dashboard", "driver", "pilot", "copilot", "gunner", "passenger",
+# where the vehicle's class ends in a seat name: GRIN_ROC_DS | _Turret_Mining_930600597383,
+# GRIN_MDC | _SCItem_SeatDashboard_Pilot_935425038141
+SEAT_WORDS = ("scitem", "seat", "turret", "dashboard", "driver", "pilot", "copilot", "gunner", "passenger",
               "bench", "cockpit", "operator", "bed")
 
 

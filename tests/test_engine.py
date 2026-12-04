@@ -205,6 +205,8 @@ def test_ground_vehicle_from_the_seat_name():
     assert ships.vehicle_from_seat("RSI_Ursa_Rover_Seat_Driver") == "RSI_Ursa_Rover"
     assert ships.vehicle_from_seat("ORIG_X1_Velocity_Seat_77") == "ORIG_X1"   # only X1 is in global.ini
     assert ships.vehicle_from_seat("KRIG_Newbuggy_Seat_Driver_123") == "KRIG_Newbuggy"
+    assert ships.vehicle_from_seat("GRIN_MDC_SCItem_SeatDashboard_Pilot_935425038141") == "GRIN_MDC"
+    assert ships.vehicle_from_seat("DRAK_Dragonfly_SCItem_Seat_Pilot_Pink_969602882969") == "DRAK_Dragonfly"
     assert ships.label("GRIN_ROC_DS") == "Greycat ROC-DS"
 
     own = Ships({"ground_vehicles": {"ground": ["KRIG_*"], "boat": ["*_Boat*"]}})
@@ -217,7 +219,7 @@ def test_ground_vehicle_with_vehicle_data_but_no_type(full_engine):
     f = ship_frame(class_name="TMBL_Cyclone")
     f["vehicle"]["state"].pop("type", None)
     out, _, _ = run(full_engine, [f] * 2)
-    assert out["sc_vehicle_type"] == "ground" and out["sc_ground"] == 1 and out["sc_vehicle_data"] == 1
+    assert out["sc_vehicle_type"] == "ground" and out["sc_ground"] == 1 and out["sc_no_vehicle_data"] == 0
     f = ship_frame(class_name="TMBL_Cyclone")                               # type SPACESHIP
     out, _, _ = run(full_engine, [f] * 2, start=50)
     assert out["sc_ground"] == 0                                             # what the game says counts

@@ -369,7 +369,7 @@ after a patch. Searching the archive: `python -m bridge.scdata --list <pattern>`
   boat), but Star Citizen 4.x sends no vehicle data at all for ground vehicles: no name, type, speed or
   fuel, only the seat you sit in (a ROC-DS: `GRIN_ROC_DS_Turret_Mining_…`). The bridge therefore knows
   them by the start of that seat name, from the list `ground_vehicles` in `ships.yaml` (ROC, Cyclone,
-  Ursa, Mule, CSV-SM, Nox, Dragonfly and the rest; `sc_vehicle_data` = 0 then). A vehicle type the
+  Ursa, Mule, CSV-SM, Nox, Dragonfly and the rest; `sc_no_vehicle_data` = 1 then). A vehicle type the
   game does send always counts. A vehicle missing from the list? The bridge log says
   `Seated in <name>, but the game sends no vehicle data`: add that name with a `*` behind it.
   In a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1) the Razer goes to the GROUND
@@ -417,8 +417,10 @@ the bridge runs. Without the game you can look at it with `python -m bridge --de
   - in a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1): speed in km/h and m/s, hull
     (from 5.0), fuel, boost and weapons; the parts that only fit a ship (altitude, G-force, quantum,
     countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear. As long as
-    the game sends no data for the vehicle (Star Citizen 4.x), every block that would only show dashes
-    steps aside, the readouts say so, and the buttons get the room.
+    the game sends no data for the vehicle (Star Citizen 4.x: wheeled ground vehicles such as the ROC
+    and the MDC; gravlev bikes such as the Dragonfly do send it), every block that would only show
+    dashes steps aside, the readouts say so, and the buttons get the room. Shields and hull only
+    show in a ground vehicle once the game sends the hull (5.0).
   On a wide screen (wider than 1100 px) the Vehicle view fills the screen height: every column is as
   tall as the screen and scrolls by itself when it holds more (a shadow along the bottom edge then
   shows there is more). The gauges take what their column has left, so the digits grow, and the

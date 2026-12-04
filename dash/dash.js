@@ -525,12 +525,15 @@ function applyOnly() {
   for (const el of $$("[data-only]")) el.hidden = el.dataset.only === "ground" ? !ground : ground;
 }
 
-// Star Citizen 4.x sends no data for ground vehicles, only the seat (sc_vehicle_data 0): the blocks that
+// Star Citizen 4.x sends no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data): the blocks that
 // would only show dashes step aside, and the readouts say why. The buttons stay.
 const NEEDS_DATA = ["shields", "fuel", "arms", "power", "systems", "model", "lamps", "facts"];
 function applyNoData() {
-  const none = is1(V.sc_seated) && is1(V.sc_ground) && String(V.sc_vehicle_data) === "0";
+  const ground = is1(V.sc_seated) && is1(V.sc_ground);
+  const none = ground && is1(V.sc_no_vehicle_data);
   for (const name of NEEDS_DATA) setEmpty(`#view-vehicle [data-block="${name}"]`, none);
+  // a ground vehicle or a gravlev bike has no shields: the block stays for its hull (from 5.0)
+  if (!none) setEmpty('#view-vehicle [data-block="shields"]', ground && !is1(V.sc_has_hull));
   setEmpty("#view-vehicle .readouts .ro", none);           // renderVehicle sets alt and vspeed again
   setHidden("[data-vnote]", !none);
 }

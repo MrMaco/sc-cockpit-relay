@@ -23,7 +23,7 @@ DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"  # Companion version this was bu
 GROUPS = [
     ("scb-status", "SC · status and page", [
         "sc_connected", "sc_page", "sc_booting", "sc_seated", "sc_on_foot", "sc_in_turret", "sc_role",
-        "sc_seat_name", "sc_ship", "sc_vehicle_type", "sc_vehicle_data", "sc_can_*", "sc_module*", "sc_master_mode"]),
+        "sc_seat_name", "sc_ship", "sc_vehicle_type", "sc_no_vehicle_data", "sc_can_*", "sc_module*", "sc_master_mode"]),
     ("scb-systems", "SC · systems and warnings", [
         "sc_pwr_*", "sc_sys_*", "sc_caution_*", "sc_hit", "sc_hull_state", "sc_missile_warn", "sc_lamp_*",
         "sc_qdrv_lamp"]),
