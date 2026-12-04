@@ -186,3 +186,38 @@ views:
           - {action: landing_atc, label: "Request landing", only: ship}
           - {action: exit, label: "Exit seat"}
           - {action: eject, label: "EJECT", confirm: true, only: ship}
+
+# Tablet screens: simple pages for old tablets and phones that cannot run the panel above, such as
+# an iPad 2 (iOS 9) or a tablet with Android 4. They open by themselves on such a device; on any
+# other device: /dash/lite.html. Each screen is a list of rows from top to bottom:
+#   readouts: [names]   big numbers: speed kmh vspeed alt g shields hull h2 qt boost decoy noise mode
+#                       (in a vehicle) and health o2 temp heart hunger thirst (on foot)
+#   group: view/title   one group of buttons from "views" above, e.g. vehicle/Flight
+#   view: <id>          every group of a view
+#   buttons: [...]      buttons of your own, written as in views (title: and style: keys work too)
+# Any row can have a title: of its own. Without this section the bridge uses these four.
+tablets:
+  flight:
+    title: Flight
+    rows:
+      - readouts: [speed, g, shields, hull, h2, qt]
+      - group: vehicle/Flight
+      - group: vehicle/Quantum
+  ship:
+    title: Ship
+    rows:
+      - readouts: [mode, shields, hull, decoy, noise]
+      - group: vehicle/Power
+      - group: vehicle/Lights and doors
+      - group: vehicle/Defense
+      - group: vehicle/Leave
+  foot:
+    title: On foot
+    rows:
+      - readouts: [health, o2, temp, heart, hunger, thirst]
+      - group: foot/Suit
+      - group: foot/mobiGlas
+  emotes:
+    title: Emotes
+    rows:
+      - group: foot/Emotes

@@ -528,11 +528,3 @@ html[data-tv] { font-size: 20px; }
 [data-tv][data-idle], [data-tv][data-idle] * { cursor: none !important; }
 [data-tv] .blk-head { font-size: .85rem; }
 
-/* compat.js: a browser that cannot run the panel */
-.tooold { max-width: 44rem; margin: 10vh auto; padding: 0 24px; }
-.tooold h1 { font-size: 1.8rem; color: var(--caution); }
-.tooold p { font-size: 1.2rem; line-height: 1.5; }
-.tooold small { color: var(--faint); word-break: break-all; }
-[data-tv] .tooold { max-width: 70vw; }
-[data-tv] .tooold h1 { font-size: 2.4rem; }
-[data-tv] .tooold p { font-size: 1.5rem; }

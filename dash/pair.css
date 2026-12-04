@@ -57,3 +57,9 @@ body.pairing { display: block; min-height: 100%; }
 [data-tv] .pair .lead, [data-tv] .pair .msg { font-size: 1.5rem; }
 [data-tv] .ask .code { font-size: 9rem; padding: 3vh 10px; }
 [data-tv] .bycode summary { font-size: 1.2rem; }
+
+/* no grid (iOS 9 on an iPad 2, Android 4): the blocks under each other, with room between them */
+@supports not (display: grid) {
+  .pair { max-width: 36rem; margin: 0 auto; }
+  .pair > * + *, .ask > * + *, .bycode form > * + * { margin-top: 14px; }
+}

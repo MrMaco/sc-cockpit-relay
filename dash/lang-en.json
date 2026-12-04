@@ -468,5 +468,10 @@
   "kb.wheel_up": "Wheel up",
   "kb.wheel_down": "Wheel down",
   "tray.keybinds": "Keybinds…",
-  "tray.asking": "{name} asks to show the cockpit panel (code {code}). Click to answer in the settings."
+  "tray.asking": "{name} asks to show the cockpit panel (code {code}). Click to answer in the settings.",
+  "lite.mode": "Mode",
+  "tablet.flight": "Flight",
+  "tablet.ship": "Ship",
+  "tablet.foot": "On foot",
+  "tablet.emotes": "Emotes"
 }

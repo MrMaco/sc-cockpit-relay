@@ -468,5 +468,10 @@
   "kb.wheel_up": "Wiel omhoog",
   "kb.wheel_down": "Wiel omlaag",
   "tray.keybinds": "Toetsen…",
-  "tray.asking": "{name} vraagt om het cockpitpaneel te tonen (code {code}). Klik om te antwoorden in de instellingen."
+  "tray.asking": "{name} vraagt om het cockpitpaneel te tonen (code {code}). Klik om te antwoorden in de instellingen.",
+  "lite.mode": "Modus",
+  "tablet.flight": "Vliegen",
+  "tablet.ship": "Schip",
+  "tablet.foot": "Te voet",
+  "tablet.emotes": "Emotes"
 }

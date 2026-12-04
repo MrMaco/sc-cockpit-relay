@@ -1,0 +1,97 @@
+/* Tablet screens (lite.html): the overhead panel's colours, built for old browsers (iOS 9 Safari,
+   Android 4 WebView): flexbox with -webkit- names, margins instead of gap, no grid, no custom
+   properties, no clamp(), no web fonts, no blur or animation on large areas (an iPad 2 has 512 MB). */
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100%; background: #1f2427; color: #dde3e6;
+  font: 16px/1.25 "Helvetica Neue", Roboto, "Noto Sans", "DejaVu Sans", Arial, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0); touch-action: manipulation;
+}
+[hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- top bar */
+.top {
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  padding: 8px 10px; background: #15191b; border-bottom: 1px solid #000;
+}
+.tabs { -webkit-flex: 1 1 auto; flex: 1 1 auto; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.tab {
+  margin: 0 8px 0 0; padding: 0 16px; height: 44px; border: 1px solid #000; border-radius: 4px;
+  background: #2c3338; color: #8d989e; font: 700 15px/44px "Helvetica Neue", Roboto, Arial, sans-serif;
+  letter-spacing: .04em; -webkit-appearance: none; appearance: none;
+}
+.tab.on { background: #191d20; color: #dde3e6; box-shadow: inset 0 -3px 0 #4fdc8a; }
+.badge {
+  margin-left: 10px; padding: 4px 8px; border: 1px solid #6f7a80; border-radius: 3px;
+  color: #8d989e; font-size: 13px; white-space: nowrap;
+}
+.link { margin-left: 12px; color: #8d989e; font-size: 13px; white-space: nowrap; }
+.link i {
+  display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 5px;
+  background: #ff4b3e; vertical-align: -1px;
+}
+.link[data-state="game"] i { background: #ffb21f; }
+.link[data-state="live"] i { background: #4fdc8a; }
+
+/* ---------------------------------------------------------------- rows */
+main { padding: 4px 10px 70px; }
+body.stale main { opacity: .55; }
+.row { margin-top: 12px; }
+.row h2 {
+  margin: 0 0 6px; color: #8d989e; font-size: 13px; font-weight: 700; letter-spacing: .08em;
+}
+.tiles, .btns { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: -4px; }
+
+/* readouts: a number with its unit, or a bar */
+.tile {
+  -webkit-flex: 0 0 auto; flex: 0 0 auto; width: 150px; margin: 4px; padding: 8px 12px 10px; box-sizing: border-box;
+  background: #191d20; border: 1px solid #000; border-radius: 5px; box-shadow: inset 0 2px 0 #2f363b;
+}
+.tile .lbl { display: block; color: #8d989e; font-size: 13px; letter-spacing: .04em; }
+.tile b { font-size: 34px; font-weight: 600; color: #dde3e6; }
+.tile small { margin-left: 4px; color: #8d989e; font-size: 15px; }
+.tile .bar { display: block; height: 8px; margin-top: 6px; background: #0d0f11; border-radius: 4px; overflow: hidden; }
+.tile .bar i { display: block; height: 100%; width: 0; background: #4fdc8a; }
+.tile.caution b { color: #ffb21f; }
+.tile.caution .bar i { background: #ffb21f; }
+.tile.warning b { color: #ff4b3e; }
+.tile.warning .bar i { background: #ff4b3e; }
+.tile.empty b { color: #4a5357; }
+
+/* buttons: the label on a key cap, with the lamp window under it */
+.btn {
+  -webkit-flex: 0 0 auto; flex: 0 0 auto; width: 150px; margin: 5px; height: 84px; padding: 8px 8px 10px; box-sizing: border-box;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: stretch; align-items: stretch;
+  background: #2c3338; border: 1px solid #000; border-radius: 6px; color: #dde3e6;
+  box-shadow: inset 0 2px 0 #3a4247, inset 0 -3px 0 #0d0f11;
+  font: 700 15px/1.15 "Helvetica Neue", Roboto, Arial, sans-serif; letter-spacing: .04em; text-align: center;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.btn .win {
+  display: block; height: 20px; border-radius: 3px; background: #191d20;
+  font: 700 12px/20px "Menlo", "Courier New", monospace; letter-spacing: .1em; color: transparent;
+}
+.btn.lit .win { color: #4fdc8a; background: #1d3527; box-shadow: 0 0 10px rgba(79, 220, 138, .35); }
+.btn.armed .win { color: #1d1400; background: #ffb21f; }
+.btn.failed .win { color: #fff; background: #ff4b3e; }
+.btn.down { background: #3b4449; box-shadow: inset 0 1px 0 #3a4247; -webkit-transform: translateY(2px); transform: translateY(2px); }
+.btn.danger { border-color: #591a16; box-shadow: inset 0 0 0 2px #38110e, inset 0 -3px 0 #0d0f11; }
+.btn.off, .btn.ro { opacity: .45; }
+.keys .btn { height: 56px; font-size: 14px; }
+.keys .btn .win { display: none; }
+
+.toast {
+  position: fixed; left: 10px; right: 10px; bottom: 12px; margin: 0; padding: 12px 16px;
+  background: #15191b; border: 1px solid #6f7a80; border-radius: 4px; color: #dde3e6;
+  text-align: center; opacity: 0; -webkit-transition: opacity .2s; transition: opacity .2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+.toast.bad { border-color: #ff4b3e; }
+
+/* a phone upright: smaller numbers (lite.js puts as many in a row as fit) */
+@media (max-width: 500px) {
+  .tile b { font-size: 28px; }
+}

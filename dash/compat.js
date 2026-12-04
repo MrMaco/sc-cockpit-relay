@@ -6,7 +6,9 @@
 //     data-tv      a TV: bigger letters, remote-control keys, the pointer hides (?tv=1 / ?tv=0 to force)
 //     data-old     no :is() (before Chromium 88): the panel keeps its own look, the themes stay off
 //     data-nogap   no gap in flexbox (before Chromium 84): margins instead
-// - too old (no fetch, EventSource or ES2017 basics), or the panel did not start: a plain message.
+// - too old for the panel (no fetch, EventSource or ES2017 basics), or the panel did not start: on to
+//   the tablet screens (lite.html, plain ES5, see lite.js), which run on an iPad 2 (iOS 9) or Android 4.
+//   The pairing page (data-page="pair") is plain ES5 itself and just goes on.
 //
 // The panel needs about Chromium 69 or newer: Samsung TVs from 2020, LG TVs from 2020 (webOS 5),
 // Android TV and Fire TV with a current browser, and any current computer, tablet or phone.
@@ -64,35 +66,14 @@
   var ok = !!(window.fetch && window.EventSource && window.Promise && Object.entries && Object.assign &&
               String.prototype.padStart && window.Intl && Array.prototype.includes);
   window.SC_TOO_OLD = !ok;
+  var page = html.getAttribute("data-page") || "panel";
+  if (page !== "panel") return;
 
-  function tooOld(failed) {             // failed: the browser is new enough, but the panel did not run
-    if (failed && window.SC_STARTED) return;
-    var box = document.createElement("main");
-    box.className = "tooold";
-    var h = document.createElement("h1");
-    h.textContent = failed ? "The cockpit panel could not start in this browser"
-      : "This browser is too old for the cockpit panel";
-    var p = document.createElement("p");
-    p.textContent = "The panel needs a browser from about 2020 or newer (Chromium 69 or later). On a TV " +
-      "that is a 2020 model or newer. Otherwise: a streaming stick with a current browser (Fire TV, " +
-      "Google TV), a small computer such as a Raspberry Pi, or the TV as a monitor of a computer.";
-    var small = document.createElement("small");
-    small.textContent = navigator.userAgent || "";
-    box.appendChild(h);
-    box.appendChild(p);
-    box.appendChild(small);
-    document.body.innerHTML = "";
-    document.body.className = "pairing";
-    document.body.appendChild(box);
-  }
+  function lite() { location.replace("lite.html" + location.search); }
 
-  if (!ok) {
-    if (document.body) tooOld(false);
-    else document.addEventListener("DOMContentLoaded", function () { tooOld(false); });
-    return;
-  }
-  // the rest did not run (a syntax this browser does not know): say so after a while
+  if (!ok) return lite();
+  // the rest did not run (a syntax this browser does not know): the tablet screens after a while
   window.addEventListener("load", function () {
-    setTimeout(function () { tooOld(true); }, 6000);
+    setTimeout(function () { if (!window.SC_STARTED) lite(); }, 6000);
   });
 })();

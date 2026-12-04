@@ -11,6 +11,7 @@ GET  /dash/                   the own dashboard (dash/ folder, see bridge/dash.p
 GET  /dash/stream             live values for the dashboard (Server-Sent Events)
 GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
 GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/remote.py)
+GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
 
 A web page in your browser must not send keys to the game: requests with an
 Origin header are refused, except from the own dashboard (same origin), and so is a
@@ -194,6 +195,8 @@ class BridgeAPI:
                     self._reply(200, api.layout() if api.layout else {"views": []})
                 elif name == "whoami":
                     self._reply(200, {"name": "this PC", "kind": "local", "buttons": True})
+                elif name == "state":                    # for a page without EventSource (dash/lite.js)
+                    self._reply(200, dashmod.state_reply(api.dash, urlparse(self.path).query))
                 elif name == "model":
                     code, body = model_reply(api.models, self.path)
                     self._reply(code, body)

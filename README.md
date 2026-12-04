@@ -663,9 +663,25 @@ the remote: left and right (or channel up and down) change the screen, 1–9 pic
 between on foot, vehicle and automatic, up and down scroll, the red button turns cycling on or off.
 The pointer hides while it is not moved. `?tv=1` or `?tv=0` in the address forces it on or off. The
 panel needs a browser of about 2020 or newer (Chromium 69): Samsung and LG TVs from 2020 on. An older
-TV says so; use a streaming stick with a current browser or a small computer instead. On older TV
-browsers the themes stay off and the panel keeps its own look. Turn off the TV's automatic standby if
-it should stay on.
+TV gets the tablet screens below instead. On older TV browsers the themes stay off and the panel keeps
+its own look. Turn off the TV's automatic standby if it should stay on.
+
+**An old tablet or phone** (an iPad 2 on iOS 9, a tablet with Android 4): its browser cannot run the
+panel, so after pairing it gets the **tablet screens**: big numbers and big buttons with their lamps,
+nothing heavy, in plain ES5 for Safari 9 (`dash/lite.html`, `lite.js`, `lite.css`). That happens by
+itself; any other device opens them at `/dash/lite.html`. They live in `dashboard.yaml` under
+`tablets:`: four to start with (Flight, Ship, On foot, Emotes), each a list of rows of readouts
+(`speed`, `shields`, `hull`, `h2`, `health` …) and buttons (`group: vehicle/Flight`, a whole `view`,
+or `buttons` of your own). Without EventSource (Android 4's own browser) the page asks for the values
+once a second (`/dash/state`). Buttons follow the device's permission, as on the panel.
+
+- iPad: open `http://<pc>:8768` in Safari, then **Share > Add to Home Screen** for full screen without
+  the address bar. A home-screen app keeps its own cookies, so pair from that app (it opens on the
+  pairing page). Settings > Display & Brightness > **Auto-Lock: Never** keeps the screen on;
+  **Guided Access** (Settings > General > Accessibility) keeps it on this page.
+- Android tablet: keep the screen on while charging (Developer options > **Stay awake**). With a
+  newer Android and browser on it, it runs the full panel instead; `/dash/lite.html` stays there for
+  the tablet screens.
 
 **Another computer.** The pairing page on a computer also offers a starter for Windows, Mac and Linux.
 It opens the panel full screen in a browser profile of its own (Chrome, Edge, Brave, Chromium or
@@ -879,7 +895,7 @@ have the same `js` numbers.
 | `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |
-| `dash/` | the dashboard, the ship model, the pairing page, the setup window and the keybinds window (HTML, CSS, JavaScript, fonts, texts; `compat.js` for older TV browsers) |
+| `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`) |
 | `models/` | your own vehicle models for the wireframe (see `models/README.md`; the models stay out of git) |
 | `capture.py` | record the telemetry stream to JSONL |
 | `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |

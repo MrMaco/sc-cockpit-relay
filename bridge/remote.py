@@ -391,7 +391,7 @@ def own_names(extra: list[str] | None = None) -> set[str]:
 
 
 def panel_actions(layout: dict) -> set[str]:
-    return {b["action"] for v in layout.get("views", []) for g in v.get("groups", []) for b in g.get("buttons", [])}
+    return dashmod.layout_actions(layout)
 
 
 # ------------------------------------------------------------------ the listener
@@ -459,6 +459,9 @@ class RemoteServer:
 
             def _same_origin(self) -> bool:
                 origin = self.headers.get("Origin")
+                if origin is None:                   # older browsers (iOS 9) may leave it out: the page's address
+                    ref = urlparse(self.headers.get("Referer") or "")
+                    origin = f"{ref.scheme}://{ref.netloc}" if ref.scheme and ref.netloc else None
                 if origin != f"http://{self.headers.get('Host', '')}":
                     self._json(403, {"error": "refused: not from the panel page"})
                     return False
@@ -496,7 +499,7 @@ class RemoteServer:
                     return self._starter(name[len("start/"):])
                 device = self._device()
                 if device is None:
-                    if name in ("", "index.html"):
+                    if name in ("", "index.html", "lite.html"):
                         return self._redirect("/dash/pair.html")
                     return self._json(401, {"error": "this device is not paired"})
                 if name == "whoami":
@@ -504,6 +507,8 @@ class RemoteServer:
                     return self._json(200, {"name": d["name"], "kind": d["kind"], "buttons": d["buttons"]})
                 if name == "stream":
                     return self._stream(device)
+                if name == "state":                  # for a page without EventSource
+                    return self._json(200, dashmod.state_reply(remote.hub, urlparse(self.path).query))
                 if name == "layout":
                     return self._json(200, remote.layout())
                 if name == "model":

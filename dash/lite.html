@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Tablet screens for old tablets and phones (iPad 2 on iOS 9, Android 4): see lite.js -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="SC Cockpit">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>SC Cockpit Relay</title>
+<link rel="icon" href="favicon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="lite.css">
+</head>
+<body class="stale">
+<header class="top">
+  <nav class="tabs" id="tabs" aria-label="Screens"></nav>
+  <span class="badge" id="viewOnly" hidden>View only</span>
+  <span class="link" id="link" data-state="down"><i></i><span id="linkText">Connecting to the bridge…</span></span>
+</header>
+<main id="screen" aria-live="off"></main>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="lite.js"></script>
+</body>
+</html>

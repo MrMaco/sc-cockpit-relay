@@ -468,5 +468,10 @@
   "kb.wheel_up": "Rad hoch",
   "kb.wheel_down": "Rad runter",
   "tray.keybinds": "Tastenbelegung…",
-  "tray.asking": "{name} möchte das Cockpit-Panel anzeigen (Code {code}). Klick hier, um in den Einstellungen zu antworten."
+  "tray.asking": "{name} möchte das Cockpit-Panel anzeigen (Code {code}). Klick hier, um in den Einstellungen zu antworten.",
+  "lite.mode": "Modus",
+  "tablet.flight": "Flug",
+  "tablet.ship": "Schiff",
+  "tablet.foot": "Zu Fuß",
+  "tablet.emotes": "Emotes"
 }

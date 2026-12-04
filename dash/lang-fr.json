@@ -468,5 +468,10 @@
   "kb.wheel_up": "Molette haut",
   "kb.wheel_down": "Molette bas",
   "tray.keybinds": "Touches…",
-  "tray.asking": "{name} demande à afficher le panneau de cockpit (code {code}). Clique pour répondre dans les réglages."
+  "tray.asking": "{name} demande à afficher le panneau de cockpit (code {code}). Clique pour répondre dans les réglages.",
+  "lite.mode": "Mode",
+  "tablet.flight": "Vol",
+  "tablet.ship": "Vaisseau",
+  "tablet.foot": "À pied",
+  "tablet.emotes": "Emotes"
 }
