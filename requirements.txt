@@ -5,4 +5,5 @@ pyyaml>=6.0
 evdev-binary>=2.0; sys_platform == "linux" and platform_machine == "x86_64"
 evdev>=1.7; sys_platform == "linux" and platform_machine != "x86_64"
 psutil>=5.9; sys_platform == "win32"
+zstandard>=0.22; python_version < "3.14"     # Data.p4k (python -m bridge.scdata, ship models); built into 3.14
 pytest>=8.0

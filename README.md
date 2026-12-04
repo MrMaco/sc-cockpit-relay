@@ -331,7 +331,7 @@ panel's keyboard: click the number first, then type, Backspace and Enter.
 - The numbers come from your own game files (`bridge/datacore.py` reads the game database,
   `bridge/signatures.py` makes `cache/sc/signatures.json`), so after a patch they are right once you
   have run `python -m bridge.scdata` again. Searching the archive: `python -m bridge.scdata --list <pattern>`. Needs Python 3.14
-(zstd built in) or the `zstandard` package.
+(zstd built in) or the `zstandard` package (the installer adds it).
 
 ## Set up Companion
 
@@ -680,8 +680,8 @@ The shape is the game's own model of the ship, the one its holograms are made of
 `python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
 version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
 After a patch the files move: until you run `python -m bridge.scdata` again the panel draws a generic
-shape for the kind of vehicle, as it does without `vehicles.json`. Reading the models needs zstd
-(Python 3.14 or the `zstandard` package) in the bridge's Python too.
+shape for the kind of vehicle, as it does without `vehicles.json`. Reading the models needs zstd, as
+`scdata` does (Python 3.14 or the `zstandard` package, which the installer adds).
 
 An STL or OBJ of your own (for example the one you 3D-print) in `models/`, named after the ship's class
 (`AEGS_Vulture.stl`), comes first: see `models/README.md`. Nothing from the game is shipped with this

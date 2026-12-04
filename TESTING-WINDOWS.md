@@ -10,9 +10,17 @@ Stream Controller and Companion are optional (step 8).
 
 ## 1. Install
 
-1. Download the project (green "Code" button on GitHub, "Download ZIP") and unpack it, for example to
-   `Documents\sc-cockpit-relay`. Or `git clone https://github.com/MrMaco/sc-cockpit-relay.git`.
-2. Open PowerShell in that folder (in Explorer: File, Open Windows PowerShell; or Shift + right click).
+1. Install Git for Windows, so a new version is one command away (see *Updating* at the end). In
+   PowerShell: `winget install --id Git.Git -e`, or the installer from https://git-scm.com/download/win
+   (the default choices are fine). Then close PowerShell and open a new one.
+2. Get the project, for example in your Documents folder:
+   ```powershell
+   cd $HOME\Documents
+   git clone https://github.com/MrMaco/sc-cockpit-relay.git
+   cd sc-cockpit-relay
+   ```
+   (Without Git: the green "Code" button on GitHub, "Download ZIP", unpack it and open PowerShell in
+   that folder. You then download it again for every new version.)
 3. `powershell -ExecutionPolicy Bypass -File install.ps1`
    - [ ] uv is installed (or was already there), `.venv` is made, the packages install without errors.
    - [ ] The Start menu has a folder "SC Cockpit Relay" with four entries.
@@ -79,5 +87,30 @@ Stream Controller and Companion are optional (step 8).
 ## 10. After a restart of Windows
 
 - [ ] The bridge and the tray icon start by themselves.
+
+## 11. The game files: ship model and scan signatures
+
+1. In PowerShell, in the project folder (the game may be running; it only reads):
+   `.venv\Scripts\python -m bridge.scdata`
+   - [ ] It ends with a few lines: actions, "scan signatures at … places" and "vehicle shapes (… models)".
+     `cache\sc` now has `vehicles.json` and `signatures.json`.
+2. Restart the bridge (tray menu, "Restart bridge"), reload the panel and sit in a ship.
+   - [ ] The block **Ship model** draws your ship (not a generic shape) and says "Shape from your game
+     files" under its name.
+   - [ ] The block **Shields and hull** shows the same ship from above between the four shield faces.
+3. The screen **Scanning**: type `17080` on the number pad.
+   - [ ] It answers with iron, four rocks.
+
+## Updating
+
+When Manuel says there is a new version: in PowerShell, in the project folder,
+
+```powershell
+git pull
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+The installer keeps your `config.yaml` and restarts the bridge. After a Star Citizen patch, run
+`.venv\Scripts\python -m bridge.scdata` again (step 11).
 
 Thank you!

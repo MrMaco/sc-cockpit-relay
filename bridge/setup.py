@@ -884,7 +884,8 @@ class Setup:
             ("missing: " + ", ".join(missing)) if missing else ", ".join(have),
             fix=f"bash {self.project}/install.sh --no-service")
         zstd = sys.version_info >= (3, 14) or importlib.util.find_spec("zstandard") is not None
-        add("zstd", "zstd support", "reads the default key profile from Data.p4k", "optional", zstd,
+        add("zstd", "zstd support", "reads the game's files in Data.p4k (key profile, scan signatures, ship models)",
+            "optional", zstd,
             "built into Python 3.14" if sys.version_info >= (3, 14) else ("zstandard installed" if zstd else "missing"),
             fix=f"{pip} install zstandard")
 
