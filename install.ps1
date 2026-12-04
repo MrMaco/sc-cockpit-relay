@@ -1,4 +1,5 @@
-# SC Cockpit Relay: install or update on Windows 10/11. In PowerShell, from the project folder:
+# SC Cockpit Relay: install or update on Windows 10/11. The simple way is SC-Cockpit-Relay-Setup.exe (windows/),
+# which downloads the newest version and runs this. By hand, in PowerShell, from the project folder:
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1               everything; opens the setup window at the end
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -NoSetup      the same, without opening the setup window
@@ -83,7 +84,7 @@ Say "Start menu: SC Cockpit Relay (setup, panel, keybinds, tray icon)"
 if (-not $NoAutostart) {
     Make-Link $bridgeLink "-m bridge" "SC Cockpit Relay bridge"
     Make-Link $trayLink "-m bridge.tray" "SC Cockpit Relay tray icon"
-    Stop-Ours '-m bridge\s*$'
+    Stop-Ours '-m bridge(\.tray)?\s*$'              # after an update both start again with the new version
     Start-Process -FilePath $pyw -ArgumentList "-m", "bridge" -WorkingDirectory $here
     Start-Process -FilePath $pyw -ArgumentList "-m", "bridge.tray" -WorkingDirectory $here
     Say "The bridge and the tray icon start at login, and are running now."

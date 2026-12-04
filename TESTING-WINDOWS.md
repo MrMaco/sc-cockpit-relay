@@ -2,26 +2,33 @@
 
 The Windows support is written and its parts pass the tests with fakes, but it has not run on a real
 Windows PC with Star Citizen yet. This list is for whoever tests it first. Note per step: works, does
-not work (with the message), or unclear. Send the list and `logs/bridge.log` back (open an issue on
-GitHub or send them to Manuel).
+not work (with the message), or unclear. Send the list and `logs\bridge.log` back (open an issue on
+GitHub or send them to Manuel). With the setup program the folder is `%LOCALAPPDATA%\Programs\sc-cockpit-relay`
+(paste that into Explorer's address bar).
 
 You need: Windows 10 or 11, Star Citizen installed through the RSI Launcher, about 30 minutes. A Razer
 Stream Controller and Companion are optional (step 8).
 
 ## 1. Install
 
-1. Install Git for Windows, so a new version is one command away (see *Updating* at the end). In
-   PowerShell: `winget install --id Git.Git -e`, or the installer from https://git-scm.com/download/win
-   (the default choices are fine). Then close PowerShell and open a new one.
-2. Get the project, for example in your Documents folder:
+1. Download [SC-Cockpit-Relay-Setup.exe](https://github.com/MrMaco/sc-cockpit-relay/releases/download/windows-setup/SC-Cockpit-Relay-Setup.exe)
+   and run it.
+   - [ ] Windows (SmartScreen) or your virus scanner warns about an unknown program: note which and what
+     it says. SmartScreen: *More info*, *Run anyway*.
+   - [ ] The setup program shows its lines while it works (download, Python, packages) and ends with
+     "SC Cockpit Relay is ready".
+   - [ ] *Settings*, *Apps* lists "SC Cockpit Relay".
+   - [ ] `%LOCALAPPDATA%\Programs\sc-cockpit-relay\installed-version.txt` says which version you have
+     (paste it into your report).
+
+   With Git instead (if you have it, or want it: `winget install --id Git.Git -e`):
    ```powershell
    cd $HOME\Documents
    git clone https://github.com/MrMaco/sc-cockpit-relay.git
    cd sc-cockpit-relay
+   powershell -ExecutionPolicy Bypass -File install.ps1
    ```
-   (Without Git: the green "Code" button on GitHub, "Download ZIP", unpack it and open PowerShell in
-   that folder. You then download it again for every new version.)
-3. `powershell -ExecutionPolicy Bypass -File install.ps1`
+2. What the setup program (or `install.ps1`) should have done:
    - [ ] uv is installed (or was already there), `.venv` is made, the packages install without errors.
    - [ ] The Start menu has a folder "SC Cockpit Relay" with four entries.
    - [ ] The setup window opens (an Edge window).
@@ -90,8 +97,12 @@ Stream Controller and Companion are optional (step 8).
 
 ## 11. The game files: ship model and scan signatures
 
-1. In PowerShell, in the project folder (the game may be running; it only reads):
-   `.venv\Scripts\python -m bridge.scdata`
+1. In PowerShell (the game may be running; it only reads):
+   ```powershell
+   cd $env:LOCALAPPDATA\Programs\sc-cockpit-relay
+   .venv\Scripts\python -m bridge.scdata
+   ```
+   (With Git: in your `sc-cockpit-relay` folder instead.)
    - [ ] It ends with a few lines: actions, "scan signatures at … places" and "vehicle shapes (… models)".
      `cache\sc` now has `vehicles.json` and `signatures.json`.
 2. Restart the bridge (tray menu, "Restart bridge"), reload the panel and sit in a ship.
@@ -101,16 +112,19 @@ Stream Controller and Companion are optional (step 8).
 3. The screen **Scanning**: type `17080` on the number pad.
    - [ ] It answers with iron, four rocks.
 
+## 12. Update and uninstall
+
+1. Run `SC-Cockpit-Relay-Setup.exe` again.
+   - [ ] It updates (`installed-version.txt` has today's time), your settings are still there, and the
+     bridge and the icon run again.
+2. Only if you are done testing: *Settings*, *Apps*, SC Cockpit Relay, *Uninstall*.
+   - [ ] The Start menu folder, the icon and the start at login are gone; in the folder only your
+     `config.yaml` (and `backups`, `models` if you had them) is left.
+
 ## Updating
 
-When Manuel says there is a new version: in PowerShell, in the project folder,
-
-```powershell
-git pull
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
-
-The installer keeps your `config.yaml` and restarts the bridge. After a Star Citizen patch, run
-`.venv\Scripts\python -m bridge.scdata` again (step 11).
+When Manuel says there is a new version: run `SC-Cockpit-Relay-Setup.exe` again; it always installs the
+newest version and keeps your `config.yaml`. With Git: `git pull` and `install.ps1` again, in your folder.
+After a Star Citizen patch, run `bridge.scdata` again (step 11).
 
 Thank you!

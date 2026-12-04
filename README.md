@@ -37,7 +37,18 @@ cd sc-cockpit-relay
 bash install.sh
 ```
 
-**Windows**, in PowerShell (or download the ZIP from GitHub and unpack it):
+**Windows**: download
+[SC-Cockpit-Relay-Setup.exe](https://github.com/MrMaco/sc-cockpit-relay/releases/download/windows-setup/SC-Cockpit-Relay-Setup.exe)
+and run it. Windows may warn that the program is unknown (it is not signed): *More info*, *Run anyway*. It
+downloads the newest version into `%LOCALAPPDATA%\Programs\sc-cockpit-relay` and runs `install.ps1` there; to
+update, run it again (your `config.yaml`, backups and models stay). It is also in *Settings*, *Apps*, to
+uninstall. Without the setup program, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/MrMaco/sc-cockpit-relay/main/windows/get.ps1 | iex
+```
+
+or with Git (update with `git pull` and `install.ps1` again):
 
 ```powershell
 git clone https://github.com/MrMaco/sc-cockpit-relay.git
@@ -966,9 +977,11 @@ have the same `js` numbers.
 | `collect_info.sh` | collect system info into `system-info.md` |
 | `diagnose.sh` | collect the running state into `diagnose.txt` |
 | `install.sh`, `install.ps1` | install or update on Linux and on Windows (uv, `.venv`, start at login) |
+| `windows/` | the Windows setup program: `get.ps1` (download the newest version, run `install.ps1`) and `setup.nsi` (makes `SC-Cockpit-Relay-Setup.exe` of it; GitHub Actions builds and tests it) |
 | `systemd/` | the Linux user service template and its `install.sh` |
 | `TESTING-WINDOWS.md` | the checklist for the first test on a real Windows PC |
 | `.github/workflows/tests.yml` | the tests on Linux and Windows for every push (GitHub Actions) |
+| `.github/workflows/windows-setup.yml` | builds the Windows setup program, tries it on Windows (install, update, uninstall) and puts it on the release `windows-setup` |
 | `tests/` | unit tests and a replay of a recorded flight (`tests/data/recording_hyun.jsonl.gz`) |
 
 Made on your machine and not in git: `config.yaml`, `sc.desc` / `sc-<CHANNEL>.desc`,

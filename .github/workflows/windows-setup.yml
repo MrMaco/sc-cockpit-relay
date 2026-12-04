@@ -1,0 +1,96 @@
+# SC-Cockpit-Relay-Setup.exe: built with NSIS on Linux, then tried on a real Windows machine (install, run it
+# again as an update, uninstall), then put on the release "windows-setup":
+#   https://github.com/MrMaco/sc-cockpit-relay/releases/download/windows-setup/SC-Cockpit-Relay-Setup.exe
+# The setup program downloads the newest version itself, so it only needs building again when windows/ or
+# install.ps1 changes, or by hand (Actions, "Windows setup", Run workflow).
+name: Windows setup
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", "install.ps1", "requirements.txt", ".github/workflows/windows-setup.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: makensis -V2 windows/setup.nsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: windows/SC-Cockpit-Relay-Setup.exe
+
+  try-on-windows:
+    needs: build
+    runs-on: windows-latest
+    env:
+      SCCR_BRANCH: ${{ github.ref_name }}
+      SCCR_INSTALL_ARGS: "-NoSetup -NoAutostart"      # no setup window and no start at login on the test machine
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Install
+        shell: pwsh
+        run: |
+          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
+          if ($p.ExitCode -ne 0) { throw "setup stopped with $($p.ExitCode)" }
+          Get-Content "$dir\installed-version.txt"
+          & "$dir\.venv\Scripts\python.exe" -c "import bridge.main, bridge.scdata, bridge.scgeom, zstandard; print('the bridge loads')"
+          if ($LASTEXITCODE -ne 0) { throw "the bridge does not load" }
+          foreach ($f in "install.ps1", "uninstall.exe", "bridge\main.py", "dash\index.html") {
+            if (-not (Test-Path "$dir\$f")) { throw "missing: $f" }
+          }
+          $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "SC Cockpit Relay"
+          if (-not (Test-Path $menu)) { throw "no Start menu folder" }
+          (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sc-cockpit-relay").DisplayName
+      - name: Run it again (the update), with a file of your own
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
+          Set-Content "$dir\config.yaml" "channel: LIVE"
+          Add-Content "$dir\dashboard.yaml" "# changed by hand"
+          New-Item -ItemType File -Force "$dir\bridge\stale_module.py" | Out-Null
+          $p = Start-Process .\SC-Cockpit-Relay-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "update stopped with $($p.ExitCode)" }
+          if ((Get-Content "$dir\config.yaml") -ne "channel: LIVE") { throw "config.yaml was not kept" }
+          if (Test-Path "$dir\bridge\stale_module.py") { throw "an old program file stayed in bridge\" }
+          $saved = Get-ChildItem "$dir\backups\before-update-*\dashboard.yaml"
+          if (-not $saved) { throw "the changed dashboard.yaml was not saved first" }
+          if (Select-String -Path "$dir\dashboard.yaml" -Pattern "changed by hand" -Quiet) { throw "dashboard.yaml was not replaced" }
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA "Programs\sc-cockpit-relay"
+          $p = Start-Process "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall stopped with $($p.ExitCode)" }
+          if (Test-Path "$dir\.venv") { throw ".venv is still there" }
+          if (Test-Path "$dir\bridge") { throw "bridge\ is still there" }
+          if (-not (Test-Path "$dir\config.yaml")) { throw "config.yaml was removed" }
+          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sc-cockpit-relay") { throw "still in Apps" }
+          "uninstalled; kept: $((Get-ChildItem $dir -Force).Name -join ', ')"
+
+  publish:
+    needs: try-on-windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - name: Put it on the release "windows-setup"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view windows-setup >/dev/null 2>&1; then
+            gh release create windows-setup --title "Windows setup" --latest --notes \
+              "SC-Cockpit-Relay-Setup.exe installs SC Cockpit Relay on Windows 10/11, or updates it: it always downloads the newest version. Windows may warn that the program is unknown (it is not signed): More info, Run anyway."
+          fi
+          gh release upload windows-setup SC-Cockpit-Relay-Setup.exe --clobber

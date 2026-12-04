@@ -39,6 +39,9 @@ diagnose.txt
 models/*
 !models/README.md
 
+# Windows setup program: built by GitHub Actions (.github/workflows/windows-setup.yml)
+windows/*.exe
+
 # Companion module: build output (the .tgz package is kept)
 companion-module/node_modules/
 companion-module/pkg/
