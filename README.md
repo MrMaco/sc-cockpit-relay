@@ -507,7 +507,8 @@ defined under `screens:` in `dashboard.yaml`:
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`, `arms`,
 `systems`, `power`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the list is in `dashboard.yaml`).
-`shields` draws the four shield faces around the ship with the hull in its middle; until Star Citizen 5.0
+`shields` draws the four shield faces around the ship with the hull in its middle: the ship's own model
+seen from above (the game's or your own, see *Ship model*), else the outline of a ship. Until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of
 pips, one per system: lit when it has power, dark when not, amber or red for a caution or fault. The
 game reports power per system as on or off, not how many pips each system gets. The

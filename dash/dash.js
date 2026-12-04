@@ -1054,6 +1054,39 @@ function systemState(key, power, lamp) {
 // The four shield faces around the ship, the hull in its middle. Star Citizen 5.0 reports the levels; before
 // that only whether the shield system has power and its warning lamp, the same on every side.
 const FACES = ["front", "right", "back", "left"];
+const PLAN_RADIUS = 50;      // the ship in the middle stays within this of the centre (the faces are at 84)
+
+// The ship's own model (model.js: a file in models/ or the game's own) from above, nose up, as the
+// hull in the middle; null: the drawn outline of a ship. Ends are rounded to half a unit and lines
+// that then fall together are drawn once, so a detailed model stays light.
+function planPath(f) {
+  let r = 0;
+  for (let i = 0; i < f.length; i += 3) r = Math.max(r, Math.hypot(f[i], f[i + 1]));
+  if (!r) return "";
+  const s = PLAN_RADIUS / r;
+  const q = (v) => Math.round(v * 2) / 2;
+  const seen = new Set();
+  const parts = [];
+  for (let i = 0; i + 5 < f.length; i += 6) {
+    let a = `${q(100 + f[i] * s)} ${q(100 - f[i + 1] * s)}`;
+    let b = `${q(100 + f[i + 3] * s)} ${q(100 - f[i + 4] * s)}`;
+    if (a === b) continue;
+    if (a > b) [a, b] = [b, a];
+    const key = `${a}|${b}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(`M${a}L${b}`);
+  }
+  return parts.join("");
+}
+
+function planView(f) {
+  const d = f ? planPath(f) : "";
+  for (const fig of $$(".defense")) {
+    $("[data-hullmodel]", fig).setAttribute("d", d);
+    fig.classList.toggle("ownship", !!d);
+  }
+}
 
 function setArc(arc, p) {
   let len = 100;
@@ -1080,7 +1113,9 @@ function renderDefense(seated) {
       arc.setAttribute("class", `arc ${state}`.trim());
       $(`[data-arcpct="${face}"]`, fig).textContent = seated && own !== null ? pct(own) : "";
     }
-    $("[data-hullship]", fig).setAttribute("class", `hullship ${seated && hull !== null ? level(hull, 75, 25) || "on" : ""}`.trim());
+    const hullState = seated && hull !== null ? level(hull, 75, 25) || "on" : "";
+    $("[data-hullship]", fig).setAttribute("class", `hullship ${hullState}`.trim());
+    $("[data-hullmodel]", fig).setAttribute("class", `hullmodel ${hullState}`.trim());
     $("[data-hullpct]", fig).textContent = seated && hull !== null ? pct(hull) : "—";
     const words = { on: "sys.on", quiet: "sys.off", warning: "sys.fault", caution: "sys.caution" };
     $("[data-shieldtxt]", fig).textContent = !seated ? "—" : levels ? pct(total) : sys ? t(words[sys]) : "—";
@@ -1641,7 +1676,10 @@ I18N.use(langWanted()).finally(() => {
   langMenu();
   applyTheme();
   setScreens(store.get("screens", null));
-  if (window.ShipModel) ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"));
+  if (window.ShipModel) {
+    ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"));
+    ShipModel.onShape(planView);
+  }
   auto = store.get("auto", true);
   $("#auto").setAttribute("aria-pressed", String(auto));
   show(store.get("view", "foot"), false);

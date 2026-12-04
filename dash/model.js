@@ -6,6 +6,8 @@
 // ring around it in four faces (front, right, back, left) coloured by strength; the hull lines turn
 // amber or red with the hull state and flash on a hull hit. It is seen from behind (left is left, as
 // from the pilot's seat) and sways a little; drag to turn it, double-tap to go back.
+// ShipModel.onShape(cb) shares the ship's own model (or null for a generic one) with the shields block,
+// which draws it from above between its four shield faces (dash.js).
 "use strict";
 
 const ShipModel = (() => {
@@ -128,7 +130,10 @@ const ShipModel = (() => {
   // ---------------------------------------------------------------- state
   let canvas = null, ctx = null, nameEl = null, hintEl = null;
   let edges = null, bounds = [1, 1, 0.4];
-  let kind = "", shipClass = "", ownFor = "", loading = "";
+  let kind = "", shipClass = "", loading = "";
+  const own = new Map();        // class -> {f, label, hint} of its own model, once loaded
+  const listeners = [];
+  let shared = null;            // the own model's edges that the listeners have, or null
   let V = {};
   const HOME = [0.42, 0.38];          // from behind, a little to the left and above
   let [yaw, pitch] = HOME;
@@ -165,11 +170,28 @@ const ShipModel = (() => {
     showCaption();
   }
 
+  function share(f) {
+    if (f === shared) return;
+    shared = f;
+    for (const cb of listeners) cb(f);
+  }
+
+  function onShape(cb) {
+    listeners.push(cb);
+    cb(shared);
+  }
+
   function generic(k) {
     const make = GENERIC[k] || GENERIC.ship;
     setShape(pack(make()), shipClass ? shipClass.replace(/_/g, " ") : { k: "model.none", en: "No vehicle" },
       shipClass ? { k: "model.hint",
         en: "Generic shape. The game's own: python -m bridge.scdata; your own model: models/README.md" } : "");
+    share(null);
+  }
+
+  function useOwn(m) {
+    setShape(m.f, m.label, m.hint);
+    share(m.f);
   }
 
   async function loadOwn(cls) {
@@ -177,17 +199,18 @@ const ShipModel = (() => {
     try {
       const r = await fetch(`model?ship=${encodeURIComponent(cls)}`);
       if (loading !== cls) return;
-      if (r.status === 404) { ownFor = cls; return; }
+      if (r.status === 404) return;                    // none: asked again when you take that seat again
       if (!r.ok) throw new Error(`error ${r.status}`);
       const d = await r.json();
       if (loading !== cls) return;
       const f = new Float32Array(d.edges.length);
       for (let i = 0; i < f.length; i++) f[i] = d.edges[i] / 1000;
-      setShape(f, d.name || cls.replace(/_/g, " "),
-        d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}`);
-      ownFor = cls;
+      const m = { f, label: d.name || cls.replace(/_/g, " "),
+        hint: d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}` };
+      own.set(cls, m);
+      if (shipClass === cls) useOwn(m);
     } catch (_err) {
-      ownFor = cls;          // keep the generic shape; try again when the ship changes
+      // keep the generic shape; try again when the ship changes
     } finally {
       if (loading === cls) loading = "";
     }
@@ -201,8 +224,12 @@ const ShipModel = (() => {
     if (cls !== shipClass || k !== kind || !edges) {
       shipClass = cls;
       kind = k;
-      generic(k);
-      if (cls && ownFor !== cls) loadOwn(cls);
+      const known = own.get(cls);
+      if (known) useOwn(known);
+      else {
+        generic(k);
+        if (cls && loading !== cls) loadOwn(cls);
+      }
     }
     const now = performance.now();
     const hit = String(V.sc_hit || "0"), hullHit = String(V.sc_hit_hull || "0");
@@ -363,6 +390,6 @@ const ShipModel = (() => {
     requestAnimationFrame(frame);
   }
 
-  return { attach, update, relabel, GENERIC, pack };
+  return { attach, update, relabel, onShape, GENERIC, pack };
 })();
 window.ShipModel = ShipModel;      // a top-level const is not a property of window by itself

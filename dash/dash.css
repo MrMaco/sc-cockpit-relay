@@ -180,6 +180,14 @@ main { min-height: 0; position: relative; }
 .defense .hullship.on { stroke: var(--on); }
 .defense .hullship.caution { stroke: var(--caution); fill: rgba(255, 178, 31, .12); }
 .defense .hullship.warning { stroke: var(--warning); fill: rgba(255, 75, 62, .16); }
+/* the ship's own model from above instead of the outline (dash.js planView) */
+.defense.ownship .hullship { display: none; }
+.defense .hullmodel { fill: none; stroke: var(--engrave); stroke-width: .8px; stroke-opacity: .4;
+  vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.defense:not(.ownship) .hullmodel { display: none; }
+.defense .hullmodel.on { stroke: var(--on); }
+.defense .hullmodel.caution { stroke: var(--caution); stroke-opacity: .7; }
+.defense .hullmodel.warning { stroke: var(--warning); stroke-opacity: .8; }
 .defense text { fill: var(--engrave); font-family: var(--sans); font-weight: 700; text-anchor: middle; }
 .defense .facepct { font-size: 12px; fill: var(--faint); font-variant-numeric: tabular-nums; }
 .defense figcaption { color: var(--faint); font-size: .95rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; }
