@@ -16,6 +16,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 venv="$here/.venv"
 py="$venv/bin/python"
 
+if [[ $EUID -eq 0 ]]; then
+    echo "Run this as your own user, without sudo: the bridge, its .venv and its service belong to your user."
+    echo "It asks for your password itself where it needs to (the udev rule for /dev/uinput)."
+    exit 1
+fi
+
 if [[ "${1:-}" == "--off" ]]; then
     exec bash "$here/systemd/install.sh" --off
 fi
@@ -91,8 +97,14 @@ if [[ "${1:-}" == "--no-service" ]]; then
     say "Done (no service). Start by hand: $py -m bridge"
     exit 0
 fi
+# Started outside the desktop session (su, ssh, some launchers)? Then find your user's systemd yourself.
+[[ -z "${XDG_RUNTIME_DIR:-}" && -d "/run/user/$EUID" ]] && export XDG_RUNTIME_DIR="/run/user/$EUID"
+[[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]] \
+    && export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 if ! command -v systemctl >/dev/null || ! systemctl --user show-environment >/dev/null 2>&1; then
     say "No systemd user session here: start the bridge yourself with $py -m bridge"
+    echo "For the service: run this again from a terminal in your desktop session,"
+    echo "or keep a user session with: loginctl enable-linger ${USER:-$(id -un)}"
     exit 0
 fi
 bash "$here/systemd/install.sh"

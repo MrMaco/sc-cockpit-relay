@@ -37,7 +37,8 @@ def env(tmp_path):
     cfg = project / "config.yaml"
     cfg.write_text((ROOT / "config.example.yaml").read_text().replace(
         "wine_prefix: ~/Games/star-citizen", f"wine_prefix: {prefix}"))
-    s = setup.Setup(cfg_path=cfg, project=project, home=tmp_path / "home", proc=tmp_path / "noproc")
+    s = setup.Setup(cfg_path=cfg, project=project, home=tmp_path / "home", proc=tmp_path / "noproc",
+                    session=lambda: ({"XDG_RUNTIME_DIR": "/run/user/1000"}, None))
     s.distro = "arch"
     return {"setup": s, "project": project, "prefix": prefix, "root": root, "cfg": cfg, "tmp": tmp_path}
 
@@ -332,6 +333,42 @@ def test_service_status_from_systemctl(env):
     Res.stdout = "LoadState=not-found\nActiveState=inactive\nUnitFileState=\nMainPID=0\nMemoryCurrent=[not set]\n"
     svc = s.service()
     assert not svc["installed"] and svc["pid"] is None and svc["memory_mb"] is None
+
+
+def test_user_session_found_without_its_variables(tmp_path):
+    """systemctl --user from a window that was not started in the desktop session (CachyOS report)."""
+    from bridge import system
+
+    run = tmp_path / "run" / "user"
+    (run / "1000").mkdir(parents=True)
+    (run / "1000" / "bus").write_text("")
+    env = system.session_env({"USER": "q"}, uid=1000, run_root=run)
+    assert env["XDG_RUNTIME_DIR"] == str(run / "1000")
+    assert env["DBUS_SESSION_BUS_ADDRESS"] == f"unix:path={run / '1000' / 'bus'}"
+    mine = {"XDG_RUNTIME_DIR": str(run / "1000"), "DBUS_SESSION_BUS_ADDRESS": "unix:path=/elsewhere"}
+    assert system.session_env(mine, uid=1000, run_root=run) == mine          # what is set stays
+    assert system.session_problem({"USER": "q"}, uid=1000, run_root=run) is None
+    no = system.session_problem({"USER": "q"}, uid=1001, run_root=run)
+    assert "No systemd user session for q" in no and "loginctl enable-linger q" in no
+    root = system.session_problem({"SUDO_USER": "q"}, uid=0, run_root=run)
+    assert "root (sudo, for q)" in root and "without sudo" in root
+
+
+def test_service_without_a_user_session(env):
+    s = env["setup"]
+    s.which = lambda name: "/usr/bin/" + name
+    calls = []
+    s.run = lambda *a, **k: calls.append(a) or None
+    s.session = lambda: ({}, "No systemd user session for q here")
+    assert s.service() == {"available": False, "problem": "No systemd user session for q here"}
+    assert calls == []                                       # systemctl is not even asked
+    with pytest.raises(setup.SetupError, match="No systemd user session"):
+        s.service_action("install")
+    seen = {}
+    s.session = lambda: ({"XDG_RUNTIME_DIR": "/run/user/1000"}, None)
+    s.jobs.run = lambda title, argv, cwd, env=None: seen.update(title=title, env=env) or {}
+    s.service_action("install")
+    assert seen == {"title": "Install the bridge service", "env": {"XDG_RUNTIME_DIR": "/run/user/1000"}}
 
 
 def test_report_text(env):

@@ -7,6 +7,12 @@ api="http://127.0.0.1:8766"
 section() { printf '\n== %s\n' "$1"; }
 {
     echo "SC Cockpit Relay diagnose, $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    section "user session (systemctl --user needs it)"
+    printf 'user %s (uid %s), XDG_RUNTIME_DIR=%s, DBUS_SESSION_BUS_ADDRESS=%s\n' \
+        "${USER:-?}" "$(id -u)" "${XDG_RUNTIME_DIR:-<not set>}" "${DBUS_SESSION_BUS_ADDRESS:-<not set>}"
+    ls -ld "/run/user/$(id -u)" 2>&1
+    loginctl show-user "$(id -un)" -p State -p Linger 2>&1
+    printf 'systemd --user: %s\n' "$(systemctl --user is-system-running 2>&1)"
     section "bridge service"
     systemctl --user status sc-bridge --no-pager -n 0 2>&1 | head -n 12
     section "processes (start time and command)"

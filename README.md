@@ -834,10 +834,16 @@ have the same `js` numbers.
   the game has focus. Do not use RAlt: with a layout like US-International that is AltGr. Keep
   NumLock on, because the keys use the numpad.
 - **A strip runs the wrong way:** put the axis in `joystick.invert` in `config.yaml`.
+- **"Failed to connect to user scope bus … `$XDG_RUNTIME_DIR` not defined":** `systemctl --user` was
+  run outside your desktop session: with `sudo`, through `su` or `ssh`, or from a window that was
+  started that way. Run `install.sh` and the setup window as your own user, without `sudo`, from
+  your desktop (the application menu or a terminal there). The installer and the setup window now
+  find your user session by themselves when it runs (`/run/user/<uid>`), and say so when there is
+  none. Without a desktop login, `loginctl enable-linger $USER` keeps a user session.
 - **System info for a bug report:** `bash collect_info.sh` writes `system-info.md` (read-only).
 - **Something stopped working:** `bash diagnose.sh` writes `diagnose.txt` (read-only, sends no keys):
-  the service, the processes, the ports, what the bridge, the setup window and Companion answer, and
-  the last lines of the bridge log.
+  the user session, the service, the processes, the ports, what the bridge, the setup window and
+  Companion answer, and the last lines of the bridge log.
 
 ## Files
 

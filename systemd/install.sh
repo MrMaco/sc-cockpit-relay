@@ -22,6 +22,24 @@ tray_auto="$autostart/sc-cockpit-relay-tray.desktop"
 tray_menu="$apps/sc-cockpit-relay-tray.desktop"
 legacy_menu="$apps/sc-paneel.desktop"     # name used by older versions
 
+# A user service (systemctl --user): run as your own user, from your desktop session.
+if [[ $EUID -eq 0 ]]; then
+    echo "Run this as your own user, without sudo: the bridge is a service of your user, not of root."
+    exit 1
+fi
+# Started outside the desktop session (su, ssh, the setup window from some launchers)? Then
+# XDG_RUNTIME_DIR is missing; your user's systemd may still run in /run/user/<uid>.
+[[ -z "${XDG_RUNTIME_DIR:-}" && -d "/run/user/$EUID" ]] && export XDG_RUNTIME_DIR="/run/user/$EUID"
+[[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]] \
+    && export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+    user="${USER:-$(id -un)}"
+    echo "No systemd user session for $user here, so the bridge service cannot be set up from this place."
+    echo "Run it from a terminal in your desktop session (no su or ssh), or keep a user session with:"
+    echo "  loginctl enable-linger $user"
+    exit 1
+fi
+
 if [[ "${1:-}" == "--off" ]]; then
     systemctl --user disable --now sc-bridge 2>/dev/null || true
     rm -f "$units/sc-bridge.service" "$desktop" "$menu" "$setup_menu" "$toggle_menu" "$legacy_menu" "$tray_auto" "$tray_menu"

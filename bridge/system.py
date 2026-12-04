@@ -61,9 +61,49 @@ def locked(path: Path) -> Iterator[None]:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def session_env(env: dict | None = None, uid: int | None = None, run_root: Path = Path("/run/user")) -> dict:
+    """The environment for systemctl --user and journalctl --user.
+
+    A setup window or terminal that was not started from the desktop session (su, ssh without a
+    login session, some launchers) misses XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS; systemctl
+    --user then fails with "Failed to connect to user scope bus". The user's systemd may still run:
+    its folder is /run/user/<uid>, with the session bus in it."""
+    env = dict(os.environ if env is None else env)
+    if IS_WINDOWS:                               # pragma: no cover
+        return env
+    uid = os.getuid() if uid is None else uid
+    own = run_root / str(uid)
+    if not env.get("XDG_RUNTIME_DIR") and own.is_dir():
+        env["XDG_RUNTIME_DIR"] = str(own)
+    bus = Path(env.get("XDG_RUNTIME_DIR") or own) / "bus"
+    if not env.get("DBUS_SESSION_BUS_ADDRESS") and bus.exists():
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus}"
+    return env
+
+
+def session_problem(env: dict | None = None, uid: int | None = None, run_root: Path = Path("/run/user")
+                    ) -> str | None:
+    """Why the bridge service (systemctl --user) cannot work from here, in words; None when it can."""
+    if IS_WINDOWS:                               # pragma: no cover
+        return None
+    uid = os.getuid() if uid is None else uid
+    env = session_env(env, uid, run_root)
+    if uid == 0:
+        who = env.get("SUDO_USER")
+        return ("This runs as root" + (f" (sudo, for {who})" if who else "") + ". The bridge service belongs to "
+                "your own user: close this and start it again as yourself, without sudo.")
+    rt = env.get("XDG_RUNTIME_DIR")
+    if not rt or not Path(rt).is_dir():
+        user = env.get("USER") or env.get("LOGNAME") or str(uid)
+        return (f"No systemd user session for {user} here (no {run_root / str(uid)}), so the bridge service "
+                "cannot be installed or started from this window. Start the setup from your desktop "
+                f"(the application menu or a terminal there), or keep a session with: loginctl enable-linger {user}")
+    return None
+
+
 def runtime_dir() -> Path:
     """Where lock files go: $XDG_RUNTIME_DIR on Linux, %TEMP% on Windows."""
-    return Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+    return Path(session_env().get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
 
 
 # ------------------------------------------------------------------ processes

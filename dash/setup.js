@@ -294,7 +294,7 @@ function renderService() {
   if (!svc.available) {
     for (const id of ["lInstalled", "lLogin", "lRunning", "lLink"]) lamp(id, null);
     notice.hidden = false;
-    notice.textContent = "systemd user services are not available here, so the bridge cannot run as a service.";
+    notice.textContent = svc.problem || "systemd user services are not available here, so the bridge cannot run as a service.";
     keys.hidden = true;
     return;
   }

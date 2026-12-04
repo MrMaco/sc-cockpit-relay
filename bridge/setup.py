@@ -505,11 +505,13 @@ class Jobs:
 class Setup:
     def __init__(self, cfg_path: str | Path | None = None, project: Path = config.PROJECT_DIR,
                  run=subprocess.run, which=shutil.which, proc: Path = Path("/proc"), home: Path | None = None,
-                 python: str = sys.executable):
+                 python: str = sys.executable, session=None):
         self.project = Path(project)
         self.cfg_path = Path(cfg_path) if cfg_path else self.project / "config.yaml"
         self.run = run
         self.which = which
+        # (environment for systemctl --user, problem in words or None); tests give their own
+        self.session = session or (lambda: (system.session_env(), system.session_problem()))
         self.proc = proc
         self.home = home or Path.home()
         self.python = python
@@ -686,10 +688,13 @@ class Setup:
             return self._windows_service()
         if not self.which("systemctl"):
             return {"available": False}
+        senv, problem = self.session()
+        if problem:
+            return {"available": False, "problem": problem}
         props = "LoadState,ActiveState,SubState,UnitFileState,MainPID,ActiveEnterTimestamp,MemoryCurrent,WorkingDirectory"
         try:
             res = self.run(["systemctl", "--user", "show", SERVICE, f"--property={props}"],
-                           capture_output=True, text=True, timeout=5)
+                           capture_output=True, text=True, timeout=5, env=senv)
             p = parse_show(res.stdout)
         except (OSError, subprocess.SubprocessError):
             return {"available": False}
@@ -726,7 +731,7 @@ class Setup:
         if self.which("journalctl"):
             try:
                 res = self.run(["journalctl", "--user", "-u", SERVICE, "-n", str(n), "--no-pager", "-o", "short",
-                                "--quiet"], capture_output=True, text=True, timeout=5)
+                                "--quiet"], capture_output=True, text=True, timeout=5, env=self.session()[0])
                 lines = [ln for ln in res.stdout.splitlines() if ln.strip()]
                 if lines:
                     return lines
@@ -751,8 +756,11 @@ class Setup:
         }
         if op not in cmds:
             raise SetupError(f"Unknown service action: {op}")
+        senv, problem = self.session()
+        if problem:
+            raise SetupError(problem)
         title, argv = cmds[op]
-        return self.jobs.run(title, argv, self.project)
+        return self.jobs.run(title, argv, self.project, env=senv)
 
     def _windows_action(self, op: str) -> dict:
         """Windows has no user service: install.ps1 for the shortcuts, start and stop the process itself."""

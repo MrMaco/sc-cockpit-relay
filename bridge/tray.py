@@ -260,7 +260,8 @@ class Tray:
 
     def service(self, what: str) -> None:
         ok = restart_bridge() if system.IS_WINDOWS else \
-            subprocess.run(["systemctl", "--user", what, "sc-bridge"], capture_output=True).returncode == 0
+            subprocess.run(["systemctl", "--user", what, "sc-bridge"], capture_output=True,
+                           env=system.session_env()).returncode == 0
         if not ok:
             self.icon.showMessage("SC Cockpit Relay", self.t("tray.no_service"))
         self._layout_age = 0
