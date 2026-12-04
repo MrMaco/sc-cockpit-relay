@@ -37,6 +37,11 @@
         if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
             throw "This is the 32-bit PowerShell; start the normal (64-bit) Windows PowerShell and run this again."
         }
+        if ($PSVersionTable.PSEdition -ne "Core") {
+            # started from PowerShell 7, Windows PowerShell inherits its module folders and would load modules
+            # made for 7 (Expand-Archive among them, which then fails); install.ps1 inherits this too
+            $env:PSModulePath = ($env:PSModulePath -split ";" | Where-Object { $_ -and $_ -notmatch '\\PowerShell\\' }) -join ";"
+        }
 
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ("sc-cockpit-relay-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
         New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -55,7 +60,8 @@
             Say "Downloading SC Cockpit Relay ($label) from github.com/$repo"
             $zip = Join-Path $tmp "sc-cockpit-relay.zip"
             Invoke-WebRequest "https://github.com/$repo/archive/$ref.zip" -OutFile $zip -UseBasicParsing
-            Expand-Archive $zip (Join-Path $tmp "src") -Force
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $tmp "src"))
             $src = (Get-ChildItem (Join-Path $tmp "src") -Directory | Select-Object -First 1).FullName
             if (-not $src -or -not (Test-Path (Join-Path $src "install.ps1"))) { throw "The download does not look like SC Cockpit Relay." }
 
