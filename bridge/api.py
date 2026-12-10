@@ -61,7 +61,7 @@ def model_reply(models, path: str) -> tuple[int, Any]:
     if model is None:
         return 404, {"error": "no own model"}
     reply = {"file": model["file"], "edges": model["edges"]}
-    reply.update({k: model[k] for k in ("source", "name") if model.get(k)})
+    reply.update({k: model[k] for k in ("source", "name", "parts", "nozzles") if model.get(k)})
     return 200, reply
 
 

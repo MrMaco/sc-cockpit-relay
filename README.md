@@ -333,7 +333,8 @@ turns them off.
 `global.ini` and `actions.tsv` (per action the English name and the default keys), and from the game
 database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock and salvage piece and
 where they spawn (see *Scan signatures*), and `vehicles.json`: every vehicle's name and where its 3D
-model is in `Data.p4k`, for the panel's ship model (see *Ship model*). Run it again after a patch.
+model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`, for the panel's ship
+model (see *Ship model*). Run it again after a patch.
 
 ## Scan signatures
 
@@ -702,9 +703,27 @@ faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes
 lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
 go back.
 
+With the game's own model the drawing also shows what the ship does:
+
+| | |
+|---|---|
+| SCM | the ship in the panel's white, with the shield ring |
+| NAV | the ship in blue with a soft glow, no shield ring (the shields are off in NAV) |
+| Quantum | while the drive spools the glow pulses; in the jump it glows more and streaks go by |
+| Landing gear | out: drawn; in: gone (legs that stay outside the hull stay, faint); moving: blinking |
+| VTOL | the VTOL thrusters light up green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
+| Boost | the main thrusters glow orange with an exhaust |
+
+Small flags in the corner name the mode and say *Decoupled*, *Cruise*, *Boost*, *VTOL* and *Gear*.
+The colours of NAV and boost are `--nav` and `--boost` in `dash/dash.css`.
+
 The shape is the game's own model of the ship, the one its holograms are made of: after
 `python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
 version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
+Thrusters, guns, turrets, missile racks, pods and landing gear are items of their own in the game:
+the bridge puts the ones of the ship's standard loadout on their hardpoints (not what you fitted
+yourself; that is not in the telemetry). Small details the lighter version leaves out (steps,
+handles, gear doors) stay out.
 After a patch the files move: until you run `python -m bridge.scdata` again the panel draws a generic
 shape for the kind of vehicle, as it does without `vehicles.json`. Reading the models needs zstd, as
 `scdata` does (Python 3.14 or the `zstandard` package, which the installer adds).
@@ -874,7 +893,10 @@ for its own files and falls back to the LIVE ones if they are not there (yet):
 | --- | --- | --- |
 | schema | `sc.desc` | `sc-PTU.desc` |
 | Razer routes | `bindings/razer_routes.yaml` | `bindings/razer_routes-PTU.yaml` |
-| default profile | `cache/sc` | `cache/sc-PTU` |
+| default profile, ship models | `cache/sc` | `cache/sc-PTU` |
+
+`python -m bridge.scdata --game-dir <folder>/PTU` fills `cache/sc-PTU` (a game folder named after a
+channel goes in that channel's cache, whatever `config.yaml` says).
 
 From 5.0 the telemetry adds, among other things: shields (per face) and hull, master mode and
 quantum state from the game, quantum destination, distance and ETA, your location and

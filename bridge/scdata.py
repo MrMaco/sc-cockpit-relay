@@ -1,7 +1,7 @@
 """Extract Star Citizen's default key profile and English texts from Data.p4k (read-only).
 
   python -m bridge.scdata                 # game folder from config.yaml, writes to cache/sc/
-  python -m bridge.scdata --game-dir DIR  # another LIVE/PTU folder
+  python -m bridge.scdata --game-dir DIR  # another LIVE/PTU folder (…/PTU writes to cache/sc-PTU/)
   python -m bridge.scdata --list config   # shows which files in Data.p4k look like 'config'
 
 What it makes (in cache/sc/, not in git):
@@ -10,8 +10,9 @@ What it makes (in cache/sc/, not in git):
   actions.tsv          per action: actionmap, name, English name, keyboard, joystick, mouse
   signatures.json      scan signatures of rocks and salvage, and where they spawn
                        (from the game database Data/Game2.dcb: bridge/datacore.py, bridge/signatures.py)
-  vehicles.json        every vehicle's name and where its 3D model is in Data.p4k; the panel draws
-                       the ship you sit in from that (bridge/scgeom.py, bridge/models.py)
+  vehicles.json        every vehicle's name, where its 3D model is in Data.p4k and the parts on it
+                       (thrusters, guns, landing gear); the panel draws the ship you sit in from that
+                       (bridge/scgeom.py, bridge/models.py)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -375,11 +376,18 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"signatures: the game database could not be read ({err})")
     try:
-        found = scgeom.vehicles(dc, labels)
+        by_name = {e.name.lower().replace("\\", "/"): e for e in pak.entries}
+
+        def read(path: str) -> bytes | None:
+            e = by_name.get("data/" + path.lower().replace("\\", "/"))
+            return pak.read(e) if e else None
+
+        found = scgeom.vehicles(dc, labels, read)
         index = scgeom.index(pak.entries, found, pak.path.stat().st_size, build)
         scgeom.write(index, out_dir)
-        notes.append(f"{len(index['vehicles'])} vehicle shapes ({len(index['files'])} models) "
-                     f"→ {out_dir / scgeom.FILE}")
+        parts = sum(1 for v in index["vehicles"].values() for p in v["parts"] if p[3])
+        notes.append(f"{len(index['vehicles'])} vehicle shapes ({len(index['files'])} models, {parts} parts "
+                     f"on them) → {out_dir / scgeom.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"vehicle shapes: the game database could not be read ({err})")
     return notes
@@ -410,11 +418,15 @@ def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> li
     return rows
 
 
+CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m bridge.scdata",
                                  description="Extract the default profile and texts from Data.p4k (read-only)")
     ap.add_argument("--game-dir", help="LIVE or PTU folder (default: the one from config.yaml)")
-    ap.add_argument("--out", help="output folder (default cache/sc, or cache/sc-PTU for PTU)")
+    ap.add_argument("--out", help="output folder (default cache/sc, or cache/sc-PTU for PTU: the channel of "
+                                  "--game-dir when it is named after one, else the one from config.yaml)")
     ap.add_argument("--list", metavar="PATTERN", help="only list files in Data.p4k that match PATTERN")
     ap.add_argument("--config", help="other config file")
     args = ap.parse_args(argv)
@@ -433,7 +445,10 @@ def main(argv=None) -> int:
                     print(f"{e.usize:>12}  {e.name}")
                 print(f"{len(hits)} matches (of {len(pak.entries)} files).")
             return 0
-        out = config.resolve(args.out or config.per_channel("cache/sc", cfg["channel"]))
+        # a game folder of its own (…/PTU) goes in that channel's folder, not in the one of config.yaml
+        named = Path(args.game_dir).name.upper() if args.game_dir else ""
+        channel = named if named in CHANNELS else cfg["channel"]
+        out = config.resolve(args.out or config.per_channel("cache/sc", channel))
         notes: list[str] = []
         rows = extract(p4k, out, notes)
     except ScDataError as err:

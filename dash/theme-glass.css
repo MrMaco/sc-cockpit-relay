@@ -30,7 +30,7 @@
 [data-look="glass"] .strip { background: var(--room); border-bottom: 1px solid var(--edge); }
 [data-look="glass"] .link i { border-radius: 0; }
 [data-look="glass"] .craft #craft { font: 600 1.2rem var(--mono); }
-[data-look="glass"] :is(.mode, .perfwarn, .recapchip) { border-radius: 0; }
+[data-look="glass"] :is(.mode, .perfwarn, .recapchip, .flight span) { border-radius: 0; }
 [data-look="glass"] .mode { font-family: var(--mono); }
 [data-look="glass"] .views button {
   background: none; border: 0; border-bottom: 2px solid var(--edge); border-radius: 0;

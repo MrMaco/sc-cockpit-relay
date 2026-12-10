@@ -26,6 +26,8 @@
   --flash: #3b4449;       /* a key just pressed */
   --lamp-off: #4a5357;    /* letters of an unlit lamp */
   --on-ink: #1d1400;      /* letters on an amber field */
+  --nav: #5cc4ff;         /* the ship drawn in NAV mode and in a quantum jump */
+  --boost: #ff9a3c;       /* thrusters on boost */
 
   --sans: "B612", "Noto Sans", "DejaVu Sans", sans-serif;
   --mono: "B612 Mono", "Noto Sans Mono", "DejaVu Sans Mono", monospace;
@@ -339,6 +341,22 @@ body.hit .defense .arc { animation: shieldhit .6s; }
   background: var(--well); border-radius: 4px; touch-action: none; cursor: grab;
 }
 .model canvas:active { cursor: grabbing; }
+.model-view { position: relative; }
+.model-view canvas { display: block; }
+.flight {
+  position: absolute; left: 8px; top: 8px; right: 8px; margin: 0;
+  display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none;
+}
+.flight span {
+  font: 700 .75rem var(--mono); letter-spacing: .05em; padding: 1px 7px;
+  border: 1.5px solid currentColor; border-radius: 3px; color: var(--engrave); background: var(--well);
+}
+.flight [data-state="nav"], .flight [data-state="quantum"], .flight [data-state="spool"] { color: var(--nav); }
+.flight [data-state="spool"] { animation: blink 1s steps(1) infinite; }
+.flight [data-flight-flag="decoupled"] { color: var(--caution); }
+.flight [data-flight-flag="boost"] { color: var(--boost); }
+.flight [data-flight-flag="cruise"], .flight [data-flight-flag="vtol"], .flight [data-flight-flag="gear"] { color: var(--on); }
+.flight [data-state="moving"] { animation: blink .76s steps(1) infinite; }
 .model figcaption { display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: .85rem; }
 .model figcaption span { color: var(--engrave); }
 
@@ -515,7 +533,7 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
   .tape { grid-template-columns: 7.5em 1fr 4em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lamp[data-blink], .dot[data-blink] { animation: none; }
+  .lamp[data-blink], .dot[data-blink], .flight span { animation: none; }
   .blk-caret { transition: none; }
   .tape .bar i, .sw .cap, .toast, .tvhint, .defense .arc { transition: none; }
   body.hit .defense .arc { animation: none; }
@@ -527,7 +545,7 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
 [data-nogap] .col > * + *, [data-nogap] .switches > * + * { margin-top: var(--gap); }
 [data-nogap] .sw > * + * { margin-top: 6px; }
 [data-nogap] .link > * + *, [data-nogap] .modes > * + *, [data-nogap] .screenpick > * + *,
-[data-nogap] .ro .air > * + *, [data-nogap] .tvnav > * + * { margin-left: 8px; }
+[data-nogap] .ro .air > * + *, [data-nogap] .tvnav > * + *, [data-nogap] .flight > * + * { margin-left: 8px; }
 [data-nogap] .views > * + * { margin-left: 6px; }
 [data-nogap] .cm > * + *, [data-nogap] .guns > * + *, [data-nogap] .facts dt > * + * { margin-left: 10px; }
 [data-nogap] .cm > b, [data-nogap] .guns > b { margin-left: auto; }          /* the number stays right */

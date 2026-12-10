@@ -31,12 +31,29 @@ def ivo(chunks) -> bytes:
     return bytes(buf)
 
 
-def cga(*matrices) -> bytes:
+def cga(*matrices, names=None, tables=(0, 0)) -> bytes:
+    """A node file; names: one per node, after two tables of 16-bit numbers of these lengths."""
     data = bytearray(48 + scgeom.NODE_SIZE * len(matrices))
     struct.pack_into("<I", data, 4, len(matrices))
     for i, m in enumerate(matrices):
         struct.pack_into("<12f", data, 48 + scgeom.NODE_SIZE * i + 16, *m)
+    if names is not None:
+        blob = b"".join(n.encode() + b"\0" for n in names)
+        struct.pack_into("<3I", data, 12, tables[0], tables[1], len(blob))
+        data += struct.pack("<f12x", -1.0) + bytes(2 * sum(tables)) + blob + bytes(8)
     return ivo([(0x12345678, b"\0" * 24), (scgeom.CH_NODES, bytes(data))])
+
+
+def skinm(verts, idx) -> bytes:
+    """A skinned mesh (.skinm): positions as floats in a 20-byte stream, one submesh on bone 3."""
+    head = bytearray(168)
+    struct.pack_into("<5I", head, 0, 0, 0, len(verts), len(idx), 1)
+    data = bytes(head) + struct.pack("<HHIIIII", 0, 3, 0, len(idx), 0, 0, len(verts)) + bytes(24)
+    for magic, size, payload in ((scgeom.S_INDICES, 2, struct.pack(f"<{len(idx)}H", *idx)),
+                                 (scgeom.S_VERTS_F, 20, b"".join(struct.pack("<3f", *v) + bytes(8) for v in verts))):
+        data += struct.pack("<II", magic, size) + payload
+        data += bytes(-len(data) % 8)
+    return ivo([(scgeom.CH_SKIN, data)])
 
 
 def cgam(parts, lo=(-1.0, -2.0, -0.5), hi=(1.0, 2.0, 0.5)) -> bytes:
@@ -78,6 +95,32 @@ def test_mesh_and_model():
     assert scgeom.triangles(THREE) == 36
 
 
+def test_node_names_and_matrices_by_name():
+    file = cga(IDENTITY, RIGHT_10, IDENTITY, names=["Body", "hardpoint_Gun", "body"], tables=(2, 5))
+    assert scgeom.node_names(file) == ["Body", "hardpoint_Gun", "body"]
+    assert scgeom.nodes(file) == {"body": IDENTITY, "hardpoint_gun": RIGHT_10}     # the first of a name counts
+    with pytest.raises(scgeom.GeometryError, match="2 node names for 3 nodes"):
+        scgeom.node_names(cga(IDENTITY, IDENTITY, IDENTITY, names=["a"]))
+
+
+def test_matrices():
+    turn = (0, -1, 0, 1, 1, 0, 0, 2, 0, 0, 1, 3)                 # a quarter turn left, then 1 right 2 forward 3 up
+    assert scgeom.compose(RIGHT_10, turn) == pytest.approx((0, -1, 0, 11, 1, 0, 0, 2, 0, 0, 1, 3))
+    assert scgeom.compose(turn, RIGHT_10) == pytest.approx((0, -1, 0, 1, 1, 0, 0, 12, 0, 0, 1, 3))
+    assert scgeom.apply(turn, [(1, 0, 0)]) == [pytest.approx((1, 3, 3))]
+
+
+def test_skinned_mesh_has_float_positions():
+    verts, tris, subs = scgeom.mesh(skinm([(0, 0, 0), (0.5, 1.25, -2), (1, 0, 0)], [0, 1, 2]))
+    assert verts[1] == pytest.approx((0.5, 1.25, -2)) and tris == [(0, 1, 2)] and subs == [(3, 0, 3)]
+
+
+def test_damaged_parts_are_left_out():
+    placed, tris = scgeom.model(cga(IDENTITY, RIGHT_10, names=["body", "wing_dmg"]), TWO)
+    assert len(tris) == 12 and max(max(t) for t in tris) == 7                    # only the first box
+    assert scgeom.DAMAGED.search("thruster_main_damaged_01") and not scgeom.DAMAGED.search("dmg_light")
+
+
 def test_broken_files_are_refused():
     with pytest.raises(scgeom.GeometryError, match="not an #ivo"):
         scgeom.mesh(b"CrCh" + bytes(40))
@@ -94,6 +137,7 @@ def test_mesh_names_lightest_first():
     assert names[0] == "Objects/Ships/ANVL_Arrow_lod9.cgam" and names[-2:] == [
         "Objects/Ships/ANVL_Arrow_lod1.cgam", "Objects/Ships/ANVL_Arrow.cgam"]
     assert scgeom.mesh_names("x/y.cgf")[-1] == "x/y.cgfm"
+    assert scgeom.mesh_names("x/Leg_SKIN.skin")[-2:] == ["x/Leg_SKIN_lod1.skinm", "x/Leg_SKIN.skinm"]
 
 
 # ---------------------------------------------------------------- the game database
@@ -128,7 +172,110 @@ class FakeCore:
 def test_vehicles_from_the_database():
     found = scgeom.vehicles(FakeCore(), {"vehicle_nameanvl_arrow": "Anvil Arrow\\n"})
     assert found == {"ANVL_Arrow": {"geometry": "Objects/Ships/ANVL_Arrow.cga", "name": "Anvil Arrow",
-                                    "box": [12.25, 17.25, 4.5], "kind": "Spaceship"}}
+                                    "box": [12.25, 17.25, 4.5], "kind": "Spaceship", "parts": []}}
+
+
+class LoadoutCore:
+    """A vehicle with a default loadout of items, some with ports of their own, and a landing system."""
+    struct_index = {"VehicleComponentParams": 1, "SGeometryResourceParams": 2,
+                    "SEntityComponentDefaultLoadoutParams": 3, "SAttachableComponentParams": 4}
+
+    def __init__(self):
+        self.items = {}       # name -> (type, geometry, own loadout entries)
+        self.add("Thruster", "MainThruster", "Objects/thr/main.cga")
+        self.add("Mav", "ManneuverThruster", "Objects/thr/mav.cga")
+        self.add("Gun", "WeaponGun", "Objects/w/gun.cgf")
+        self.add("Gimbal", "Turret", "Objects/w/gimbal.cga", [self.entry("hardpoint_class_2", "Gun")])
+        self.add("Bare", "TurretBase", "", [self.entry("seat", "Seat"), self.entry("hardpoint_gun", "Gun")])
+        self.add("Empty", "Turret", "")
+        self.add("Seat", "Seat", "Objects/seat.cga")
+        self.add("Cooler", "Cooler", "Objects/cooler.cga")
+        self.add("Pod", "ExternalFuelTank", "Objects/pod.cga")
+        self.vehicle = [self.entry("hardpoint_thruster_main", "Thruster"),
+                        self.entry("hardpoint_main_retro_left", "Thruster"),
+                        self.entry("hardpoint_thruster_vtol_left", "Mav"),
+                        {**self.entry("hardpoint_gimbal", "Gimbal"),
+                         "loadout": {"entries": [self.entry("hardpoint_class_2", "Gun")]}},
+                        self.entry("hardpoint_turret", "Bare"),
+                        self.entry("hardpoint_empty", "Empty"),
+                        self.entry("hardpoint_cooler", "Cooler"),
+                        self.entry("hardpoint_pod", "Pod"),
+                        self.entry("hardpoint_nothing", "Unknown"),
+                        {"itemPortName": "hardpoint_by_ref", "entityClassName": "", "entityClassReference": {"_ref": "mav"}}]
+        self.landing = {"gears": [
+            {"bone": "hardpoint_gear_front", "geometry": {"path": "Objects/gear/front.cdf"}, "alwaysVisible": False},
+            {"bone": "hardpoint_skid", "geometry": {"path": "Objects/gear/skid.cga"}, "alwaysVisible": True},
+            None]}
+
+    @staticmethod
+    def entry(port, name):
+        return {"itemPortName": port, "entityClassName": name, "entityClassReference": {"_ref": "0"}, "loadout": {"entries": []}}
+
+    def add(self, name, kind, geometry, own=()):
+        self.items[name] = (kind, geometry, list(own))
+
+    def records_of(self, name):
+        return [0]
+
+    def record(self, i, depth=6):
+        return {"_record": "EntityClassDefinition.ANVL_Arrow", "Components": [
+            {"_ptr": "VehicleComponentParams", "_inst": 0}, {"_ptr": "SGeometryResourceParams", "_inst": 0},
+            {"_ptr": "SEntityComponentDefaultLoadoutParams", "_inst": 0}]}
+
+    def _item(self, name):
+        if name not in self.items:
+            return None
+        return {"_record": f"EntityClassDefinition.{name}", "Components": [
+            {"_ptr": "SAttachableComponentParams", "_inst": name}, {"_ptr": "SGeometryResourceParams", "_inst": name},
+            {"_ptr": "SEntityComponentDefaultLoadoutParams", "_inst": name}]}
+
+    def find_name(self, name, depth=4):
+        return self._item(name.split(".", 1)[1])
+
+    def find(self, ref, depth=4):
+        rid = ref.get("_ref") if isinstance(ref, dict) else ref
+        return self.landing if rid == "landing" else self._item("Mav") if rid == "mav" else None
+
+    def instance(self, sidx, inst, depth=6):
+        geo = lambda path: {"Geometry": {"Geometry": {"Geometry": {"path": path}}}}
+        if (sidx, inst) == (1, 0):
+            return {"vehicleName": "@x", "movementClass": "Spaceship", "landingSystem": {"_ref": "landing"}}
+        if (sidx, inst) == (2, 0):
+            return geo("Objects/Ships/ANVL_Arrow.cga")
+        if (sidx, inst) == (3, 0):
+            return {"loadout": {"entries": self.vehicle}}
+        kind, geometry, own = self.items[inst]
+        return {2: geo(geometry), 3: {"loadout": {"entries": own}}, 4: {"AttachDef": {"Type": kind}}}[sidx]
+
+
+def test_parts_from_the_loadout_and_the_landing_system():
+    from test_scdata import to_cryxml
+    import xml.etree.ElementTree as ET
+
+    cdf = ET.fromstring('<CharacterDefinition><Model File="front.chr"/><AttachmentList>'
+                        '<Attachment Type="CA_SKIN" AName="Gear" Binding="Objects/Gear/Front_SKIN.skin"/>'
+                        '<Attachment Type="CA_BONE" AName="Light" Binding="light.cgf"/></AttachmentList></CharacterDefinition>')
+    asked = []
+
+    def read(path):
+        asked.append(path)
+        return to_cryxml(cdf) if path.endswith("front.cdf") else None
+
+    parts = scgeom.vehicles(LoadoutCore(), {}, read)["ANVL_Arrow"]["parts"]
+    assert parts == [
+        ["main", -1, "hardpoint_thruster_main", "objects/thr/main.cga"],
+        ["mav", -1, "hardpoint_main_retro_left", "objects/thr/main.cga"],        # a retro thruster: with the mavs
+        ["vtol", -1, "hardpoint_thruster_vtol_left", "objects/thr/mav.cga"],
+        ["weapons", -1, "hardpoint_gimbal", "objects/w/gimbal.cga"],
+        ["weapons", 3, "hardpoint_class_2", "objects/w/gun.cgf"],                # the vehicle's loadout for it
+        ["weapons", -1, "hardpoint_turret", ""],                                 # no shape: only the place of its gun
+        ["weapons", 5, "hardpoint_gun", "objects/w/gun.cgf"],                    # from the item's own loadout
+        ["body", -1, "hardpoint_pod", "objects/pod.cga"],
+        ["mav", -1, "hardpoint_by_ref", "objects/thr/mav.cga"],
+        ["gear", -1, "hardpoint_gear_front", "objects/gear/front_skin.skin"],
+        ["legs", -1, "hardpoint_skid", "objects/gear/skid.cga"],
+    ]
+    assert asked == ["Objects/gear/front.cdf"]
 
 
 # ---------------------------------------------------------------- vehicles.json and the panel
@@ -215,3 +362,93 @@ def test_old_or_broken_index_is_ignored(setup):
     (tmp / "sc" / scgeom.FILE).write_text("{", encoding="utf-8")
     assert game.find("ANVL_Arrow") is None
     assert scgeom.GameModels(tmp / "nowhere.json", lambda: None).key("ANVL_Arrow") is None
+
+
+# ---------------------------------------------------------------- the parts on the ship
+def at(x=0.0, y=0.0, z=0.0):
+    return (1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z)
+
+
+@pytest.fixture
+def with_parts(tmp_path, monkeypatch):
+    """A ship with a thruster, a left gimbal (and its gun) on its right side, a landing leg (a skinned
+    mesh), a part on a port the ship does not have and one whose files are missing."""
+    monkeypatch.setattr(scgeom, "MIN_TRIANGLES", 1)
+    monkeypatch.setattr(scgeom, "PART_TRIANGLES", 20)              # the parts: lod1 (two boxes) is enough
+    leg = skinm([(-0.2, 0, 0), (0.2, 0, 0), (0, 0.1, -1.5), (0, -0.1, -1.5)], [0, 1, 2, 0, 1, 3])
+    p4k = tmp_path / "Data.p4k"
+    make_p4k(p4k, {
+        "Data\\Objects\\Ships\\Ship.cga": (cga(IDENTITY, at(y=-10), at(x=5), at(z=-3), names=[
+            "body", "hardpoint_thruster_main", "hardpoint_gun_right", "hardpoint_gear"]), 0),
+        "Data\\Objects\\Ships\\Ship.cgam": (ONE, 0),
+        "Data\\Objects\\thr\\main.cga": (cga(IDENTITY, IDENTITY, names=["thruster", "thruster_dmg"]), 0),
+        "Data\\Objects\\thr\\main_lod2.cgam": (ONE, 0),
+        "Data\\Objects\\thr\\main_lod1.cgam": (TWO, 0),
+        "Data\\Objects\\w\\gimbal_left.cga": (cga(IDENTITY, at(x=1), names=["gimbal", "hardpoint_class_2"]), 0),
+        "Data\\Objects\\w\\gimbal_left.cgam": (ONE, 0),
+        "Data\\Objects\\w\\gun.cgf": (cga(IDENTITY, names=["gun"]), 0),
+        "Data\\Objects\\w\\gun.cgfm": (cgam([(0, CORNERS, CUBE)], lo=(-0.5, -0.5, -0.5), hi=(0.5, 0.5, 0.5)), 0),
+        "Data\\Objects\\Gear\\Front_SKIN.skinm": (leg, 0),
+    })
+    ship = {"geometry": "Objects/Ships/Ship.cga", "name": "Ship", "box": [1, 2, 3], "kind": "Spaceship", "parts": [
+        ["main", -1, "hardpoint_thruster_main", "objects/thr/main.cga"],
+        ["weapons", -1, "hardpoint_gun_right", "objects/w/gimbal_left.cga"],
+        ["weapons", 1, "hardpoint_class_2", "objects/w/gun.cgf"],
+        ["gear", -1, "hardpoint_gear", "objects/gear/front_skin.skin"],
+        ["weapons", -1, "hardpoint_nowhere", "objects/w/gun.cgf"],
+        ["mav", -1, "hardpoint_thruster_main", "objects/missing.cga"],
+    ]}
+    with scdata.P4K(p4k) as pak:
+        index = scgeom.index(pak.entries, {"Ship": ship}, p4k.stat().st_size)
+    out = tmp_path / "sc"
+    out.mkdir()
+    scgeom.write(index, out)
+    (tmp_path / "models").mkdir()
+    game = scgeom.GameModels(out / scgeom.FILE, lambda: p4k)
+    return index, game, models.ModelCache(tmp_path / "models", tmp_path / "cache", game=game)
+
+
+def test_index_has_the_parts_and_their_files(with_parts):
+    index, _game, _cache = with_parts
+    files = index["files"]
+    assert files["objects/gear/front_skin.skin"]["cga"] is None and len(files["objects/gear/front_skin.skin"]["meshes"]) == 1
+    assert [m[0].rsplit("\\", 1)[-1] for m in files["objects/thr/main.cga"]["meshes"]] == ["main_lod2.cgam", "main_lod1.cgam"]
+    assert index["vehicles"]["Ship"]["parts"][5] == ["mav", -1, "hardpoint_thruster_main", ""]       # no files
+
+
+def test_parts_are_put_on_their_ports(with_parts):
+    _index, game, _cache = with_parts
+    parts = game.load("Ship")["parts"]
+    assert [g for g, _v, _t in parts] == ["main", "weapons", "weapons", "gear"]
+    box = lambda verts: [(round(min(v[i] for v in verts), 3), round(max(v[i] for v in verts), 3)) for i in range(3)]
+    main, gimbal, gun, gear = parts
+    assert len(main[2]) == 12                                     # lod1: its damaged look is left out
+    assert box(main[1]) == [(-1, 1), (-12, -8), (-0.5, 0.5)]      # 10 m back
+    assert box(gimbal[1]) == [(4, 6), (-2, 2), (-0.5, 0.5)]
+    assert box(gun[1]) == [(3.5, 4.5), (-0.5, 0.5), (-0.5, 0.5)]  # the left gimbal mirrored: its gun inwards
+    assert box(gear[1]) == [(-0.2, 0.2), (-0.1, 0.1), (-4.5, -3)]
+
+
+def test_panel_gets_the_parts_in_groups(with_parts):
+    _index, game, cache = with_parts
+    code, body = model_reply(cache, "/dash/model?ship=Ship")
+    assert code == 200 and set(body["parts"]) == {"main", "weapons", "gear"}
+    assert all(len(e) % 6 == 0 and e for e in body["parts"].values())
+    (x, y, z, r), = body["nozzles"]["main"]                      # the back of the thruster, as wide as it is
+    hull_x = body["edges"][0::3]
+    assert abs(x - (min(hull_x) + max(hull_x)) / 2) <= 1 and z == 0 and y < min(body["edges"][1::3]) and r > 0
+
+
+def test_other_parts_make_another_model(with_parts, tmp_path):
+    index, game, _cache = with_parts
+    before = game.key("Ship")
+    index["vehicles"]["Ship"]["parts"] = index["vehicles"]["Ship"]["parts"][:1]
+    scgeom.write(index, tmp_path / "sc")
+    assert game.key("Ship") != before and game.key("Ship").startswith(before.split(";parts:")[0])
+
+
+def test_a_part_that_cannot_be_read_leaves_the_hull(with_parts, monkeypatch):
+    _index, game, _cache = with_parts
+    monkeypatch.setattr(scgeom, "nodes", lambda cga: (_ for _ in ()).throw(scgeom.GeometryError("odd")))
+    m = game.load("Ship")
+    assert m["parts"] == [] and len(m["tris"]) == 12

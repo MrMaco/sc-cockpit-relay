@@ -185,3 +185,13 @@ def test_main_list_and_missing(game, tmp_path, capsys):
     assert scdata.main(["--game-dir", str(game), "--list", "config"]) == 0
     assert "defaultProfile.xml" in capsys.readouterr().out
     assert scdata.main(["--game-dir", str(tmp_path / "nowhere")]) == 2
+
+
+def test_main_puts_a_ptu_folder_in_its_own_cache(game, tmp_path, monkeypatch, capsys):
+    ptu = game.rename(tmp_path / "PTU")
+    monkeypatch.setattr(scdata.config, "resolve", lambda rel: tmp_path / rel)    # config.yaml says LIVE
+    assert scdata.main(["--game-dir", str(ptu)]) == 0
+    assert (tmp_path / "cache" / "sc-PTU" / "actions.tsv").exists() and not (tmp_path / "cache" / "sc").exists()
+    other = ptu.rename(tmp_path / "Games")                                         # not named after a channel
+    assert scdata.main(["--game-dir", str(other)]) == 0
+    assert (tmp_path / "cache" / "sc" / "actions.tsv").exists()

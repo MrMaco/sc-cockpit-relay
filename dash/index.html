@@ -177,7 +177,17 @@
         <div data-sys="gravity"><dt><i class="dot"></i><span data-i18n="sys.gravity">Gravity</span></dt><dd>—</dd></div>
       </dl>
       <figure class="model" data-block="model">
-        <canvas data-model aria-label="Wireframe of the vehicle with its shields" data-i18n-attr="aria-label:model.aria"></canvas>
+        <div class="model-view">
+          <canvas data-model aria-label="Wireframe of the vehicle with its shields" data-i18n-attr="aria-label:model.aria"></canvas>
+          <p class="flight" data-flight>
+            <span data-flight-flag="mode" hidden></span>
+            <span data-flight-flag="decoupled" data-i18n="model.decoupled" hidden>Decoupled</span>
+            <span data-flight-flag="cruise" data-i18n="model.cruise" hidden>Cruise</span>
+            <span data-flight-flag="boost" data-i18n="model.boost" hidden>Boost</span>
+            <span data-flight-flag="vtol" data-i18n="model.vtol" hidden>VTOL</span>
+            <span data-flight-flag="gear" data-i18n="model.gear" hidden>Gear</span>
+          </p>
+        </div>
         <figcaption><span data-model-name></span><small data-model-hint></small></figcaption>
       </figure>
       <div class="annun" id="annun-vehicle" data-block="lamps">

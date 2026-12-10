@@ -19,7 +19,7 @@
 /* top bar */
 [data-look="rugged"] .strip { background: var(--strip); border-bottom: 3px solid var(--edge); }
 [data-look="rugged"] .craft #craft { font: 800 1.6rem var(--stencil); letter-spacing: .05em; text-transform: uppercase; color: var(--hazard); }
-[data-look="rugged"] :is(.mode, .perfwarn, .recapchip) { border-radius: 0; border-width: 2px; }
+[data-look="rugged"] :is(.mode, .perfwarn, .recapchip, .flight span) { border-radius: 0; border-width: 2px; }
 [data-look="rugged"] .mode { font: 800 1rem var(--sans); letter-spacing: .08em; }
 [data-look="rugged"] .views button { background: var(--panel); border: 2px solid var(--edge); border-radius: 0; font-weight: 700; }
 [data-look="rugged"] .views button[aria-current="true"] { background: var(--hazard); color: var(--room); box-shadow: none; }

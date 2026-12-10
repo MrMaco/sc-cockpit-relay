@@ -19,7 +19,7 @@
 /* top bar */
 [data-look="organic"] .strip { background: var(--room); border-bottom: 1px solid var(--ring); }
 [data-look="organic"] .craft #craft { font-weight: 500; font-size: 1.3rem; letter-spacing: .03em; }
-[data-look="organic"] :is(.mode, .perfwarn, .recapchip) { border-radius: 14px 3px; }
+[data-look="organic"] :is(.mode, .perfwarn, .recapchip, .flight span) { border-radius: 14px 3px; }
 [data-look="organic"] .views button { border: 0; background: var(--key); border-radius: 14px 3px; }
 [data-look="organic"] .views button[aria-current="true"] { background: var(--ink); color: var(--room); box-shadow: 0 0 14px var(--glow); }
 [data-look="organic"] .screenpick select { border-radius: 14px 3px; border: 1px solid var(--ring); background: var(--well); }

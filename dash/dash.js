@@ -1677,7 +1677,7 @@ I18N.use(langWanted()).finally(() => {
   applyTheme();
   setScreens(store.get("screens", null));
   if (window.ShipModel) {
-    ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"));
+    ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"), $("[data-flight]"));
     ShipModel.onShape(planView);
   }
   auto = store.get("auto", true);

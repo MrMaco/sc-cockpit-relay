@@ -183,12 +183,14 @@ GAME_CREASES = (60.0, 45.0) + CREASES   # the game's models are detailed: they m
 TARGET_EDGES = 3500
 
 
-def edges(verts, tris, grid: int = GRID) -> list[tuple[float, tuple[float, float, float], tuple[float, float, float]]]:
-    """Every edge of the thinned-out mesh with the angle (degrees) between its two faces (180 = an open edge)."""
+def edges(verts, tris, grid: int = GRID,
+          cell: float | None = None) -> list[tuple[float, tuple[float, float, float], tuple[float, float, float]]]:
+    """Every edge of the thinned-out mesh with the angle (degrees) between its two faces (180 = an open edge).
+    Vertices are merged on a grid of grid cells along the longest side, or of cells of this size."""
     lo = [min(v[i] for v in verts) for i in range(3)]
     hi = [max(v[i] for v in verts) for i in range(3)]
     longest = max(hi[i] - lo[i] for i in range(3)) or 1.0
-    cell = longest / grid
+    cell = cell or longest / grid
     # merge vertices on a grid
     ids: dict[tuple[int, int, int], int] = {}
     sums: list[list[float]] = []
@@ -250,8 +252,26 @@ def pick(lines, target: int = TARGET_EDGES, creases: tuple[float, ...] = CREASES
     return [(a, b) for angle, a, b in lines if angle >= chosen]
 
 
-def shape(verts, tris, creases: tuple[float, ...] = CREASES) -> dict:
-    """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'}."""
+def _longest(lines, most: int):
+    if len(lines) > most:                 # still too many: keep the longest
+        lines = sorted(lines, key=lambda e: -sum((e[0][i] - e[1][i]) ** 2 for i in range(3)))[:most]
+    return lines
+
+
+def _flat(lines, center, radius) -> list[int]:
+    return [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
+
+
+# The parts of a game model (bridge/scgeom.py) in groups, so the panel can show what the ship does;
+# at most this many lines per group (as many as the hull's TARGET_EDGES for all of them together).
+PART_EDGES = {"body": 600, "gear": 500, "legs": 500, "vtol": 400, "main": 400, "mav": 500, "weapons": 1000}
+PART_CELL = 0.6                       # parts are small: merged on a finer grid than the hull's
+NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to the back, vtol down
+
+
+def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=()) -> dict:
+    """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'};
+    parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}."""
     if not tris:
         raise ModelError("no triangles")
     grid = GRID
@@ -259,16 +279,47 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES) -> dict:
     while len(lines) > MAX_EDGES and grid > 20:
         grid = int(grid * 0.75)
         lines = pick(edges(verts, tris, grid), creases=creases)
-    if len(lines) > MAX_EDGES:            # still too many: keep the longest
-        lines.sort(key=lambda e: -sum((e[0][i] - e[1][i]) ** 2 for i in range(3)))
-        lines = lines[:MAX_EDGES]
+    lines = _longest(lines, MAX_EDGES)
     if not lines:
         raise ModelError("no edges found")
-    pts = [p for e in lines for p in e]
+    longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
+    cell = longest / grid * PART_CELL
+    by_group: dict[str, tuple[list, list]] = {}
+    nozzles: dict[str, list] = {}
+    for group, pverts, ptris in parts or ():
+        if not ptris:
+            continue
+        gv, gt = by_group.setdefault(group, ([], []))
+        base = len(gv)
+        gv.extend(pverts)
+        gt.extend((a + base, b + base, c + base) for a, b, c in ptris)
+        if group in NOZZLES:
+            lo = [min(v[i] for v in pverts) for i in range(3)]
+            hi = [max(v[i] for v in pverts) for i in range(3)]
+            mid = [(lo[i] + hi[i]) / 2 for i in range(3)]
+            if group == "main":     # the back of the thruster, as wide as it is
+                nozzles.setdefault(group, []).append((mid[0], lo[1], mid[2], max(hi[0] - lo[0], hi[2] - lo[2]) / 2))
+            else:                   # the bottom of it
+                nozzles.setdefault(group, []).append((mid[0], mid[1], lo[2], max(hi[0] - lo[0], hi[1] - lo[1]) / 2))
+    groups = {}
+    for group, (gv, gt) in by_group.items():
+        most = PART_EDGES.get(group, 400)
+        found = _longest(pick(edges(gv, gt, cell=cell), target=most, creases=creases), most * 3 // 2)
+        if found:
+            groups[group] = found
+    # the middle and the size: of the hull and what is always on it (not the legs)
+    pts = [p for e in lines for p in e] + [p for g, ls in groups.items() if g not in ("gear", "legs")
+                                           for e in ls for p in e]
     center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
     radius = max(math.dist(p, center) for p in pts) or 1.0
-    flat = [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
-    return {"edges": flat, "triangles": len(tris), "grid": grid}
+    out = {"edges": _flat(lines, center, radius), "triangles": len(tris), "grid": grid}
+    if groups:
+        out["parts"] = {g: _flat(ls, center, radius) for g, ls in groups.items()}
+        out["triangles"] += sum(len(t) for _g, _v, t in parts)
+    if nozzles:
+        scale = lambda n: [round((n[i] - center[i]) / radius * 1000) for i in range(3)] + [round(n[3] / radius * 1000)]
+        out["nozzles"] = {g: [scale(n) for n in ns] for g, ns in nozzles.items()}
+    return out
 
 
 def build(path: Path, rotate: list[float] | None = None) -> dict:
@@ -285,7 +336,8 @@ def build(path: Path, rotate: list[float] | None = None) -> dict:
 def build_game(game, ship_class: str) -> dict:
     """The game's own model (bridge/scgeom.py) as edges; it already lies the right way."""
     m = game.load(ship_class)
-    return {"file": m["file"], "name": m["name"], "source": "game", **shape(m["verts"], m["tris"], GAME_CREASES)}
+    return {"file": m["file"], "name": m["name"], "source": "game",
+            **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or ())}
 
 
 class ModelCache:
@@ -293,7 +345,7 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-1"           # change when the way game models are drawn changes
+    GAME_RECIPE = "game-2"           # change when the way game models are drawn changes
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):
         self.folder = Path(folder)
