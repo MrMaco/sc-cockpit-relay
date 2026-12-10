@@ -216,6 +216,8 @@
   "pips.none": "Nog geen stroomgegevens voor dit schip: draai python -m bridge.scdata.",
   "pips.strip": "Segmenten van de energiecentrale, per systeem dat ze neemt",
   "pips.used": "{used} van {total} segmenten in gebruik (schatting)",
+  "pips.to_vertical": "Staand: een kolom per systeem (op dit apparaat)",
+  "pips.to_horizontal": "Liggend: een rij per systeem (op dit apparaat)",
   "btn.on": "AAN",
   "btn.arm": "SCHERP",
   "btn.armed": "SCHERP",

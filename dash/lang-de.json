@@ -216,6 +216,8 @@
   "pips.none": "Noch keine Energiedaten für dieses Schiff: python -m bridge.scdata ausführen.",
   "pips.strip": "Segmente des Kraftwerks, nach dem System, das sie nimmt",
   "pips.used": "{used} von {total} Segmenten in Gebrauch (Schätzung)",
+  "pips.to_vertical": "Stehend: eine Spalte pro System (auf diesem Gerät)",
+  "pips.to_horizontal": "Liegend: eine Zeile pro System (auf diesem Gerät)",
   "btn.on": "AN",
   "btn.arm": "SCHARF",
   "btn.armed": "SCHARF",

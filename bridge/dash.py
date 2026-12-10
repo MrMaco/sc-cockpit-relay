@@ -143,8 +143,16 @@ DEFAULT_SCREENS: dict[str, dict] = {
 }
 
 
-def _columns(value: Any, where: str, problems: list[str]) -> list[list[str]] | None:
-    """A list of columns, each a list of block names; unknown names are dropped with a warning."""
+# Options a block can have where a screen puts it: - {block: pips, orient: vertical}
+BLOCK_OPTIONS: dict[str, dict[str, tuple[str, ...]]] = {
+    "pips": {"orient": ("horizontal", "vertical")},
+}
+
+
+def _columns(value: Any, where: str, problems: list[str],
+             options: dict[str, dict] | None = None) -> list[list[str]] | None:
+    """A list of columns, each a list of block names; unknown names are dropped with a warning. A block
+    can come with options ({block: name, option: value}); the good ones go into options[name]."""
     if not isinstance(value, list) or not value:
         problems.append(f"{where}: columns must be a list of lists of blocks")
         return None
@@ -152,11 +160,25 @@ def _columns(value: Any, where: str, problems: list[str]) -> list[list[str]] | N
     for col in value:
         col = col if isinstance(col, list) else [col]
         names = []
-        for name in col:
-            if name in BLOCKS:
-                names.append(name)
-            else:
+        for entry in col:
+            name, opts = entry, {}
+            if isinstance(entry, dict):
+                name = entry.get("block")
+                opts = {k: v for k, v in entry.items() if k != "block"}
+            if name not in BLOCKS:
                 problems.append(f"{where}: unknown block '{name}' (known: {', '.join(BLOCKS)})")
+                continue
+            names.append(name)
+            allowed = BLOCK_OPTIONS.get(name, {})
+            for key, val in opts.items():
+                if key in allowed and str(val) in allowed[key]:
+                    if options is not None:
+                        options.setdefault(name, {})[key] = str(val)
+                elif key in allowed:
+                    problems.append(f"{where}: {name} {key} must be one of {', '.join(allowed[key])}")
+                else:
+                    known = ", ".join(allowed) if allowed else "none"
+                    problems.append(f"{where}: {name} has no option '{key}' (options: {known})")
         if names:
             cols.append(names)
     return cols or None
@@ -170,7 +192,8 @@ def load_screens(data: Any, problems: list[str]) -> list[dict]:
         if not isinstance(s, dict):
             problems.append(f"screens/{sid}: must be a mapping")
             continue
-        cols = _columns(s.get("columns"), f"screens/{sid}", problems)
+        options: dict[str, dict] = {}
+        cols = _columns(s.get("columns"), f"screens/{sid}", problems, options)
         if cols is None:
             continue
         screen = {"id": str(sid), "title": str(s.get("title") or sid), "columns": cols}
@@ -186,7 +209,8 @@ def load_screens(data: Any, problems: list[str]) -> list[dict]:
             if own is None:
                 continue
             # a list of columns, or {columns: [...], widths: [...]}
-            vcols = _columns(own.get("columns") if isinstance(own, dict) else own, f"screens/{sid}/{vid}", problems)
+            vcols = _columns(own.get("columns") if isinstance(own, dict) else own, f"screens/{sid}/{vid}",
+                             problems, options)
             if not vcols:
                 continue
             screen[vid] = vcols
@@ -197,6 +221,8 @@ def load_screens(data: Any, problems: list[str]) -> list[dict]:
                     screen[f"{vid}_widths"] = [float(w) for w in vw]
                 else:
                     problems.append(f"screens/{sid}/{vid}: widths needs one number (0-10) per column")
+        if options:
+            screen["options"] = options
         screens.append(screen)
     return screens or load_screens(DEFAULT_SCREENS, problems)
 

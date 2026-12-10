@@ -49,7 +49,9 @@ language: auto
 #             model is fitted)
 #   pips      power distribution: the power plant's segments, and the pips of weapons, engines and
 #             shields with keys (tap, MIN, MAX, RESET) and of coolers, radar, life support and quantum
-#             drive. An estimate: the telemetry does not report them (see the README, Power pips)
+#             drive. An estimate: the telemetry does not report them (see the README, Power pips).
+#             Lying (a row per system) or upright (a column per system): - {block: pips, orient: vertical};
+#             the key in the block's corner switches it on one device
 #   model     wireframe of the vehicle with its shields (own models: see models/README.md)
 #   lamps     warning lamps (in a vehicle; on foot the lights sit next to the gear and the facts)
 #   facts     quantum, destination, caution, speed limiter / radiation and drugs with a light

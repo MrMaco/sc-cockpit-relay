@@ -209,6 +209,23 @@ def test_screens_from_dashboard_yaml(cfg):
         assert f'data-block="{block}"' in page, block
 
 
+def test_a_block_can_have_options_on_a_screen():
+    problems = []
+    screens = dash.load_screens({"power": {"columns": [[{"block": "pips", "orient": "vertical"}, "systems"]],
+                                           "foot": [[{"block": "gear", "orient": "vertical"}]],
+                                           "vehicle": [[{"block": "pips", "orient": "sideways"}],
+                                                       [{"block": "pips", "size": 3}, {"orient": "vertical"}]]}},
+                                problems)
+    s = screens[0]
+    assert s["columns"] == [["pips", "systems"]] and s["options"] == {"pips": {"orient": "vertical"}}
+    assert s["foot"] == [["gear"]] and s["vehicle"] == [["pips"], ["pips"]]
+    assert any("gear has no option 'orient'" in p for p in problems)
+    assert any("pips orient must be one of horizontal, vertical" in p for p in problems)
+    assert any("pips has no option 'size'" in p for p in problems)
+    assert any("unknown block 'None'" in p for p in problems)
+    assert "options" not in dash.load_screens({"x": {"columns": [["pips"]]}}, [])[0]
+
+
 def test_screens_are_checked(tmp_path, cfg):
     p = tmp_path / "dashboard.yaml"
     p.write_text("views: {}\nscreens:\n"

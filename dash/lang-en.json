@@ -216,6 +216,8 @@
   "pips.none": "No power data for this ship yet: run python -m bridge.scdata.",
   "pips.strip": "Segments of the power plant, by the system that takes them",
   "pips.used": "{used} of {total} segments in use (estimate)",
+  "pips.to_vertical": "Upright: a column per system (on this device)",
+  "pips.to_horizontal": "Lying: a row per system (on this device)",
   "btn.on": "ON",
   "btn.arm": "ARM",
   "btn.armed": "ARMED",

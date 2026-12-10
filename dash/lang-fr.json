@@ -216,6 +216,8 @@
   "pips.none": "Pas encore de données d'énergie pour ce vaisseau : lance python -m bridge.scdata.",
   "pips.strip": "Segments de la centrale, selon le système qui les prend",
   "pips.used": "{used} segments sur {total} utilisés (estimation)",
+  "pips.to_vertical": "Debout : une colonne par système (sur cet appareil)",
+  "pips.to_horizontal": "Couché : une ligne par système (sur cet appareil)",
   "btn.on": "ON",
   "btn.arm": "ARMER",
   "btn.armed": "ARMÉ",

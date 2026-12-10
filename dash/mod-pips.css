@@ -61,10 +61,43 @@
 .pd-none { margin: 0; color: var(--faint); font-size: .85rem; }
 .pd[data-known="0"] .pd-cells, .pd[data-known="0"] .pd-value { visibility: hidden; }
 
+.pd-key.turn { min-width: 34px; font-size: 1rem; color: var(--faint); margin-left: auto; }
+
+/* ------------------------------------------------ vertical: a column per system, the pips upwards
+   (the plant's strip on the left, MAX and + above the pips, - and MIN below, the name on top) */
+.pd[data-stand="vertical"] { grid-template-columns: auto minmax(0, 1fr); align-items: stretch; }
+.pd[data-stand="vertical"] .pd-head { grid-template-columns: auto; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; }
+.pd[data-stand="vertical"] .pd-strip { flex-direction: column-reverse; width: 14px; height: auto; min-height: 120px; }
+.pd[data-stand="vertical"] .pd-strip i { min-width: 0; min-height: 2px; }
+.pd[data-stand="vertical"] .pd-count { font-size: .8rem; writing-mode: vertical-rl; transform: rotate(180deg); }
+.pd[data-stand="vertical"] .pd-rows { display: flex; gap: 6px; align-items: stretch; min-width: 0; overflow-x: auto; }
+.pd[data-stand="vertical"] .pd-row {
+  flex: 1 1 0; min-width: 46px; max-width: 76px; min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 30px 30px minmax(90px, 1fr) 30px 30px auto;
+  grid-template-areas: "name" "max" "up" "cells" "down" "min" "value";
+  justify-items: stretch; align-items: stretch; gap: 4px; padding: 6px 4px; border-radius: 4px; background: var(--well);
+}
+.pd[data-stand="vertical"] .pd-name { grid-area: name; align-self: center; text-align: center; font: 700 .72rem var(--mono); letter-spacing: .05em; }
+.pd[data-stand="vertical"] .pd-cells {
+  grid-area: cells; flex-direction: column-reverse; flex-wrap: nowrap; justify-content: flex-start; gap: 3px;
+  align-items: stretch; padding: 0 4px;
+}
+.pd[data-stand="vertical"] .pd-cells i { width: auto; height: 9px; flex: 0 0 auto; }
+.pd[data-stand="vertical"] .pd-cells i.least::after { left: -5px; right: auto; top: 2px; bottom: 2px; width: 2px; height: auto; }
+.pd[data-stand="vertical"] .pd-value { grid-area: value; align-self: center; text-align: center; }
+.pd[data-stand="vertical"] .pd-keys { display: contents; }
+.pd[data-stand="vertical"] .pd-row .pd-key { min-width: 0; height: 30px; padding: 0; }
+.pd[data-stand="vertical"] .pd-key.max { grid-area: max; }
+.pd[data-stand="vertical"] .pd-key.up { grid-area: up; }
+.pd[data-stand="vertical"] .pd-key.down { grid-area: down; }
+.pd[data-stand="vertical"] .pd-key.min { grid-area: min; }
+.pd[data-stand="vertical"] .pd-foot, .pd[data-stand="vertical"] .pd-none { grid-column: 1 / -1; }
+
 /* narrow: the keys on a line of their own */
 @media (max-width: 560px) {
-  .pd-row { grid-template-columns: minmax(5em, 7em) minmax(0, 1fr) 2.6em; }
-  .pd-keys { grid-column: 1 / -1; justify-content: flex-end; }
+  .pd:not([data-stand="vertical"]) .pd-row { grid-template-columns: minmax(5em, 7em) minmax(0, 1fr) 2.6em; }
+  .pd:not([data-stand="vertical"]) .pd-keys { grid-column: 1 / -1; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pd-key:active { transform: none; }

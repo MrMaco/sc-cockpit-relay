@@ -4,22 +4,48 @@
 // pips (bridge/shippower.py): where the game starts them, plus what was sent from here, Companion or the
 // Razer. The telemetry does not report them, so they are an estimate; RESET (F8 in the game) makes it
 // right again. A system without power (the telemetry does say that) is drawn off.
+//
+// Two stands: horizontal (a row per system) and vertical (a column per system, the pips upwards, MAX
+// and + above, - and MIN below). The screen sets one (dashboard.yaml: - {block: pips, orient: vertical},
+// on the block as data-orient); the key in the block's corner switches it on this device, per screen.
 "use strict";
 
 (() => {
-  // [system, variable code, the power variable that says whether it has power, text key, keys of its own]
+  // [system, variable code, the power variable that says whether it has power, text key, keys of its own,
+  //  short name in the vertical stand (as on the power row and the lamps)]
   const ROWS = [
-    ["weapons", "wpn", "sc_pwr_weapons", "sys.weapons", true],
-    ["engines", "eng", "sc_pwr_engines", "sys.thrusters", true],
-    ["shields", "shd", "sc_pwr_shields", "sys.shields", true],
-    ["coolers", "cool", "sc_pwr_coolers", "sys.coolers", false],
-    ["radar", "radar", "sc_pwr_sensors", "sys.radar", false],
-    ["life", "life", "sc_pwr_life", "sys.life", false],
-    ["quantum", "qt", "", "sys.quantum", false],
-    ["tools", "tools", "", "pips.tools", false],
+    ["weapons", "wpn", "sc_pwr_weapons", "sys.weapons", true, "WPN"],
+    ["engines", "eng", "sc_pwr_engines", "sys.thrusters", true, "THR"],
+    ["shields", "shd", "sc_pwr_shields", "sys.shields", true, "SHLD"],
+    ["coolers", "cool", "sc_pwr_coolers", "sys.coolers", false, "COOL"],
+    ["radar", "radar", "sc_pwr_sensors", "sys.radar", false, "RADR"],
+    ["life", "life", "sc_pwr_life", "sys.life", false, "LIFE"],
+    ["quantum", "qt", "", "sys.quantum", false, "QDRV"],
+    ["tools", "tools", "", "pips.tools", false, "TOOL"],
   ];
   const ACTS = [["min", "MIN"], ["down", "−"], ["up", "+"], ["max", "MAX"]];
+  const ORIENTS = ["horizontal", "vertical"];
   const blocks = [];
+
+  // the stand this device chose, per screen (empty: the screen's)
+  function ownStand() {
+    try {
+      return JSON.parse(localStorage.getItem(`scpanel.pipsOrient.${document.body.dataset.screen || ""}`) || '""');
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function setOwnStand(v) {
+    try {
+      localStorage.setItem(`scpanel.pipsOrient.${document.body.dataset.screen || ""}`, JSON.stringify(v));
+    } catch (_err) { /* no storage */ }
+  }
+
+  function stand(root) {
+    const own = ownStand();
+    return ORIENTS.includes(own) ? own : ORIENTS.includes(root.dataset.orient) ? root.dataset.orient : "horizontal";
+  }
 
   const num = (v) => (v === "" || v === undefined || v === null || !Number.isFinite(Number(v)) ? null : Number(v));
   const is1 = (v) => String(v) === "1";
@@ -40,11 +66,12 @@
     head.append(strip, count);
     const rows = el("div", "pd-rows");
     const parts = { root, strip, count, rows: {}, cells: [] };
-    for (const [sys, code, , key, keys] of ROWS) {
+    for (const [sys, code, , key, keys, short] of ROWS) {
       const row = el("div", "pd-row");
       row.dataset.pip = sys;
       const name = el("span", "pd-name");
       name.dataset.key = key;
+      name.dataset.short = short;
       const cells = el("span", "pd-cells");
       const value = el("span", "pd-value", "");
       row.append(name, cells, value);
@@ -66,24 +93,48 @@
     reset.type = "button";
     reset.addEventListener("click", () => ctx.press("pwr_reset", reset.textContent, reset));
     const est = el("small", "pd-est");
+    const turn = el("button", "pd-key turn");          // the other stand, on this device
+    turn.type = "button";
+    turn.addEventListener("click", () => {
+      setOwnStand(stand(root) === "vertical" ? "horizontal" : "vertical");
+      for (const b of blocks) layoutStand(b, ctx);
+    });
     const none = el("p", "pd-none");
     none.hidden = true;
-    foot.append(reset, est);
+    foot.append(reset, est, turn);
     root.replaceChildren(head, rows, foot, none);
-    Object.assign(parts, { reset, est, none });
+    Object.assign(parts, { reset, est, turn, none });
     blocks.push(parts);
     relabel(ctx);
   }
 
   function relabel(ctx) {
     for (const b of blocks) {
-      for (const sys in b.rows) b.rows[sys].name.textContent = ctx.t(b.rows[sys].name.dataset.key);
       b.reset.textContent = ctx.t("pips.reset");
       b.est.textContent = ctx.t("pips.estimate");
       b.est.title = ctx.t("pips.estimate_title");
       b.none.textContent = ctx.t("pips.none");
       b.strip.setAttribute("aria-label", ctx.t("pips.strip"));
+      b.stand = "";
+      layoutStand(b, ctx);
     }
+  }
+
+  // the names and the turn key for the stand the block has now
+  function layoutStand(b, ctx) {
+    const s = stand(b.root);
+    b.root.dataset.stand = s;
+    if (b.stand === s) return;
+    b.stand = s;
+    for (const sys in b.rows) {
+      const name = b.rows[sys].name;
+      const full = ctx.t(name.dataset.key);
+      name.textContent = s === "vertical" ? name.dataset.short : full;
+      name.title = s === "vertical" ? full : "";
+    }
+    b.turn.textContent = s === "vertical" ? "⇆" : "⇅";
+    b.turn.title = ctx.t(s === "vertical" ? "pips.to_horizontal" : "pips.to_vertical");
+    b.turn.setAttribute("aria-label", b.turn.title);
   }
 
   // n cells, rebuilt only when the ship (its maximum or least) changes
@@ -107,6 +158,7 @@
     const op = String(V.sc_op_mode || "");
     const total = known ? num(V.sc_pwr_total) || 0 : 0;
     for (const b of blocks) {
+      layoutStand(b, ctx);
       b.root.dataset.known = known ? "1" : "0";
       b.none.hidden = !seated || known;
       const taken = [];                               // the strip: per segment the system that takes it

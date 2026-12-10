@@ -314,6 +314,13 @@ function syncWraps() {
   }
 }
 
+// a block's options on this screen (dashboard.yaml: - {block: pips, orient: vertical}) as data-<option>
+function setOptions(el, opts) {
+  for (const k of el._opts || []) delete el.dataset[k];
+  el._opts = Object.keys(opts || {});
+  for (const k of el._opts) el.dataset[k] = opts[k];
+}
+
 function compose(screen) {
   const key = JSON.stringify(screen);
   if (key === screenKey) return;
@@ -331,7 +338,9 @@ function compose(screen) {
       col.className = "col";
       col.addEventListener("scroll", markMore, { passive: true });
       for (const n of here) {
-        col.append(wrapBlock(vid, n, blocks.get(n)));
+        const el = blocks.get(n);
+        setOptions(el, (screen.options || {})[n]);
+        col.append(wrapBlock(vid, n, el));
         blocks.delete(n);
       }
       cols.push(col);
@@ -351,6 +360,7 @@ function compose(screen) {
     const spare = document.createElement("div");
     spare.className = "spare";
     spare.hidden = true;                 // blocks this screen does not use: still updated, not shown
+    for (const b of blocks.values()) setOptions(b, null);
     spare.append(...[...blocks.values()].map((b) => b.closest(".blk") || b));
     section.replaceChildren(...cols, spare);
     section.dataset.cols = String(cols.length);
