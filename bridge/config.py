@@ -28,6 +28,7 @@ DEFAULTS: dict = {
         "address": "127.0.0.1:2942",
         "reconnect_s": 2.0,
         "no_data_s": 3.0,
+        "passphrase": "",          # 5.0; empty: read from the game's profile (bridge/passphrase.py)
     },
     "companion": {
         "host": "127.0.0.1",

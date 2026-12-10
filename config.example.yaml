@@ -18,6 +18,9 @@ telemetry:
   address: 127.0.0.1:2942
   reconnect_s: 2        # retry every 2 s while the game is closed
   no_data_s: 3          # this long without frames = sc_connected 0 (loading screen, menu)
+  # passphrase: ""      # Star Citizen 5.0 asks apps for a passphrase. Leave it out: the bridge reads it from the
+                        # game's profile itself. Only for a bridge on another computer: paste it here (in the game:
+                        # Options, Game Telemetry Passphrase, select it to copy). It is a secret: keep it out of git.
 
 companion:
   host: 127.0.0.1

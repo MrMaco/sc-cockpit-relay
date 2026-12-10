@@ -53,6 +53,7 @@ class FakeGame:
         self.actions = actions          # [(name, category, holdable)]
         self.answer = answer
         self.calls = []
+        self.metadata = []              # what every call sent along (the passphrase from 5.0)
 
     def __call__(self, address):        # channel_factory
         return self
@@ -60,14 +61,16 @@ class FakeGame:
     def unary_unary(self, path, request_serializer, response_deserializer):
         game = self
         if path.endswith("ListTriggerableActions"):
-            def lst(req, timeout=None):
+            def lst(req, timeout=None, metadata=None):
+                game.metadata.append(metadata)
                 resp = response_deserializer(b"")
                 for n, c, h in game.actions:
                     resp.actions.add(action_name=n, category=c, holdable=h)
                 return resp
             return lst
 
-        def trig(req, timeout=None):
+        def trig(req, timeout=None, metadata=None):
+            game.metadata.append(metadata)
             game.calls.append((req.action_name, req.hold_ms))
             resp = response_deserializer(b"")
             resp.status = STATUSES.index(game.answer)

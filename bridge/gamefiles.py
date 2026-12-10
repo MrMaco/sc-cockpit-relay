@@ -24,6 +24,7 @@ from . import config
 
 BASE_KEYS = ("grpc.client.server.enabled", "server.game.telemetry.enabled")
 ACTION_KEY = "server.game.telemetry.trigger.actions.enabled"     # 5.0: buttons through the game
+DEBUG_KEY = "server.game.telemetry.debug.displayinfo"            # 5.0: ping, server frame rate, video memory
 
 REGISTERED = "Service 'sc.game.telemetry.v1.GameTelemetryService' registered"
 NO_SERVICES = "<GRPC Server> No services configured"
@@ -59,6 +60,12 @@ def build_version(channel_dir: Path) -> str | None:
 def telemetry_keys(major: int | None) -> tuple[str, ...]:
     """The user.cfg lines the telemetry needs: from 5.0 also the one for buttons through the game."""
     return BASE_KEYS + ((ACTION_KEY,) if major is not None and major >= 5 else ())
+
+
+def extra_keys(major: int | None) -> tuple[str, ...]:
+    """user.cfg lines the setup window adds too, without them being needed: from 5.0 the performance and
+    network figures (Game Telemetry Debug Info in the game's options), once per second."""
+    return (DEBUG_KEY,) if major is not None and major >= 5 else ()
 
 
 def user_cfg_state(channel_dir: Path, keys: tuple[str, ...] | None = None) -> dict:

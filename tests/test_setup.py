@@ -469,7 +469,9 @@ def test_fix_user_cfg_adds_the_action_line_for_5_0(env):
     s.fix_user_cfg("PTU")
     text = (root / "PTU" / "user.cfg").read_text()
     assert "server.game.telemetry.trigger.actions.enabled = 1" in text
+    assert "server.game.telemetry.debug.displayinfo = 1" in text          # ping and server frame rate
     assert "server.game.telemetry.trigger" not in (root / "LIVE" / "user.cfg").read_text()
+    assert setup.user_cfg_state(root / "PTU")["ok"]
 
 
 def test_channel_reports_what_game_log_says(env):
@@ -638,3 +640,17 @@ def test_panel_with_the_game(env, monkeypatch):
     with pytest.raises(setup.SetupError):
         s.set_with_game("always")
     assert panel.WithGame(s.cfg_path).mode() == "show_hide"       # the bridge reads it at the next start
+
+
+def test_channel_reports_the_passphrase_for_5_0_only(env):
+    s, root = env["setup"], env["root"]
+    (root / "PTU" / "build_manifest.id").write_text(json.dumps({"Data": {"Branch": "sc-alpha-5.0.0"}}))
+    cfg = s.cfg()
+    assert s.passphrase_info(cfg, root / "LIVE") is None                     # 4.x has none
+    assert s.passphrase_info(cfg, root / "PTU") == {"source": "", "option_off": False}
+    prof = root / "PTU" / "user" / "client" / "0" / "Profiles" / "default"
+    prof.mkdir(parents=True)
+    (prof / "attributes.xml").write_text('<Attributes><Attr name="GameTelemetryEnabled" value="0"/>'
+                                         '<Attr name="GameTelemetryPassphrase" value="never-shown"/></Attributes>')
+    info = s.passphrase_info(cfg, root / "PTU")
+    assert info["option_off"] and "profile" in info["source"] and "never-shown" not in json.dumps(info)

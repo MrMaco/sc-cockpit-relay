@@ -252,11 +252,16 @@ class App:
         # scan signatures from the game files (python -m bridge.scdata): the panel's scan block
         self.signatures = Signatures(config.resolve(config.per_channel("cache/sc", cfg["channel"])) / "signatures.json")
         self.game_actions = None
+        # 5.0: the telemetry asks for a passphrase, which the game keeps in its profile (bridge/passphrase.py)
+        from .passphrase import Passphrase
+
+        self.passphrase = Passphrase(cfg["telemetry"].get("passphrase") or "", lambda: config.game_dir(cfg))
         if not (self.replay or self.demo):
             from .gameactions import GameActions
 
             g = cfg["game_actions"]
-            ga = GameActions(schema, cfg["telemetry"]["address"], bool(g["enabled"]), float(g["timeout_s"]))
+            ga = GameActions(schema, cfg["telemetry"]["address"], bool(g["enabled"]), float(g["timeout_s"]),
+                             passphrase=self.passphrase)
             if ga.enabled:
                 ga.on_count = lambda n: self._to_dash({"bridge_game_actions": n})
                 self.game_actions = ga
@@ -619,7 +624,8 @@ class App:
             from .telemetry import TelemetryClient
 
             self.source = TelemetryClient(self.schema, self.cfg["telemetry"]["address"], self.on_frame,
-                                          self.on_link, float(self.cfg["telemetry"]["reconnect_s"]))
+                                          self.on_link, float(self.cfg["telemetry"]["reconnect_s"]),
+                                          passphrase=self.passphrase)
         self.source.start()
 
         try:
@@ -768,6 +774,19 @@ def check(cfg: dict) -> int:
             warn(w)
     else:
         ok("user.cfg enables the telemetry")
+    major = gamefiles.build_info(gdir).get("major") if gdir else None
+    if major is not None and major >= 5:
+        from . import passphrase as pp
+
+        profile = pp.profile_file(gdir)
+        if profile is not None and pp.profile_attribute(profile, "GameTelemetryEnabled") in ("0", "false"):
+            warn("the game's options say Game Telemetry is off (Options; it starts the local services server)")
+        source = pp.Passphrase(cfg["telemetry"].get("passphrase") or "", lambda: gdir).source
+        if source:
+            ok(f"telemetry passphrase (5.0): from {source}")
+        else:
+            warn("no telemetry passphrase yet (5.0): switch Game Telemetry on in the game's options once; the "
+                 "game then makes one and keeps it in its profile, where the bridge reads it")
     glog = gamefiles.game_log(cfg)
     if glog is not None and glog.exists():
         st = gamefiles.GameLog(glog).poll()

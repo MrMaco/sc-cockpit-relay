@@ -49,7 +49,7 @@ import yaml
 
 from . import __version__, config, keybinds, system
 from .remote import RemoteStore, home_network
-from .gamefiles import GameLog, build_info, build_version, telemetry_keys, user_cfg_state  # noqa: F401
+from .gamefiles import GameLog, build_info, build_version, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
 APP = "sc-cockpit-relay-setup"
 SERVICE = "sc-bridge"
@@ -649,11 +649,26 @@ class Setup:
             "name": name, "dir": home_short(d, self.home), "exe": exe is not None,
             "version": build_version(d),
             "usercfg": user_cfg_state(d),
+            "passphrase": self.passphrase_info(cfg, d),
             "gamelog": self.game_log(d),
             "schema": schema, "routes": routes,
             "actionmaps": config.find_ci(d, ACTIONMAPS) is not None,
             "profile": (self.path(config.per_channel("cache/sc", name)) / "defaultProfile.xml").exists(),
         }
+
+    @staticmethod
+    def passphrase_info(cfg: dict, channel_dir: Path) -> dict | None:
+        """5.0: where the telemetry passphrase comes from (never the passphrase), and whether the game's own
+        option Game Telemetry is off. None before 5.0, which has no passphrase."""
+        major = build_info(channel_dir).get("major")
+        if major is None or major < 5:
+            return None
+        from . import passphrase as pp
+
+        profile = pp.profile_file(channel_dir)
+        enabled = pp.profile_attribute(profile, "GameTelemetryEnabled") if profile else None
+        source = pp.Passphrase(cfg.get("telemetry", {}).get("passphrase") or "", lambda: channel_dir).source
+        return {"source": source, "option_off": enabled in ("0", "false")}
 
     def game_log(self, channel_dir: Path) -> dict:
         path = config.find_ci(channel_dir, "Game.log") or channel_dir / "Game.log"
@@ -673,7 +688,8 @@ class Setup:
             backup = ucfg.with_name(f"{ucfg.name}.backup-{dt.datetime.now():%Y%m%d-%H%M%S}")
             shutil.copy2(ucfg, backup)
         lines = text.splitlines()
-        for key in telemetry_keys(build_info(ch["dir"]).get("major")):
+        major = build_info(ch["dir"]).get("major")
+        for key in telemetry_keys(major) + extra_keys(major):
             hit = False
             for i, line in enumerate(lines):
                 body = line.split(";", 1)[0].split("--", 1)[0]

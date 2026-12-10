@@ -249,6 +249,14 @@ function renderChannel() {
         : "This channel has no user.cfg yet, so the game sends no telemetry.") +
       " Switching on takes effect the next time the game starts.",
       key("Switch on", () => post("/api/usercfg", { channel: c.name }))));
+  const pp = c.passphrase;            // 5.0 only: the game asks apps for a passphrase
+  if (pp && pp.option_off) rows.push(check("warning", "Game Telemetry in the game's options",
+    "Off. Switch it on in the game (Options): that starts the local services server."));
+  if (pp) rows.push(pp.source
+    ? check("on", "Telemetry passphrase", `Found in ${pp.source}: the bridge sends it by itself.`)
+    : check("caution", "Telemetry passphrase",
+      "Not made yet. Switch Game Telemetry on in the game's options once: the game then makes a passphrase and " +
+      "keeps it in its profile, where the bridge reads it. Nothing to copy or paste."));
   const sc = c.schema;
   const extract = (label) => key(label, () => post("/api/schema", { channel: c.name }), { "data-job": "" });
   if (sc.exists && !sc.stale) rows.push(check("on", "Telemetry schema", `${sc.file}, made ${sc.date}.`, extract("Extract again")));

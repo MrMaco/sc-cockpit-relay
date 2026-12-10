@@ -145,20 +145,35 @@ grpc.client.server.enabled = 1
 server.game.telemetry.enabled = 1
 ```
 
-From 5.0 add a third line, so buttons can go through the game:
+From 5.0 add two more: buttons through the game, and once a second the frame rate, ping, server frame
+rate and video memory (without that last line the panel has no ping or server FPS):
 
 ```
 server.game.telemetry.trigger.actions.enabled = 1
+server.game.telemetry.debug.displayinfo = 1
 ```
+
+In 5.0 these are also in the game's options: Game Telemetry, Game Telemetry Actions and Game Telemetry
+Debug Info, with Local Services Access (Local Only or External) above them. Keep that on Local Only:
+External lets anyone on your network read your game data and trigger actions.
+
+**The passphrase (5.0).** The game only lets an app in that sends its passphrase
+(`authorization: Bearer <passphrase>`). With Game Telemetry on, the game makes one by itself and keeps
+it in its profile, `user/client/0/Profiles/default/attributes.xml` (`GameTelemetryPassphrase`): the
+bridge reads it there, so there is nothing to copy. After *New Game Telemetry Passphrase*
+(*Regenerate*) in the game's options the game cuts every app off; the bridge reads the new one and
+connects again. Only for a bridge on another computer, paste it into `config.yaml` as
+`telemetry.passphrase` (in the game: select *Game Telemetry Passphrase* to copy it). The bridge never
+writes it in its log; `--check` and the setup window say where it found it.
 
 After the game has started, `Game.log` in the same folder says whether it really started its
 telemetry service. `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`
 means it runs; data comes once your character has spawned (`<Initializing Game Telemetry>`).
 `<GRPC Server> No services configured` means this game build starts no telemetry service at all:
 then nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do
-this (up to at least build 13340069 of 2 December). The bridge reads `Game.log` while it waits and
-says so in its log, on the panel and in the setup window; it connects by itself as soon as a build
-starts the service again.
+this (up to at least build 13340069 of 2 December; the PTU patch notes of December still call the
+telemetry disabled). The bridge reads `Game.log` while it waits and says so in its log, on the panel
+and in the setup window; it connects by itself as soon as a build starts the service again.
 
 Then extract the telemetry schema from your own `StarCitizen.exe` (the game may be closed):
 
@@ -863,7 +878,9 @@ for its own files and falls back to the LIVE ones if they are not there (yet):
 
 From 5.0 the telemetry adds, among other things: shields (per face) and hull, master mode and
 quantum state from the game, quantum destination, distance and ETA, your location and
-jurisdiction, armistice and CrimeStat, the tracked contract, and FPS, ping, server FPS and VRAM.
+jurisdiction, armistice and CrimeStat, the tracked contract, and FPS, ping, server FPS and VRAM (those
+last ones only with Game Telemetry Debug Info on). Every call carries the passphrase (see *Turn on the
+game's telemetry*), read from the game's profile; 4.x has none and gets nothing extra.
 
 **Actions through the game:** if the schema has `TriggerGameAction`, the bridge asks on connect
 which actions the game can run itself (`ListTriggerableActions`). A tap on the Razer or the panel
@@ -961,7 +978,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |

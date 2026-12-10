@@ -74,7 +74,8 @@ class Schema:
 
 
 class TelemetryClient(threading.Thread):
-    """Reads the stream and calls on_frame(dict, time); reconnects by itself."""
+    """Reads the stream and calls on_frame(dict, time); reconnects by itself.
+    passphrase (bridge/passphrase.py): from 5.0 sent with the call as 'authorization: Bearer …'."""
 
     def __init__(
         self,
@@ -83,6 +84,7 @@ class TelemetryClient(threading.Thread):
         on_frame: Callable[[dict, float], None],
         on_link: Callable[[bool], None],
         reconnect_s: float = 2.0,
+        passphrase=None,
     ):
         super().__init__(name="telemetry", daemon=True)
         self.schema = schema
@@ -90,6 +92,7 @@ class TelemetryClient(threading.Thread):
         self.on_frame = on_frame
         self.on_link = on_link
         self.reconnect_s = reconnect_s
+        self.passphrase = passphrase
         self._halt = threading.Event()
         self._call = None
         self._waiting_logged = False
@@ -112,8 +115,10 @@ class TelemetryClient(threading.Thread):
                     request_serializer=lambda m: m.SerializeToString(),
                     response_deserializer=self.schema.response_cls.FromString,
                 )
-                self._call = stream(self.schema.request_cls())
-                log.info("Connected to the telemetry on %s", self.address)
+                metadata = self.passphrase.metadata() if self.passphrase is not None else None
+                self._call = stream(self.schema.request_cls(), metadata=metadata)
+                log.info("Connected to the telemetry on %s%s", self.address,
+                         f" (passphrase from {self.passphrase.source})" if metadata else "")
                 self._waiting_logged = False
                 self.on_link(True)
                 for msg in self._call:
@@ -126,7 +131,11 @@ class TelemetryClient(threading.Thread):
                     log.info("Waiting for Star Citizen on %s …", self.address)
                     self._waiting_logged = True
             except grpc.RpcError as e:
-                if not self._halt.is_set():
+                if self._halt.is_set():
+                    pass
+                elif e.code() == grpc.StatusCode.UNAUTHENTICATED and self.passphrase is not None:
+                    self.passphrase.refused()          # 5.0: no or an old passphrase; it says what to do
+                else:
                     log.warning("Telemetry lost: %s %s", e.code().name, e.details())
             except Exception:  # never let the thread die
                 log.exception("Unexpected error in the telemetry client")

@@ -9,7 +9,8 @@ When that works, a button does not need to send a key or joystick button: the ga
 action itself, even when another window (the cockpit panel) has the focus, and regardless of the bindings.
 The bridge asks for the list as soon as the telemetry is connected. An action goes through the game
 when it is in that list; if that fails (status not OK), the bridge falls back to the normal
-route from razer_routes.yaml. On LIVE 4.10 this does not exist and nothing changes.
+route from razer_routes.yaml. On LIVE 4.10 this does not exist and nothing changes. Like the stream, every call carries the
+passphrase from 5.0 (bridge/passphrase.py).
 """
 from __future__ import annotations
 
@@ -45,10 +46,11 @@ def supported(schema) -> bool:
 
 class GameActions:
     def __init__(self, schema, address: str, enabled: bool = True, timeout_s: float = 1.0,
-                 channel_factory=None):
+                 channel_factory=None, passphrase=None):
         self.schema = schema
         self.address = address
         self.timeout_s = timeout_s
+        self.passphrase = passphrase       # bridge/passphrase.py: sent with every call (5.0)
         self.enabled = enabled and supported(schema)
         self._factory = channel_factory
         self._lock = threading.Lock()
@@ -90,6 +92,18 @@ class GameActions:
                 response_deserializer=self._resp_trig.FromString)
         return self._list, self._trigger
 
+    def _metadata(self):
+        return self.passphrase.metadata() if self.passphrase is not None else None
+
+    def _refused(self, err) -> bool:
+        """UNAUTHENTICATED: the passphrase is missing or old (bridge/passphrase.py reads it again)."""
+        code = getattr(err, "code", lambda: None)()
+        if code is not None and getattr(code, "name", "") == "UNAUTHENTICATED":
+            if self.passphrase is not None:
+                self.passphrase.refused()
+            return True
+        return False
+
     def on_link(self, up: bool) -> None:
         """Telemetry connected: fetch the list (in its own thread). Disconnected: forget everything."""
         if not self.enabled:
@@ -113,9 +127,10 @@ class GameActions:
             try:
                 with self._lock:
                     lst, _ = self._stubs()
-                resp = lst(self._req_list(), timeout=max(self.timeout_s, 3.0))
+                resp = lst(self._req_list(), timeout=max(self.timeout_s, 3.0), metadata=self._metadata())
             except Exception as err:  # grpc.RpcError and connection errors
                 code = getattr(err, "code", lambda: None)()
+                self._refused(err)
                 if code is not None and getattr(code, "name", "") == "UNIMPLEMENTED":
                     log.info("The game does not know ListTriggerableActions: actions stay on keyboard/js3")
                     return 0
@@ -166,9 +181,10 @@ class GameActions:
         try:
             with self._lock:
                 _, trig = self._stubs()
-            resp = trig(req, timeout=self.timeout_s)
+            resp = trig(req, timeout=self.timeout_s, metadata=self._metadata())
         except Exception as err:
-            log.warning("TriggerGameAction %s failed: %s", t.name, err)
+            if not self._refused(err):
+                log.warning("TriggerGameAction %s failed: %s", t.name, err)
             return False
         status = self._status_names.get(resp.status, str(resp.status))
         if status == OK:
