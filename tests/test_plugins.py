@@ -47,7 +47,7 @@ def test_on_and_off(cfg):
     assert [p.name for p in made] == ["companion"]
     # the defaults: everything on but the panel in the home network
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
-        "audio": True, "blackbox": True, "companion": True, "dash": True, "gamelog": True, "keybinds": True,
+        "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
         "panelwin": True, "remote": False, "scan": True, "sticks": True}
 
 
@@ -206,21 +206,39 @@ def test_the_black_box_plugin_feeds_the_recap_and_the_panel(cfg):
     assert p.post("/other", r) is False
 
 
-def test_the_home_network_panel_needs_the_panel(cfg):
+def test_the_home_network_panel_serves_the_cores_panel(cfg):
+    """No plugin needs another one now: the panel is part of the core, and the home-network panel uses it."""
     from pluginhost import make
 
+    assert all(not getattr(cls, "requires", ()) for cls in plugins.known().values())
     cfg["remote"].update({"enabled": True, "host": "127.0.0.1", "port": 0})
-    assert make(cfg, "remote")[0] == []                      # without the panel (plugin dash): not made
-    made, _ = make(cfg, "remote", "dash")
-    assert [p.name for p in made] == ["dash", "remote"]      # the one it needs first
-    remote = made[1]
+    made, _ = make(cfg, "remote", "models")
+    remote = made[0] if made[0].name == "remote" else made[1]
+    assert remote.server.hub is made.dashboard.hub and remote.server.screens is made.dashboard.screens
+    assert "model" in remote.server.routes()                 # a plugin's /dash/<name>: the same there
     remote.start()
     try:
         st = remote.status()["remote"]
         assert st["listening"] and st["port"] and st["asking"] == []
     finally:
         remote.stop()
-        made[0].stop()
+        made.dashboard.close()
+
+
+def test_the_ship_models_are_a_plugin(cfg, tmp_path):
+    """The shape of the ship (models/ or the game's), and the wireframe block that shows it."""
+    from pluginhost import make
+
+    cls = plugins.known()["models"]
+    assert cls.blocks == ("model",) and cls.dash_paths == ("model",)
+    made, _ = make(cfg, "models")
+    code, body = plugins.routes(made)["model"]("ship=NOPE_Nothing")
+    assert code == 404                                       # nothing for that class: the panel draws a generic one
+    made[0].models.get = lambda ship: {"file": "x.stl", "edges": [0, 0, 0, 1, 1, 1]}
+    code, body = plugins.routes(made)["model"]("ship=AEGS_Vulture")
+    assert code == 200 and body["file"] == "x.stl"
+    off, _ = make(cfg, off=("models",))
+    assert off.dashboard.layout()["blocks_off"] == ["model"] and "model" in off.dashboard.off()
 
 
 def test_the_panel_windows_follow_the_game_and_the_tray(cfg, monkeypatch):
@@ -249,9 +267,9 @@ def test_blocks_of_plugins_that_are_off_leave_the_panel(cfg, tmp_path):
     js = (ROOT / "dash" / "dash.js").read_text()
     assert "blocks_off" in js and "!off.has(n)" in js
     known = plugins.known()
-    cfg = cfgmod.deep_merge(cfg, {"plugins": {"scan": False}})
+    cfg = cfgmod.deep_merge(cfg, {"plugins": {"scan": False, "gamelog": False}})
     off = sorted({b for cls in known.values() if not plugins.on(cfg, cls) for b in cls.blocks})
-    assert off == ["scan"]
+    assert off == ["gear", "scan"]                           # the gear block: only Game.log fills it
 
 
 def test_game_log_tells_the_recap_and_the_panel(cfg):
@@ -288,7 +306,7 @@ def test_the_stick_buttons_set_the_work_mode(cfg):
 
 
 def test_the_core_runs_without_any_plugin(cfg):
-    """Every plugin off: the bridge still reads the telemetry and presses keys."""
+    """Every plugin off: the bridge still reads the telemetry, presses keys and serves the panel."""
     from pluginhost import plugin_api
     import http.client
 
@@ -298,7 +316,12 @@ def test_the_core_runs_without_any_plugin(cfg):
         conn.request("POST", "/key/gear")
         assert conn.getresponse().status == 200 and made == []
         conn.close()
+        conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+        conn.request("GET", "/dash/")
+        assert conn.getresponse().status == 200
+        conn.close()
     finally:
+        made.dashboard.close()
         a.stop()
 
 
@@ -344,7 +367,9 @@ def test_every_plugin_is_described_and_linked():
 
 
 def test_the_links_in_the_descriptions_lead_somewhere():
-    files = [ROOT / "README.md", ROOT / "docs" / "plugins.md", *sorted((ROOT / "bridge" / "plugins").glob("*/README.md"))]
+    files = [ROOT / "README.md", ROOT / "docs" / "plugins.md", ROOT / "dash" / "README.md",
+             *sorted((ROOT / "bridge" / "plugins").glob("*/README.md"))]
+    assert "](dash/README.md)" in files[0].read_text(encoding="utf-8")       # the core's panel, described apart
     for md in files:
         for target, anchor in _links(md):
             assert target.exists(), f"{md.relative_to(ROOT)}: {target} does not exist"

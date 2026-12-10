@@ -251,7 +251,7 @@ def test_software_shows_pacman_commands(env):
 
 @pytest.mark.parametrize("family,immutable,desktop,expect", [
     ("debian", None, "x11", {"browser": "sudo apt install firefox", "xdotool": "sudo apt install xdotool"}),
-    ("suse", None, "kde", {"browser": "sudo zypper install MozillaFirefox", "wpctl": "sudo zypper install wireplumber"}),
+    ("suse", None, "kde", {"browser": "sudo zypper install MozillaFirefox"}),
     ("fedora", "ostree", "kde", {"browser": "rpm-ostree install firefox  (then restart)"}),
     ("arch", "steamos", "kde", {"browser": None, "git": None}),
 ])

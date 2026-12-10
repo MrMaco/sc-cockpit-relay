@@ -1,6 +1,7 @@
-"""Start the bridge. The core: the telemetry (or --replay / --demo) read into values, and pressing keys
-(keyboard, virtual joystick, game actions, the local endpoints /key/<action>). Everything else is a
-plugin (bridge/plugins/, docs/plugins.md): the panel, Companion, Game.log, the black box …
+"""Start the bridge. The core: the telemetry (or --replay / --demo) read into values, pressing keys
+(keyboard, virtual joystick, game actions, the local endpoints /key/<action>) and the panel on this PC
+(bridge/dash.py, /dash/). Everything else is a plugin (bridge/plugins/, docs/plugins.md): Companion,
+Game.log, the black box, the ship models …
 
 Examples (in the project folder, venv active):
     python -m bridge --check                       # check everything, start nothing
@@ -252,9 +253,18 @@ class App:
         self.source = None
         self._watch: dict[str, Any] = {}
         self._t_start: float | None = None
-        # everything else is a plugin (bridge/plugins/, plugins: in config.yaml): the panel, Companion, the
-        # scan block, Game.log, the black box and recap, the home-network panel, the panel windows, the key
-        # binding backups, the stick mode buttons, the volume
+        # the panel on this PC is part of the core (bridge/dash.py); the plugins add blocks and paths to it
+        from .dash import Dashboard
+
+        self.blocks_off: list = []
+        self._dash_off: set = set()
+        self._dash_routes: dict = {}
+        self.dashboard = Dashboard(cfg, self.runner, can_game=lambda: self.game_actions.can if self.game_actions else None,
+                                   routes=self.dash_routes, blocks_off=lambda: self.blocks_off,
+                                   off=lambda: self._dash_off)
+        # everything else is a plugin (bridge/plugins/, plugins: in config.yaml): Companion, the scan block,
+        # Game.log, the black box and recap, the ship models, the home-network panel, the panel windows, the
+        # key binding backups, the stick mode buttons
         known = plugins.known()
         self.plugin_names = [prefix for cls in known.values() for prefix in plugins.prefixes_of(cls)]
         self.plugins = plugins.create(plugins.Host(
@@ -262,7 +272,7 @@ class App:
             dry_run=bool(args.dry_run), replay=self.replay, demo=self.demo, to_panel=self.to_panel,
             runner=self.runner, can_game=lambda: self.game_actions.can if self.game_actions else None,
             clock=self.clock, source=lambda: self.source, emit=self.emit,
-            dash_routes=self.dash_routes, blocks_off=lambda: self.blocks_off, dash_off=lambda: self._dash_off,
+            dashboard=self.dashboard, dash_routes=self.dash_routes, dash_off=lambda: self._dash_off,
             endpoints=not args.no_api, config_file=getattr(args, "config", None)), known)
         made = {p.name for p in self.plugins}
         off = [cls for name, cls in known.items() if name not in made]
@@ -276,7 +286,8 @@ class App:
         if not args.no_api:
             from .api import BridgeAPI
 
-            self.api = BridgeAPI(self.runner, self.status, cfg, plugins=self.plugins, plugin_names=self.plugin_names)
+            self.api = BridgeAPI(self.runner, self.status, cfg, plugins=self.plugins, plugin_names=self.plugin_names,
+                                 dashboard=self.dashboard)
 
     # -------------------------------------------------- time and callbacks
     def clock(self) -> float:
@@ -315,11 +326,11 @@ class App:
             self.game_actions.on_link(up)
 
     def dash_routes(self) -> dict:
-        """GET /dash/<name> the plugins answer (the scan block's lookup), here and on the home-network panel."""
+        """GET /dash/<name> the plugins answer (the scan lookup, the ship models), here and on the home-network panel."""
         return getattr(self, "_dash_routes", {})
 
     def plugin(self, name: str):
-        """A plugin that is on (for another plugin: the home-network panel uses the panel's parts)."""
+        """A plugin that is on (for another plugin that needs it)."""
         return next((p for p in self.plugins if p.name == name), None)
 
     def emit(self, hook: str, *args) -> None:
@@ -327,13 +338,19 @@ class App:
         plugins.call(plugins.overrides(self.plugins, hook), hook, *args)
 
     def to_panel(self, values: dict, once: bool = False) -> None:
-        """For the panel only (sc_connected at a link change, bridge_game_actions …)."""
-        if values and self._on_panel:
+        """For the panel only (sc_connected at a link change, bridge_game_actions, the gear, the recap …)."""
+        if not values:
+            return
+        self.dashboard.publish(values, once)
+        if self._on_panel:
             plugins.call(self._on_panel, "panel", values, once)
 
     def publish(self, values: dict, once: bool = False) -> None:
-        """A value for everyone: the plugins (the panel, Companion …); once: an event."""
-        if values and self._on_values:
+        """A value for everyone: the panel and the plugins (Companion …); once: an event."""
+        if not values:
+            return
+        self.dashboard.publish(values, once)
+        if self._on_values:
             plugins.call(self._on_values, "values", values, once)
 
     def _log_changes(self, values: dict, now: float) -> None:
@@ -394,9 +411,12 @@ class App:
         if self.api:
             try:
                 self.api.start()
+                log.info("Panel on http://127.0.0.1:%s/dash/", self.api.port)
             except OSError as err:
                 log.error("Cannot open port %s for the endpoints: %s", self.cfg["api"]["port"], err)
                 self.api = None
+        if self.cfg["dash"].get("enabled") is False:
+            log.warning("dash.enabled is no longer used: the panel is part of the core (only on 127.0.0.1)")
         threading.Thread(target=self.ticker, name="ticker", daemon=True).start()
 
         if self.demo:
@@ -447,6 +467,7 @@ class App:
             self.source.stop()
         self.runner.release_all()
         plugins.call(self.plugins, "stop")        # Companion: sc_connected 0; the black box flushes; servers close
+        self.dashboard.close()                    # the pages' streams end: they connect again to the next bridge
         if self.api:
             self.api.stop()
         self.joystick.close()
@@ -569,8 +590,16 @@ def check(cfg: dict) -> int:
     except OSError:
         warn(f"nothing on {cfg['telemetry']['address']}: normal when the game is not running")
 
-    # the plugins (bridge/plugins/): their own section, or that they are off
     report = plugins.Report(ok, warn, bad)
+    print("\nPanel")
+    try:
+        from .dash import Dashboard
+
+        Dashboard.check(cfg, report)
+    except Exception as err:  # a broken dashboard.yaml or screens.yaml
+        bad(f"the panel: {err}")
+
+    # the plugins (bridge/plugins/): their own section, or that they are off
     for name, cls in plugins.known().items():
         print(f"\n{cls.title} (plugin {name})")
         if not plugins.on(cfg, cls):

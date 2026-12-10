@@ -7,7 +7,8 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
 
-With --demo the gear comes from the demo; with --replay there is no Game.log. Off: none of this.
+With --demo the gear comes from the demo; with --replay there is no Game.log. Off: none of this, and the
+panel's gear block is on no screen.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ class GameLogPlugin(Plugin):
     title = "The game's log"
     about = ("Reads Star Citizen's Game.log: your gear and helmet for the panel, respawns and HUD notifications "
              "for the death recap, and why the telemetry does not come.")
+    blocks = ("gear",)                   # the panel's gear block: only Game.log fills it
 
     def __init__(self, host) -> None:
         super().__init__(host)

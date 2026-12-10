@@ -164,8 +164,8 @@ def request(port, method, path, headers=None, body=None):
 def test_this_pc_saves_screens(cfg, store):
     from pluginhost import plugin_api
 
-    a, made = plugin_api(cfg, "dash")
-    made[0].screens = store                                   # the panel's store, on this test's files
+    a, made = plugin_api(cfg)
+    made.dashboard.screens = store                            # the panel's store, on this test's files
     try:
         own = {"Origin": f"http://127.0.0.1:{a.port}", "Content-Type": "application/json"}
         body = json.dumps({"op": "save", "id": "mine", "version": "none",

@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from bridge import models, scdata, scgeom
-from bridge.plugins.dash.routes import model_reply
+from bridge.plugins.models import model_reply
 from test_scdata import make_p4k
 
 IDENTITY = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
@@ -329,13 +329,13 @@ def test_panel_gets_the_game_model(setup):
     tmp, _p4k, _index, game, cache = setup
     m = game.load("ANVL_Arrow")
     assert m["file"] == "ANVL_Arrow_lod1.cgam" and len(m["tris"]) == 24 and m["name"] == "Anvil Arrow"
-    code, body = model_reply(cache, "/dash/model?ship=ANVL_Arrow_Collector")
+    code, body = model_reply(cache, "ship=ANVL_Arrow_Collector")
     assert code == 200 and body["source"] == "game" and body["name"] == "Anvil Arrow Collector"
     assert len(body["edges"]) == 24 * 6                           # two boxes of twelve edges
     assert list((tmp / "cache").glob("*.json"))
     (tmp / "models" / "ANVL_Arrow.stl").write_bytes(b"junk")
-    assert model_reply(cache, "/dash/model?ship=ANVL_Arrow")[0] == 404           # an own file comes first
-    assert model_reply(cache, "/dash/model?ship=AEGS_Gladius")[0] == 404         # not in the game's list
+    assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404           # an own file comes first
+    assert model_reply(cache, "ship=AEGS_Gladius")[0] == 404         # not in the game's list
 
 
 def test_after_a_patch_the_panel_draws_generic(setup):
@@ -431,7 +431,7 @@ def test_parts_are_put_on_their_ports(with_parts):
 
 def test_panel_gets_the_parts_in_groups(with_parts):
     _index, game, cache = with_parts
-    code, body = model_reply(cache, "/dash/model?ship=Ship")
+    code, body = model_reply(cache, "ship=Ship")
     assert code == 200 and set(body["parts"]) == {"main", "weapons", "gear"}
     assert all(len(e) % 6 == 0 and e for e in body["parts"].values())
     (x, y, z, r), = body["nozzles"]["main"]                      # the back of the thruster, as wide as it is

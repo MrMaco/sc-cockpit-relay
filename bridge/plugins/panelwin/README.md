@@ -8,7 +8,7 @@ button or the tray icon show and hide them.
 
 - **Switch:** `plugins: {panelwin: false}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
-- **Needs:** nothing; the windows show the panel of the plugin [`dash`](../dash/README.md).
+- **Needs:** nothing; the windows show the core's [panel](../../../dash/README.md).
 - **Code:** `bridge/plugins/panelwin/`. The windows themselves are the tool `python -m bridge.panel`
   (`bridge/panel.py`, `bridge/displays.py`): it works without the bridge and without this plugin,
   and the tray icon and the setup window use it directly.

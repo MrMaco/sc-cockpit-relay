@@ -64,13 +64,6 @@ def test_keys_go_out_as_scan_codes():
         kb.key("a", True)
 
 
-def test_volume_keys():
-    u = FakeUser32()
-    assert windows.volume("up", user32=u) and windows.volume("mute", user32=u)
-    assert [vk for vk, _, _ in u.sent] == [0xAF, 0xAF, 0xAD, 0xAD]
-    assert not windows.volume("louder", user32=u)
-
-
 class FakeVJoy:
     def __init__(self, status=windows.VJD_STAT_FREE, enabled=True):
         self.status, self.enabled = status, enabled

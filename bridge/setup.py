@@ -263,7 +263,6 @@ def immutable(os_release: Path = Path("/etc/os-release"), ostree: Path = Path("/
 PACKAGES = {
     "firefox": {"arch": "firefox", "fedora": "firefox", "debian": "firefox", "suse": "MozillaFirefox"},
     "kscreen": {"arch": "kscreen"}, "kconfig": {"arch": "kconfig"}, "dbus": {"arch": "dbus"},
-    "wireplumber": {f: "wireplumber" for f in ("arch", "fedora", "debian", "suse")},
     "git": {f: "git" for f in ("arch", "fedora", "debian", "suse")},
     "evtest": {f: "evtest" for f in ("arch", "fedora", "debian", "suse")},
     "xdotool": {f: "xdotool" for f in ("arch", "fedora", "debian", "suse")},
@@ -952,7 +951,6 @@ class Setup:
             *((("xdotool", ("xdotool",), "xdotool", "gives the focus back to the game", "recommended", "xdotool"),)
               if self.desktop == "x11" else ()),
             ("systemd", ("systemctl", "journalctl"), "systemd user services", "starts the bridge at login", "required", None),
-            ("wpctl", ("wpctl",), "wpctl (WirePlumber)", "volume buttons", "optional", "wireplumber"),
             ("git", ("git",), "git", "updating and sharing the project", "optional", "git"),
             *((("lug", ("lug-helper",), "LUG helper", "installs and manages Star Citizen on Linux", "optional",
                 "aur:lug-helper"),) if self.distro == "arch" else ()),

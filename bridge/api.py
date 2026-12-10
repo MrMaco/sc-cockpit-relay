@@ -1,4 +1,4 @@
-"""The core's local endpoints, only on 127.0.0.1: pressing keys, the state, and the plugins' own.
+"""The core's local endpoints, only on 127.0.0.1: pressing keys, the state, the panel and the plugins' own.
 
 POST /key/<action>            tap (or hold for the hold_ms from razer.yaml)
 POST /key/<action>?hold_ms=N  hold for a custom duration
@@ -6,9 +6,10 @@ POST /key/<action>/down       press (release with /up; released automatically af
 POST /key/<action>/up         release
 GET  /status                  state of the bridge (JSON)
 GET  /actions                 all actions from bindings/razer.yaml (JSON)
+GET  /dash/...                the panel (bridge/dash.py: Dashboard), POST /dash/screens
 GET  /<prefix>/...            a plugin's own (bridge/plugins/), for example:
-POST /<prefix>/...              /dash/... the panel, /companion/stream the Companion module,
-                                /audio/up the volume, /blackbox the black box, /panel/toggle the windows
+POST /<prefix>/...              /companion/stream the Companion module, /blackbox the black box,
+                                /panel/toggle the windows
 A plugin that is off answers 404 and says so.
 
 A web page in your browser must not send keys to the game: requests with an Origin header are refused,
@@ -30,7 +31,7 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 
 class BridgeAPI:
-    def __init__(self, runner, status: Callable[[], dict], cfg: dict, plugins=(), plugin_names=()):
+    def __init__(self, runner, status: Callable[[], dict], cfg: dict, plugins=(), plugin_names=(), dashboard=None):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -45,6 +46,7 @@ class BridgeAPI:
 
         self.plugins = {prefix: p for p in plugins for prefix in prefixes_of(p)}
         self.plugin_names = set(plugin_names) | set(self.plugins)      # every plugin's prefix, also when off
+        self.dashboard = dashboard              # the panel (bridge/dash.py): /dash/...
 
     def own_origin(self, origin: str) -> bool:
         """Does this request come from the own dashboard (http://127.0.0.1:<port>)?"""
@@ -96,6 +98,9 @@ class BridgeAPI:
                     return
                 raw = urlparse(self.path).path
                 first = raw.strip("/").split("/", 1)[0]
+                if first == "dash" and api.dashboard is not None:
+                    self._dash("get")
+                    return
                 if first in api.plugin_names:
                     self._plugin(first, raw.rstrip("/"))
                     return
@@ -125,11 +130,30 @@ class BridgeAPI:
                 query = parse_qs(url.query)
                 if len(parts) >= 2 and parts[0] == "key":
                     self._key(parts[1], parts[2] if len(parts) > 2 else "tap", query)
-                elif parts and parts[0] in api.plugin_names:         # /dash/screens, /audio/up, /blackbox …
+                elif parts and parts[0] == "dash" and api.dashboard is not None:     # /dash/screens
+                    self.body = raw
+                    self._dash("post", "/" + "/".join(parts))
+                elif parts and parts[0] in api.plugin_names:         # /blackbox, /panel/toggle …
                     self.body = raw
                     self._plugin(parts[0], "/" + "/".join(parts), "post")
                 else:
                     self._reply(404, "unknown path")
+
+            def _dash(self, method: str, path: str = "") -> None:
+                """The panel: GET /dash/..., POST /dash/screens."""
+                try:
+                    if method == "get":
+                        api.dashboard.get(self)
+                    elif not api.dashboard.post(path, self):
+                        self._reply(404, "unknown path of the panel")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                except Exception:  # a broken screens.yaml must not take the endpoints down
+                    log.exception("Panel: %s %s failed", method.upper(), self.path)
+                    try:
+                        self._reply(500, "the panel failed; see the bridge's log")
+                    except OSError:
+                        pass
 
             def _plugin(self, name: str, path: str, method: str = "get") -> None:
                 """GET or POST /<name>/...: the plugin's own; a plugin that is off says so."""
@@ -183,7 +207,7 @@ class BridgeAPI:
                 threading.Thread(target=self.server6.serve_forever, name="api6", daemon=True).start()
             except OSError:
                 self.server6 = None
-        log.info("Endpoints on http://127.0.0.1:%d and http://localhost:%d (/key/<action>, /status, the plugins')",
+        log.info("Endpoints on http://127.0.0.1:%d and http://localhost:%d (/key/<action>, /status, /dash/, the plugins')",
                  self.port, self.port)
 
     def stop(self) -> None:

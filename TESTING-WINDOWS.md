@@ -7,7 +7,7 @@ GitHub or send them to Manuel). With the setup program the folder is `%LOCALAPPD
 (paste that into Explorer's address bar).
 
 You need: Windows 10 or 11, Star Citizen installed through the RSI Launcher, about 30 minutes. A Razer
-Stream Controller and Companion are optional (step 8).
+Stream Controller and Companion are optional (step 7).
 
 ## 1. Install
 
@@ -73,31 +73,26 @@ Stream Controller and Companion are optional (step 8).
 3. A question we do not know the answer to yet:
    - [ ] Does the game react to the vJoy device while another window has the focus?
 
-## 6. Volume
-
-- [ ] The volume buttons (Companion, or `curl -X POST http://127.0.0.1:8766/audio/up`) change the
-      Windows volume.
-
-## 7. The keybinds window
+## 6. The keybinds window
 
 - [ ] Start menu, "SC Cockpit Relay keybinds": your bindings are listed; "Make backup" works.
 - [ ] With the game closed: change one key, save; the game has it the next time it starts.
 
-## 8. Companion and the Razer Stream Controller (optional)
+## 7. Companion and the Razer Stream Controller (optional)
 
 1. Close Razer Synapse / Loupedeck. Start Companion, import the pages (README, "Set up Companion").
    - [ ] The buttons show the ship's state; pressing them does what they say.
 
-## 9. Other screens (optional)
+## 8. Other screens (optional)
 
 - [ ] Setup window, "Other screens", Switch on: Windows asks whether Python may use the network
       (allow it for private networks). A phone or tablet can open the panel and pair.
 
-## 10. After a restart of Windows
+## 9. After a restart of Windows
 
 - [ ] The bridge and the tray icon start by themselves.
 
-## 11. The game files: ship model and scan signatures
+## 10. The game files: ship model and scan signatures
 
 1. In PowerShell (the game may be running; it only reads):
    ```powershell
@@ -114,7 +109,7 @@ Stream Controller and Companion are optional (step 8).
 3. The screen **Scanning**: type `17080` on the number pad.
    - [ ] It answers with iron, four rocks.
 
-## 12. Update and uninstall
+## 11. Update and uninstall
 
 1. Run `SC-Cockpit-Relay-Setup.exe` again.
    - [ ] It updates (`installed-version.txt` has today's time), your settings are still there, and the
@@ -127,6 +122,6 @@ Stream Controller and Companion are optional (step 8).
 
 When Manuel says there is a new version: run `SC-Cockpit-Relay-Setup.exe` again; it always installs the
 newest version and keeps your `config.yaml`. With Git: `git pull` and `install.ps1` again, in your folder.
-After a Star Citizen patch, run `bridge.scdata` again (step 11).
+After a Star Citizen patch, run `bridge.scdata` again (step 10).
 
 Thank you!

@@ -1,4 +1,5 @@
-"""Own dashboard: a web page served by the bridge itself on http://127.0.0.1:8766/dash/.
+"""The panel (dashboard), part of the core: a web page served by the bridge itself on
+http://127.0.0.1:8766/dash/ (Dashboard, at the end; dash/README.md describes it for users).
 
 The page lives in the dash/ folder (HTML, CSS and JavaScript, no build step). It gets
 the bridge's values through Server-Sent Events (/dash/stream): everything first, then only
@@ -473,3 +474,159 @@ def stream(hub: DashHub, write: Callable[[bytes], None], max_hz: float, keepaliv
             time.sleep(gap)
         else:
             write(b": ping\n\n")
+
+
+# ------------------------------------------------------------------ the panel in the core
+def screens_reply(store, raw: bytes, length: int, ctype: str, who: str) -> tuple[int, dict]:
+    """POST /dash/screens (here and on the panel for the home network): one change to screens.yaml."""
+    from .screens import ScreenError
+
+    if length > 16384:
+        return 413, {"error": "request too large"}
+    if not ctype.startswith("application/json"):
+        return 415, {"error": "send JSON"}
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        return 400, {"error": "invalid JSON"}
+    try:
+        return 200, store.change(body, who)
+    except ScreenError as err:
+        reply = {"error": str(err), "version": store.version()}
+        if err.problems:
+            reply["problems"] = err.problems
+        return err.code, reply
+    except OSError as err:
+        log.error("Screens: cannot write %s: %s", store.path, err)
+        return 500, {"error": f"cannot write {store.path.name}: {err}"}
+
+
+class Dashboard:
+    """The panel on this PC, part of the core: the page (dash/), its live values, the layout and the
+    screens arranged in the panel itself. bridge/main.py makes one; the local endpoints (bridge/api.py)
+    pass /dash/... to it, and the panel for the home network (plugin remote) uses its hub, layout and
+    screens. Plugins add to it: a block (Plugin.blocks, on no screen while that plugin is off) and an
+    answer at GET /dash/<name> (Plugin.dash_paths: the scan lookup, the ship models).
+
+      GET  /dash/                   the page and its files (dash/)
+      GET  /dash/stream             live values (Server-Sent Events: "full", then "diff")
+      GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
+      GET  /dash/layout             dashboard.yaml and screens.yaml, without the blocks of plugins that are off
+      GET  /dash/whoami             this PC: buttons allowed
+      GET  /dash/<name>             a plugin's answer (/dash/scan, /dash/model)
+      POST /dash/screens            a screen arranged in the panel (bridge/screens.py)
+    """
+
+    def __init__(self, cfg: dict, runner=None, can_game: Callable[[], Any] = lambda: None,
+                 routes: Callable[[], dict] = dict, blocks_off: Callable[[], list] = list,
+                 off: Callable[[], set] = set) -> None:
+        from .screens import ScreenStore
+
+        self.cfg = cfg
+        self.runner = runner
+        self.can_game = can_game
+        self.routes = routes                    # GET /dash/<name> of the plugins that are on: name -> fn(query)
+        self.blocks_off = blocks_off            # blocks of plugins that are off
+        self.off = off                          # GET /dash/<name> of plugins that are off
+        self.hub = DashHub()                    # every value, for the pages' streams (and the home-network panel)
+        self.dash_dir = DASH_DIR
+        d = cfg["dash"]
+        self.max_hz = float(d.get("max_hz", 10))
+        self.screens = ScreenStore(config.resolve(d.get("screens") or "screens.yaml"), config.resolve(d["layout"]),
+                                   config.resolve("backups/screens"),
+                                   on_change=lambda v: self.hub.publish({"bridge_layout": v}))
+
+    def layout(self) -> dict:
+        """dashboard.yaml and screens.yaml, read again on every request (change it = reload the page)."""
+        d = self.cfg["dash"]
+        layout = load_layout(config.resolve(d["layout"]), self.runner.actions if self.runner else {},
+                             self.can_game(), config.resolve(d.get("screens") or "screens.yaml"))
+        layout["blocks_off"] = list(self.blocks_off())
+        return layout
+
+    def publish(self, values: dict, once: bool = False) -> None:
+        self.hub.publish(values, once=once)
+
+    def close(self) -> None:
+        self.hub.close()                        # ends the pages' streams: they connect again to the new bridge
+
+    # -------------------------------------------------- the endpoints
+    def get(self, request) -> None:
+        """GET /dash and /dash/...; request is the endpoints' handler (request.reply(code, body))."""
+        from urllib.parse import urlparse
+
+        url = urlparse(request.path)
+        if url.path == "/dash":                 # without its last slash the page's own paths go wrong
+            request.send_response(301)
+            request.send_header("Location", "/dash/")
+            request.send_header("Content-Length", "0")
+            request.end_headers()
+            return
+        name = url.path[len("/dash/"):]
+        routes = self.routes()
+        if name == "stream":
+            request.send_response(200)
+            request.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            request.send_header("Cache-Control", "no-cache")
+            request.end_headers()
+
+            def write(data: bytes) -> None:
+                request.wfile.write(data)
+                request.wfile.flush()
+
+            try:
+                stream(self.hub, write, self.max_hz, build=build_id(self.dash_dir))
+            except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+                pass  # viewer gone
+        elif name == "layout":
+            request.reply(200, self.layout())
+        elif name == "whoami":
+            request.reply(200, {"name": "this PC", "kind": "local", "buttons": True})
+        elif name == "state":                   # for a page without EventSource (dash/lite.js)
+            request.reply(200, state_reply(self.hub, url.query))
+        elif name in routes:                    # a plugin's answer (the scan lookup, a ship model)
+            code, body = routes[name](url.query)
+            request.reply(code, body)
+        elif name in self.off():
+            request.reply(404, {"error": f"the plugin for /dash/{name} is off (plugins: in config.yaml)"})
+        else:
+            found = static_file(name, self.dash_dir)
+            if found is None:
+                request.reply(404, "unknown file")
+                return
+            body, ctype = found
+            request.send_response(200)
+            request.send_header("Content-Type", ctype)
+            request.send_header("Content-Length", str(len(body)))
+            request.send_header("Cache-Control", "no-cache")
+            # not in a frame of another site (clickjacking), and nothing loaded from outside
+            request.send_header("X-Frame-Options", "DENY")
+            request.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+            request.end_headers()
+            request.wfile.write(body)
+
+    def post(self, path: str, request) -> bool:
+        """POST /dash/screens: a screen arranged in the panel. False: not a path of the panel."""
+        if path != "/dash/screens":
+            return False
+        try:
+            length = int(request.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        code, reply = screens_reply(self.screens, getattr(request, "body", b""), length,
+                                    request.headers.get("Content-Type", ""), "this PC")
+        request.reply(code, reply)
+        return True
+
+    @staticmethod
+    def check(cfg: dict, report) -> None:
+        """python -m bridge --check: the panel's section."""
+        d = cfg["dash"]
+        layout = load_layout(config.resolve(d["layout"]), {}, None, config.resolve(d.get("screens") or "screens.yaml"))
+        own = sum(1 for s in layout["screens"] if s.get("origin") != "base")
+        report.ok(f"http://127.0.0.1:{cfg['api']['port']}/dash/: {len(layout['screens'])} screens"
+                  + (f" ({own} arranged in the panel)" if own else ""))
+        for problem in [p for p in layout["problems"] if "not in bindings/razer.yaml" not in p][:5]:
+            report.warn(f"dashboard.yaml: {problem}")
+        if d.get("enabled") is False:
+            report.warn("dash.enabled is no longer used: the panel is part of the core")

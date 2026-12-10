@@ -7,10 +7,11 @@ panel on a second screen or anything else that can send a request.
 The bridge reads the game's telemetry stream (gRPC on `127.0.0.1:2942`) and works out from it what a
 cockpit needs: speed, fuel, shields and hull, the warning lamps, the master mode, hits, the quantum
 jump, the vehicle you sit in. Buttons go back to the game through a virtual keyboard and a virtual
-joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call. That
-is the **core**. Everything you build on it is a **plugin**: the cockpit panel, Bitfocus Companion,
-the death recap and the rest. Ten come with the project and nine of them are on from the start, so
-after the install everything works.
+joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
+the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
+**core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
+3D model and the rest. Nine come with the project and eight of them are on from the start, so after
+the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
 > Star Citizen® is a trademark of Cloud Imperium Rights LLC. The game's telemetry schema and
@@ -28,26 +29,27 @@ after the install everything works.
 - **Pressing keys:** every action in `bindings/razer.yaml` goes to the game through the game itself
   (5.0), a button or axis of the virtual joystick "SC Bridge", or a key of the virtual keyboard, with
   Star Citizen made the active window first (see [Pressing keys](#pressing-keys)).
-- **The local endpoints** on `127.0.0.1:8766`: `/key/<action>` to press, `/status` and `/actions`.
-  The plugins add their own next to them.
+- **The panel** at `http://127.0.0.1:8766/dash/`: the live values, warning lamps and buttons in a
+  browser, with screens you arrange in the panel itself (see [The panel](#the-panel)).
+- **The local endpoints** on `127.0.0.1:8766`: `/key/<action>` to press, `/status`, `/actions` and
+  the panel's `/dash/`. The plugins add their own next to them.
 
-The core runs with every plugin off: it then reads the telemetry and presses keys for whatever sends
-`/key/<action>`.
+The core runs with every plugin off: it then reads the telemetry, shows it on the panel and presses
+keys for the panel and for whatever else sends `/key/<action>`.
 
 ### The plugins
 
-| Plugin | What it does | On from the start | Needs |
+| Plugin | What it does | On from the start | Its block on the panel |
 | --- | --- | --- | --- |
-| [Panel](bridge/plugins/dash/README.md) (`dash`) | the cockpit panel on this PC: live values, screens you arrange, buttons, the ship model | yes | |
 | [Bitfocus Companion](bridge/plugins/companion/README.md) (`companion`) | the values to Companion and the Razer Stream Controller, the touch strips and work mode back, the fifteen Razer pages | yes | |
-| [The game's log](bridge/plugins/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | |
-| [Black box and recap](bridge/plugins/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | |
-| [Scan signatures](bridge/plugins/scan/README.md) (`scan`) | the panel's scan block: which rock is the number your scanner shows | yes | Panel |
+| [The game's log](bridge/plugins/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | gear |
+| [Black box and recap](bridge/plugins/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | the recap card |
+| [Ship models](bridge/plugins/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
+| [Scan signatures](bridge/plugins/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
 | [Panel windows on this PC](bridge/plugins/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
-| [Panel on other screens](bridge/plugins/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | Panel |
+| [Panel on other screens](bridge/plugins/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
 | [Key binding backups](bridge/plugins/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
 | [Stick mode buttons](bridge/plugins/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
-| [Volume](bridge/plugins/audio/README.md) (`audio`) | volume up, down and mute for a button | yes | |
 
 The panel on other screens is the only one that starts off: it is the only part of the bridge that
 listens on more than `127.0.0.1`. Switch any plugin under **Plugins** in the setup window (that
@@ -58,19 +60,18 @@ plugins:
   companion: true
   gamelog: true
   blackbox: true
+  models: true
   scan: true
   panelwin: true
-  audio: true
-# four keep the switch they had before they were plugins
-dash: {enabled: true}
+# three keep the switch they had before they were plugins
 remote: {enabled: false}
 keybinds: {backup: true}
 sticks: {follow: true}
 ```
 
-A plugin that is off runs none of its code: no threads, no ports, no files. One that needs another
-that is off stays off; the log and the setup window say so. Each plugin's README (linked above)
-describes it in full; [docs/plugins.md](docs/plugins.md) is for making one.
+A plugin that is off runs none of its code: no threads, no ports, no files, and its block is on no
+screen of the panel. No plugin needs another one: each works on the core alone. Each plugin's README
+(linked above) describes it in full; [docs/plugins.md](docs/plugins.md) is for making one.
 
 ### The tools
 
@@ -169,7 +170,6 @@ active window again. How depends on the desktop:
 - **The panel** on the second monitor: `python -m bridge.panel` (Start menu: SC Cockpit Relay panel)
   opens it in Edge or Chrome on the monitor that is not the main one, and it does not take the focus
   when you click it. `--list` shows the monitors, `--screen DISPLAY2` picks one.
-- **Volume buttons** (plugin `audio`) use Windows' volume keys.
 - **Companion**: close Razer Synapse or the Loupedeck software first, they hold the Stream Controller.
 - Not on Windows yet: the stick mode buttons (plugin `sticks`), and `bindings.py` is only tested on
   Linux.
@@ -196,7 +196,7 @@ A window for the daily things, so you do not need the terminal:
 - **Other screens:** switch the panel for the home network on, pair devices and say per device
   whether it may press buttons (plugin [`remote`](bridge/plugins/remote/README.md)).
 - **Plugins:** every plugin with its state and a key to switch it on or off. It writes the switch in
-  `config.yaml` and restarts the bridge. A plugin that needs one that is off says so.
+  `config.yaml` and restarts the bridge.
 - **Star Citizen installation:** the Wine prefix and game folder from `config.yaml`, the installed
   channels with their version, and a search of your home folder and mounted drives for other
   installations (pick one to use it).
@@ -448,18 +448,19 @@ bridge --list-variables` lists them all). Some it has to work out itself:
   `_coolers` also `sc_pwr_life` (life support), `sc_pwr_sensors` (radar) and `sc_pwr_gravity`.
 - **`sc_in_turret`:** 1 for a turret block or the gunner role (LIVE does not send the turret block).
 
+## The panel
+
+The cockpit panel at **http://127.0.0.1:8766/dash/** is part of the core: on foot your vitals, gear
+and the mission; in a vehicle the gauges, fuel, shields and hull, components and weapons, the warning
+lamps and the power pips; buttons for everything. Seven screens to start with, which you rearrange in
+the panel itself, a theme for every ship maker and four languages. It only listens on this PC; the
+plugins put it on your monitors ([`panelwin`](bridge/plugins/panelwin/README.md)) and on other screens
+([`remote`](bridge/plugins/remote/README.md)), and add blocks to it (the gear, the ship model, the
+scan block). [Full description](dash/README.md).
+
 ## Plugins
 
 Each plugin in short; its README has the rest.
-
-### Panel
-
-The cockpit panel at **http://127.0.0.1:8766/dash/**: on foot your vitals, gear and the mission; in
-a vehicle the gauges, fuel, shields and hull, components and weapons, the warning lamps, the power
-pips and the ship's own 3D model; buttons for everything. Seven screens to start with, which you
-rearrange in the panel itself, a theme for every ship maker and four languages. Plugin
-`dash`, on from the start (`dash.enabled`); the scan block and the panel on other screens need it.
-[Full description](bridge/plugins/dash/README.md).
 
 ### Bitfocus Companion
 
@@ -483,10 +484,17 @@ collisions and crashes are told apart from the ship's own braking, and the black
 minute around each one to `logs/blackbox/` for a replay. Plugin `blackbox`, on from the start
 (`plugins.blackbox`). [Full description](bridge/plugins/blackbox/README.md).
 
+### Ship models
+
+The ship you sit in as a wireframe on the panel, from the game's own model in your `Data.p4k` or an
+STL or OBJ of your own: the shield ring, the landing gear and thrusters, NAV, quantum and boost, and
+the same ship seen from above in the shields block. Plugin `models`, on from the start
+(`plugins.models`). [Full description](bridge/plugins/models/README.md).
+
 ### Scan signatures
 
 Type the number your scanner shows on the panel and see which rock or wreck it is, how many and how
-rare, from your own game files. Plugin `scan`, on from the start (`plugins.scan`); needs the panel.
+rare, from your own game files. Plugin `scan`, on from the start (`plugins.scan`).
 [Full description](bridge/plugins/scan/README.md).
 
 ### Panel windows on this PC
@@ -501,7 +509,7 @@ game. Plugin `panelwin`, on from the start (`plugins.panelwin`).
 The panel on a tablet, phone, smart TV or another computer in your home network, on a port of its own
 (8768) with a key per paired device; old tablets get simple screens of their own. Plugin `remote`,
 **off** from the start (`remote.enabled`): switch it on in the setup window under **Other screens**.
-Needs the panel. [Full description](bridge/plugins/remote/README.md).
+[Full description](bridge/plugins/remote/README.md).
 
 ### Key binding backups
 
@@ -515,12 +523,6 @@ A button on your joystick that switches the game to missiles, mining or scanning
 bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from the start
 (`sticks.follow`); Linux only for now. [Full description](bridge/plugins/sticks/README.md).
 
-### Volume
-
-`POST /audio/up`, `/audio/down` and `/audio/mute` for a Companion button (PipeWire's `wpctl` on Linux,
-the volume keys on Windows). Plugin `audio`, on from the start (`plugins.audio`).
-[Full description](bridge/plugins/audio/README.md).
-
 ## Default profile from the game (Data.p4k)
 
 `python -m bridge.scdata` takes the default key profile and the English texts from `Data.p4k`
@@ -530,7 +532,7 @@ database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock 
 where they spawn (plugin [`scan`](bridge/plugins/scan/README.md)), `power.json`: what each ship's
 power plant makes and its systems take (the panel's power pips), and `vehicles.json`: every vehicle's
 name and where its 3D model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`, for
-the panel's [ship model](bridge/plugins/dash/README.md#ship-model). Run it again after a patch.
+the panel's [ship model](bridge/plugins/models/README.md). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 
@@ -639,8 +641,8 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`), libraries the plugins and tools share (`dash`, `screens`, `models`, `scgeom`, `signatures`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
-| `bridge/plugins/` | the plugins, each a folder with its code and its README: `dash/`, `companion/`, `gamelog/`, `blackbox/`, `scan/`, `panelwin/`, `remote/`, `keybinds/`, `sticks/`, `audio/` |
+| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
+| `bridge/plugins/` | the plugins, each a folder with its code and its README: `companion/`, `gamelog/`, `blackbox/`, `models/`, `scan/`, `panelwin/`, `remote/`, `keybinds/`, `sticks/` |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers, the plugins |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
@@ -648,7 +650,7 @@ have the same `js` numbers.
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the panel |
 | `screens.yaml` | screens arranged in the panel itself (made by the bridge, not in git) |
-| `dash/` | the panel, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
+| `dash/` | the panel (its [README](dash/README.md)), the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
 | `companion-module/` | the Companion module (`sc-cockpit-relay-1.0.0.tgz` to import; source in `src/`) |
 | `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |
 | `docs/` | `plugins.md`: how the core and the plugins work together and how to make a plugin; `modules.md`: the panel's blocks as modules |

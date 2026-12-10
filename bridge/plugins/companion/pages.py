@@ -722,7 +722,7 @@ def common(ids: Ids, controls: dict, right_strip: dict[int, dict] | None, right_
 
     put(0, 0, encoder(ids, "TARGET", [key(ids, "target_prev")], [key(ids, "target_next")], [key(ids, "closest_hostile")]))
     put(1, 0, encoder(ids, "ZOOM", [key(ids, "zoom_out")], [key(ids, "zoom_in")], [key(ids, "zoom_reset")]))
-    put(2, 0, encoder(ids, "VOLUME", [http(ids, "/audio/down")], [http(ids, "/audio/up")], [http(ids, "/audio/mute")]))
+    put(2, 0, encoder(ids, "free", [], [], []))
     for r, knob in enumerate(right_knobs):
         put(r, 7, knob if knob else encoder(ids, "free", [], [], []))
     for r, ctl in speed_limiter_strip(ids).items():

@@ -7,7 +7,6 @@ import time
 import pytest
 
 from bridge import config, dash
-from bridge.api import BridgeAPI
 from bridge.keyboard import load_razer
 
 from conftest import ROOT
@@ -314,15 +313,15 @@ def test_layout_reports_unknown_actions(tmp_path, cfg):
 # ---------------------------------------------------------------- via HTTP
 @pytest.fixture
 def api(cfg):
-    """The core's endpoints with the panel (plugin dash)."""
+    """The core's endpoints with the core's panel."""
     from pluginhost import plugin_api
 
     runner, kb, joy = make_runner()
-    a, made = plugin_api(cfg, "dash", runner=runner)
-    panel = made[0]
+    a, made = plugin_api(cfg, runner=runner)
+    panel = made.dashboard
     panel.layout = lambda: {"views": [], "problems": []}
     yield a, kb, panel.hub
-    panel.stop()
+    panel.close()
     a.stop()
 
 
@@ -402,21 +401,24 @@ def test_stream_over_http(api):
     conn.close()
 
 
-def test_dash_off_gives_404(cfg):
+def test_the_panel_is_part_of_the_core(cfg):
+    """Every plugin off: the panel is there all the same, and so are the keys."""
     from pluginhost import plugin_api
 
-    a, _ = plugin_api(cfg)                                     # the panel is a plugin; here it is off
+    a, made = plugin_api(cfg)
     try:
-        status, _, body = request(a, "GET", "/dash/")
-        assert status == 404 and b"off" in body
-        assert request(a, "POST", "/key/gear")[0] == 200        # the core still presses keys
+        assert made == [] and request(a, "GET", "/dash/")[0] == 200
+        assert request(a, "GET", "/dash/layout")[0] == 200
+        assert request(a, "POST", "/key/gear")[0] == 200
+        assert request(a, "POST", "/dash/explode")[0] == 404
     finally:
+        made.dashboard.close()
         a.stop()
 
 
 def test_config_has_dash_defaults():
     d = config.DEFAULTS["dash"]
-    assert d["enabled"] is True and d["layout"] == "dashboard.yaml" and d["max_hz"] > 0
+    assert "enabled" not in d and d["layout"] == "dashboard.yaml" and d["max_hz"] > 0
 
 
 def test_scan_route(cfg, monkeypatch):
@@ -426,18 +428,18 @@ def test_scan_route(cfg, monkeypatch):
     monkeypatch.setattr(signatures, "reply", lambda sigs, q, last: (asked.append(q) or {"ready": True, "value": 17080}, {}))
     from pluginhost import plugin_api
 
-    a, made = plugin_api(cfg, "dash", "scan")
+    a, made = plugin_api(cfg, "scan")
     try:
         status, _, body = request(a, "GET", "/dash/scan?value=17080&loc=Stanton2b")
         assert status == 200 and b'"value": 17080' in body and asked == [{"value": ["17080"], "loc": ["Stanton2b"]}]
     finally:
         a.stop()
-        made[0].stop()
-    b, made = plugin_api(cfg, "dash", off=("scan",))           # the plugin is off
+        made.dashboard.close()
+    b, made = plugin_api(cfg, off=("scan",))                   # the plugin is off
     try:
         status, _, body = request(b, "GET", "/dash/scan?value=1")
         assert status == 404 and b"off" in body
-        assert made[0].layout()["blocks_off"] == ["scan"]        # and its block is on no screen
+        assert made.dashboard.layout()["blocks_off"] == ["scan"]     # and its block is on no screen
     finally:
         b.stop()
-        made[0].stop()
+        made.dashboard.close()

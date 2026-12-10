@@ -7,7 +7,8 @@ and helmet, a respawn, the game's HUD notifications, and, while no telemetry com
 - **Switch:** `plugins: {gamelog: false}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing. The death recap of the plugin [`blackbox`](../blackbox/README.md) uses its
-  respawns and notifications, and the panel ([`dash`](../dash/README.md)) its gear.
+  respawns and notifications. The [panel](../../../dash/README.md)'s gear block comes with this
+  plugin: only `Game.log` fills it.
 - **Code:** `bridge/plugins/gamelog/`; the readers `bridge/gamefiles.py` (finding and following
   `Game.log`) and `bridge/loadout.py` (the gear) stay in `bridge/`, because the setup window and
   `--check` read `Game.log` too.
@@ -60,6 +61,6 @@ or the bridge is off.
 
 ## When it is off
 
-`Game.log` is not read by the bridge: the gear block stays empty, the helmet only follows the HELMET
+`Game.log` is not read by the bridge: the gear block is on no screen, the helmet only follows the HELMET
 key and the oxygen, the death recap does not see respawns or the "Incapacitated" notice (it still
 sees your health), and the bridge's log does not say why no telemetry comes.

@@ -5,7 +5,6 @@ import time
 import pytest
 
 from bridge.api import BridgeAPI
-from bridge.plugins.audio import audio_command
 from bridge.joystick import FakeJoystick, FaderRouter
 from bridge.keyboard import ActionRunner, FakeKeyboard, KeyError_, load_actions, parse_combo
 
@@ -108,20 +107,12 @@ def test_down_up_and_auto_release():
 # ---------------------------------------------------------------- endpoints
 @pytest.fixture
 def api(cfg):
-    """The core's endpoints, with the volume plugin (bridge/plugins/audio/) and its commands kept here."""
-    import threading
-
-    from bridge.plugins import Host
-    from bridge.plugins.audio import Audio
-
+    """The core's endpoints, without a panel or plugins."""
     cfg["api"]["port"] = 0
     runner, kb, joy = make_runner()
-    calls = []
-    audio = Audio(Host(cfg=cfg, engine=None, lock=threading.RLock(), publish=None, set_input=None))
-    audio.run_cmd = calls.append
-    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, plugins=[audio])
+    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, plugin_names=["blackbox"])
     a.start()
-    yield a, kb, calls
+    yield a, kb, None
     a.stop()
 
 
@@ -154,13 +145,12 @@ def test_api_blocks_browsers(api):
     assert kb.log == []
 
 
-def test_api_audio(api):
-    a, _, calls = api
-    assert request(a, "POST", "/audio/up")[0] == 200
-    assert request(a, "POST", "/audio/mute")[0] == 200
-    assert request(a, "POST", "/audio/hard")[0] == 404
-    assert request(a, "GET", "/audio/up")[0] == 405
-    assert calls[0][:2] == ["wpctl", "set-volume"] and calls[1][-1] == "toggle"
+def test_api_paths_of_plugins_that_are_off(api):
+    a, _, _ = api
+    status, body = request(a, "POST", "/blackbox")
+    assert status == 404 and "off" in body
+    assert request(a, "POST", "/audio/up")[0] == 404              # the volume is no part of the bridge any more
+    assert request(a, "GET", "/dash/")[0] == 404                  # no panel given to these endpoints
 
 
 def test_api_refuses_public_host(cfg):
@@ -168,9 +158,6 @@ def test_api_refuses_public_host(cfg):
     with pytest.raises(ValueError):
         BridgeAPI(None, dict, cfg)
 
-
-def test_audio_command():
-    assert audio_command("down", "@DEFAULT_AUDIO_SINK@", "5%", 1.5) == ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"]
 
 
 def test_api_also_on_ipv6_localhost(api):

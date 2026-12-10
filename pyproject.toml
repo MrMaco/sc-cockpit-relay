@@ -1,7 +1,7 @@
 [project]
 name = "sc-cockpit-relay"
 version = "0.1.0"
-description = "Star Citizen telemetry and key presses for your cockpit: a small core with plugins for a browser panel, Bitfocus Companion and more, on Linux and Windows"
+description = "Star Citizen telemetry, key presses and a cockpit panel, with plugins for Bitfocus Companion and more, on Linux and Windows"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

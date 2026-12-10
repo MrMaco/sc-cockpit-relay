@@ -1,7 +1,9 @@
 """Plugins: parts of the bridge you switch on or off (docs/plugins.md).
 
-The core of the bridge reads the telemetry and presses keys (keyboard, virtual joystick, game actions,
-the local endpoints /key/<action>); everything else is a plugin. A plugin is a package
+The core of the bridge reads the telemetry, presses keys (keyboard, virtual joystick, game actions, the
+local endpoints /key/<action>) and serves the panel on this PC (bridge/dash.py); everything else is a
+plugin. A plugin can add to the panel: a block (Plugin.blocks) and an answer at /dash/<name>
+(Plugin.dash_paths). A plugin is a package
 bridge/plugins/<name>/ whose __init__.py has PLUGIN, a subclass of Plugin. It is on or off with plugins:
 in config.yaml (the setup window switches it); a plugin that is off is not created at all, and neither
 is one that needs another (Plugin.requires) that is off. The bridge (bridge/main.py) makes the plugins
@@ -48,8 +50,8 @@ class Host:
     source: Callable[[], Any] = lambda: None     # where the frames come from (the demo's loop time)
     plugin: Callable[[str], Any] = lambda name: None    # another plugin that is on, or None (set by create)
     emit: Callable[..., None] = lambda hook, *args: None  # call a hook on every plugin (Game.log -> the recap)
+    dashboard: Any = None                        # the panel (bridge/dash.py: Dashboard): hub, layout(), screens
     dash_routes: Callable[[], dict] = dict       # GET /dash/<name> the plugins answer: name -> fn(query)
-    blocks_off: Callable[[], list] = list        # panel blocks of plugins that are off
     dash_off: Callable[[], set] = set            # GET /dash/<name> of plugins that are off
     endpoints: bool = True                       # the local endpoints run (not --no-api)
     config_file: str | None = None               # --config
@@ -88,7 +90,8 @@ class Plugin:
         """Every value the bridge publishes for everyone; once: an event, also when nothing changed."""
 
     def panel(self, values: dict, once: bool) -> None:
-        """Values for the panel only (bridge_recap, the gear, sc_connected at a link change …)."""
+        """Values for the panel only (bridge_recap, the gear, sc_connected at a link change …); the core's
+        panel has them already."""
 
     def frame(self, frame: dict, now: float) -> None:
         """Every telemetry frame as it came, after the engine read it (under the bridge's lock)."""

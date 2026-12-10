@@ -151,7 +151,7 @@ def test_pair_then_use_the_panel(srv):
     assert call(s, "POST", "/key/exit", origin)[0] == 403     # not a button on the panel
     assert call(s, "POST", "/key/gear", c)[0] == 403          # no Origin: not from the page
     assert call(s, "POST", "/key/gear", {**c, "Origin": "http://evil.example"})[0] == 403
-    assert call(s, "POST", "/audio/up", origin)[0] == 404
+    assert call(s, "POST", "/blackbox", origin)[0] == 404     # nothing else of the bridge on this port
 
 
 def test_guards(srv):

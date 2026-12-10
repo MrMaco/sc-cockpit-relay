@@ -76,10 +76,8 @@ def test_page_uses_existing_actions_and_variables(full_engine, page):
                 url = e["options"]["url"]["value"]
                 assert url.startswith("http://127.0.0.1:8766/")
                 m = re.match(r".*/key/([a-z0-9_]+)(/down|/up)?$", url)
-                if m:
-                    used.add(m.group(1))
-                else:
-                    assert re.match(r".*/audio/(up|down|mute)$", url)
+                assert m, f"a button that is not a key: {url}"
+                used.add(m.group(1))
     assert used - set(actions) == set(), "action missing in bindings/razer.yaml"
     known = set(full_engine.variable_names()) | set(COMPANION_VARIABLES)
     referenced = set()

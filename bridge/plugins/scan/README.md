@@ -7,7 +7,7 @@ says what it is.
 
 - **Switch:** `plugins: {scan: false}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
-- **Needs:** the panel, plugin [`dash`](../dash/README.md).
+- **Needs:** nothing; its block is on the [panel](../../../dash/README.md), here and on other screens.
 - **Code:** `bridge/plugins/scan/`; the block on the panel is `dash/mod-scan.js`. The signatures
   themselves are read by the core's `bridge/datacore.py` and `bridge/signatures.py`, which
   `python -m bridge.scdata` uses anyway.
@@ -46,4 +46,4 @@ there.
 ## When it is off
 
 The scan block is left out of every screen (also the screens you arranged yourself), and
-`/dash/scan` says the plugin is off. With the panel (`dash`) off, this plugin is off too.
+`/dash/scan` says the plugin is off.

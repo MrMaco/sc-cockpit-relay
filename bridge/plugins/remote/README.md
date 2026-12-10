@@ -7,8 +7,8 @@ only offers the panel, for devices you pair once.
 - **Switch:** `remote: {enabled: true}` in `config.yaml`, or **Switch on** under **Other screens**
   (or **Plugins**) in the setup window (the bridge restarts to apply it). **Off by default**: it is
   the only part of the bridge that listens on more than 127.0.0.1.
-- **Needs:** the panel, plugin [`dash`](../dash/README.md). With the panel off this plugin stays off
-  and the log says so.
+- **Needs:** nothing: it serves the core's [panel](../../../dash/README.md), with the blocks and paths
+  of the plugins that are on (the scan block, the ship models). Not with `--no-api`.
 - **Code:** `bridge/plugins/remote/`: `server.py` (the port, the pairing, the guards), `starters.py`
   (the starters for other computers). The page for old tablets is `dash/lite.html`, the pairing page
   `dash/pair.html`.

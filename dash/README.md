@@ -1,23 +1,26 @@
-# Panel (plugin `dash`)
+# The panel
 
-The cockpit panel: a web page with the live values, warning lamps, buttons and the ship model,
-served by the bridge at **http://127.0.0.1:8766/dash/**. It is made to sit on a second monitor (see
-the plugin [`panelwin`](../panelwin/README.md)), on a tablet, phone or TV (see the plugin
-[`remote`](../remote/README.md)) or in any browser on this PC. Without the game you can look at it
-with `python -m bridge --demo --dry-run`.
+The cockpit panel: a web page with the live values, warning lamps and buttons, served by the bridge at
+**http://127.0.0.1:8766/dash/**. It is part of the core: it is always there while the bridge runs, and
+only on this PC (127.0.0.1). It is made to sit on a second monitor (see the plugin
+[`panelwin`](../bridge/plugins/panelwin/README.md)), on a tablet, phone or TV (see the plugin
+[`remote`](../bridge/plugins/remote/README.md)) or in any browser on this PC. Without the game you can
+look at it with `python -m bridge --demo --dry-run`.
 
-- **Switch:** `dash: {enabled: false}` in `config.yaml`, or **Plugins** in the setup window (the
-  bridge restarts to apply it). On by default.
-- **Needs:** nothing. **Needed by:** [`remote`](../remote/README.md) and [`scan`](../scan/README.md).
-- **Code:** `bridge/plugins/dash/`; the libraries it shares with tools and other plugins stay in
-  `bridge/`: `dash.py` (the value hub, the streams, `dashboard.yaml`), `screens.py`, `models.py`,
-  `scgeom.py`. The page itself is in `dash/`.
+- **Code:** this folder is the page (HTML, CSS, JavaScript, fonts, texts; every block a module:
+  `mod-<name>.js` and its `.css`); `bridge/dash.py` serves it (the value hub, the streams, the layout
+  of `dashboard.yaml`) and `bridge/screens.py` keeps the screens you arrange.
+- **Plugins add to it:** a block and an answer at `/dash/<name>`. While such a plugin is off its block
+  is on no screen: the scan block ([`scan`](../bridge/plugins/scan/README.md)), the gear block
+  ([`gamelog`](../bridge/plugins/gamelog/README.md)) and the wireframe of the ship
+  ([`models`](../bridge/plugins/models/README.md)). The death recap card shows what the plugin
+  [`blackbox`](../bridge/plugins/blackbox/README.md) sends.
 
 ## What the panel shows
 
 - **On foot:** the mission tracker on top, health, oxygen (with a light for breathable air), body
   temperature, heart rate, nutrition and hydration, radiation and drugs (each with a light), the
-  **gear slots** (from the plugin [`gamelog`](../gamelog/README.md#gear-on-foot)), and buttons for
+  **gear slots** (from the plugin [`gamelog`](../bridge/plugins/gamelog/README.md#gear-on-foot)), and buttons for
   the suit, the mobiGlas and 16 **emotes** (wave, salute, point, cheer, dance, sit …). From 5.0 the
   game runs the emotes itself; before that they need the routes from `bindings.py --apply`.
 - **Mission tracker (from 5.0):** the tracked contract with its giver, the current objective in large
@@ -58,7 +61,7 @@ with `python -m bridge --demo --dry-run`.
   second tap within 3 seconds.
 - **Death recap:** when you go down or die, a card opens over the panel with the most likely cause,
   where it happened, a few numbers and the last moments (from the plugin
-  [`blackbox`](../blackbox/README.md)). **RECAP** in the top bar opens it again for
+  [`blackbox`](../bridge/plugins/blackbox/README.md)). **RECAP** in the top bar opens it again for
   30 minutes.
 - **From 5.0** the top strip also shows your location, jurisdiction, armistice zone and CrimeStat,
   and the panel shows the tracked contract, the quantum destination with ETA, shields per face and
@@ -84,17 +87,17 @@ defined under `screens:` in `dashboard.yaml`:
 | Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
 | Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
-| Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../scan/README.md)) next to the gauges and fuel |
+| Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/scan/README.md)) next to the gauges and fuel |
 | Warnings and mission | the contract, quantum and caution, and the lamps |
-| Ship model | a wireframe of the vehicle with its shield faces, next to the shields and numbers (on foot: the gear) |
+| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/models/README.md)), next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
 `arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the
-list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan`) is left out of
-every screen. `shields` draws the four shield faces around the ship with the hull in its middle: the
-ship's own model seen from above (the game's or your own, see [Ship model](#ship-model)), else the
-outline of a ship. Until Star Citizen 5.0 sends the levels it shows the shield system's state (on,
-off, fault) on every side. `power` is a row of pips, one per system: lit when it has power, dark when
+list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan`, `gear`, `model`)
+is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
+middle: the ship's own model seen from above (the game's or your own, from the plugin
+[`models`](../bridge/plugins/models/README.md)), else the outline of a ship. Until Star Citizen 5.0
+sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of pips, one per system: lit when it has power, dark when
 not, amber or red for a caution or fault. The game reports power per system as on or off, not how
 many pips each system gets; `pips` keeps an estimate of those (see [Power pips](#power-pips)). Once a
 build reports the distribution, the schema report and the setup window say so, the bridge logs which
@@ -225,43 +228,6 @@ GAMA_Hyun: {weapons: 2, engines: 2, shields: 6}    # a class, or its start for a
 Once the telemetry reports the pips, the schema report says so (see [Screens](#screens)) and the
 block can show the real ones.
 
-## Ship model
-
-The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
-faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
-lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
-go back.
-
-With the game's own model the drawing also shows what the ship does:
-
-| | |
-|---|---|
-| SCM | the ship in the panel's white, with the shield ring |
-| NAV | the ship in blue with a soft glow, no shield ring (the shields are off in NAV) |
-| Quantum | while the drive spools the glow pulses; in the jump it glows more and streaks go by |
-| Landing gear | out: drawn; in: gone (legs that stay outside the hull stay, faint); moving: blinking |
-| VTOL | the VTOL thrusters light up green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
-| Boost | the main thrusters glow orange with an exhaust |
-
-Small flags in the corner name the mode and say *Decoupled*, *Cruise*, *Boost*, *VTOL* and *Gear*.
-The colours of NAV and boost are `--nav` and `--boost` in `dash/dash.css`.
-
-The shape is the game's own model of the ship, the one its holograms are made of: after
-`python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
-version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
-Thrusters, guns, turrets, missile racks, pods and landing gear are items of their own in the game:
-the bridge puts the ones of the ship's standard loadout on their hardpoints (not what you fitted
-yourself; that is not in the telemetry). Small details the lighter version leaves out (steps,
-handles, gear doors) stay out. After a patch the files move: until you run `python -m bridge.scdata`
-again the panel draws a generic shape for the kind of vehicle, as it does without `vehicles.json`.
-Reading the models needs zstd, as `scdata` does (Python 3.14 or the `zstandard` package, which the
-installer adds).
-
-An STL or OBJ of your own (for example the one you 3D-print) in `models/`, named after the ship's class
-(`AEGS_Vulture.stl`), comes first: see [`models/README.md`](../../../models/README.md). Nothing from
-the game is shipped with this project: the models are read from your own game files and stay on your
-machine.
-
 ## Endpoints
 
 All on the bridge's local port (127.0.0.1:8766):
@@ -271,10 +237,9 @@ All on the bridge's local port (127.0.0.1:8766):
 | `GET /dash/` | the page and its files (`dash/`) |
 | `GET /dash/stream` | the live values (Server-Sent Events: a full set, then the changes) |
 | `GET /dash/state?since=<n>` | the values that changed since `n`, for a browser without EventSource |
-| `GET /dash/layout` | `dashboard.yaml` with `screens.yaml` over it, without the blocks of plugins that are off |
+| `GET /dash/layout` | `dashboard.yaml` with `screens.yaml` over it, and the blocks of plugins that are off |
 | `GET /dash/whoami` | this PC: buttons allowed |
-| `GET /dash/model?ship=<class>` | a vehicle's model (`models/` first, then the game's) |
-| `GET /dash/<path>` | a path another plugin adds (`/dash/scan`) |
+| `GET /dash/<path>` | a path a plugin adds: `/dash/scan` (plugin `scan`), `/dash/model?ship=<class>` (plugin `models`); while that plugin is off it says so |
 | `POST /dash/screens` | a screen arranged in the panel |
 
 Buttons are only accepted from the panel's own page: other websites get 403, and the page may not be
@@ -289,12 +254,4 @@ the active window first.
 | `dashboard.yaml` | the screens, blocks and buttons that come with the project (yours to change) |
 | `screens.yaml` | the screens you arranged in the panel (made by the bridge, not in git) |
 | `dash/` | the page: `index.html`, `dash.js`, a module per block (`mod-<name>.js` and `.css`), the themes, the fonts, the texts (`lang-*.json`) |
-| `models/` | your own vehicle models (not in git) |
-| `cache/models/` | the game's models, read from `Data.p4k` (not in git) |
 | `power.yaml` | your own start of the power pips per ship (optional, not in git) |
-
-## When it is off
-
-Nothing listens under `/dash/`: the address answers 404 and says the plugin is off. The panel on
-other screens ([`remote`](../remote/README.md)) and the scan block ([`scan`](../scan/README.md)) are
-off with it. Companion, the keys and every other plugin work as before.

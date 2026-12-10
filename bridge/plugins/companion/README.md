@@ -58,9 +58,8 @@ hold the Stream Controller.
   does not exist is only a warning while the module is not connected.
 - **Buttons to the game:** add the **Generic HTTP** module with base URL `http://127.0.0.1:8766`.
   A button then gets a POST action to the core's `/key/<action>`, for example `/key/gear` (holding,
-  down and up, PANIC: see [Pressing keys](../../../README.md#pressing-keys)). Other plugins add
-  their own: the volume (`/audio/up`, plugin [`audio`](../audio/README.md)) and the panel windows
-  (`/panel/toggle`, plugin [`panelwin`](../panelwin/README.md)).
+  down and up, PANIC: see [Pressing keys](../../../README.md#pressing-keys)). The plugin
+  [`panelwin`](../panelwin/README.md) adds `/panel/toggle` to show or hide the panel windows.
 
 ## The touch strips
 

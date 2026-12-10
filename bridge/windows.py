@@ -1,4 +1,4 @@
-"""Windows: keys, the virtual joystick, the game's focus, volume and the panel window, through the Win32 API.
+"""Windows: keys, the virtual joystick, the game's focus and the panel window, through the Win32 API.
 
 The Linux versions are keyboard.py / joystick.py (uinput), focus.py (KWin and others) and panel.py; this
 file gives the same objects on Windows, with ctypes only (nothing to install):
@@ -6,7 +6,6 @@ file gives the same objects on Windows, with ctypes only (nothing to install):
   SendInputKeyboard  keys as hardware scan codes (SendInput), which Star Citizen reads like a keyboard
   VJoyJoystick       axes and buttons of a vJoy device (the vJoy driver, installed separately)
   WindowsFocus       makes the Star Citizen window active before a key goes out
-  volume()           the media keys volume up / down / mute (the default output, Windows' own steps)
   monitors(), place_panel()   the panel window on a monitor, never taking the focus (WS_EX_NOACTIVATE)
 
 Untested on a real Windows PC so far: see TESTING-WINDOWS.md.
@@ -54,7 +53,6 @@ VK_ONLY = {"pause": 0x13}                    # Pause has no plain scan code: sen
 
 INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x0001, 0x0002, 0x0008
-VK_VOLUME = {"mute": 0xAD, "down": 0xAE, "up": 0xAF}
 VK_MENU = 0x12
 
 
@@ -105,18 +103,6 @@ class SendInputKeyboard:
 
     def close(self) -> None:
         pass
-
-
-def volume(what: str, user32=None) -> bool:
-    """Volume up, down or mute through the media keys (Windows' own step of 2 %)."""
-    vk = VK_VOLUME.get(what)
-    if vk is None:
-        return False
-    u = user32 or _user32()
-    for flags in (0, KEYEVENTF_KEYUP):
-        rec = INPUT(INPUT_KEYBOARD, _U(ki=KEYBDINPUT(vk, 0, flags, 0, 0)))
-        u.SendInput(1, ctypes.byref(rec), ctypes.sizeof(INPUT))
-    return True
 
 
 # ------------------------------------------------------------------ vJoy

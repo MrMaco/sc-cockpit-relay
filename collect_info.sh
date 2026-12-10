@@ -23,7 +23,7 @@ h "System"
 
 h "Tools"
 {
-  for t in python3 git grpcurl jq evtest wpctl lutris steam; do
+  for t in python3 git grpcurl jq evtest lutris steam; do
     if have "$t"; then
       v=$("$t" --version 2>/dev/null | head -n1)
       printf '%-8s : present %s\n' "$t" "${v:+($v)}"

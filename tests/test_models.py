@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from bridge import models
-from bridge.plugins.dash.routes import model_reply
+from bridge.plugins.models import model_reply
 
 
 def cube_tris(size=(4.0, 2.0, 1.0)):
@@ -113,13 +113,13 @@ def test_cache_and_reply(tmp_path):
     folder.mkdir()
     (folder / "AEGS_Vulture.stl").write_bytes(binary_stl(cube_tris()))
     cache = models.ModelCache(folder, tmp_path / "cache")
-    code, body = model_reply(cache, "/dash/model?ship=AEGS_Vulture")
+    code, body = model_reply(cache, "ship=AEGS_Vulture")
     assert code == 200 and body["file"] == "AEGS_Vulture.stl" and len(body["edges"]) == 72
     assert list((tmp_path / "cache").glob("*.json"))                          # kept on disk
     again = models.ModelCache(folder, tmp_path / "cache")
     assert again.get("AEGS_Vulture")["edges"] == body["edges"]
-    assert model_reply(cache, "/dash/model?ship=ANVL_Arrow")[0] == 404
-    assert model_reply(cache, "/dash/model")[0] == 404
+    assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404
+    assert model_reply(cache, "")[0] == 404
     (folder / "ANVL_Arrow.stl").write_bytes(b"junk")
-    assert model_reply(cache, "/dash/model?ship=ANVL_Arrow")[0] == 404        # bad file: generic shape
-    assert model_reply(None, "/dash/model?ship=AEGS_Vulture")[0] == 404
+    assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404        # bad file: generic shape
+    assert model_reply(None, "ship=AEGS_Vulture")[0] == 404

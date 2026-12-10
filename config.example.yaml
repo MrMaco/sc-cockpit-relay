@@ -22,15 +22,15 @@ telemetry:
                         # game's profile itself. Only for a bridge on another computer: paste it here (in the game:
                         # Options, Game Telemetry Passphrase, select it to copy). It is a secret: keep it out of git.
 
-# Optional parts of the bridge: true = on, false = off. The core reads the telemetry and presses keys;
-# everything else is a plugin, described in bridge/plugins/<name>/README.md. Restart the bridge after a
-# change; the setup window (Plugins) does both. Some keep the switch they had: the panel dash.enabled, the panel on other screens
-# remote.enabled, the key binding backups keybinds.backup, the stick mode buttons sticks.follow.
+# Optional parts of the bridge: true = on, false = off. The core reads the telemetry, presses keys and
+# serves the panel; everything else is a plugin, described in bridge/plugins/<name>/README.md. Restart the
+# bridge after a change; the setup window (Plugins) does both. Some keep the switch they had: the panel on
+# other screens remote.enabled, the key binding backups keybinds.backup, the stick mode buttons sticks.follow.
 plugins:
-  audio: true           # volume up, down and mute for Companion's buttons (POST /audio/...)
   blackbox: true        # the black box (last minute of telemetry), the death recap, collisions
   companion: true       # Bitfocus Companion: the values to it, its strips and work mode back, the Razer pages
   gamelog: true         # Game.log: your gear and helmet, respawns and notifications, why no telemetry comes
+  models: true          # the ship's own shape on the panel: the wireframe block (your models/ or the game's)
   panelwin: true        # the panel windows on this PC: shown with the game, /panel/toggle for Companion and the tray
   scan: true            # the panel's scan block (scan signatures from your game files)
 
@@ -99,17 +99,12 @@ keys:
   max_hold_s: 10        # safety: a key stuck longer than this is released
   refocus_game: true    # before a key from the panel: make Star Citizen the active window (KDE)
 
-audio:
-  target: "@DEFAULT_AUDIO_SINK@"  # or the id of a node from 'wpctl status'
-  step: 5%
-  max_volume: 1.5
-
 log:
   file: logs/bridge.log
   level: INFO
 
 # Optional sections, with their defaults:
-# dash: {enabled: true, layout: dashboard.yaml, max_hz: 10, models: models}   # panel on http://127.0.0.1:8766/dash/
+# dash: {layout: dashboard.yaml, max_hz: 10, models: models}   # the panel on http://127.0.0.1:8766/dash/ (core)
 # remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on other screens at home (setup window)
 # game_actions: {enabled: true, timeout_s: 1.0}               # 5.0: buttons through the game (TriggerGameAction)
 # panel: {screen: null, windows: "", with_game: "off"}         # monitor for python -m bridge.panel, e.g. DP-2;

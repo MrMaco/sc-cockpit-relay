@@ -1,17 +1,21 @@
 # Plugins: a small core, the rest you switch on or off
 
-The **core** of the bridge does two things:
+The **core** of the bridge does three things:
 
 1. **the telemetry**: reading the game's telemetry (or a recording, or the demo) and turning it into
    values (`telemetry.py`, `schema.py`, `mapper.py`, `engine.py`, `hitdetect.py`, `quantum.py`,
    `ships.py`, `shippower.py`, `passphrase.py`);
 2. **pressing keys**: the keyboard, the virtual joystick and its axes (the strips), actions through the
    game (5.0), giving the game the focus back, and the local endpoints `/key/<action>`, `/status`,
-   `/actions` (`keyboard.py`, `joystick.py`, `windows.py`, `gameactions.py`, `focus.py`, `api.py`).
+   `/actions` (`keyboard.py`, `joystick.py`, `windows.py`, `gameactions.py`, `focus.py`, `api.py`);
+3. **the panel** on this PC: `/dash/` with its live values, the layout of `dashboard.yaml` and the
+   screens arranged in the panel (`dash.py`: `Dashboard`, `screens.py`; the page is `dash/`, described in
+   [`dash/README.md`](../dash/README.md)).
 
 Everything else is a **plugin** (`bridge/plugins/<name>/`). A plugin that is off runs none of its
 code: no threads, no ports, no files written; the log only says it is off. The core works with every
-plugin off: it reads the telemetry and presses keys for whatever sends `/key/<action>`.
+plugin off: it reads the telemetry, shows it on the panel and presses keys for the panel and for
+whatever else sends `/key/<action>`.
 
 Plugins stay in this project; they are not installed separately. Programs of their own that are not
 part of the running bridge (the setup window, the tray icon, `python -m bridge.panel`, `bindings.py`,
@@ -19,26 +23,26 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 
 ## The plugins
 
-| Plugin | What it does | Switch (default) | Needs | Code |
+| Plugin | What it does | Switch (default) | Adds to the panel | Code |
 | --- | --- | --- | --- | --- |
-| [`dash`](../bridge/plugins/dash/README.md) | the panel on this PC: `/dash/` (pages, live values, layout, screens you arrange, ship models) | `dash.enabled` (on) | | `plugins/dash/`; libraries `dash.py`, `screens.py`, `models.py`, `scgeom.py` |
 | [`companion`](../bridge/plugins/companion/README.md) | Bitfocus Companion: values to Companion and its module, the strips and work mode back, the import files and Razer pages | `plugins.companion` (on) | | `plugins/companion/` |
-| [`scan`](../bridge/plugins/scan/README.md) | the panel's scan block and its lookup (`/dash/scan`) | `plugins.scan` (on) | `dash` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
-| [`gamelog`](../bridge/plugins/gamelog/README.md) | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog` (on) | | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
-| [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox` (on) | | `plugins/blackbox/` |
-| [`remote`](../bridge/plugins/remote/README.md) | the panel on other screens in the home network (port 8768, pairing, starters) | `remote.enabled` (off) | `dash` | `plugins/remote/` |
+| [`gamelog`](../bridge/plugins/gamelog/README.md) | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog` (on) | block `gear` | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
+| [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox` (on) | the recap card's values | `plugins/blackbox/` |
+| [`models`](../bridge/plugins/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models` (on) | block `model`, `/dash/model` | `plugins/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
+| [`scan`](../bridge/plugins/scan/README.md) | the scan signatures lookup | `plugins.scan` (on) | block `scan`, `/dash/scan` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
+| [`remote`](../bridge/plugins/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `remote.enabled` (off) | | `plugins/remote/` |
 | [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `keybinds.backup` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
 | [`sticks`](../bridge/plugins/sticks/README.md) | the mode buttons on your joysticks set the work mode | `sticks.follow` (on) | | `plugins/sticks/`; `stickwatch.py` |
-| [`audio`](../bridge/plugins/audio/README.md) | volume up, down, mute (`POST /audio/...`) | `plugins.audio` (on) | | `plugins/audio/` |
 
-A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the same;
-the others are under `plugins:`. The setup window's *Plugins* section switches each of them and
-restarts the bridge; a plugin that needs one that is off says so there.
+No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
+would). A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the
+same; the others are under `plugins:`. The setup window's *Plugins* section switches each of them and
+restarts the bridge.
 
 Libraries that a plugin uses but tools or other plugins use too stay in `bridge/` (for example
-`dash.py`: the value hub and streams that the Companion module uses as well, and `dashboard.yaml`,
-which the home-network panel and the setup window read). The core never imports them for itself.
+`scgeom.py`, which `scdata` uses to write `vehicles.json`, and `gamefiles.py`, which the setup window
+and `--check` read `Game.log` with). The core never imports them for itself.
 
 ## What a plugin is
 
@@ -49,7 +53,7 @@ which the home-network panel and the setup window read). The core never imports 
 | for people | `Plugin.title`, `Plugin.about` | the log, `--check` and the setup window |
 | on or off | `plugins: {<name>: true}` | `Plugin.default` when the file does not say; `Plugin.switch` for one that keeps its own key |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
-| panel | `Plugin.blocks`, `Plugin.dash_paths` | panel blocks that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
+| panel | `Plugin.blocks`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | tests | `tests/test_<name>*.py`, `tests/test_plugins.py` | `tests/pluginhost.py` makes plugins and the endpoints as the bridge does |
 | for users | `bridge/plugins/<name>/README.md` | what it does, its switch, what it needs, how to use it, its endpoints and files, and what happens when it is off; the main README links it (a test checks both) |
 
@@ -59,19 +63,20 @@ What a plugin gets from the bridge (`bridge.plugins.Host`):
 | --- | --- |
 | `cfg`, `dry_run`, `replay`, `demo`, `endpoints`, `config_file` | the settings and how the bridge runs |
 | `engine`, `lock`, `clock()`, `source()` | what the bridge knows (read under the lock), its time, where the frames come from |
-| `publish(values, once)` | a value for everyone (the panel, Companion …), as a scan answer is |
+| `dashboard` | the core's panel (`bridge/dash.py`: `Dashboard`): its `hub`, `layout()` and `screens` (the home-network panel serves them) |
+| `publish(values, once)` | a value for everyone (the panel and the plugins: Companion …), as a scan answer is |
 | `to_panel(values, once)` | a value for the panel only (`bridge_recap`, the gear lines) |
 | `set_input(name, value)` | an input from outside (a strip, the work mode); returns what it became |
 | `runner`, `can_game()` | the actions of `bindings/razer.yaml`, and whether the game runs one itself |
-| `plugin(name)`, `emit(hook, …)` | another plugin that is on (the home-network panel uses the panel's parts); a hook on every plugin (Game.log tells the recap) |
-| `dash_routes()`, `blocks_off()`, `dash_off()` | the plugins' `/dash/` paths, and the blocks and paths of plugins that are off |
+| `plugin(name)`, `emit(hook, …)` | another plugin that is on (for one it `requires`); a hook on every plugin (Game.log tells the recap) |
+| `dash_routes()`, `dash_off()` | the plugins' `/dash/` paths, and the paths of plugins that are off |
 
 What the bridge calls (all optional):
 
 | Hook | When |
 | --- | --- |
 | `start()` / `stop()` | the bridge runs / stops (before its endpoints close) |
-| `values(values, once)` / `panel(values, once)` | every value for everyone / for the panel only |
+| `values(values, once)` / `panel(values, once)` | every value for everyone / for the panel only (the core's panel has them already) |
 | `frame(frame, now)` | every telemetry frame as it came, after the engine read it |
 | `tick(now)` | about ten times a second |
 | `notification(when, title, now)` / `respawned(now, location)` | sent by `gamelog` with `emit` |
@@ -102,6 +107,10 @@ Rules a plugin keeps:
    others (`requires`) and tell each other (`emit`).
 5. **Described apart.** *Done:* the README describes the core, the tools and every plugin in short;
    each plugin has a README of its own in its folder.
+6. **The panel in the core.** *Done:* the panel (`dash.py`: `Dashboard`) is part of the core, so no
+   plugin needs another any more (`remote`, `scan` and `panelwin` needed it); the ship models became
+   the plugin `models` (the heaviest part: reading `Data.p4k`); the gear block belongs to `gamelog`;
+   the volume (`audio`) left the project: it had nothing to do with the game.
 
 Each step: tests for on and off, the bridge run with a recording both ways (and with only the core),
 and the screenshots of the panel unchanged.

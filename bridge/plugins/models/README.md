@@ -1,0 +1,76 @@
+# Ship models (plugin `models`)
+
+The ship's own shape on the panel: a wireframe of the vehicle you sit in, with its shield ring, its
+landing gear and thrusters, and the same ship seen from above between the faces of the shields block.
+The shape comes from your own game files, or from a model of your own (the one you 3D-print, say).
+
+- **Switch:** `plugins: {models: false}` in `config.yaml`, or **Plugins** in the setup window (the
+  bridge restarts to apply it). On by default.
+- **Needs:** nothing; its block is on the [panel](../../../dash/README.md), and the panel on other
+  screens ([`remote`](../remote/README.md)) shows it too.
+- **Code:** `bridge/plugins/models/`; the readers stay in `bridge/` because `python -m bridge.scdata`
+  uses them too: `scgeom.py` (the game's models in `Data.p4k`) and `models.py` (your own STL and OBJ
+  files, the cache).
+- **Settings:** `dash.models` in `config.yaml`, the folder with your own models (`models/`).
+
+Reading a model from `Data.p4k` is the heaviest thing the panel does; with this plugin off the bridge
+never opens the game's archive for the panel.
+
+## The wireframe
+
+The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
+faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
+lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
+go back.
+
+With the game's own model the drawing also shows what the ship does:
+
+| | |
+|---|---|
+| SCM | the ship in the panel's white, with the shield ring |
+| NAV | the ship in blue with a soft glow, no shield ring (the shields are off in NAV) |
+| Quantum | while the drive spools the glow pulses; in the jump it glows more and streaks go by |
+| Landing gear | out: drawn; in: gone (legs that stay outside the hull stay, faint); moving: blinking |
+| VTOL | the VTOL thrusters light up green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
+| Boost | the main thrusters glow orange with an exhaust |
+
+Small flags in the corner name the mode and say *Decoupled*, *Cruise*, *Boost*, *VTOL* and *Gear*.
+The colours of NAV and boost are `--nav` and `--boost` in `dash/dash.css`.
+
+The shape is the game's own model of the ship, the one its holograms are made of: after
+`python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
+version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
+Thrusters, guns, turrets, missile racks, pods and landing gear are items of their own in the game:
+the bridge puts the ones of the ship's standard loadout on their hardpoints (not what you fitted
+yourself; that is not in the telemetry). Small details the lighter version leaves out (steps,
+handles, gear doors) stay out. After a patch the files move: until you run `python -m bridge.scdata`
+again the panel draws a generic shape for the kind of vehicle, as it does without `vehicles.json`.
+Reading the models needs zstd, as `scdata` does (Python 3.14 or the `zstandard` package, which the
+installer adds).
+
+An STL or OBJ of your own (for example the one you 3D-print) in `models/`, named after the ship's class
+(`AEGS_Vulture.stl`), comes first: see [`models/README.md`](../../../models/README.md). Nothing from
+the game is shipped with this project: the models are read from your own game files and stay on your
+machine.
+
+## Endpoint
+
+`GET /dash/model?ship=<class>`: the model of that vehicle as a set of edges (your own file first, then
+the game's), or 404 when there is none (the panel then draws a generic shape for the kind of vehicle).
+The panel asks it when you take a seat, on this PC and on other screens.
+
+## Files
+
+| File | What |
+| --- | --- |
+| `models/` | your own vehicle models, named after the ship's class (not in git; see [`models/README.md`](../../../models/README.md)) |
+| `cache/sc/vehicles.json` | where every vehicle's model and parts are in `Data.p4k` (made by `python -m bridge.scdata`, not in git) |
+| `cache/models/` | the lines of the models read so far (not in git) |
+
+`python -m bridge --check` says how many own models there are, whether `vehicles.json` is there and
+whether zstd is available.
+
+## When it is off
+
+The wireframe block is on no screen, the shields block draws the outline of a ship between its faces,
+and `/dash/model` answers that the plugin is off. The bridge does not read `Data.p4k` for the panel.

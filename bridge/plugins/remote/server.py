@@ -397,8 +397,8 @@ def panel_actions(layout: dict) -> set[str]:
 # ------------------------------------------------------------------ the listener
 class RemoteServer:
     def __init__(self, cfg: dict, hub, layout: Callable[[], dict], runner, store: RemoteStore,
-                 models=None, dash_dir: Path | None = None, routes: Callable[[], dict] | None = None,
-                 screens=None):
+                 dash_dir: Path | None = None, routes: Callable[[], dict] | None = None,
+                 screens=None, off: Callable[[], set] | None = None):
         r = cfg["remote"]
         self.host = str(r.get("host") or "0.0.0.0")
         self.port = int(r.get("port") or 8768)
@@ -407,8 +407,8 @@ class RemoteServer:
         self.layout = layout
         self.runner = runner
         self.store = store
-        self.models = models
-        self.routes = routes or dict    # GET /dash/<name> the plugins answer (scan): name -> fn(query)
+        self.routes = routes or dict    # GET /dash/<name> the plugins answer (scan, model): name -> fn(query)
+        self.off = off or set           # GET /dash/<name> of plugins that are off
         self.screens = screens          # screens arranged in the panel (bridge/screens.py)
         self.dash_dir = dash_dir or dashmod.DASH_DIR
         self.hz = float((cfg.get("dash") or {}).get("max_hz", 10))
@@ -514,15 +514,12 @@ class RemoteServer:
                     return self._json(200, dashmod.state_reply(remote.hub, urlparse(self.path).query))
                 if name == "layout":
                     return self._json(200, remote.layout())
-                if name == "model":
-                    from ..dash.routes import model_reply
-
-                    code, body = model_reply(remote.models, self.path)
-                    return self._json(code, body)
                 route = remote.routes().get(name)
-                if route is not None:                # a plugin's (the scan block's lookup)
+                if route is not None:                # a plugin's (the scan lookup, a ship model)
                     code, body = route(urlparse(self.path).query)
                     return self._json(code, body)
+                if name in remote.off():
+                    return self._json(404, {"error": f"the plugin for /dash/{name} is off"})
                 return self._file(name)
 
             def _starter(self, system: str) -> None:
@@ -594,10 +591,8 @@ class RemoteServer:
                                                      "in the setup window to arrange screens"})
                 if remote.screens is None:
                     return self._json(404, {"error": "arranging screens is not available"})
-                from ..dash.routes import screens_reply
-
-                code, reply = screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
-                                            device["name"])
+                code, reply = dashmod.screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
+                                                    device["name"])
                 self._json(code, reply)
 
             def _body(self, raw: bytes) -> dict | None:

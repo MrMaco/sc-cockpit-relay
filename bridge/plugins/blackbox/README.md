@@ -7,8 +7,8 @@ most likely cause.
 
 - **Switch:** `plugins: {blackbox: false}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
-- **Needs:** nothing. It shows its recap and collision messages on the panel
-  ([`dash`](../dash/README.md)); respawns and the game's "Incapacitated" notice come from the plugin
+- **Needs:** nothing. It shows its recap and collision messages on the
+  [panel](../../../dash/README.md); respawns and the game's "Incapacitated" notice come from the plugin
   [`gamelog`](../gamelog/README.md) when that is on.
 - **Code:** `bridge/plugins/blackbox/`: `blackbox.py` (the black box), `recap.py` (the death recap),
   `collision.py` (collisions).
