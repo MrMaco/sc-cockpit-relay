@@ -50,9 +50,13 @@ def test_razer_yaml_is_valid():
     data = config.load_yaml(ROOT / "bindings" / "razer.yaml")
     actions = load_actions(data)
     assert len(actions) == len(data["actions"])          # not a single action rejected
-    keys = [tuple(a.key) for a in actions.values() if a.key]
+    # one key may be tapped for one action and held for another (the game's power pips: F5 tap / hold)
+    keys = [(tuple(a.key), a.hold_ms > 0) for a in actions.values() if a.key]
     buttons = [a.button for a in actions.values() if a.button]
     assert len(keys) == len(set(keys)), "duplicate key combination"
+    shared = {k for k, _held in keys if (k, True) in keys and (k, False) in keys}
+    assert all(data["actions"][n].get("prefer") == "game_key" for n, a in actions.items()
+               if a.key and tuple(a.key) in shared), "tap and hold on one key: only for the game's own key"
     assert len(buttons) == len(set(buttons)), "duplicate joystick button"
     assert {"gear", "decoy", "noise", "panic", "exit", "eject"} <= set(actions)
 

@@ -15,6 +15,7 @@ from .hitdetect import HitDetector, HitInput
 from .mapper import MISSING, FieldMap, annunciator_level, get_path
 from .quantum import LiveTravelDetector, QuantumPhase
 from .ships import Ships
+from .shippower import ACTIONS as PIP_ACTIONS, DESCRIPTIONS as POWER_DESCRIPTIONS, Pips, ShipPower
 from .weapons import DESCRIPTIONS as WEAPON_DESCRIPTIONS, weapon_variables
 
 log = logging.getLogger("bridge.engine")
@@ -107,6 +108,7 @@ ENGINE_VARIABLES = {
     "sc_module1_name": "text · name of module 1 (ships.yaml)",
     "sc_module2_name": "text · name of module 2 (ships.yaml)",
     **WEAPON_DESCRIPTIONS,
+    **POWER_DESCRIPTIONS,
 }
 
 # Variables the bridge sets itself, outside the frames (the panel's scan block: bridge/signatures.py).
@@ -134,9 +136,11 @@ class Update:
 
 class Engine:
     def __init__(self, fieldmap: FieldMap, ships: Ships, cfg: dict,
-                 items: Callable[[], dict[str, str]] | None = None):
+                 items: Callable[[], dict[str, str]] | None = None, power: ShipPower | None = None):
         self.fm = fieldmap
         self.ships = ships
+        self.pips = Pips(power)             # power pips: an estimate (bridge/shippower.py)
+        self._power_on: dict[str, bool | None] = {}
         self._items_fn = items             # item names from global.ini (weapon names), read when first needed
         self._items: dict[str, str] | None = None
         t = cfg["thresholds"]
@@ -187,7 +191,21 @@ class Engine:
         if name == "flashlight":
             self._flashlight = 0 if self._flashlight else 1
             return {"sc_flashlight": self._flashlight}
+        if name in PIP_ACTIONS:
+            return self.pips.values(self._power_on) if self.pips.press(name, self._power_on) else {}
         return {}
+
+    def _powered(self, mapped: dict, aboard: bool, master: str) -> dict[str, bool | None]:
+        """Which systems have power (telemetry); the quantum drive in NAV, tools in mining or salvage."""
+        if not aboard:
+            return {}
+        main = bool(mapped.get("sc_pwr_main"))
+        on: dict[str, bool | None] = {name: main and bool(mapped.get(field)) for name, field in (
+            ("weapons", "sc_pwr_weapons"), ("engines", "sc_pwr_engines"), ("shields", "sc_pwr_shields"),
+            ("coolers", "sc_pwr_coolers"), ("radar", "sc_pwr_sensors"), ("life", "sc_pwr_life"))}
+        on["quantum"] = main and master == "NAV"
+        on["tools"] = main and str(self.inputs.get("sc_op_mode") or "") in ("mining", "salvage")
+        return on
 
     def helmet_from_log(self, on: bool) -> dict:
         """Game.log saw the helmet go on or come off (bridge/loadout.py): that is what counts from now on."""
@@ -416,6 +434,11 @@ class Engine:
 
         # Ship profile.
         v.update(self.ships.variables(str(v.get("sc_ship") or ""), aboard, str(self.inputs.get("sc_op_mode", ""))))
+
+        # Power pips: where the game starts them and what the bridge moved (the telemetry does not say).
+        self.pips.board(str(v.get("sc_ship") or "") if aboard else "")
+        self._power_on = self._powered(mapped, aboard, master)
+        v.update(self.pips.values(self._power_on))
 
         # Caution.
         self._caution = self._caution_list(ann, levels, quiet)

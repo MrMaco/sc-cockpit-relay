@@ -13,6 +13,8 @@ What it makes (in cache/sc/, not in git):
   vehicles.json        every vehicle's name, where its 3D model is in Data.p4k and the parts on it
                        (thrusters, guns, landing gear); the panel draws the ship you sit in from that
                        (bridge/scgeom.py, bridge/models.py)
+  power.json           every vehicle's power: segments of the power plant, and per system (weapons,
+                       engines, shields, coolers ...) how many it takes (bridge/shippower.py)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -312,10 +314,20 @@ def actions(profile: ET.Element, labels: dict[str, str]) -> list[ActionInfo]:
                 category=cat,
                 activation=act.get("activationMode", ""),
                 defaults={d: device_inputs(act, d) for d in DEVICES},
-                press_threshold=modes.get(act.get("activationMode", ""), -1.0),
+                press_threshold=_hold_delay(act) or modes.get(act.get("activationMode", ""), -1.0),
                 option_group=act.get("optionGroup", ""),
             ))
     return out
+
+
+def _hold_delay(act: ET.Element) -> float:
+    """An action that fires on holding (onHold="1" holdTriggerDelay="0.25": the Power Triangle's max/min)."""
+    if act.get("onHold") != "1":
+        return 0.0
+    try:
+        return max(0.0, float(act.get("holdTriggerDelay", "0") or 0))
+    except ValueError:
+        return 0.0
 
 
 def write_tsv(rows: list[ActionInfo], path: Path) -> None:
@@ -358,7 +370,7 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> list[str]:
     """From the game database: signatures.json and vehicles.json; a line per file for the summary.
     A part that fails says so and never stops the rest."""
-    from . import datacore, scgeom, signatures
+    from . import datacore, scgeom, shippower, signatures
 
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
@@ -390,6 +402,12 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
                      f"on them) → {out_dir / scgeom.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"vehicle shapes: the game database could not be read ({err})")
+    try:
+        power = shippower.extract(dc, build)
+        shippower.write(power, out_dir)
+        notes.append(f"power of {len(power['vehicles'])} vehicles (pips) → {out_dir / shippower.FILE}")
+    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
+        notes.append(f"power pips: the game database could not be read ({err})")
     return notes
 
 

@@ -27,6 +27,7 @@ GROUPS = [
     ("scb-systems", "SC · systems and warnings", [
         "sc_pwr_*", "sc_sys_*", "sc_caution_*", "sc_hit", "sc_hull_state", "sc_missile_warn", "sc_lamp_*",
         "sc_qdrv_lamp"]),
+    ("scb-power", "SC · power pips (estimate)", ["sc_pip_*"]),
     ("scb-shield", "SC · shields and hull (from 5.0)", ["sc_has_shields", "sc_shield_*", "sc_has_hull", "sc_hull_pct"]),
     ("scb-flight", "SC · flight", [
         "sc_speed", "sc_speed_kmh", "sc_ground", "sc_vspeed", "sc_radar_alt", "sc_altitude", "sc_atmo", "sc_g", "sc_h2_pct", "sc_boost_*",

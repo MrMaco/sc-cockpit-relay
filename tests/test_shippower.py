@@ -1,0 +1,185 @@
+"""Power pips: a ship's power from the game database, where the pips start, and the estimate while flying."""
+import json
+
+import pytest
+
+from bridge import shippower
+from bridge.shippower import Pips, ShipPower, start_levels
+from conftest import ship_frame
+
+
+# ---------------------------------------------------------------- a game database in small
+def segments(n, least=0.0, made=False):
+    amount = {"resource": "Power", "resourceAmountPerSecond": {"units": n}}
+    delta = {"generation": amount} if made else {"consumption": amount, "minimumConsumptionFraction": least}
+    return {"states": [{"name": "Online", "deltas": [delta, {"consumption": {"resource": "Coolant"}}]},
+                       {"name": "Travelling", "deltas": [delta]}]}
+
+
+class PowerCore:
+    """A vehicle with a power plant of 16, two coolers, three shields (the pool powers two), a flight
+    controller, radar, life support, a quantum drive (in standard units) and a mining laser on an arm."""
+    struct_index = {"VehicleComponentParams": 1, "SEntityComponentDefaultLoadoutParams": 2,
+                    "SItemPortContainerComponentParams": 3, "SAttachableComponentParams": 4,
+                    "ItemResourceComponentParams": 5}
+
+    def __init__(self):
+        self.items = {
+            "Plant": ("PowerPlant", segments(16, made=True), []),
+            "Cool": ("Cooler", segments(3, 1 / 3), []),
+            "Shield": ("Shield", segments(3, 1 / 3), []),
+            "Flight": ("FlightController", segments(4, 0.25), []),
+            "Radar": ("Radar", segments(5, 0.4), []),
+            "Life": ("LifeSupportGenerator", segments(1, 1.0), []),
+            "Qd": ("QuantumDrive", {"states": [{"name": "Online", "deltas": [{"minimumConsumptionFraction": 1.0,
+                   "consumption": {"resource": "Power", "resourceAmountPerSecond": {"standardResourceUnits": 3.0}}}]}]}, []),
+            "Arm": ("ToolArm", None, [self.entry("laser", "Laser")]),
+            "Laser": ("WeaponMining", segments(1, 1.0), []),
+            "Gun": ("WeaponGun", {"states": [{"name": "Online", "deltas": [{"consumption": {
+                "resource": "Power", "resourceAmountPerSecond": {"standardResourceUnits": 1.0}}}]}]}, []),
+        }
+        self.loadout = [self.entry("plant", "Plant"), self.entry("cool_l", "Cool"), self.entry("cool_r", "Cool"),
+                        self.entry("shd_1", "Shield"), self.entry("shd_2", "Shield"), self.entry("shd_3", "Shield"),
+                        self.entry("flight", "Flight"), self.entry("radar", "Radar"), self.entry("life", "Life"),
+                        self.entry("qd", "Qd"), self.entry("arm", "Arm"), self.entry("gun", "Gun"),
+                        self.entry("nothing", "Unknown")]
+
+    @staticmethod
+    def entry(port, name):
+        return {"itemPortName": port, "entityClassName": name, "loadout": {"entries": []}}
+
+    def records_of(self, name):
+        return {"EntityClassDefinition": [0, 1], "ItemResourceNetworkGlobal": [2]}.get(name, [])
+
+    def record(self, i, depth=6):
+        if i == 2:
+            return {"defaultPowerDistributionParams": {"poolDefaultWeapons": 0.5, "poolDefaultEngines": 0.25,
+                                                       "poolDefaultShields": 0.5, "powerDistCoolerMin": 0.5}}
+        comps = [{"_ptr": "VehicleComponentParams", "_inst": 0}, {"_ptr": "SEntityComponentDefaultLoadoutParams",
+                                                                  "_inst": "ship"},
+                 {"_ptr": "SItemPortContainerComponentParams", "_inst": 0}]
+        if i == 1:                                    # a vehicle without a power plant: left out
+            return {"_record": "EntityClassDefinition.Empty", "Components": comps[:1] + [
+                {"_ptr": "SEntityComponentDefaultLoadoutParams", "_inst": "none"}]}
+        return {"_record": "EntityClassDefinition.ANVL_Arrow", "Components": comps}
+
+    def find_name(self, name, depth=4):
+        item = name.split(".", 1)[1]
+        if item not in self.items:
+            return None
+        comps = [{"_ptr": "SAttachableComponentParams", "_inst": item}, {"_ptr": "SEntityComponentDefaultLoadoutParams",
+                                                                         "_inst": item}]
+        if self.items[item][1] is not None:
+            comps.append({"_ptr": "ItemResourceComponentParams", "_inst": item})
+        return {"_record": name, "Components": comps}
+
+    def find(self, ref, depth=4):
+        return None
+
+    def instance(self, sidx, inst, depth=6):
+        if sidx == 2:
+            entries = self.loadout if inst == "ship" else [] if inst == "none" else self.items[inst][2]
+            return {"loadout": {"entries": entries}}
+        if sidx == 3:
+            return {"resourceNetworkPowerPools": {"itemPools": [
+                {"itemType": "WeaponGun", "poolSize": 4}, {"itemType": "Shield", "maxItemCount": 2},
+                {"itemType": "FlightController", "maxItemCount": -1}, None]}}
+        if sidx == 4:
+            return {"AttachDef": {"Type": self.items[inst][0]}}
+        if sidx == 5:
+            return self.items[inst][1]
+        return {}
+
+
+ARROW = {"total": 16, "weapons": [0, 4], "engines": [1, 4], "shields": [2, 6], "coolers": [2, 6], "radar": [2, 5],
+         "life": [1, 1], "quantum": [3, 3], "tools": [1, 1]}
+HALF = {"weapons": 0.5, "engines": 0.5, "shields": 0.5, "coolers": 0.5}
+
+
+def test_power_from_the_game_database():
+    data = shippower.extract(PowerCore(), "build 1")
+    assert data["version"] == shippower.VERSION and data["build"] == "build 1"
+    assert data["defaults"] == {"weapons": 0.5, "engines": 0.25, "shields": 0.5, "coolers": 0.5}
+    assert data["vehicles"] == {"ANVL_Arrow": ARROW}      # two of the three shields; the laser on its arm
+
+
+def test_start_positions():
+    start = start_levels(ARROW, HALF)
+    assert start == {"weapons": 2, "engines": 2, "shields": 3, "coolers": 3, "radar": 5, "life": 1,
+                     "quantum": 3, "tools": 1}                                  # 16 without quantum and tools
+    tight = start_levels({**ARROW, "total": 12}, HALF)
+    assert sum(v for k, v in tight.items() if k not in ("quantum", "tools")) == 12
+    assert tight["radar"] == 3 and tight["life"] == 1                         # the most spare gives first
+    floor = start_levels({**ARROW, "total": 4}, HALF)
+    assert floor["shields"] == 2 and floor["engines"] == 1                    # never below the least
+    own = start_levels(ARROW, HALF, {"weapons": 4, "shields": 9, "radar": "x", "warp": 2})
+    assert own["weapons"] == 4 and own["shields"] == 6 and own["radar"] == 5 and "warp" not in own
+
+
+@pytest.fixture
+def power(tmp_path):
+    (tmp_path / "power.json").write_text(json.dumps({"version": shippower.VERSION, "defaults": HALF,
+                                                     "vehicles": {"ANVL_Arrow": ARROW}}))
+    return ShipPower(tmp_path / "power.json", own=tmp_path / "power.yaml")
+
+
+def test_ship_power_by_class_and_own_start(power, tmp_path):
+    assert power.find("ANVL_Arrow_Collector")[0] == ARROW and power.find("ANVL_Arrowx") is None
+    (tmp_path / "power.yaml").write_text("ANVL_Arrow: {weapons: 4}\nANVL_Arrow_Collector: {weapons: 1}\nbad: 3\n")
+    assert power.own("anvl_arrow_collector_military") == {"weapons": 1} and power.own("ANVL_Arrow") == {"weapons": 4}
+    (tmp_path / "power.json").write_text(json.dumps({"version": 0, "vehicles": {}}))
+    assert power.find("ANVL_Arrow") is None
+
+
+ALL_ON = {name: True for name in shippower.SYSTEMS} | {"quantum": False, "tools": False}
+
+
+def test_the_estimate_follows_the_actions(power):
+    pips = Pips(power)
+    pips.board("ANVL_Arrow")
+    v = pips.values(ALL_ON)
+    assert v["sc_pip_known"] == 1 and v["sc_pwr_total"] == 16 and v["sc_pwr_used"] == 16
+    assert (v["sc_pip_wpn"], v["sc_pip_wpn_max"], v["sc_pip_wpn_min"]) == (2, 4, 0)
+    assert not pips.press("pwr_wpn_up", ALL_ON)                           # no segment left
+    assert pips.press("pwr_eng_down", ALL_ON) and pips.press("pwr_wpn_up", ALL_ON)
+    assert pips.levels["weapons"] == 3 and pips.levels["engines"] == 1
+    assert not pips.press("pwr_eng_down", ALL_ON)                         # its least
+    radar_off = ALL_ON | {"radar": False}                                 # 5 segments free
+    assert pips.press("pwr_shd_max", radar_off) and pips.levels["shields"] == 6
+    assert pips.values(radar_off)["sc_pwr_used"] == 14                     # 3 + 1 + 6 + 3 + 1
+    assert pips.press("pwr_shd_min", ALL_ON) and pips.levels["shields"] == 2
+    assert pips.press("pwr_reset", ALL_ON) and pips.levels == start_levels(ARROW, HALF)
+    assert not pips.press("pwr_nothing", ALL_ON) and not pips.press("gear", ALL_ON)
+
+
+def test_another_ship_starts_again_and_unknown_ships_say_so(power):
+    pips = Pips(power)
+    pips.board("ANVL_Arrow")
+    pips.press("pwr_wpn_min", ALL_ON)
+    pips.board("ANVL_Arrow")                                              # the same ship: kept
+    assert pips.levels["weapons"] == 0
+    pips.board("RSI_Aurora_MR")
+    v = pips.values(ALL_ON)
+    assert v["sc_pip_known"] == 0 and v["sc_pip_wpn"] == "" and v["sc_pwr_total"] == ""
+    assert not pips.press("pwr_wpn_up", ALL_ON)
+    pips.board("ANVL_Arrow")
+    assert pips.levels["weapons"] == 2
+    assert Pips(None).values({})["sc_pip_known"] == 0
+
+
+def test_the_engine_counts_the_pips(full_engine, power):
+    full_engine.pips = Pips(power)
+    frame = ship_frame(class_name="ANVL_Arrow")
+    frame["vehicle"]["state"]["power"].update({"coolers": True, "sensors": True, "life_support": True})
+    v = full_engine.process(frame, 1.0).values
+    assert v["sc_pip_known"] == 1 and v["sc_pip_shd"] == 3 and v["sc_pwr_used"] == 16
+    assert full_engine.on_action("pwr_shd_down")["sc_pip_shd"] == 2
+    assert full_engine.on_action("pwr_shd_down") == {}                    # its least: nothing changes
+    assert full_engine.process(frame, 2.0).values["sc_pip_shd"] == 2
+    frame["vehicle"]["state"]["power"]["shield_generators"] = False
+    assert full_engine.process(frame, 3.0).values["sc_pwr_used"] == 13             # 15 less the shields
+
+
+def test_power_variables_are_described(full_engine):
+    names = full_engine.variable_names()
+    assert {"sc_pwr_total", "sc_pwr_used", "sc_pip_known", "sc_pip_wpn", "sc_pip_shd_min", "sc_pip_qt_max"} <= set(names)

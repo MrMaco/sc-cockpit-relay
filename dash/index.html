@@ -6,6 +6,7 @@
 <title>SC Cockpit Relay</title>
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="dash.css">
+<link rel="stylesheet" href="mod-pips.css">
 <link rel="stylesheet" href="theme-fonts.css">
 <link rel="stylesheet" href="theme-glass.css">
 <link rel="stylesheet" href="theme-rugged.css">
@@ -165,6 +166,7 @@
         <span class="pip" role="listitem" data-sys="life"><i class="dot"></i><small>LIFE</small></span>
         <span class="pip" role="listitem" data-sys="gravity"><i class="dot"></i><small>GRAV</small></span>
       </div>
+      <section data-block="pips" aria-label="Power distribution" data-i18n-attr="aria-label:block.pips"></section>
       <dl class="facts systems" data-block="systems">
         <div data-sys="power"><dt><i class="dot"></i><span data-i18n="sys.power">Power plant</span></dt><dd>—</dd></div>
         <div data-sys="thrusters"><dt><i class="dot"></i><span data-i18n="sys.thrusters">Thrusters</span></dt><dd>—</dd></div>
@@ -266,6 +268,8 @@
 <script src="compat.js"></script>
 <script src="i18n.js"></script>
 <script src="model.js"></script>
+<script src="modules.js"></script>
+<script src="mod-pips.js"></script>
 <script src="dash.js"></script>
 </body>
 </html>

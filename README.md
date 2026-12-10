@@ -526,22 +526,22 @@ defined under `screens:` in `dashboard.yaml`:
 | --- | --- |
 | All in one | in a vehicle: the gauges, fuel and components, then shields and hull, quantum, weapons and mission, then the buttons with the power pips; on foot: the mission, vitals, gear and buttons |
 | Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
-| Components and weapons | the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
+| Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
 | Scanning | the scan block (type a scan signature, see what rock it is) next to the gauges and fuel |
 | Warnings and mission | the contract, quantum and caution, and the lamps |
 | Ship model | a wireframe of the vehicle with its shield faces, next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`, `arms`,
-`systems`, `power`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the list is in `dashboard.yaml`).
+`systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the list is in `dashboard.yaml`).
 `shields` draws the four shield faces around the ship with the hull in its middle: the ship's own model
 seen from above (the game's or your own, see *Ship model*), else the outline of a ship. Until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of
 pips, one per system: lit when it has power, dark when not, amber or red for a caution or fault. The
-game reports power per system as on or off, not how many pips each system gets. The
-distribution is expected in 5.0; once a build has it, the schema report and the setup window say so, the
-bridge logs which fields it found, and a field that turns from on/off into a group of values is
-logged as a warning instead of giving wrong values.
+game reports power per system as on or off, not how many pips each system gets; `pips` keeps an
+estimate of those (see *Power pips*). Once a build reports the distribution, the schema report and the
+setup window say so, the bridge logs which fields it found, and a field that turns from on/off into a
+group of values is logged as a warning instead of giving wrong values.
 A screen can lay out a view differently (`foot:` or `vehicle:`, with its own `widths`): All in one
 does that on foot, with the mission tracker at the top left. On a narrow screen (a phone) the columns
 stack. A button group with `style: keys` shows flat keys with the name on them, like the emotes.
@@ -695,6 +695,35 @@ seconds after to `logs/blackbox/` (the newest 200 are kept). The setup window li
 and has **Save the last minute** for anything it missed. The files can be played back with
 `python -m bridge --replay "logs/blackbox/<file>.jsonl.gz" --dry-run`. A crash it missed or a false
 alarm: keep that file, it is what the thresholds in `bridge/collision.py` are tuned with.
+
+### Power pips
+
+The `pips` block (on the screen *Components and weapons*) shows how the ship divides its power. The
+strip at the top is the power plant, one cell per segment, coloured by the system that takes it, with
+the count used of made. Below it, per system its pips; a mark under a cell is the least it needs.
+Weapons, engines (thrusters) and shields have keys: `+` and `−` move one pip, `MAX` and `MIN` all the
+way, `RESET` puts all three back. These are the game's own Power Triangle keys (F5, F6, F7: tap for
+one more, Alt+tap for one less, hold for max or min; F8 resets), so nothing has to be bound; they are
+also actions for Companion and the Razer (`pwr_wpn_up` … `pwr_shd_min`, `pwr_reset`). Coolers, radar,
+life support, the quantum drive (in NAV) and mining or salvage tools take a fixed share. A system the
+telemetry reports without power is drawn as an outline and does not count.
+
+How many segments the power plant makes and what each system can take comes from the game's own data
+(`python -m bridge.scdata` writes it to `cache/sc/power.json`). Where the pips are is an **estimate**:
+the telemetry does not report it, not on LIVE and not in the 5.0 PTU. The bridge starts them where the
+game starts them when you board (from the game's data: on LIVE each pool at half, in the 5.0 PTU at a
+fifth; when that is more than the plant makes, the system with the most to spare gives first) and
+counts the pips it sends itself. What you change another way, in the game's power screen or with your
+own keys, it does not see: `RESET` (or F8 in the game) makes it right again. If a ship starts
+differently in the game than the estimate, write its start in `power.yaml` in the project folder (as the
+game's power screen shows it right after boarding; not in git):
+
+```yaml
+GAMA_Hyun: {weapons: 2, engines: 2, shields: 6}    # a class, or its start for all variants
+```
+
+Once the telemetry reports the pips, the schema report says so (see *Screens* above) and
+the block can show the real ones.
 
 ### Ship model
 
@@ -1000,7 +1029,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
@@ -1008,7 +1037,8 @@ have the same `js` numbers.
 | `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |
-| `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`) |
+| `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); blocks that bring their own code are modules: `modules.js`, `mod-<name>.js` and `.css` |
+| `docs/` | plans for the project (`modules.md`: blocks as modules you arrange yourself) |
 | `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |
 | `capture.py` | record the telemetry stream to JSONL |
 | `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |

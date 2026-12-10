@@ -195,3 +195,12 @@ def test_main_puts_a_ptu_folder_in_its_own_cache(game, tmp_path, monkeypatch, ca
     other = ptu.rename(tmp_path / "Games")                                         # not named after a channel
     assert scdata.main(["--game-dir", str(other)]) == 0
     assert (tmp_path / "cache" / "sc" / "actions.tsv").exists()
+
+
+def test_an_action_on_hold_has_its_delay():
+    profile = ET.fromstring('<profile><actionmap name="spaceship_power">'
+                            '<action name="v_engineering_assignment_weapons_max" onHold="1" holdTriggerDelay="0.25" keyboard="f5"/>'
+                            '<action name="v_engineering_assignment_weapons_increase" activationMode="tap" keyboard="f5"/>'
+                            '</actionmap></profile>')
+    held, tapped = scdata.actions(profile, {})
+    assert held.press_threshold == 0.25 and tapped.press_threshold < 0.25

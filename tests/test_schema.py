@@ -141,6 +141,10 @@ def test_field_types_of_the_live_schema():
     assert types["weapons.weapons"] == "repeated message"
     assert schema.power_levels(types) == []                 # LIVE: only on or off per system
     assert not any(p.startswith("weapons.settings") for p in schema.power_levels(types))  # aiming pips
+    assert schema.power_levels({"vehicle.state.engineering_assignment": "message",
+                                "vehicle.state.capacitor.weapons_assignment": "int32",
+                                "vehicle.state.flight.shield_segments": "uint32"}) == [
+        "vehicle.state.capacitor.weapons_assignment", "vehicle.state.flight.shield_segments"]
 
 
 def test_power_levels_and_changes_of_a_new_schema():

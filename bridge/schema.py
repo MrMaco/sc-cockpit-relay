@@ -230,7 +230,8 @@ def changes(old: dict[str, str], new: dict[str, str]) -> dict[str, list]:
     }
 
 
-ALLOC_WORDS = {"alloc", "allocated", "allocation", "distribution"}
+# the game calls the pips an assignment (engineering_assignment, capacitor_assignment) and counts segments
+ALLOC_WORDS = {"alloc", "allocated", "allocation", "distribution", "assignment", "assignments", "segment", "segments"}
 POWER_CONTEXT = ("power", "resource", "energy")
 
 

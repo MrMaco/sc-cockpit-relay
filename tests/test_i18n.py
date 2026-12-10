@@ -51,9 +51,10 @@ def test_the_page_uses_known_keys():
     assert len(keys) > 60
     assert [k for k in keys if k not in en] == []
 
-    js = (DASH / "dash.js").read_text(encoding="utf-8") + (DASH / "model.js").read_text(encoding="utf-8")
+    js = "".join(f.read_text(encoding="utf-8") for f in [DASH / "dash.js", DASH / "model.js",
+                                                          *sorted(DASH.glob("mod-*.js"))])
     used = set(re.findall(r'\bt\("([a-z0-9_.]+)"', js)) | set(re.findall(r'k: "([a-z0-9_.]+)"', js))
-    used |= set(re.findall(r'"((?:block|helmet|theme|recap|veh|sys|wpn|link|top|gear|foot)\.[a-z0-9_.]+)"', js))
+    used |= set(re.findall(r'"((?:block|helmet|theme|recap|veh|sys|wpn|link|top|gear|foot|pips)\.[a-z0-9_.]+)"', js))
     missing = [k for k in used if k not in en and f"{k}.one" not in en]
     assert missing == []
     # keys made from a name: every name that can come must have its text

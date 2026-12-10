@@ -123,8 +123,8 @@ def build_id(base: Path = DASH_DIR) -> str:
 ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
-BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "model", "lamps", "facts",
-          "contract", "scan", "switches")
+BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
+          "facts", "contract", "scan", "switches")
 DEFAULT_SCREENS: dict[str, dict] = {
     "all": {"title": "All in one", "widths": [1.05, 0.9, 1.5],
             "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],
@@ -133,7 +133,7 @@ DEFAULT_SCREENS: dict[str, dict] = {
                      "columns": [["contract", "readouts", "body", "facts"], ["gear"], ["switches"]]}},
     "instruments": {"title": "Instruments", "columns": [["readouts", "arms"], ["shields", "fuel", "systems"]],
                     "foot": [["readouts", "body", "facts"], ["gear"]]},
-    "ship": {"title": "Components and weapons", "columns": [["systems", "fuel"], ["arms", "lamps"]],
+    "ship": {"title": "Components and weapons", "columns": [["pips", "systems", "fuel"], ["arms", "lamps"]],
              "foot": [["gear"], ["readouts", "body", "facts"]]},
     "buttons": {"title": "Buttons", "columns": [["switches"]]},
     "alerts": {"title": "Warnings and mission", "columns": [["contract", "facts"], ["lamps"]]},

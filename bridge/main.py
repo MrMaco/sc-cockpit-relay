@@ -101,7 +101,11 @@ def build_engine(cfg: dict, schema) -> Engine:
         "shield_scale": cfg["shields"]["scale"],
         "shield_faces": cfg["shields"]["faces"],
     })
-    return Engine(fm, ships, cfg, items=lambda: load_names(ini))
+    from .shippower import FILE as POWER_FILE, ShipPower
+
+    power = ShipPower(config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / POWER_FILE,
+                      own=config.resolve(cfg["paths"].get("power", "power.yaml")))
+    return Engine(fm, ships, cfg, items=lambda: load_names(ini), power=power)
 
 
 class ReplaySource(threading.Thread):

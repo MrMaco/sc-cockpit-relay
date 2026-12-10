@@ -86,6 +86,23 @@ def test_dash_folder_is_complete():
     assert "http://" not in html and "https://" not in html            # load nothing from outside
 
 
+def test_modules_are_wired_in():
+    """Every module (dash/mod-<name>.js) registers under a known block name, has its place, its
+    styles and its script, after modules.js and before dash.js (which mounts them)."""
+    import re
+
+    html = (ROOT / "dash" / "index.html").read_text()
+    mods = sorted((ROOT / "dash").glob("mod-*.js"))
+    assert mods and dash.static_file("modules.js") is not None
+    for f in mods:
+        name = f.stem[len("mod-"):]
+        js = f.read_text()
+        assert f'name: "{name}"' in js and name in dash.BLOCKS, name
+        assert f'data-block="{name}"' in html and f'href="mod-{name}.css"' in html, name
+        assert html.index('src="modules.js"') < html.index(f'src="mod-{name}.js"') < html.index('src="dash.js"')
+        assert not re.search(r"data-sys|dataset\.sys", js), name        # data-sys belongs to the systems blocks
+
+
 def test_build_id_changes_with_files(tmp_path):
     (tmp_path / "dash.js").write_text("a")
     first = dash.build_id(tmp_path)
@@ -186,7 +203,7 @@ def test_screens_from_dashboard_yaml(cfg):
     assert screens["all"]["columns"][0] == ["readouts", "fuel", "systems"]   # the gauges fill this column
     assert screens["all"]["columns"][1][0] == "shields" and "lamps" not in screens["all"]["columns"][1]
     assert screens["all"]["columns"][2] == ["switches", "power"]            # the power pips under the buttons
-    assert screens["ship"]["columns"] == [["systems", "fuel"], ["arms", "lamps"]]
+    assert screens["ship"]["columns"] == [["pips", "systems", "fuel"], ["arms", "lamps"]]   # the power distribution
     page = (ROOT / "dash" / "index.html").read_text()
     for block in dash.BLOCKS:
         assert f'data-block="{block}"' in page, block

@@ -149,6 +149,7 @@ async function useLanguage() {
     setScreens(screens);
     if (layoutNow) buildSwitches(layoutNow);
     if (window.ShipModel && ShipModel.relabel) ShipModel.relabel();
+    eachModule((m) => m.relabel && m.relabel(moduleCtx));
     fillScanPlaces();
     renderScan();
     langMenu();
@@ -517,6 +518,7 @@ function render() {
   syncWraps();
   markMore();
   if (window.ShipModel) ShipModel.update(V);
+  eachModule((m) => m.update(V, moduleCtx));
   renderFive();
   renderSwitches();
 }
@@ -529,7 +531,7 @@ function applyOnly() {
 
 // Star Citizen 4.x sends no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data): the blocks that
 // would only show dashes step aside, and the readouts say why. The buttons stay.
-const NEEDS_DATA = ["shields", "fuel", "arms", "power", "systems", "model", "lamps", "facts"];
+const NEEDS_DATA = ["shields", "fuel", "arms", "power", "pips", "systems", "model", "lamps", "facts"];
 function applyNoData() {
   const ground = is1(V.sc_seated) && is1(V.sc_ground);
   const none = ground && is1(V.sc_no_vehicle_data);
@@ -1314,17 +1316,55 @@ async function press(btn) {
   }
   clearTimeout(btn._disarm);
   delete btn.dataset.armed;
-  btn.classList.add("flash");
-  setTimeout(() => btn.classList.remove("flash"), 180);
-  try {
-    const r = await fetch(`../key/${encodeURIComponent(b.action)}`, { method: "POST" });
-    if (!r.ok) throw new Error((await r.text()) || `error ${r.status}`);
-    btn.classList.remove("failed");
-  } catch (err) {
-    btn.classList.add("failed");
-    setTimeout(() => btn.classList.remove("failed"), 2000);
-    toast(t("btn.not_sent", { label: btn._label, error: err.message }), true);
+  await sendAction(b.action, btn._label, btn);
+}
+
+// POST /key/<action>, as Companion does; el flashes and shows when it did not get through.
+async function sendAction(action, label, el) {
+  if (el) {
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 180);
   }
+  try {
+    const r = await fetch(`../key/${encodeURIComponent(action)}`, { method: "POST" });
+    if (!r.ok) throw new Error((await r.text()) || `error ${r.status}`);
+    if (el) el.classList.remove("failed");
+  } catch (err) {
+    if (el) {
+      el.classList.add("failed");
+      setTimeout(() => el.classList.remove("failed"), 2000);
+    }
+    toast(t("btn.not_sent", { label, error: err.message }), true);
+  }
+}
+
+// ------------------------------------------------------------------ modules (dash/modules.js, dash/mod-*.js)
+const moduleCtx = {
+  t,
+  get readonly() { return readonly; },
+  press(action, label, el) {
+    if (readonly) {
+      toast(t("btn.view_only"), true);
+      return;
+    }
+    sendAction(action, label, el);
+  },
+};
+
+function eachModule(fn) {
+  for (const m of window.PanelModules ? PanelModules.list : []) {
+    try {
+      fn(m);
+    } catch (err) {
+      console.error(`module ${m.name}:`, err);       // one module must not stop the panel
+    }
+  }
+}
+
+function mountModules() {
+  eachModule((m) => {
+    for (const el of $$(`[data-block="${m.name}"]`)) if (m.mount) m.mount(el, moduleCtx);
+  });
 }
 
 // ------------------------------------------------------------------ choosing the view
@@ -1675,6 +1715,7 @@ I18N.use(langWanted()).finally(() => {
   document.documentElement.dataset.langReady = "1";
   langMenu();
   applyTheme();
+  mountModules();
   setScreens(store.get("screens", null));
   if (window.ShipModel) {
     ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"), $("[data-flight]"));

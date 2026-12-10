@@ -74,6 +74,22 @@ actions:
   visor_wipe: {key: "rctrl+lalt+home", label: "Wipe Helmet Visor", sc_action: "player/visor_wipe"}
   mobiglas: {key: "rctrl+lalt+pgup", label: "mobiGlas (Toggle)", sc_action: "spaceship_hud/mobiglas", prefer: game_key}
 
+  # Power pips (Power Triangle): the game's own keys, tap for one more or less, hold for max or min.
+  # The panel's power distribution block counts them (bridge/shippower.py), so it knows where they are.
+  pwr_wpn_up: {key: "f5", label: "Weapons - Increase (Tap)", sc_action: "spaceship_power/v_engineering_assignment_weapons_increase", prefer: game_key}
+  pwr_wpn_down: {key: "lalt+f5", label: "Weapons - Decrease (Tap)", sc_action: "spaceship_power/v_engineering_assignment_weapons_decrease", prefer: game_key}
+  pwr_wpn_max: {key: "f5", hold_ms: 450, label: "Weapons - Set to Max (Hold)", sc_action: "spaceship_power/v_engineering_assignment_weapons_max", prefer: game_key}
+  pwr_wpn_min: {key: "lalt+f5", hold_ms: 450, label: "Weapons - Set to Min (Hold)", sc_action: "spaceship_power/v_engineering_assignment_weapons_min", prefer: game_key}
+  pwr_eng_up: {key: "f6", label: "Engines - Increase (Tap)", sc_action: "spaceship_power/v_engineering_assignment_engine_increase", prefer: game_key}
+  pwr_eng_down: {key: "lalt+f6", label: "Engines - Decrease (Tap)", sc_action: "spaceship_power/v_engineering_assignment_engine_decrease", prefer: game_key}
+  pwr_eng_max: {key: "f6", hold_ms: 450, label: "Engines - Set to Max (Hold)", sc_action: "spaceship_power/v_engineering_assignment_engine_max", prefer: game_key}
+  pwr_eng_min: {key: "lalt+f6", hold_ms: 450, label: "Engines - Set to Min (Hold)", sc_action: "spaceship_power/v_engineering_assignment_engine_min", prefer: game_key}
+  pwr_shd_up: {key: "f7", label: "Shields - Increase (Tap)", sc_action: "spaceship_power/v_engineering_assignment_shields_increase", prefer: game_key}
+  pwr_shd_down: {key: "lalt+f7", label: "Shields - Decrease (Tap)", sc_action: "spaceship_power/v_engineering_assignment_shields_decrease", prefer: game_key}
+  pwr_shd_max: {key: "f7", hold_ms: 450, label: "Shields - Set to Max (Hold)", sc_action: "spaceship_power/v_engineering_assignment_shields_max", prefer: game_key}
+  pwr_shd_min: {key: "lalt+f7", hold_ms: 450, label: "Shields - Set to Min (Hold)", sc_action: "spaceship_power/v_engineering_assignment_shields_min", prefer: game_key}
+  pwr_reset: {key: "f8", label: "Reset Assignments", sc_action: "spaceship_power/v_engineering_assignment_reset", prefer: game_key}
+
   # Ground vehicles (GROUND page). The game's own keys: only on that page, where you sit in a vehicle.
   horn: {key: "space", hold_ms: 400, label: "Horn", sc_action: "vehicle_general/v_horn", prefer: game_key}
   auto_brake: {key: "c", label: "Toggle Auto Braking On Idle", sc_action: "vehicle_driver/v_mgv_switch_brake_on_idle", prefer: game_key}  # the game's F1: also works on foot (a js3 button did nothing there)

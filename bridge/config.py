@@ -19,6 +19,7 @@ DEFAULTS: dict = {
         "game_root": _GAME_ROOT,
         "fields": "fields.yaml",
         "ships": "ships.yaml",
+        "power": "power.yaml",          # your own start positions of the power pips (bridge/shippower.py)
         "razer": "bindings/razer.yaml",
         "sticks": "bindings/sticks.yaml",
         "razer_routes": "bindings/razer_routes.yaml",
