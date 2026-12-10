@@ -7,6 +7,10 @@ plugin uses the bridge only through its Host. An error in a plugin is logged and
 
     plugins:
       companion: true
+      scan: true
+
+A plugin may keep the switch it had before it was one (Plugin.switch): the panel in the home network
+is still remote.enabled.
 
 Loading a package must stay light (the setup window and --check list every plugin): heavy imports
 belong in __init__ of the plugin object, start() or the hooks.
@@ -34,6 +38,15 @@ class Host:
     dry_run: bool = False
     replay: bool = False
     demo: bool = False
+    to_panel: Callable[..., None] = lambda values, once=False: None   # the panel only (bridge_recap …)
+    hub: Any = None                              # the dashboard's DashHub (None: dash.enabled is off)
+    layout: Callable[[], dict] | None = None     # dashboard.yaml and screens.yaml, as the panel gets them
+    runner: Any = None                           # the actions of bindings/razer.yaml, and pressing them
+    models: Any = None                           # the ship models (GET /dash/model)
+    screens: Any = None                          # the screens arranged in the panel (bridge/screens.py)
+    dash_routes: Callable[[], dict] = dict       # GET /dash/<name> the plugins answer: name -> fn(query)
+    endpoints: bool = True                       # the local endpoints run (not --no-api)
+    config_file: str | None = None               # --config
 
 
 @dataclass
@@ -49,6 +62,10 @@ class Plugin:
     title = ""           # for people: the log, --check, the setup window
     about = ""           # one sentence for the setup window
     default = True       # on when config.yaml does not say
+    switch: tuple[str, str] | None = None     # another key that switches it (default: plugins.<name>)
+    blocks: tuple[str, ...] = ()              # panel blocks that come with it (hidden while it is off)
+    dash_paths: tuple[str, ...] = ()          # GET /dash/<path> it answers (also on the home-network panel)
+    prefixes: tuple[str, ...] = ()            # its endpoints /<prefix>/... (default: its name)
 
     def __init__(self, host: Host) -> None:
         self.host = host
@@ -63,6 +80,18 @@ class Plugin:
     def values(self, values: dict, once: bool) -> None:
         """Every value the bridge publishes for everyone; once: an event, also when nothing changed."""
 
+    def frame(self, frame: dict, now: float) -> None:
+        """Every telemetry frame as it came, after the engine read it (under the bridge's lock)."""
+
+    def tick(self, now: float) -> None:
+        """About ten times a second (now: time.monotonic())."""
+
+    def notification(self, when: float, title: str, now: float) -> None:
+        """A HUD notification in Game.log (when: its time; now: the bridge's clock)."""
+
+    def respawned(self, now: float, location: str) -> None:
+        """A new loadout in Game.log after going down."""
+
     def status(self) -> dict:
         """Merged into GET /status."""
         return {}
@@ -71,6 +100,14 @@ class Plugin:
         """GET /<name>/... on the local endpoints; request is the handler (request.reply(code, body)).
         False: not mine (the bridge answers 404)."""
         return False
+
+    def post(self, path: str, request) -> bool:
+        """POST /<name>/... on the local endpoints (request.body: what was sent)."""
+        return False
+
+    def dash_get(self, name: str, query: str) -> tuple[int, Any]:
+        """GET /dash/<name> for a name in dash_paths, here and on the home-network panel."""
+        return 404, {"error": "unknown path"}
 
     # ---- also without a running bridge
     @classmethod
@@ -106,16 +143,37 @@ def known() -> dict[str, type[Plugin]]:
     return found
 
 
-def is_on(cfg: dict, name: str, default: bool = True) -> bool:
-    value = (cfg.get("plugins") or {}).get(name, default)
+def prefixes_of(cls) -> tuple[str, ...]:
+    """The first part of a plugin's endpoints: /companion/..., /blackbox, /panel/..."""
+    return tuple(cls.prefixes) or (cls.name,)
+
+
+def switch_of(cls: type[Plugin]) -> tuple[str, str]:
+    return tuple(cls.switch) if cls.switch else ("plugins", cls.name)
+
+
+def is_on(cfg: dict, name: str, default: bool = True, switch: tuple | None = None) -> bool:
+    section, key = switch or ("plugins", name)
+    value = (cfg.get(section) or {}).get(key)
+    if value is None:
+        value = default
     return value is True or str(value).strip().lower() in ("true", "on", "yes", "1")
+
+
+def on(cfg: dict, cls: type[Plugin]) -> bool:
+    return is_on(cfg, cls.name, cls.default, switch_of(cls))
+
+
+def overrides(plugins: Iterable[Plugin], hook: str) -> list[Plugin]:
+    """The plugins that do something in a hook (for the ones called for every frame or tick)."""
+    return [p for p in plugins if getattr(type(p), hook) is not getattr(Plugin, hook)]
 
 
 def create(host: Host, classes: dict[str, type[Plugin]] | None = None) -> list[Plugin]:
     """The plugins that are on, made; one that fails to start is left out with an error in the log."""
     out = []
     for name, cls in (known() if classes is None else classes).items():
-        if not is_on(host.cfg, name, cls.default):
+        if not on(host.cfg, cls):
             log.info("Plugin %s: off", name)
             continue
         try:
@@ -147,3 +205,18 @@ def call(plugins: Iterable[Plugin], hook: str, *args) -> list:
                 log.error("Plugin %s: %s still fails", p.name, hook)
                 _failed[key] = now
     return results
+
+
+def routes(plugins: Iterable[Plugin]) -> dict[str, Callable[[str], tuple[int, Any]]]:
+    """GET /dash/<path> of the plugins: path -> fn(query) -> (code, body); an error answers 500."""
+    out = {}
+    for p in plugins:
+        for path in p.dash_paths:
+            def route(query: str, p=p, path=path) -> tuple[int, Any]:
+                try:
+                    return p.dash_get(path, query)
+                except Exception:
+                    log.exception("Plugin %s: GET /dash/%s failed", p.name, path)
+                    return 500, {"error": f"the plugin {p.name} failed; see the bridge's log"}
+            out[path] = route
+    return out

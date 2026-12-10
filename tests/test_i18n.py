@@ -9,7 +9,7 @@ from pathlib import Path
 from bridge import config, dash
 from bridge.i18n import LANGS, catalog, keys_used_in, msg, plural, render, text
 from bridge.keyboard import load_razer
-from bridge.recap import NOTICES, DeathWatch
+from bridge.plugins.blackbox.recap import NOTICES, DeathWatch
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = ROOT / "dash"
@@ -111,7 +111,7 @@ def test_language_in_dashboard_yaml_is_checked(tmp_path):
 def test_bridge_messages_use_known_keys():
     en = catalog("en")
     used = set()
-    for f in (ROOT / "bridge").glob("*.py"):
+    for f in (ROOT / "bridge").rglob("*.py"):                 # the plugins too (the recap, collisions)
         used |= keys_used_in(f.read_text(encoding="utf-8"))
     used |= {f"recap.notice.{k}" for k in NOTICES.values()}
     used |= {f"recap.note.{w}_{s}" for w in ("rad", "drugs") for s in ("rising", "danger")}

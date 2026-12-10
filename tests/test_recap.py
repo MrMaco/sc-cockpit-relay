@@ -3,7 +3,7 @@ import datetime as dt
 import json
 
 from bridge.gamefiles import GameLog
-from bridge.recap import DeathWatch, vital
+from bridge.plugins.blackbox.recap import DeathWatch, vital
 
 
 def foot(health, **kw):

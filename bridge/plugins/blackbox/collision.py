@@ -29,7 +29,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
-from .i18n import msg, render
+from ...i18n import msg, render
 
 G_SPIKE_MIN = 20.0           # G above this is suspicious ...
 G_SPIKE_FACTOR = 3.0         # ... and so is 3 x the ship's own G limit

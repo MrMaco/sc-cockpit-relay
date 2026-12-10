@@ -16,6 +16,9 @@ let pending = false;
 let build = null;          // version of the page files; different after a restart = reload
 let editing = false;       // arranging the screen (dash/edit.js): empty columns stay, nothing is pressed
 let lastLayout = null;     // the last GET layout
+// blocks whose plugin is off (layout.blocks_off, bridge/plugins/: the scan block): on no screen, while
+// arranging marked as away
+const blocksOff = () => new Set((lastLayout && lastLayout.blocks_off) || []);
 
 
 // ------------------------------------------------------------------ themes
@@ -234,7 +237,7 @@ addEventListener("resize", markMore);
 function syncWraps() {
   for (const w of $$(".blk")) {
     const block = w.lastElementChild;
-    const away = !!(block && (block.hidden || block.hasAttribute("data-empty")));
+    const away = !!(block && (block.hidden || block.hasAttribute("data-empty"))) || blocksOff().has(w.dataset.holds);
     w.hidden = away && !editing;          // while arranging every block keeps its place, marked as away
     w.toggleAttribute("data-away", away);
   }
@@ -263,7 +266,7 @@ function setOptions(el, opts) {
 }
 
 function compose(screen) {
-  const key = JSON.stringify(screen);
+  const key = JSON.stringify(screen) + [...blocksOff()].join(",");
   if (key === screenKey) return;
   screenKey = key;
   for (const section of $$(".view")) {
@@ -272,8 +275,9 @@ function compose(screen) {
     const own = screen[vid];
     const cols = [];
     const widths = [];
+    const off = editing ? new Set() : blocksOff();
     (own || screen.columns).forEach((names, i) => {
-      const here = names.filter((n) => blocks.has(n) && !(readonly && n === "switches"));
+      const here = names.filter((n) => blocks.has(n) && !(readonly && n === "switches") && !off.has(n));
       if (!here.length && !editing) return;
       const col = document.createElement("div");
       col.className = "col";
@@ -934,7 +938,8 @@ const PanelShell = {
       history.replaceState(null, "", u);
     }
   },
-  blocks: (vid) => (PLACES[vid] || []).slice(),
+  places: (vid) => (PLACES[vid] || []).slice(),                                  // every block of a view
+  blocks: (vid) => (PLACES[vid] || []).filter((n) => !blocksOff().has(n)),     // the ones you can add
   reload: () => loadLayout(),
   toast: (text, bad) => toast(text, bad),
   blockTitle: (vid, name) => blockTitle(vid, name),

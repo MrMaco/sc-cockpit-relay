@@ -30,7 +30,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from .i18n import Message, msg, render
+from ...i18n import Message, msg, render
 
 log = logging.getLogger("bridge.recap")
 

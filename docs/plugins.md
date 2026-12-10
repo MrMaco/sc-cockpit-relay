@@ -14,9 +14,10 @@ made so that a plugin from somewhere else could load the same way later (see *Op
 | Part | Where | Note |
 | --- | --- | --- |
 | code | `bridge/plugins/<name>/` | a package; `__init__.py` has `PLUGIN`, a subclass of `bridge.plugins.Plugin` |
-| name | `Plugin.name` | the key under `plugins:` in `config.yaml`, and the first part of its endpoints (`/<name>/…`) |
+| name | `Plugin.name` | the key under `plugins:` in `config.yaml`, and the first part of its endpoints (`/<name>/…`, or `Plugin.prefixes`: `/panel/…`) |
 | for people | `Plugin.title`, `Plugin.about` | the log, `--check` and the setup window |
-| on or off | `plugins: {<name>: true}` in `config.yaml` | `Plugin.default` when the file does not say; the setup window switches it and restarts the bridge |
+| on or off | `plugins: {<name>: true}` in `config.yaml` | `Plugin.default` when the file does not say; a plugin can keep the switch it had (`Plugin.switch`: `remote.enabled`); the setup window switches it and restarts the bridge |
+| panel | `Plugin.blocks`, `Plugin.dash_paths` | the panel blocks that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | settings | its own section in `config.yaml` | e.g. `companion:` (host, port, rates); stays where it was |
 | tests | `tests/test_<name>*.py` | plus `tests/test_plugins.py` for the base and on/off |
 
@@ -24,10 +25,12 @@ What a plugin gets from the bridge (`bridge.plugins.Host`), and nothing else:
 
 | Host | What for |
 | --- | --- |
-| `cfg`, `dry_run`, `replay`, `demo` | the settings and how the bridge runs |
+| `cfg`, `dry_run`, `replay`, `demo`, `endpoints`, `config_file` | the settings and how the bridge runs |
 | `engine`, `lock` | reading what the bridge knows (under the lock) |
 | `publish(values, once)` | a value for the panel and every other plugin (as a scan answer is) |
+| `to_panel(values, once)` | a value for the panel only (`bridge_recap`, `bridge_collision`) |
 | `set_input(name, value)` | an input from outside (a fader, the work mode); returns what it became |
+| `hub`, `layout`, `runner`, `models`, `screens`, `dash_routes` | the dashboard's values, layout, actions, ship models, arranged screens and the plugins' `/dash/` paths (for the home-network panel) |
 
 What the bridge calls (all optional):
 
@@ -35,14 +38,20 @@ What the bridge calls (all optional):
 | --- | --- |
 | `start()` / `stop()` | the bridge runs / stops (before its endpoints close) |
 | `values(values, once)` | every value the bridge publishes for everyone; `once` for events |
+| `frame(frame, now)` | every telemetry frame as it came, after the engine read it |
+| `tick(now)` | about ten times a second |
+| `notification(when, title, now)` / `respawned(now, location)` | a HUD notification in Game.log / a new loadout after going down |
 | `status()` | merged into `GET /status` (the tray and the setup window read it) |
-| `get(path, request)` | `GET /<name>/…` on the local endpoints (127.0.0.1) |
+| `get(path, request)` / `post(path, request)` | `GET` / `POST /<prefix>/…` on the local endpoints (127.0.0.1) |
+| `dash_get(name, query)` | `GET /dash/<name>` for its `dash_paths` |
 | `check(cfg, report)` | `python -m bridge --check`: its own section; also when the bridge is not running |
 | `add_arguments(parser)` / `command(args, cfg)` | its own command-line tools (`--companion-all` …) |
 
 Rules a plugin keeps:
-- the core never imports a plugin; a plugin only uses the bridge through the host (and modules of the
-  core that are plain libraries, such as `bridge.dash.DashHub` or `bridge.engine`);
+- the core never imports a plugin (only the base, `bridge.plugins`; the setup window manages the pairing
+  store of `remote` also while the bridge is stopped, and `simulate.py` tests the Companion pages); a
+  plugin only uses the bridge through the host (and modules of the core that are plain libraries, such as
+  `bridge.dash.DashHub`, `bridge.engine` or `bridge.signatures`);
 - an error in a plugin is logged and does not stop the bridge, the telemetry or the other plugins;
 - heavy imports happen in `start()` or the hooks, not when the package loads (the setup window lists
   the plugins by loading them);
@@ -53,21 +62,18 @@ Rules a plugin keeps:
 
 | Plugin | What it is | Today in | What it needs from the bridge | Stays in the core |
 | --- | --- | --- | --- | --- |
-| `companion` | Bitfocus Companion: values to Companion (custom variables), its module (`/companion/stream`), faders and the work mode back, the import files and Razer pages | *Done:* `bridge/plugins/companion/` (`client.py`, `module.py`, `variables.py`, `pages.py`) | values, status, `get`, `check`, commands, `set_input` | `engine.COMPANION_VARIABLES` (the inputs the engine understands; the panel sets some too), the `/key/<action>` endpoints Companion presses |
-| `remote` | the panel on other screens in the home network: port 8768, pairing, tablets, TVs, starters | `bridge/remote.py`, `bridge/starters.py`, `dash/pair.*`, setup window *Other screens* | its own server; the dashboard's hub, the layout, the actions, the screen store | `remote.enabled` becomes `plugins.remote` (the old key still read) |
-| `blackbox` | the black box (last minute of telemetry), the death recap, collisions | `bridge/blackbox.py`, `bridge/recap.py`, `bridge/collision.py`, `POST /blackbox`, setup window *Black box* | every raw frame (a new `frame()` hook), Game.log notifications and respawns, values for the panel only (`bridge_recap`, `bridge_collision`) | hit detection (`engine.hits`, it feeds `sc_hit`); the recap card in the panel (shown when values come) |
-| `panelwin` | the panel windows on the PC: one per monitor, KWin rules, shown with the game, the tray's show/hide | `bridge/panel.py`, `bridge/displays.py`, `POST /panel/*`, setup window *Panel*, the tray | a regular tick (a new `tick()` hook) | giving the game the focus back before a key (`bridge/focus.py`: keys from Companion need it too) |
-| `scan` | scan signatures: the panel's scan block and its lookup | `bridge/signatures.py`, `GET /dash/scan`, `dash/mod-scan.*`, the signature part of `scdata` | `get` on a dashboard path, `publish` for the answer; a panel module that only exists while the plugin is on | `scdata` keeps writing `signatures.json` (it reads the game database anyway) |
+| `companion` | Bitfocus Companion: values to Companion (custom variables), its module (`/companion/stream`), faders and the work mode back, the import files and Razer pages | `bridge/plugins/companion/` (`client.py`, `module.py`, `variables.py`, `pages.py`) | values, status, `get`, `check`, commands, `set_input` | `engine.COMPANION_VARIABLES` (the inputs the engine understands; the panel sets some too), the `/key/<action>` endpoints Companion presses |
+| `scan` | scan signatures: the panel's scan block and its lookup | `bridge/plugins/scan/`, the block `dash/mod-scan.*` | `dash_get` (`/dash/scan`), `publish` for the answer, the block `scan` | `bridge/signatures.py` and `scdata` writing `signatures.json` (it reads the game database anyway) |
+| `blackbox` | the black box (last minute of telemetry), the death recap, collisions | `bridge/plugins/blackbox/` (`blackbox.py`, `recap.py`, `collision.py`), `POST /blackbox`, setup window *Black box* | `frame`, `notification`, `respawned`, `to_panel` (`bridge_recap`, `bridge_collision`), `post`, `stop` (flush) | hit detection (`engine.hits`, it feeds `sc_hit`); the recap card in the panel (it shows what comes); reading Game.log |
+| `remote` | the panel on other screens in the home network: port 8768, pairing, tablets, TVs, starters | `bridge/plugins/remote/` (`server.py`, `starters.py`), `dash/pair.*`, setup window *Other screens* | its own server: `hub`, `layout`, `runner`, `models`, `screens`, `dash_routes`; `status` (listening, devices that ask) | its switch stays `remote.enabled`; the setup window manages the pairing store directly |
+| `panelwin` | the panel windows on the PC: shown with the game, `POST /panel/toggle` (also `show`, `hide`) | `bridge/plugins/panelwin/` | `tick` (the game starts or stops), `post` | the tool `python -m bridge.panel` (`bridge/panel.py`, `bridge/displays.py`): the tray and the setup window run it directly, also while the bridge or the plugin is off; giving the game the focus back before a key (`bridge/focus.py`) |
 
-## What the base still needs for the next plugins
+## What the base could still get
 
-- a `frame(frame, now)` hook for raw telemetry frames (`blackbox`), and a `tick(now)` hook (`panelwin`,
-  the respawn check of `blackbox`);
-- `publish` for the panel only (`bridge_*` values), next to `publish` for everyone;
-- routes under `/dash/` and on the home-network server (`scan`), and panel modules that come with a
-  plugin: the layout lists which blocks exist, so a screen with `scan` shows nothing in its place
-  while the plugin is off;
-- setup window sections that come with a plugin (now: a fixed section per part).
+- setup window sections that come with a plugin (now the setup window has a fixed section per part, and
+  the *Plugins* section to switch them);
+- a plugin of its own panel module files (`dash/mod-scan.*` stay in `dash/`, the panel loads them always;
+  the layout hides the block while the plugin is off).
 
 ## Steps
 
@@ -78,10 +84,14 @@ Rules a plugin keeps:
    runs without any connection to Companion.
 2. **Switching in the setup window.** *Done:* a *Plugins* section lists every plugin with a key to
    switch it on or off; the bridge restarts to apply it.
-3. **`scan`**: the first plugin with a panel block (the module side of the base).
-4. **`blackbox`**: frames, ticks and panel-only values.
-5. **`remote`**: its own server; `remote.enabled` read as `plugins.remote`.
-6. **`panelwin`**: ticks, the tray and the setup window's panel section.
+3. **`scan`**. *Done:* the first plugin with a panel block: `blocks`, `dash_paths`, `layout.blocks_off`;
+   while arranging a screen, a block of a plugin that is off keeps its place, marked as away, and cannot
+   be added.
+4. **`blackbox`**. *Done:* the hooks `frame`, `notification`, `respawned`, `post`, and `to_panel`.
+5. **`remote`**. *Done:* its own server, with the dashboard's parts from the host; it keeps the switch
+   `remote.enabled` (`Plugin.switch`), so nothing changes for a `config.yaml` that has it.
+6. **`panelwin`**. *Done:* `tick` and `POST /panel/…` (`Plugin.prefixes`); the tool stays where the
+   tray and the setup window find it.
 
 Each step: tests for on and off, the bridge run with a recording (`--replay`) both ways, and the
 screenshots of the panel unchanged while the plugin is on.

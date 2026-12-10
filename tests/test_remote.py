@@ -5,8 +5,9 @@ import time
 
 import pytest
 
-from bridge import dash, remote
-from bridge.remote import PairError, RemoteServer, RemoteStore, home_network, host_ok
+from bridge import dash
+from bridge.plugins.remote import server as remote
+from bridge.plugins.remote.server import PairError, RemoteServer, RemoteStore, home_network, host_ok
 
 from test_input import make_runner
 

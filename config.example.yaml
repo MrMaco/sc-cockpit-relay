@@ -25,7 +25,11 @@ telemetry:
 # Optional parts of the bridge (docs/plugins.md): true = on, false = off. Restart the bridge after a
 # change; the setup window (Plugins) does both.
 plugins:
+  blackbox: true        # the black box (last minute of telemetry), the death recap, collisions
   companion: true       # Bitfocus Companion: the values to it, its strips and work mode back, the Razer pages
+  panelwin: true        # the panel windows on this PC: shown with the game, /panel/toggle for Companion and the tray
+  scan: true            # the panel's scan block (scan signatures from your game files)
+  # the panel on other screens in the home network keeps its own switch: remote.enabled below
 
 companion:
   host: 127.0.0.1

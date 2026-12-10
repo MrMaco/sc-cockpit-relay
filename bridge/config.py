@@ -121,7 +121,11 @@ DEFAULTS: dict = {
     },
     # the parts you switch on or off (bridge/plugins/, docs/plugins.md); restart the bridge after a change
     "plugins": {
+        "blackbox": True,         # the black box, the death recap, collisions
         "companion": True,        # Bitfocus Companion: the values to it, its strips back, the Razer pages
+        "panelwin": True,         # the panel windows on this PC: with the game, /panel/toggle
+        "scan": True,             # the panel's scan block (scan signatures)
+        # the panel in the home network keeps its own switch: remote.enabled
     },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)

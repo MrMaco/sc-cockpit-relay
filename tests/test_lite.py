@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bridge import config, dash
 from bridge.keyboard import load_razer
-from bridge.remote import RemoteServer, RemoteStore
+from bridge.plugins.remote.server import RemoteServer, RemoteStore
 
 from test_input import make_runner
 from test_remote import call, cookie_of, pair

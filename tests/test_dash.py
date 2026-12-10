@@ -358,17 +358,47 @@ def test_only_own_page_may_press(api):
     assert request(a, "POST", "/key/gear", {"Origin": own, "Host": "evil.example"})[0] == 403
 
 
-def test_panel_hide_and_show_route(api, monkeypatch):
+def plugin_api(cfg, *names, off=()):
+    """The local endpoints with some plugins on (bridge/plugins/) and others known but off."""
+    import threading
+
+    from bridge import plugins
+    from bridge.main import build_engine
+
+    cfg["api"]["port"] = 0
+    runner, _, _ = make_runner()
+    known = plugins.known()
+    host = plugins.Host(cfg=cfg, engine=build_engine(cfg, None), lock=threading.RLock(), publish=lambda *a, **k: None,
+                        set_input=lambda n, v: v, dry_run=True, replay=True)
+    made = [known[n](host) for n in names]
+    prefixes = [x for cls in known.values() for x in plugins.prefixes_of(cls)]
+    a = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []}, plugins=made,
+                  plugin_names=prefixes, dash_routes=lambda: plugins.routes(made),
+                  dash_off={p for n in off for p in known[n].dash_paths})
+    a.start()
+    return a, made
+
+
+def test_panel_hide_and_show_route(cfg, monkeypatch):
     from bridge import panel
-    a, _, _ = api
+    a, _ = plugin_api(cfg, "panelwin")
     started = []
     monkeypatch.setattr(panel, "spawn", started.append)        # in a scope of its own (test_panel.py)
-    own = {"Origin": f"http://127.0.0.1:{a.port}"}
-    assert request(a, "POST", "/panel/toggle", own)[0] == 200
-    assert request(a, "POST", "/panel/hide", own)[0] == 200
-    assert request(a, "POST", "/panel/explode", own)[0] == 404
-    assert request(a, "POST", "/panel/toggle", {"Origin": "http://evil.example"})[0] == 403
-    assert started == ["--toggle", "--hide"]
+    try:
+        own = {"Origin": f"http://127.0.0.1:{a.port}"}
+        assert request(a, "POST", "/panel/toggle", own)[0] == 200
+        assert request(a, "POST", "/panel/hide", own)[0] == 200
+        assert request(a, "POST", "/panel/explode", own)[0] == 404
+        assert request(a, "POST", "/panel/toggle", {"Origin": "http://evil.example"})[0] == 403
+        assert started == ["--toggle", "--hide"]
+    finally:
+        a.stop()
+    off, _ = plugin_api(cfg)                                    # the plugin is off: the tray runs the tool itself
+    try:
+        status, _, body = request(off, "POST", "/panel/toggle", {"Origin": f"http://127.0.0.1:{off.port}"})
+        assert status == 404 and b"off" in body and started == ["--toggle", "--hide"]
+    finally:
+        off.stop()
 
 
 def test_stream_over_http(api):
@@ -406,21 +436,20 @@ def test_config_has_dash_defaults():
     assert d["enabled"] is True and d["layout"] == "dashboard.yaml" and d["max_hz"] > 0
 
 
-def test_scan_route(cfg):
-    cfg["api"]["port"] = 0
-    runner, _, _ = make_runner()
+def test_scan_route(cfg, monkeypatch):
+    from bridge import signatures
+
     asked = []
-    a = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []},
-                  scan=lambda q: asked.append(q) or {"ready": True, "value": 17080})
-    a.start()
+    monkeypatch.setattr(signatures, "reply", lambda sigs, q, last: (asked.append(q) or {"ready": True, "value": 17080}, {}))
+    a, _ = plugin_api(cfg, "scan")
     try:
         status, _, body = request(a, "GET", "/dash/scan?value=17080&loc=Stanton2b")
-        assert status == 200 and b'"value": 17080' in body and asked == ["value=17080&loc=Stanton2b"]
+        assert status == 200 and b'"value": 17080' in body and asked == [{"value": ["17080"], "loc": ["Stanton2b"]}]
     finally:
         a.stop()
-    b = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []})
-    b.start()
+    b, _ = plugin_api(cfg, off=("scan",))                       # the plugin is off
     try:
-        assert b'"ready": false' in request(b, "GET", "/dash/scan?value=1")[2]
+        status, _, body = request(b, "GET", "/dash/scan?value=1")
+        assert status == 404 and b"off" in body
     finally:
         b.stop()

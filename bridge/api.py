@@ -10,9 +10,11 @@ GET  /actions                 all actions from bindings/razer.yaml (JSON)
 GET  /dash/                   the own dashboard (dash/ folder, see bridge/dash.py)
 GET  /dash/stream             live values for the dashboard (Server-Sent Events)
 GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
-GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/remote.py)
+GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/plugins/remote/)
 GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
 GET  /<plugin>/...            a plugin's own (bridge/plugins/: /companion/variables, /companion/stream)
+POST /<plugin>/...            a plugin's own (/blackbox saves the black box, /panel/toggle|show|hide)
+GET  /dash/<path>             also a plugin's (/dash/scan: the scan block's lookup)
 POST /dash/screens           save a screen arranged in the panel (JSON, bridge/screens.py)
 
 A web page in your browser must not send keys to the game: requests with an
@@ -95,8 +97,8 @@ class BridgeAPI:
     def __init__(self, runner, status: Callable[[], dict], cfg: dict,
                  run_cmd: Callable[[list[str]], Any] | None = None,
                  dash: "dashmod.DashHub | None" = None, layout: Callable[[], dict] | None = None,
-                 dash_dir=None, models=None, blackbox=None, scan=None, screens=None, plugins=(),
-                 plugin_names=()):
+                 dash_dir=None, models=None, screens=None, plugins=(), plugin_names=(), dash_routes=dict,
+                 dash_off=()):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -114,11 +116,13 @@ class BridgeAPI:
         self.dash_dir = dash_dir or dashmod.DASH_DIR
         self.dash_hz = float((cfg.get("dash") or {}).get("max_hz", 10))
         self.models = models
-        self.blackbox = blackbox            # bridge/blackbox.py: POST /blackbox saves the last minute
         # the plugins that are on (bridge/plugins/): GET /<name>/... is theirs; the names of all of them
-        self.plugins = {p.name: p for p in plugins}
-        self.plugin_names = set(plugin_names) | set(self.plugins)
-        self.scan = scan                    # GET /dash/scan: what a scan signature is (bridge/signatures.py)
+        from .plugins import prefixes_of
+
+        self.plugins = {prefix: p for p in plugins for prefix in prefixes_of(p)}
+        self.plugin_names = set(plugin_names) | set(self.plugins)      # every plugin's prefix, also when off
+        self.dash_routes = dash_routes      # GET /dash/<path> of the plugins (scan): path -> fn(query)
+        self.dash_off = set(dash_off)       # ... and of the plugins that are off
         self.screens = screens              # POST /dash/screens: screens arranged in the panel (bridge/screens.py)
 
     def own_origin(self, origin: str) -> bool:
@@ -207,19 +211,9 @@ class BridgeAPI:
                     self._key(parts[1], parts[2] if len(parts) > 2 else "tap", query)
                 elif len(parts) == 2 and parts[0] == "audio":
                     self._audio(parts[1])
-                elif len(parts) == 2 and parts[0] == "panel" and parts[1] in ("toggle", "show", "hide"):
-                    # hide or show the panel windows (bridge/panel.py), e.g. from a Companion button
-                    from .panel import spawn
-
-                    spawn(f"--{parts[1]}")
-                    log.info("Panel: %s", parts[1])
-                    self._reply(200, "ok")
-                elif parts == ["blackbox"]:
-                    if api.blackbox is None:
-                        self._reply(404, "no black box (demo or replay)")
-                        return
-                    path = api.blackbox.save_now("manual")
-                    self._reply(200, {"saved": path.name if path else None})
+                elif parts and parts[0] in api.plugin_names:         # /blackbox, /panel/... (bridge/plugins/)
+                    self.body = raw
+                    self._plugin(parts[0], "/" + "/".join(parts), "post")
                 else:
                     self._reply(404, "unknown path")
 
@@ -253,8 +247,11 @@ class BridgeAPI:
                 elif name == "model":
                     code, body = model_reply(api.models, self.path)
                     self._reply(code, body)
-                elif name == "scan":
-                    self._reply(200, api.scan(urlparse(self.path).query) if api.scan else {"ready": False})
+                elif name in api.dash_routes():          # a plugin's (the scan block's lookup)
+                    code, body = api.dash_routes()[name](urlparse(self.path).query)
+                    self._reply(code, body)
+                elif name in api.dash_off:
+                    self._reply(404, {"error": f"the plugin for /dash/{name} is off (plugins: in config.yaml)"})
                 else:
                     found = dashmod.static_file(name, api.dash_dir)
                     if found is None:
@@ -272,21 +269,21 @@ class BridgeAPI:
                     self.end_headers()
                     self.wfile.write(body)
 
-            def _plugin(self, name: str, path: str) -> None:
-                """GET /<name>/...: the plugin's own; a plugin that is off says so."""
+            def _plugin(self, name: str, path: str, method: str = "get") -> None:
+                """GET or POST /<name>/...: the plugin's own; a plugin that is off says so."""
                 plugin = api.plugins.get(name)
                 if plugin is None:
-                    self._reply(404, f"the plugin {name} is off (plugins: in config.yaml)")
+                    self._reply(404, f"the plugin for /{name} is off (plugins: in config.yaml)")
                     return
                 try:
-                    if not plugin.get(path, self):
-                        self._reply(404, f"unknown path of the plugin {name}")
+                    if not getattr(plugin, method)(path, self):
+                        self._reply(404, f"unknown path of the plugin {plugin.name}")
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 except Exception:  # a plugin must not take the endpoints down
-                    log.exception("Plugin %s: GET %s failed", name, path)
+                    log.exception("Plugin %s: %s %s failed", plugin.name, method.upper(), path)
                     try:
-                        self._reply(500, f"the plugin {name} failed; see the bridge's log")
+                        self._reply(500, f"the plugin {plugin.name} failed; see the bridge's log")
                     except OSError:
                         pass
 

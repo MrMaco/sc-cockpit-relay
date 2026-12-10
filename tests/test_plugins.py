@@ -26,8 +26,11 @@ def test_every_plugin_is_found_with_its_name_and_texts():
     for name, cls in found.items():
         assert issubclass(cls, Plugin) and cls.name == name
         assert cls.title and cls.about, name
-        assert name in config.DEFAULTS["plugins"], name                  # a default in config.py
-        assert f"  {name}:" in (ROOT / "config.example.yaml").read_text()     # and in the example
+        section, key = plugins.switch_of(cls)
+        assert key in config.DEFAULTS[section], name                    # its switch has a default in config.py
+        assert f"{key}:" in (ROOT / "config.example.yaml").read_text()   # and is in the example
+    assert set(found) >= {"blackbox", "companion", "panelwin", "remote", "scan"}
+    assert plugins.switch_of(found["remote"]) == ("remote", "enabled")     # kept from before it was a plugin
 
 
 def test_on_and_off(cfg):
@@ -35,11 +38,15 @@ def test_on_and_off(cfg):
     assert plugins.is_on({"plugins": {"companion": False}}, "companion") is False
     assert plugins.is_on({"plugins": {"companion": "off"}}, "companion") is False
     assert plugins.is_on({"plugins": {"companion": "on"}}, "companion", default=False) is True
+    only = {"companion": plugins.known()["companion"]}
     cfg["plugins"]["companion"] = False
-    assert plugins.create(host(cfg)) == []
+    assert plugins.create(host(cfg), only) == []
     cfg["plugins"]["companion"] = True
-    made = plugins.create(host(cfg))
+    made = plugins.create(host(cfg), only)
     assert [p.name for p in made] == ["companion"]
+    # the defaults: everything on but the panel in the home network
+    assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
+        "blackbox": True, "companion": True, "panelwin": True, "remote": False, "scan": True}
 
 
 class Broken(Plugin):
@@ -84,16 +91,14 @@ def test_a_plugin_that_fails_does_not_stop_the_others(cfg, caplog, monkeypatch):
 
 
 def test_the_core_does_not_import_a_plugin():
-    """Only bridge/main.py knows that plugins exist (through bridge.plugins); simulate.py is the test bench
-    of the Companion pages and may use them."""
-    allowed = {"main.py", "simulate.py", "setup.py"}
+    """The core uses the plugins only through the base (bridge.plugins); simulate.py is the test bench of the
+    Companion pages, and the setup window manages the pairing store (also while the bridge is stopped)."""
+    allowed = {"simulate.py": "plugins.companion", "setup.py": "plugins.remote"}
     for f in sorted((ROOT / "bridge").glob("*.py")):
         tree = ast.parse(f.read_text())
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and "plugins" in node.module.split("."):
-                assert f.name in allowed, f"{f.name} imports {node.module}"
-                if f.name == "main.py":
-                    assert node.module == "plugins" or not node.module.startswith("plugins."), node.module
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("plugins."):
+                assert node.module.startswith(allowed.get(f.name, "-")), f"{f.name} imports {node.module}"
 
 
 def test_command_line_tools_come_from_the_plugins(tmp_path, cfg):
@@ -149,3 +154,100 @@ def test_the_setup_window_lists_and_switches_plugins(setup_env):
     assert "companion: true" in cfg.read_text()
     with pytest.raises(SetupError):
         s.set_plugin("nonsense", True)
+
+
+# ---------------------------------------------------------------- the other plugins
+class Request:
+    """Stands in for the endpoints' handler."""
+    def __init__(self):
+        self.replies = []
+
+    def reply(self, code, body, ctype=None):
+        self.replies.append((code, body))
+
+
+def test_scan_answers_and_tells_everyone(cfg, monkeypatch):
+    from bridge import signatures
+
+    published = []
+    monkeypatch.setattr(signatures, "reply", lambda sigs, q, last: (
+        {"ready": True, "q": q, "mode": last.get("sc_op_mode")},
+        {"sc_scan_value": 17080, "sc_scan_text": "4 × Iron"} if q.get("set") else {}))
+    p = plugins.known()["scan"](host(cfg, published))
+    assert p.blocks == ("scan",) and plugins.routes([p]).keys() == {"scan"}
+    code, answer = plugins.routes([p])["scan"]("value=17080")
+    assert code == 200 and answer["q"] == {"value": ["17080"]} and published == []
+    plugins.routes([p])["scan"]("value=17080&set=1")
+    assert published == [({"sc_scan_value": 17080, "sc_scan_text": "4 × Iron"}, False)]
+
+
+def test_the_black_box_plugin_feeds_the_recap_and_the_panel(cfg):
+    panel = []
+    h = host(cfg)
+    h.replay = True                                     # no files in logs/
+    h.to_panel = lambda values, once=False: panel.append((values, once))
+    p = plugins.known()["blackbox"](h)
+    assert p.box is None
+    p.collisions.feed = lambda frame, t: {"kind": "crash", "before": 120, "after": 0}
+    p.deaths.feed = lambda now, last, frame: {"kind": "dead", "cause": "crash"}
+    p.frame({"x": 1}, 10.0)
+    kinds = [next(iter(v)) for v, once in panel]
+    assert kinds == ["bridge_collision", "bridge_recap"] and all(once for _, once in panel)
+    p.deaths.respawned = lambda now, where: {"kind": "dead", "after": "respawned", "where": where}
+    p.respawned(11.0, "Orison")
+    assert panel[-1][0]["bridge_recap"]["where"] == "Orison"
+    p.deaths.notice = lambda now, title: {"kind": "down"}
+    p.notification(0, "Incapacitated", 12.0)            # an old notification (when = 1970) does not count
+    assert len(panel) == 3
+    r = Request()
+    assert p.post("/blackbox", r) and r.replies[0][0] == 404          # nothing kept in a replay
+    assert p.post("/other", r) is False
+
+
+def test_the_home_network_panel_needs_the_dashboard(cfg):
+    from bridge import dash
+
+    p = plugins.known()["remote"](host(cfg))           # no hub: no server
+    assert p.server is None and p.status() == {"remote": {"listening": False, "port": None, "asking": []}}
+    cfg["remote"].update({"host": "127.0.0.1", "port": 0})
+    h = host(cfg)
+    h.hub, h.layout = dash.DashHub(), lambda: {"views": []}
+    p = plugins.known()["remote"](h)
+    p.start()
+    try:
+        st = p.status()["remote"]
+        assert st["listening"] and st["port"] and st["asking"] == []
+    finally:
+        p.stop()
+        h.hub.close()
+
+
+def test_the_panel_windows_follow_the_game_and_the_tray(cfg, monkeypatch):
+    from bridge import panel
+
+    spawned = []
+    monkeypatch.setattr(panel, "spawn", spawned.append)
+    h = host(cfg)
+    p = plugins.known()["panelwin"](h)                  # host() is a dry run, not a replay: it watches the game
+    p.with_game.spawn = spawned.append
+    p.with_game.procs = lambda: [(1, ["/x/StarCitizen.exe"])]
+    p.with_game.load = lambda path: {"panel": {"with_game": "show"}}
+    p.with_game.was = False
+    p.tick(10_000.0)
+    r = Request()
+    assert p.post("/panel/hide", r) and r.replies == [(200, "ok")]
+    assert p.post("/panel/explode", r) is False
+    assert spawned == ["--show", "--hide"]
+    assert plugins.prefixes_of(type(p)) == ("panel",)
+
+
+def test_blocks_of_plugins_that_are_off_leave_the_panel(cfg, tmp_path):
+    """The layout says which blocks belong to a plugin that is off; the panel leaves them out."""
+    from bridge import config as cfgmod
+
+    js = (ROOT / "dash" / "dash.js").read_text()
+    assert "blocks_off" in js and "!off.has(n)" in js
+    known = plugins.known()
+    cfg = cfgmod.deep_merge(cfg, {"plugins": {"scan": False}})
+    off = sorted({b for cls in known.values() if not plugins.on(cfg, cls) for b in cls.blocks})
+    assert off == ["scan"]

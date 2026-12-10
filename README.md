@@ -122,9 +122,11 @@ A window with four parts, so you do not need the terminal for the daily things:
   channels with their version, and a search of your home folder and mounted drives for other
   installations (pick one to use it).
 - **Plugins:** the optional parts of the bridge, each with a key to switch it on or off (it writes
-  `plugins.<name>` in `config.yaml` and restarts the bridge). Now: **Bitfocus Companion**. With it
-  off the bridge makes no connection to Companion at all; the panel, the keys and the endpoints work
-  as before. More in `docs/plugins.md`.
+  `plugins.<name>` in `config.yaml` and restarts the bridge): **Bitfocus Companion**, **Scan
+  signatures** (the panel's scan block), **Black box and recap**, **Panel on other screens** (its
+  switch is still `remote.enabled`, the same as the key under *Other screens*) and **Panel windows on
+  this PC** (shown with the game, `/panel/toggle`). A plugin that is off is left out completely; the
+  panel, the keys and the endpoints work as before. More in `docs/plugins.md`.
 - **Software:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
   Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
   exact command to install what is missing. The window never installs anything itself.
@@ -341,6 +343,8 @@ model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`, for
 model (see *Ship model*). Run it again after a patch.
 
 ## Scan signatures
+
+*Plugin `scan` (on by default; `plugins: scan: false` hides the block on every screen).*
 
 After a ping your scanner shows a number per contact, the resource signature. Every kind of rock has
 its own number and a group of rocks shows it that many times: 17,080 is 4 × 4,270, four iron rocks.
@@ -687,6 +691,8 @@ empty.
 
 ### Death recap
 
+*Plugin `blackbox`, with the collisions and the black box below (on by default).*
+
 The game does not say why you die (the telemetry has no cause, and since mid-November 2025 the
 game's log no longer writes kills). The bridge keeps the last 90 seconds of what it does see and,
 when you go down, picks the most likely cause:
@@ -722,7 +728,7 @@ most one per 10 seconds), and when you go down or die, it saves the 45 seconds b
 seconds after to `logs/blackbox/` (the newest 200 are kept). The setup window lists the latest ones
 and has **Save the last minute** for anything it missed. The files can be played back with
 `python -m bridge --replay "logs/blackbox/<file>.jsonl.gz" --dry-run`. A crash it missed or a false
-alarm: keep that file, it is what the thresholds in `bridge/collision.py` are tuned with.
+alarm: keep that file, it is what the thresholds in `bridge/plugins/blackbox/collision.py` are tuned with.
 
 ### Power pips
 
@@ -793,7 +799,7 @@ project: the models are read from your own game files and stay on your machine.
 
 The panel can also run on other screens in your home network: a tablet or phone, a smart TV, or
 another computer (a laptop, a Raspberry Pi next to the cockpit). This is **off** by default; then
-everything stays on 127.0.0.1.
+everything stays on 127.0.0.1. It is the plugin `remote`, which keeps its switch `remote.enabled`.
 
 1. Open the setup window, go to **Other screens** and click **Switch on**. The bridge restarts and
    opens a second, separate port (8768) that only offers the panel. The window shows its address,
@@ -866,6 +872,8 @@ Keys from another screen go to the game like keys from the panel on the PC: thro
 joystick, or through the keyboard with Star Citizen made the active window first.
 
 ### On a second monitor
+
+*Showing the windows with the game and `POST /panel/toggle` are the plugin `panelwin` (on by default); the tool `python -m bridge.panel` below works also without it.*
 
 Keys go to the window that has focus. In a normal browser the dashboard takes focus as soon as you
 click it, and then the key never reaches the game. So open it like this:
@@ -1057,8 +1065,8 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
-| `bridge/plugins/` | parts you switch on or off (`plugins:` in `config.yaml`, the setup window's *Plugins*): `companion/` (client, module, variables, pages); the plan for the others in `docs/plugins.md` |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, screens, loadout, models, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/plugins/` | parts you switch on or off (`plugins:` in `config.yaml`, the setup window's *Plugins*; `docs/plugins.md`): `companion/` (client, module, variables, pages), `scan/` (the scan block's lookup), `blackbox/` (black box, recap, collisions), `remote/` (the panel in the home network: server, starters), `panelwin/` (the panel windows with the game, `/panel/toggle`) |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |

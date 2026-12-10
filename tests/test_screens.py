@@ -6,8 +6,8 @@ import urllib.request
 
 import pytest
 
-from bridge import remote, starters
-from bridge.remote import PairError, RemoteStore, device_kind, guess_name
+from bridge.plugins.remote import server as remote, starters
+from bridge.plugins.remote.server import PairError, RemoteStore, device_kind, guess_name
 from conftest import ROOT
 
 from test_remote import call, cookie_of, pair, srv  # noqa: F401  (srv is a fixture)

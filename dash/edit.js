@@ -78,7 +78,7 @@ const PanelEdit = (() => {
   // ------------------------------------------------------------------ the draft
   // A view's layout as compose shows it: the blocks that view has, each once, empty columns left out.
   function layoutOf(screen, vid) {
-    const have = new Set(S.blocks(vid));
+    const have = new Set(S.places(vid));          // a block of a plugin that is off stays in its place
     const own = screen[vid];
     const cols = own || screen.columns || [];
     const ws = own ? screen[`${vid}_widths`] || [] : screen.widths || [];

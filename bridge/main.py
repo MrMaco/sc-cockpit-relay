@@ -210,10 +210,6 @@ class App:
         # backups/keybinds/<CHANNEL>/: a snapshot of actionmaps.xml whenever it changed (bridge/keybinds.py)
         self.keybinds_watch = None if (self.replay or self.demo or not cfg["keybinds"]["backup"]) \
             else Watcher(cfg)
-        # the panel windows come up when Star Citizen starts (panel.with_game, bridge/panel.py)
-        from .panel import WithGame
-
-        self.with_game = None if (self.replay or self.demo) else WithGame(getattr(args, "config", None))
         schema = None if self.demo else load_schema(cfg)
         self.schema = schema
         self.engine = build_engine(cfg, schema)
@@ -239,15 +235,7 @@ class App:
 
             self.runner.refocus = for_desktop(config.resolve("cache/focus-game.js"))
         self.dash = DashHub() if cfg["dash"]["enabled"] else None
-        # the parts you switch on or off (bridge/plugins/, plugins: in config.yaml): Companion …
-        self.plugin_names = list(plugins.known())
-        self.plugins = plugins.create(plugins.Host(cfg=cfg, engine=self.engine, lock=self.lock, publish=self.publish,
-                                                   set_input=self.set_input, dry_run=bool(args.dry_run),
-                                                   replay=self.replay, demo=self.demo))
-        from .signatures import Signatures
-
-        # scan signatures from the game files (python -m bridge.scdata): the panel's scan block
-        self.signatures = Signatures(config.resolve(config.per_channel("cache/sc", cfg["channel"])) / "signatures.json")
+        self.plugins: list = []
         self.game_actions = None
         # 5.0: the telemetry asks for a passphrase, which the game keeps in its profile (bridge/passphrase.py)
         from .passphrase import Passphrase
@@ -264,17 +252,10 @@ class App:
                 self.game_actions = ga
                 self.runner.game = ga
                 log.info("The schema knows TriggerGameAction: actions go through the game once the game offers them")
-        # collisions (bridge/collision.py) and the black box (bridge/blackbox.py; not for demo/replay)
-        from .blackbox import BlackBox
-        from .collision import CollisionDetector
-
-        self.collisions = CollisionDetector()
-        self.blackbox = None if (args.replay or args.demo) else BlackBox(config.resolve("logs/blackbox"))
         self.api = None
         self.screens = None
+        self.models = None
         if not args.no_api:
-            from .api import BridgeAPI
-
             from .models import ModelCache
             from .scgeom import GameModels
 
@@ -294,16 +275,30 @@ class App:
                 self.screens = ScreenStore(config.resolve(cfg["dash"].get("screens") or "screens.yaml"),
                                            config.resolve(cfg["dash"]["layout"]), config.resolve("backups/screens"),
                                            on_change=lambda v: self._to_dash({"bridge_layout": v}))
-            self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
-                                 models=self.models, blackbox=self.blackbox, scan=self.scan_lookup,
-                                 screens=self.screens, plugins=self.plugins, plugin_names=self.plugin_names)
-        self.remote = None
-        if self.api and self.dash is not None and cfg["remote"]["enabled"]:
-            from .remote import RemoteServer, RemoteStore
+        # the parts you switch on or off (bridge/plugins/, plugins: in config.yaml): Companion, the scan block,
+        # the black box and recap, the panel in the home network, the panel windows
+        known = plugins.known()
+        self.plugin_names = [prefix for cls in known.values() for prefix in plugins.prefixes_of(cls)]
+        self.plugins = plugins.create(plugins.Host(
+            cfg=cfg, engine=self.engine, lock=self.lock, publish=self.publish, set_input=self.set_input,
+            dry_run=bool(args.dry_run), replay=self.replay, demo=self.demo, to_panel=self._to_dash, hub=self.dash,
+            layout=self.dash_layout, runner=self.runner, models=self.models, screens=self.screens,
+            dash_routes=self.dash_routes, endpoints=not args.no_api, config_file=getattr(args, "config", None)),
+            known)
+        self._dash_routes = plugins.routes(self.plugins)
+        off = [cls for name, cls in known.items() if not plugins.on(cfg, cls)]
+        self.blocks_off = sorted({b for cls in off for b in cls.blocks})       # their panel blocks stay hidden
+        self._dash_off = {path for cls in off for path in cls.dash_paths}
+        self._on_frame = plugins.overrides(self.plugins, "frame")
+        self._on_tick = plugins.overrides(self.plugins, "tick")
+        self._on_values = plugins.overrides(self.plugins, "values")
+        if not args.no_api:
+            from .api import BridgeAPI
 
-            self.remote = RemoteServer(cfg, self.dash, self.dash_layout, self.runner,
-                                       RemoteStore(config.resolve("cache/remote.json")), models=self.models,
-                                       scan=self.scan_lookup, screens=self.screens)
+            self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
+                                 models=self.models, screens=self.screens, plugins=self.plugins,
+                                 plugin_names=self.plugin_names, dash_routes=self.dash_routes,
+                                 dash_off=self._dash_off)
         self.sticks = None
         if not (self.replay or self.demo):
             from . import stickwatch
@@ -318,9 +313,6 @@ class App:
 
         ini = game_texts(cfg)
         self.loadout = Loadout(names=lambda: load_names(ini))
-        from .recap import DeathWatch
-
-        self.deathwatch = DeathWatch(config.resolve("logs/deaths.jsonl") if not (self.replay or self.demo) else None)
         self._spawn_seen = 0.0
         self._gear_last: dict | None = None
         self._helmet_seen: str | None = None
@@ -339,14 +331,8 @@ class App:
     def on_frame(self, frame: dict, now: float) -> None:
         with self.lock:
             up = self.engine.process(frame, now)
-            if self.blackbox is not None:
-                self.blackbox.add(now, frame)
-            self._check_collision(frame, now)
-            recap = self.deathwatch.feed(now, self.engine.last, frame)
-            if recap:
-                self._to_dash({"bridge_recap": dict(recap)}, once=True)
-                if self.blackbox is not None:
-                    self.blackbox.mark(now, "died" if recap["kind"] == "dead" else "down")
+            if self._on_frame:                   # the black box, the recap, collisions
+                plugins.call(self._on_frame, "frame", frame, now)
             self.publish(up.values)
             self.publish(up.once, once=True)
             if self.replay:
@@ -385,20 +371,9 @@ class App:
         if self.game_actions is not None:
             self.game_actions.on_link(up)
 
-    def scan_lookup(self, query: str) -> dict:
-        """GET /dash/scan: what a scan signature is; with set=1 the answer also goes to the plugins (Companion)."""
-        from urllib.parse import parse_qs
-
-        from .signatures import reply
-
-        with self.lock:
-            last = dict(self.engine.last)
-            last.setdefault("sc_op_mode", self.engine.inputs.get("sc_op_mode"))
-        answer, values = reply(self.signatures, parse_qs(query), last)
-        if values:
-            log.info("Scan %s: %s", values["sc_scan_value"], values["sc_scan_text"])
-            self.publish(values)
-        return answer
+    def dash_routes(self) -> dict:
+        """GET /dash/<name> the plugins answer (the scan block's lookup), here and on the home-network panel."""
+        return getattr(self, "_dash_routes", {})
 
     def _to_dash(self, values: dict, once: bool = False) -> None:
         """For the panel only (bridge_recap, the gear lines …)."""
@@ -410,13 +385,16 @@ class App:
         if not values:
             return
         self._to_dash(values, once=once)
-        plugins.call(self.plugins, "values", values, once)
+        if getattr(self, "_on_values", None):
+            plugins.call(self._on_values, "values", values, once)
 
     def dash_layout(self) -> dict:
         """dashboard.yaml and screens.yaml, read again on every request (change it = reload the page)."""
-        return load_layout(config.resolve(self.cfg["dash"]["layout"]), self.runner.actions,
-                           self.game_actions.can if self.game_actions else None,
-                           config.resolve(self.cfg["dash"].get("screens") or "screens.yaml"))
+        layout = load_layout(config.resolve(self.cfg["dash"]["layout"]), self.runner.actions,
+                             self.game_actions.can if self.game_actions else None,
+                             config.resolve(self.cfg["dash"].get("screens") or "screens.yaml"))
+        layout["blocks_off"] = list(getattr(self, "blocks_off", []))     # blocks of plugins that are off
+        return layout
 
     def _log_changes(self, values: dict, now: float) -> None:
         if self._t_start is None:
@@ -444,9 +422,6 @@ class App:
                 "inputs": dict(self.engine.inputs),
                 "game_actions": {"possible": self.game_actions is not None,
                                  "count": self.game_actions.count if self.game_actions else 0},
-                "remote": {"listening": bool(self.remote and self.remote.server),
-                           "port": self.remote.port if self.remote else None,
-                           "asking": self._remote_asks()},
                 "values": last,
                 "plugins": [p.name for p in self.plugins],
             }
@@ -455,44 +430,9 @@ class App:
                 out.update(extra)
         return out
 
-    def _remote_asks(self) -> list[dict]:
-        """Screens in the home network that wait to be allowed (for the tray icon's message)."""
-        if not self.remote:
-            return []
-        try:
-            return [{"name": a["name"], "code": a["code"]} for a in self.remote.store.asks()]
-        except (OSError, KeyError):
-            return []
-
-    def _check_collision(self, frame: dict, now: float) -> None:
-        """A collision in a vehicle: to the log, the panel and the death recap; the black box keeps it."""
-        from .collision import describe, message as collision_message
-
-        ev = self.collisions.feed(frame, now)
-        if not ev:
-            return
-        if ev["kind"] == "candidate":
-            log.info("Possibly a collision (kept in the black box for tuning): %s",
-                     ", ".join(f"{k} {v}" for k, v in ev.items() if k != "kind"))
-            if self.blackbox is not None:
-                self.blackbox.mark(now, "maybe-collision")
-            return
-        text = describe(ev)
-        log.warning("%s", text)
-        self.deathwatch.note(now, collision_message(ev), "caution" if ev["kind"] == "bump" else "warning")
-        self._to_dash({"bridge_collision": {**ev, "text": text, "m": collision_message(ev),
-                                            "at": int(time.time() * 1000)}}, once=True)
-        if self.blackbox is not None:
-            self.blackbox.mark(now, ev["kind"])
-
     def on_notification(self, when: float, title: str) -> None:
-        """A HUD notification from Game.log; only recent ones count (not the old ones read at start)."""
-        if time.time() - when > 30:
-            return
-        with self.lock:
-            recap = self.deathwatch.notice(self.clock(), title)
-        if recap:
-            self._to_dash({"bridge_recap": dict(recap)}, once=True)
+        """A HUD notification from Game.log, to the plugins (the death recap)."""
+        plugins.call(self.plugins, "notification", when, title, self.clock())
 
     def check_respawn(self) -> None:
         """A new loadout in Game.log after going down: you respawned."""
@@ -503,9 +443,8 @@ class App:
         if time.time() - t > 120 and not self.demo:
             return
         with self.lock:
-            recap = self.deathwatch.respawned(self.clock(), str(self.engine.last.get("sc_location") or ""))
-        if recap:
-            self._to_dash({"bridge_recap": dict(recap)}, once=True)
+            where = str(self.engine.last.get("sc_location") or "")
+        plugins.call(self.plugins, "respawned", self.clock(), where)
 
     def check_gear(self) -> None:
         """The gear from Game.log (bridge/loadout.py) to the panel; a helmet that went on or off counts at once."""
@@ -564,14 +503,8 @@ class App:
                         self.check_game_log()
                 except Exception:  # never let a log file stop the bridge
                     log.debug("Game.log could not be read", exc_info=True)
-            if self.with_game is not None:
-                try:
-                    done = self.with_game.tick(time.monotonic())
-                    if done:
-                        log.info("Star Citizen %s: panel %s", "started" if done == "show" else "stopped",
-                                 "shown" if done == "show" else "hidden")
-                except Exception:  # never let this stop the bridge
-                    log.debug("Showing the panel with the game failed", exc_info=True)
+            if self._on_tick:                     # the panel windows with the game
+                plugins.call(self._on_tick, "tick", time.monotonic())
             if self.keybinds_watch is not None:   # a backup of the key bindings after every change
                 try:
                     for made in self.keybinds_watch.tick(time.monotonic()):
@@ -599,12 +532,6 @@ class App:
             except OSError as err:
                 log.error("Cannot open port %s for the endpoints: %s", self.cfg["api"]["port"], err)
                 self.api = None
-        if self.remote:
-            try:
-                self.remote.start()
-            except OSError as err:
-                log.error("Cannot open port %s for the panel in the home network: %s", self.cfg["remote"]["port"], err)
-                self.remote = None
         threading.Thread(target=self.ticker, name="ticker", daemon=True).start()
         if self.sticks:
             self.sticks.start()
@@ -658,11 +585,7 @@ class App:
         if self.source:
             self.source.stop()
         self.runner.release_all()
-        plugins.call(self.plugins, "stop")        # Companion: sc_connected 0, its streams end
-        if self.blackbox is not None:
-            self.blackbox.flush()
-        if self.remote:
-            self.remote.stop()
+        plugins.call(self.plugins, "stop")        # Companion: sc_connected 0; the black box flushes; servers close
         if self.api:
             self.api.stop()
         self.joystick.close()
@@ -789,8 +712,9 @@ def check(cfg: dict) -> int:
     report = plugins.Report(ok, warn, bad)
     for name, cls in plugins.known().items():
         print(f"\n{cls.title} (plugin {name})")
-        if not plugins.is_on(cfg, name, cls.default):
-            print(f"  -     off (plugins: {name}: false in config.yaml)")
+        if not plugins.on(cfg, cls):
+            section, key = plugins.switch_of(cls)
+            print(f"  -     off ({section}: {key}: false in config.yaml)")
             continue
         try:
             cls.check(cfg, report)

@@ -1,6 +1,6 @@
 """Starters for another computer: open the cockpit panel full screen in a browser profile of its own.
 
-Served by the home-network port (bridge/remote.py) at /dash/start/<linux|windows|mac>; the pairing page
+Served by the home-network port (server.py) at /dash/start/<linux|windows|mac>; the pairing page
 links to them. A starter only holds the address this computer was reached at, nothing secret: the
 first time, the panel on the other computer asks to be allowed (4-digit code, setup window).
 

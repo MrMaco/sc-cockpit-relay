@@ -3,9 +3,9 @@ import gzip
 import json
 from pathlib import Path
 
-from bridge.blackbox import BlackBox
-from bridge.collision import CollisionDetector, describe, message
-from bridge.recap import DeathWatch
+from bridge.plugins.blackbox.blackbox import BlackBox
+from bridge.plugins.blackbox.collision import CollisionDetector, describe, message
+from bridge.plugins.blackbox.recap import DeathWatch
 
 ROOT = Path(__file__).resolve().parent.parent
 

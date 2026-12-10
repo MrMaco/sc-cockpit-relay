@@ -25,7 +25,7 @@ fine inside your own home network, not for the internet. The keys are kept as ha
 cache/remote.json, which is not in git.
 
 /dash/start/<linux|windows|mac> gives a small starter for another computer that opens the panel
-full screen in its own browser profile (bridge/starters.py); it only holds this PC's address.
+full screen in its own browser profile (starters.py); it only holds this PC's address.
 """
 from __future__ import annotations
 
@@ -48,8 +48,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-from . import dash as dashmod
-from .system import locked
+from ... import dash as dashmod
+from ...system import locked
 
 log = logging.getLogger("bridge.remote")
 
@@ -397,7 +397,7 @@ def panel_actions(layout: dict) -> set[str]:
 # ------------------------------------------------------------------ the listener
 class RemoteServer:
     def __init__(self, cfg: dict, hub, layout: Callable[[], dict], runner, store: RemoteStore,
-                 models=None, dash_dir: Path | None = None, scan: Callable[[str], dict] | None = None,
+                 models=None, dash_dir: Path | None = None, routes: Callable[[], dict] | None = None,
                  screens=None):
         r = cfg["remote"]
         self.host = str(r.get("host") or "0.0.0.0")
@@ -408,7 +408,7 @@ class RemoteServer:
         self.runner = runner
         self.store = store
         self.models = models
-        self.scan = scan
+        self.routes = routes or dict    # GET /dash/<name> the plugins answer (scan): name -> fn(query)
         self.screens = screens          # screens arranged in the panel (bridge/screens.py)
         self.dash_dir = dash_dir or dashmod.DASH_DIR
         self.hz = float((cfg.get("dash") or {}).get("max_hz", 10))
@@ -515,12 +515,14 @@ class RemoteServer:
                 if name == "layout":
                     return self._json(200, remote.layout())
                 if name == "model":
-                    from .api import model_reply
+                    from ...api import model_reply
 
                     code, body = model_reply(remote.models, self.path)
                     return self._json(code, body)
-                if name == "scan":
-                    return self._json(200, remote.scan(urlparse(self.path).query) if remote.scan else {"ready": False})
+                route = remote.routes().get(name)
+                if route is not None:                # a plugin's (the scan block's lookup)
+                    code, body = route(urlparse(self.path).query)
+                    return self._json(code, body)
                 return self._file(name)
 
             def _starter(self, system: str) -> None:
@@ -592,7 +594,7 @@ class RemoteServer:
                                                      "in the setup window to arrange screens"})
                 if remote.screens is None:
                     return self._json(404, {"error": "arranging screens is not available"})
-                from .api import screens_reply
+                from ...api import screens_reply
 
                 code, reply = screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
                                             device["name"])

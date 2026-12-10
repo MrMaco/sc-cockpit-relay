@@ -14,7 +14,7 @@ when its window closes, or after ten minutes in which the page asked for nothing
 What it changes, and nothing else:
 - config.yaml: `channel`, `paths.wine_prefix`, `remote.enabled` and `plugins.<name>` (only those lines;
   comments stay);
-- cache/remote.json: pairing codes, screens that ask, paired devices (bridge/remote.py);
+- cache/remote.json: pairing codes, screens that ask, paired devices (bridge/plugins/remote/);
 - user.cfg of a channel: the two telemetry lines (with a backup first);
 - the bridge service: through systemd/install.sh and systemctl --user;
 - sc-<CHANNEL>.desc: through python -m bridge.schema;
@@ -49,7 +49,7 @@ from urllib.parse import parse_qs, urlsplit
 import yaml
 
 from . import __version__, config, keybinds, system
-from .remote import RemoteStore, home_network
+from .plugins.remote.server import RemoteStore, home_network
 from .gamefiles import GameLog, build_info, build_version, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
 APP = "sc-cockpit-relay-setup"
@@ -1110,7 +1110,7 @@ class Setup:
             raise SetupError(text[-1] if text else f"bridge.panel stopped with code {res.returncode}")
         return {"message": text[-1] if text else "Done."}
 
-    # -------------------------------------------------- black box (bridge/blackbox.py)
+    # -------------------------------------------------- black box (bridge/plugins/blackbox/)
     def blackbox_files(self) -> list[dict]:
         folder = self.path("logs/blackbox")
         try:
@@ -1126,6 +1126,8 @@ class Setup:
             with urllib.request.urlopen(req, timeout=3) as r:
                 saved = (json.loads(r.read().decode("utf-8")) or {}).get("saved")
         except urllib.error.HTTPError as err:
+            if b"off" in (err.read() or b""):
+                raise SetupError("The black box is off: switch its plugin on under Plugins.") from err
             raise SetupError("The bridge keeps no black box right now (demo or replay).") from err
         except OSError as err:
             raise SetupError("The bridge is not running, so there is nothing to save.") from err
@@ -1133,22 +1135,22 @@ class Setup:
             raise SetupError("The black box is empty: no telemetry came in during the last minute.")
         return {"message": f"Saved: logs/blackbox/{saved}"}
 
-    # -------------------------------------------------- other screens (bridge/remote.py)
+    # -------------------------------------------------- other screens (bridge/plugins/remote/)
     # -------------------------------------------------- plugins (bridge/plugins/, docs/plugins.md)
     def plugins(self, cfg: dict) -> list[dict]:
-        from .plugins import is_on, known
+        from .plugins import known, on
 
-        return [{"id": name, "title": cls.title or name, "about": cls.about, "on": is_on(cfg, name, cls.default)}
+        return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls)}
                 for name, cls in known().items()]
 
     def set_plugin(self, name, on: bool) -> dict:
-        from .plugins import known
+        from .plugins import known, switch_of
 
         plugin = known().get(str(name or ""))
         if plugin is None:
             raise SetupError(f"There is no plugin '{name}'.")
         on = bool(on)
-        edit_config(self.cfg_path, ("plugins", plugin.name), on, self.project / "config.example.yaml")
+        edit_config(self.cfg_path, switch_of(plugin), on, self.project / "config.example.yaml")
         word = "on" if on else "off"
         svc = self.service()
         if svc.get("installed") and svc.get("state") in ("active", "activating"):
