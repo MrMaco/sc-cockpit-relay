@@ -300,3 +300,53 @@ def test_the_core_runs_without_any_plugin(cfg):
         conn.close()
     finally:
         a.stop()
+
+
+def _links(md: Path):
+    """Relative links in a markdown file: (target file, anchor or '')."""
+    import re
+
+    for target in re.findall(r"\]\(([^)\s]+)\)", md.read_text(encoding="utf-8")):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        path, _, anchor = target.partition("#")
+        yield (md.parent / path).resolve() if path else md.resolve(), anchor
+
+
+def _anchors(md: Path) -> set[str]:
+    """GitHub's anchors for the headings of a markdown file."""
+    import re
+
+    out = set()
+    for line in md.read_text(encoding="utf-8").splitlines():
+        if line.startswith("#"):
+            title = line.lstrip("#").strip().lower()
+            out.add(re.sub(r"[^\w\- ]", "", title).replace(" ", "-"))
+    return out
+
+
+def test_every_plugin_is_described_and_linked():
+    readme = ROOT / "README.md"
+    main = readme.read_text(encoding="utf-8")
+    for name, cls in plugins.known().items():
+        own = ROOT / "bridge" / "plugins" / name / "README.md"
+        assert own.is_file(), f"{name} has no README.md"
+        text = own.read_text(encoding="utf-8")
+        assert text.startswith(f"# {cls.title} (plugin `{name}`)"), name
+        section, key = plugins.switch_of(cls)
+        switch = f"`{section}: {{{key}: {'true' if not cls.default else 'false'}}}`"
+        assert switch in text, f"{name}: its README does not say how to switch it ({switch})"
+        assert "## When it is off" in text, name
+        for needed in getattr(cls, "requires", ()):
+            assert f"plugin [`{needed}`]" in text or f"plugin `{needed}`" in text, f"{name} needs {needed}"
+        assert f"](bridge/plugins/{name}/README.md)" in main, f"README.md does not link {name}"
+        assert f"### {cls.title}" in main, f"README.md has no section for {name}"
+
+
+def test_the_links_in_the_descriptions_lead_somewhere():
+    files = [ROOT / "README.md", ROOT / "docs" / "plugins.md", *sorted((ROOT / "bridge" / "plugins").glob("*/README.md"))]
+    for md in files:
+        for target, anchor in _links(md):
+            assert target.exists(), f"{md.relative_to(ROOT)}: {target} does not exist"
+            if anchor and target.suffix == ".md":
+                assert anchor in _anchors(target), f"{md.relative_to(ROOT)}: no #{anchor} in {target.name}"

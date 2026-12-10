@@ -21,16 +21,16 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 
 | Plugin | What it does | Switch (default) | Needs | Code |
 | --- | --- | --- | --- | --- |
-| `dash` | the panel on this PC: `/dash/` (pages, live values, layout, screens you arrange, ship models) | `dash.enabled` (on) | | `plugins/dash/`; libraries `dash.py`, `screens.py`, `models.py`, `scgeom.py` |
-| `companion` | Bitfocus Companion: values to Companion and its module, the strips and work mode back, the import files and Razer pages | `plugins.companion` (on) | | `plugins/companion/` |
-| `scan` | the panel's scan block and its lookup (`/dash/scan`) | `plugins.scan` (on) | `dash` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
-| `gamelog` | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog` (on) | | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
-| `blackbox` | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox` (on) | | `plugins/blackbox/` |
-| `remote` | the panel on other screens in the home network (port 8768, pairing, starters) | `remote.enabled` (off) | `dash` | `plugins/remote/` |
-| `panelwin` | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
-| `keybinds` | a backup of `actionmaps.xml` after every change | `keybinds.backup` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
-| `sticks` | the mode buttons on your joysticks set the work mode | `sticks.follow` (on) | | `plugins/sticks/`; `stickwatch.py` |
-| `audio` | volume up, down, mute (`POST /audio/...`) | `plugins.audio` (on) | | `plugins/audio/` |
+| [`dash`](../bridge/plugins/dash/README.md) | the panel on this PC: `/dash/` (pages, live values, layout, screens you arrange, ship models) | `dash.enabled` (on) | | `plugins/dash/`; libraries `dash.py`, `screens.py`, `models.py`, `scgeom.py` |
+| [`companion`](../bridge/plugins/companion/README.md) | Bitfocus Companion: values to Companion and its module, the strips and work mode back, the import files and Razer pages | `plugins.companion` (on) | | `plugins/companion/` |
+| [`scan`](../bridge/plugins/scan/README.md) | the panel's scan block and its lookup (`/dash/scan`) | `plugins.scan` (on) | `dash` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
+| [`gamelog`](../bridge/plugins/gamelog/README.md) | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog` (on) | | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
+| [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox` (on) | | `plugins/blackbox/` |
+| [`remote`](../bridge/plugins/remote/README.md) | the panel on other screens in the home network (port 8768, pairing, starters) | `remote.enabled` (off) | `dash` | `plugins/remote/` |
+| [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
+| [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `keybinds.backup` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
+| [`sticks`](../bridge/plugins/sticks/README.md) | the mode buttons on your joysticks set the work mode | `sticks.follow` (on) | | `plugins/sticks/`; `stickwatch.py` |
+| [`audio`](../bridge/plugins/audio/README.md) | volume up, down, mute (`POST /audio/...`) | `plugins.audio` (on) | | `plugins/audio/` |
 
 A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the same;
 the others are under `plugins:`. The setup window's *Plugins* section switches each of them and
@@ -51,6 +51,7 @@ which the home-network panel and the setup window read). The core never imports 
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
 | panel | `Plugin.blocks`, `Plugin.dash_paths` | panel blocks that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | tests | `tests/test_<name>*.py`, `tests/test_plugins.py` | `tests/pluginhost.py` makes plugins and the endpoints as the bridge does |
+| for users | `bridge/plugins/<name>/README.md` | what it does, its switch, what it needs, how to use it, its endpoints and files, and what happens when it is off; the main README links it (a test checks both) |
 
 What a plugin gets from the bridge (`bridge.plugins.Host`):
 
@@ -99,6 +100,8 @@ Rules a plugin keeps:
    backups (`keybinds`), the stick mode buttons (`sticks`) and the volume (`audio`) became plugins; the
    core's endpoints are `/key`, `/status`, `/actions` and passing on to the plugins; plugins can need
    others (`requires`) and tell each other (`emit`).
+5. **Described apart.** *Done:* the README describes the core, the tools and every plugin in short;
+   each plugin has a README of its own in its folder.
 
 Each step: tests for on and off, the bridge run with a recording both ways (and with only the core),
 and the screenshots of the panel unchanged.

@@ -1,0 +1,35 @@
+# Stick mode buttons (plugin `sticks`)
+
+Star Citizen 4.x does not report the operator mode (missiles, mining, scanning). When a button on
+one of your joysticks switches the game to such a mode, this plugin sees the press and sets the
+bridge's work mode (`sc_op_mode`) along with it, so the Razer page and the panel follow.
+
+- **Switch:** `sticks: {follow: false}` in `config.yaml`, or **Plugins** in the setup window (the
+  bridge restarts to apply it). On by default.
+- **Needs:** nothing.
+- **Code:** `bridge/plugins/sticks/`; reading the sticks is `bridge/stickwatch.py`.
+- **Platform:** Linux (through evdev). Not on Windows yet.
+
+## How it works
+
+The plugin reads your sticks through evdev, read-only: nothing is grabbed and nothing is sent to the
+sticks, so the game still gets every button. Which button carries which action comes from
+`bindings/sticks.yaml` (the same file `bindings.py` writes to the game). The actions it follows are
+`FOLLOW` in `bridge/stickwatch.py`: missile mode, mining mode and scan mode. In the author's setup
+missile mode is on the right stick (button6). Without a mode action in `sticks.yaml` the plugin has
+nothing to follow.
+
+Press such a button in SCM and the bridge sets `sc_op_mode` along with it and the Razer goes to
+MISSILES; a second press goes back to SCM. On foot, in NAV or in a turret the bridge does nothing
+(scan mode also counts in NAV). From 5.0 the game reports the mode itself and the bridge takes that.
+Sticks that are plugged in later are found within 5 seconds (`sticks.rescan_s`). Not with `--replay`
+or `--demo`.
+
+To see which button the bridge sees: `python -m bridge.stickwatch` (press buttons, Ctrl+C stops). If
+the bridge cannot see a stick, the log says so; usually it is read permission on
+`/dev/input/event*`.
+
+## When it is off
+
+The sticks are not read. The work mode then comes from the Razer's work selector and, from 5.0, the
+game.

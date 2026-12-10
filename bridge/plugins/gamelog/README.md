@@ -1,0 +1,65 @@
+# The game's log (plugin `gamelog`)
+
+Star Citizen writes a log next to the game, `Game.log`, with things the telemetry does not send.
+Every two seconds this plugin reads what the game added to it and passes on what it finds: your gear
+and helmet, a respawn, the game's HUD notifications, and, while no telemetry comes, why not.
+
+- **Switch:** `plugins: {gamelog: false}` in `config.yaml`, or **Plugins** in the setup window (the
+  bridge restarts to apply it). On by default.
+- **Needs:** nothing. The death recap of the plugin [`blackbox`](../blackbox/README.md) uses its
+  respawns and notifications, and the panel ([`dash`](../dash/README.md)) its gear.
+- **Code:** `bridge/plugins/gamelog/`; the readers `bridge/gamefiles.py` (finding and following
+  `Game.log`) and `bridge/loadout.py` (the gear) stay in `bridge/`, because the setup window and
+  `--check` read `Game.log` too.
+
+It reads `Game.log` of the channel in `config.yaml` (for LIVE
+`.../StarCitizen/LIVE/Game.log`); with `--demo` the gear comes from the demo, with `--replay` there is
+no `Game.log`.
+
+## Gear on foot
+
+The telemetry says nothing about gear, but `Game.log` writes a line each time an item goes to a slot
+of your character. The plugin follows those lines and the panel's `gear` block shows what you wear and
+carry: helmet, core, arms, legs, undersuit, backpack, what is in your hands, the sidearm and the
+weapons on your back, med and oxy pens, grenades, spare magazines and tools. The names come from the
+game's texts (`python -m bridge.scdata`), for example "Lamont Corvus Undersuit".
+
+Every slot has a light: green when something is in it, an open ring when it is empty (amber for
+pens when only oxy pens are left). The helmet row says where the helmet is: **on your head** (green),
+**in your hand** (amber) or **off**, and blinks red with "no air!" when it is not on while there is
+no breathable air. On or not comes from `sc_helmet`, in which the bridge combines the log, the HELMET
+key and, outside without air, the oxygen; where the helmet is when it is not on comes from the log.
+So the panel and the Razer HELMET key always agree.
+
+What the log does not say: an item you put in the backpack or drop, or a med pen you use. A helmet
+taken off and put away therefore shows "In your hand" until something else goes into that hand; med
+pens, grenades and magazines leave the hand after 15 seconds. A new spawn starts the list over. If
+CIG drops these lines from the log in a patch, the list stays empty.
+
+## Respawns and notifications
+
+A new loadout in the log after you went down means you respawned; the game's HUD notifications
+("Incapacitated" and the rest) are in the log too. The plugin passes both to the other plugins, so the
+death recap can say "You died ... Respawned at ..." (see [`blackbox`](../blackbox/README.md)).
+
+## Why the telemetry does not come
+
+While the bridge has no telemetry, the plugin looks in `Game.log` for the reason and says it once per
+change, in the bridge's log and on the panel's link lamp:
+
+- `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`: the game runs
+  its telemetry service; data comes once your character has spawned (`<Initializing Game Telemetry>`).
+- `<GRPC Server> No services configured`: this game build starts no telemetry service at all, so
+  nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do this
+  (up to at least build 13340069 of 2 December). The bridge connects by itself as soon as a build
+  starts the service again.
+- the game was closed, or has not started yet.
+
+The setup window and `python -m bridge --check` read the same lines themselves, also while this plugin
+or the bridge is off.
+
+## When it is off
+
+`Game.log` is not read by the bridge: the gear block stays empty, the helmet only follows the HELMET
+key and the oxygen, the death recap does not see respawns or the "Incapacitated" notice (it still
+sees your health), and the bridge's log does not say why no telemetry comes.
