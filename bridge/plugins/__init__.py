@@ -1,9 +1,12 @@
 """Plugins: parts of the bridge you switch on or off (docs/plugins.md).
 
-A plugin is a package bridge/plugins/<name>/ whose __init__.py has PLUGIN, a subclass of Plugin. It is
-on or off with plugins: in config.yaml (the setup window switches it); a plugin that is off is not
-created at all. The bridge (bridge/main.py) makes the plugins that are on and calls their hooks; a
-plugin uses the bridge only through its Host. An error in a plugin is logged and goes no further.
+The core of the bridge reads the telemetry and presses keys (keyboard, virtual joystick, game actions,
+the local endpoints /key/<action>); everything else is a plugin. A plugin is a package
+bridge/plugins/<name>/ whose __init__.py has PLUGIN, a subclass of Plugin. It is on or off with plugins:
+in config.yaml (the setup window switches it); a plugin that is off is not created at all, and neither
+is one that needs another (Plugin.requires) that is off. The bridge (bridge/main.py) makes the plugins
+and calls their hooks; a plugin uses the bridge only through its Host, and another plugin through
+host.plugin(name) or host.emit(hook, ...). An error in a plugin is logged and goes no further.
 
     plugins:
       companion: true
@@ -39,12 +42,15 @@ class Host:
     replay: bool = False
     demo: bool = False
     to_panel: Callable[..., None] = lambda values, once=False: None   # the panel only (bridge_recap …)
-    hub: Any = None                              # the dashboard's DashHub (None: dash.enabled is off)
-    layout: Callable[[], dict] | None = None     # dashboard.yaml and screens.yaml, as the panel gets them
     runner: Any = None                           # the actions of bindings/razer.yaml, and pressing them
-    models: Any = None                           # the ship models (GET /dash/model)
-    screens: Any = None                          # the screens arranged in the panel (bridge/screens.py)
+    can_game: Callable[[], Any] = lambda: None   # can the game run an action itself (5.0)? None: not known
+    clock: Callable[[], float] = time.time       # the bridge's time (a replay's own)
+    source: Callable[[], Any] = lambda: None     # where the frames come from (the demo's loop time)
+    plugin: Callable[[str], Any] = lambda name: None    # another plugin that is on, or None (set by create)
+    emit: Callable[..., None] = lambda hook, *args: None  # call a hook on every plugin (Game.log -> the recap)
     dash_routes: Callable[[], dict] = dict       # GET /dash/<name> the plugins answer: name -> fn(query)
+    blocks_off: Callable[[], list] = list        # panel blocks of plugins that are off
+    dash_off: Callable[[], set] = set            # GET /dash/<name> of plugins that are off
     endpoints: bool = True                       # the local endpoints run (not --no-api)
     config_file: str | None = None               # --config
 
@@ -63,6 +69,7 @@ class Plugin:
     about = ""           # one sentence for the setup window
     default = True       # on when config.yaml does not say
     switch: tuple[str, str] | None = None     # another key that switches it (default: plugins.<name>)
+    requires: tuple[str, ...] = ()            # other plugins it needs (made first; off when one is off)
     blocks: tuple[str, ...] = ()              # panel blocks that come with it (hidden while it is off)
     dash_paths: tuple[str, ...] = ()          # GET /dash/<path> it answers (also on the home-network panel)
     prefixes: tuple[str, ...] = ()            # its endpoints /<prefix>/... (default: its name)
@@ -79,6 +86,9 @@ class Plugin:
 
     def values(self, values: dict, once: bool) -> None:
         """Every value the bridge publishes for everyone; once: an event, also when nothing changed."""
+
+    def panel(self, values: dict, once: bool) -> None:
+        """Values for the panel only (bridge_recap, the gear, sc_connected at a link change …)."""
 
     def frame(self, frame: dict, now: float) -> None:
         """Every telemetry frame as it came, after the engine read it (under the bridge's lock)."""
@@ -170,18 +180,40 @@ def overrides(plugins: Iterable[Plugin], hook: str) -> list[Plugin]:
 
 
 def create(host: Host, classes: dict[str, type[Plugin]] | None = None) -> list[Plugin]:
-    """The plugins that are on, made; one that fails to start is left out with an error in the log."""
-    out = []
-    for name, cls in (known() if classes is None else classes).items():
-        if not on(host.cfg, cls):
+    """The plugins that are on, made after the ones they need; one that fails to start, or needs one that
+    is off, is left out with a line in the log."""
+    classes = known() if classes is None else classes
+    wanted = {}
+    for name, cls in classes.items():
+        if on(host.cfg, cls):
+            wanted[name] = cls
+        else:
             log.info("Plugin %s: off", name)
-            continue
-        try:
-            out.append(cls(host))
-            log.info("Plugin %s: on", name)
-        except Exception:
-            log.exception("Plugin %s could not be made; the bridge goes on without it", name)
-    return out
+    made: dict[str, Plugin] = {}
+    host.plugin = made.get                     # a plugin finds the ones made before it (the ones it needs)
+    left = dict(wanted)
+    progress = True
+    while left and progress:
+        progress = False
+        for name, cls in list(left.items()):
+            if any(r not in made for r in cls.requires):
+                continue                            # later; or never, when what it needs is off or failed
+            del left[name]
+            progress = True
+            try:
+                made[name] = cls(host)
+                log.info("Plugin %s: on", name)
+            except Exception:
+                log.exception("Plugin %s could not be made; the bridge goes on without it", name)
+    for name, cls in left.items():
+        missing = [r for r in cls.requires if r not in made]
+        log.warning("Plugin %s: off, it needs %s", name, ", ".join(missing))
+    return list(made.values())
+
+
+def needs(cfg: dict, cls: type[Plugin], classes: dict[str, type[Plugin]]) -> list[str]:
+    """The plugins this one needs that are off (for the setup window)."""
+    return [r for r in cls.requires if r not in classes or not on(cfg, classes[r])]
 
 
 _failed: dict[tuple[str, str], float] = {}

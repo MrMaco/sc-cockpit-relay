@@ -119,13 +119,17 @@ DEFAULTS: dict = {
         "max_hz": 10,             # at most this many updates per second to the page
         "models": "models",       # own vehicle models for the wireframe (models/README.md)
     },
-    # the parts you switch on or off (bridge/plugins/, docs/plugins.md); restart the bridge after a change
+    # the parts you switch on or off (bridge/plugins/, docs/plugins.md); restart the bridge after a change.
+    # The core reads the telemetry and presses keys; the rest is a plugin. Some keep the switch they had:
+    # the panel dash.enabled, the home-network panel remote.enabled, the key binding backups
+    # keybinds.backup, the stick mode buttons sticks.follow
     "plugins": {
+        "audio": True,            # volume up, down, mute (POST /audio/...)
         "blackbox": True,         # the black box, the death recap, collisions
         "companion": True,        # Bitfocus Companion: the values to it, its strips back, the Razer pages
+        "gamelog": True,          # Game.log: gear and helmet, respawns and notifications, why no telemetry
         "panelwin": True,         # the panel windows on this PC: with the game, /panel/toggle
         "scan": True,             # the panel's scan block (scan signatures)
-        # the panel in the home network keeps its own switch: remote.enabled
     },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)

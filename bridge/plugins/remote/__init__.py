@@ -6,8 +6,8 @@ starters for other computers (starters.py). The pairing store is cache/remote.js
 manages it also while the bridge is stopped.
 
 It keeps its own switch: remote.enabled in config.yaml (the setup window's "Other screens" and its
-Plugins section both set it). It needs the dashboard (dash.enabled) and the local endpoints (not with
---no-api).
+Plugins section both set it). It needs the panel (plugin dash: its values, layout, models and screens)
+and the local endpoints (not with --no-api).
 """
 from __future__ import annotations
 
@@ -25,13 +25,11 @@ class Remote(Plugin):
              "devices you pair here.")
     default = False
     switch = ("remote", "enabled")
+    requires = ("dash",)
 
     def __init__(self, host) -> None:
         super().__init__(host)
         self.server = None
-        if host.hub is None:
-            log.warning("The panel for the home network needs the dashboard (dash.enabled in config.yaml)")
-            return
         if not host.endpoints:
             log.info("No panel for the home network with --no-api")
             return
@@ -39,8 +37,9 @@ class Remote(Plugin):
         from .server import RemoteServer, RemoteStore
 
         self.store = RemoteStore(config.resolve("cache/remote.json"))
-        self.server = RemoteServer(host.cfg, host.hub, host.layout, host.runner, self.store, models=host.models,
-                                   routes=host.dash_routes, screens=host.screens)
+        dash = host.plugin("dash")
+        self.server = RemoteServer(host.cfg, dash.hub, dash.layout, host.runner, self.store, models=dash.models,
+                                   routes=host.dash_routes, screens=dash.screens)
 
     def start(self) -> None:
         if self.server is None:
@@ -78,7 +77,7 @@ class Remote(Plugin):
         with_buttons = sum(1 for d in devices if d.get("buttons"))
         report.ok(f"port {cfg['remote']['port']}; {len(devices)} paired device(s), {with_buttons} with buttons")
         if not cfg["dash"]["enabled"]:
-            report.bad("it needs the dashboard: dash.enabled is off in config.yaml")
+            report.bad("it needs the panel: dash.enabled is off in config.yaml")
 
 
 PLUGIN = Remote

@@ -515,7 +515,7 @@ class RemoteServer:
                 if name == "layout":
                     return self._json(200, remote.layout())
                 if name == "model":
-                    from ...api import model_reply
+                    from ..dash.routes import model_reply
 
                     code, body = model_reply(remote.models, self.path)
                     return self._json(code, body)
@@ -594,7 +594,7 @@ class RemoteServer:
                                                      "in the setup window to arrange screens"})
                 if remote.screens is None:
                     return self._json(404, {"error": "arranging screens is not available"})
-                from ...api import screens_reply
+                from ..dash.routes import screens_reply
 
                 code, reply = screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
                                             device["name"])

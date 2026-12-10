@@ -1,0 +1,137 @@
+"""Plugin "gamelog": what Star Citizen's Game.log says, next to the telemetry.
+
+Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py, bridge/loadout.py):
+- your gear: the panel's gear block (gear_* values), and the helmet on or off for everyone (the
+  telemetry does not say);
+- a respawn after going down, and HUD notifications: to the other plugins (the death recap);
+- while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
+  once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
+
+With --demo the gear comes from the demo; with --replay there is no Game.log. Off: none of this.
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+from .. import Plugin
+
+log = logging.getLogger("bridge.gamelog")
+
+EVERY_S = 2.0
+FIRST_S = 3.0
+
+
+class GameLogPlugin(Plugin):
+    name = "gamelog"
+    title = "The game's log"
+    about = ("Reads Star Citizen's Game.log: your gear and helmet for the panel, respawns and HUD notifications "
+             "for the death recap, and why the telemetry does not come.")
+
+    def __init__(self, host) -> None:
+        super().__init__(host)
+        from ... import gamefiles
+        from ...loadout import Loadout, load_names
+        from ...main import game_texts
+
+        ini = game_texts(host.cfg)
+        self.loadout = Loadout(names=lambda: load_names(ini))
+        self.reader = None
+        if not (host.replay or host.demo):
+            path = gamefiles.game_log(host.cfg)
+            if path is not None:
+                self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification)
+        self._next = time.monotonic() + FIRST_S
+        self._seen: tuple | None = None
+        self._spawn_seen = 0.0
+        self._gear_last: dict | None = None
+        self._helmet_seen: str | None = None
+        self._demo_t: float | None = None
+
+    def tick(self, now: float) -> None:
+        if now < self._next:
+            return
+        self._next = now + EVERY_S
+        try:
+            if self.host.demo:
+                self.check_gear()
+            else:
+                self.check_game_log()
+        except Exception:  # never let a log file stop the bridge
+            log.debug("Game.log could not be read", exc_info=True)
+
+    def on_notification(self, when: float, title: str) -> None:
+        """A HUD notification from Game.log: to the plugins (the death recap)."""
+        self.host.emit("notification", when, title, self.host.clock())
+
+    def check_respawn(self) -> None:
+        """A new loadout in Game.log after going down: you respawned."""
+        t = self.loadout.spawn_t
+        if not t or t == self._spawn_seen:
+            return
+        self._spawn_seen = t
+        if time.time() - t > 120 and not self.host.demo:
+            return
+        with self.host.lock:
+            where = str(self.host.engine.last.get("sc_location") or "")
+        self.host.emit("respawned", self.host.clock(), where)
+
+    def check_gear(self) -> None:
+        """The gear to the panel; a helmet that went on or off counts at once."""
+        if self.host.demo:
+            from ...demo import gear_lines
+
+            source = self.host.source()
+            if not hasattr(source, "loop_time"):
+                return
+            now = source.loop_time()
+            for line in gear_lines(self._demo_t if self._demo_t is not None else -1.0, now):
+                self.loadout.feed(line)
+            self._demo_t = now
+        self.check_respawn()
+        v = self.loadout.values()
+        if v == self._gear_last:
+            return
+        self._gear_last = v
+        state = v["gear_helmet_state"]
+        if state != self._helmet_seen and state in ("on", "hand", "off"):
+            if self._helmet_seen is not None or state == "on":
+                log.info("Helmet: %s (Game.log)", {"on": "on your head", "hand": "in your hand", "off": "off"}[state])
+            with self.host.lock:
+                values = self.host.engine.helmet_from_log(state == "on")
+            self.host.publish(values)
+        self._helmet_seen = state
+        self.host.to_panel(v)
+
+    def check_game_log(self) -> None:
+        """Gear from Game.log, and while there is no telemetry: does Game.log say why? Logged once per change."""
+        from ... import gamefiles
+
+        if self.reader is None:
+            return
+        st = self.reader.poll()
+        self.check_gear()
+        if self.host.engine.link_up:
+            return
+        seen = (st["state"], st["closed"], st["spawned"], st["build"])
+        if seen == self._seen:
+            return
+        self._seen = seen
+        msg = gamefiles.explain(st, self.host.cfg["channel"])
+        if msg:
+            (log.warning if st["state"] == "off" else log.info)(msg)
+        self.host.to_panel({"bridge_telemetry": "closed" if st["closed"] else st["state"],
+                            "bridge_build": st["build"] or ""})
+
+    @classmethod
+    def check(cls, cfg: dict, report) -> None:
+        from ... import gamefiles
+
+        path = gamefiles.game_log(cfg)
+        if path is not None and path.exists():
+            report.ok(f"reads {path}")
+        else:
+            report.warn("no Game.log of this channel yet (it comes with the first start of the game)")
+
+
+PLUGIN = GameLogPlugin

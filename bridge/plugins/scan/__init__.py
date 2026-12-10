@@ -2,7 +2,8 @@
 
 You type the number your scanner shows; the block (dash/mod-scan.js) asks GET /dash/scan, here and on
 the panel for the home network, and shows which rock or wreck it is and how many, for the place you
-chose. Your answer (OK) goes to everyone as sc_scan_* (Companion shows it on the Razer).
+chose. Your answer (OK) goes to everyone as sc_scan_* (Companion shows it on the Razer). It needs the
+panel (plugin dash).
 
 The signatures come from your own game files: python -m bridge.scdata writes cache/sc/signatures.json
 (that stays in the core, bridge/signatures.py: it reads the game database anyway). Off: the scan block
@@ -31,6 +32,7 @@ class Scan(Plugin):
              "from your own game files.")
     blocks = ("scan",)
     dash_paths = ("scan",)
+    requires = ("dash",)
 
     def __init__(self, host) -> None:
         super().__init__(host)

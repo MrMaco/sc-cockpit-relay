@@ -1,5 +1,6 @@
-"""Start the bridge: telemetry (or --replay / --demo) -> the panel and the plugins (Companion …), plus the
-virtual input.
+"""Start the bridge. The core: the telemetry (or --replay / --demo) read into values, and pressing keys
+(keyboard, virtual joystick, game actions, the local endpoints /key/<action>). Everything else is a
+plugin (bridge/plugins/, docs/plugins.md): the panel, Companion, Game.log, the black box …
 
 Examples (in the project folder, venv active):
     python -m bridge --check                       # check everything, start nothing
@@ -15,7 +16,6 @@ import json
 import logging
 import logging.handlers
 import os
-import shutil
 import signal
 import sys
 import threading
@@ -24,10 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, config, gamefiles, plugins
-from .dash import DashHub, load_layout
 from .engine import COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 from .mapper import FieldMap
-from .keybinds import Watcher
 from .ships import Ships, load_vehicle_names
 
 log = logging.getLogger("bridge")
@@ -207,9 +205,6 @@ class App:
         self.stop_event = threading.Event()
         self.replay = bool(args.replay)
         self.demo = bool(args.demo)
-        # backups/keybinds/<CHANNEL>/: a snapshot of actionmaps.xml whenever it changed (bridge/keybinds.py)
-        self.keybinds_watch = None if (self.replay or self.demo or not cfg["keybinds"]["backup"]) \
-            else Watcher(cfg)
         schema = None if self.demo else load_schema(cfg)
         self.schema = schema
         self.engine = build_engine(cfg, schema)
@@ -234,8 +229,9 @@ class App:
             from .focus import for_desktop
 
             self.runner.refocus = for_desktop(config.resolve("cache/focus-game.js"))
-        self.dash = DashHub() if cfg["dash"]["enabled"] else None
         self.plugins: list = []
+        self._on_values: list = []
+        self._on_panel: list = []
         self.game_actions = None
         # 5.0: the telemetry asks for a passphrase, which the game keeps in its profile (bridge/passphrase.py)
         from .passphrase import Passphrase
@@ -248,79 +244,39 @@ class App:
             ga = GameActions(schema, cfg["telemetry"]["address"], bool(g["enabled"]), float(g["timeout_s"]),
                              passphrase=self.passphrase)
             if ga.enabled:
-                ga.on_count = lambda n: self._to_dash({"bridge_game_actions": n})
+                ga.on_count = lambda n: self.to_panel({"bridge_game_actions": n})
                 self.game_actions = ga
                 self.runner.game = ga
                 log.info("The schema knows TriggerGameAction: actions go through the game once the game offers them")
         self.api = None
-        self.screens = None
-        self.models = None
-        if not args.no_api:
-            from .models import ModelCache
-            from .scgeom import GameModels
-
-            def data_p4k():
-                gdir = config.game_dir(cfg)
-                return config.find_ci(gdir, "Data.p4k") if gdir else None
-
-            # the ship's own model: a file in models/, else the game's (python -m bridge.scdata)
-            game_models = GameModels(config.resolve(config.per_channel("cache/sc", cfg["channel"])) / "vehicles.json",
-                                     data_p4k)
-            self.models = ModelCache(config.resolve(cfg["dash"].get("models") or "models"),
-                                     config.resolve("cache/models"), game=game_models)
-            # screens arranged in the panel (bridge/screens.py); every panel loads the layout again after
-            if self.dash is not None:
-                from .screens import ScreenStore
-
-                self.screens = ScreenStore(config.resolve(cfg["dash"].get("screens") or "screens.yaml"),
-                                           config.resolve(cfg["dash"]["layout"]), config.resolve("backups/screens"),
-                                           on_change=lambda v: self._to_dash({"bridge_layout": v}))
-        # the parts you switch on or off (bridge/plugins/, plugins: in config.yaml): Companion, the scan block,
-        # the black box and recap, the panel in the home network, the panel windows
+        self.source = None
+        self._watch: dict[str, Any] = {}
+        self._t_start: float | None = None
+        # everything else is a plugin (bridge/plugins/, plugins: in config.yaml): the panel, Companion, the
+        # scan block, Game.log, the black box and recap, the home-network panel, the panel windows, the key
+        # binding backups, the stick mode buttons, the volume
         known = plugins.known()
         self.plugin_names = [prefix for cls in known.values() for prefix in plugins.prefixes_of(cls)]
         self.plugins = plugins.create(plugins.Host(
             cfg=cfg, engine=self.engine, lock=self.lock, publish=self.publish, set_input=self.set_input,
-            dry_run=bool(args.dry_run), replay=self.replay, demo=self.demo, to_panel=self._to_dash, hub=self.dash,
-            layout=self.dash_layout, runner=self.runner, models=self.models, screens=self.screens,
-            dash_routes=self.dash_routes, endpoints=not args.no_api, config_file=getattr(args, "config", None)),
-            known)
-        self._dash_routes = plugins.routes(self.plugins)
-        off = [cls for name, cls in known.items() if not plugins.on(cfg, cls)]
+            dry_run=bool(args.dry_run), replay=self.replay, demo=self.demo, to_panel=self.to_panel,
+            runner=self.runner, can_game=lambda: self.game_actions.can if self.game_actions else None,
+            clock=self.clock, source=lambda: self.source, emit=self.emit,
+            dash_routes=self.dash_routes, blocks_off=lambda: self.blocks_off, dash_off=lambda: self._dash_off,
+            endpoints=not args.no_api, config_file=getattr(args, "config", None)), known)
+        made = {p.name for p in self.plugins}
+        off = [cls for name, cls in known.items() if name not in made]
         self.blocks_off = sorted({b for cls in off for b in cls.blocks})       # their panel blocks stay hidden
         self._dash_off = {path for cls in off for path in cls.dash_paths}
+        self._dash_routes = plugins.routes(self.plugins)
         self._on_frame = plugins.overrides(self.plugins, "frame")
         self._on_tick = plugins.overrides(self.plugins, "tick")
         self._on_values = plugins.overrides(self.plugins, "values")
+        self._on_panel = plugins.overrides(self.plugins, "panel")
         if not args.no_api:
             from .api import BridgeAPI
 
-            self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
-                                 models=self.models, screens=self.screens, plugins=self.plugins,
-                                 plugin_names=self.plugin_names, dash_routes=self.dash_routes,
-                                 dash_off=self._dash_off)
-        self.sticks = None
-        if not (self.replay or self.demo):
-            from . import stickwatch
-
-            self.sticks = stickwatch.create(cfg, self.on_stick)
-        self.source = None
-        self._watch: dict[str, Any] = {}
-        self._t_start: float | None = None
-        self.game_log = None                     # Game.log of the channel: is the telemetry service on? and the gear
-        self._glog_seen: tuple | None = None
-        from .loadout import Loadout, load_names
-
-        ini = game_texts(cfg)
-        self.loadout = Loadout(names=lambda: load_names(ini))
-        self._spawn_seen = 0.0
-        self._gear_last: dict | None = None
-        self._helmet_seen: str | None = None
-        self._demo_t: float | None = None
-        if not (self.replay or self.demo):
-            path = gamefiles.game_log(cfg)
-            if path is not None:
-                self.game_log = gamefiles.GameLog(path, self.loadout, self.on_notification)
+            self.api = BridgeAPI(self.runner, self.status, cfg, plugins=self.plugins, plugin_names=self.plugin_names)
 
     # -------------------------------------------------- time and callbacks
     def clock(self) -> float:
@@ -351,23 +307,10 @@ class App:
         if values:                               # e.g. the flashlight lamp: shown right away, also without telemetry
             self.publish(values)
 
-    def on_stick(self, side: str, inp: str, op: str | None) -> None:
-        """Mode button on a stick: the game switches itself, the bridge sets sc_op_mode along (Razer page)."""
-        if not op:
-            return
-        with self.lock:
-            new = self.engine.stick_toggle(op)
-            if new is not None:
-                self.publish({"sc_op_mode": new}, once=True)
-        if new is None:
-            log.info("Stick %s %s (%s): nothing changed (on foot, in a turret or another master mode)", side, inp, op)
-        else:
-            log.info("Stick %s %s: sc_op_mode -> %s", side, inp, new)
-
     def on_link(self, up: bool) -> None:
         with self.lock:
             self.engine.set_link(up, self.clock())
-            self._to_dash({"sc_connected": 1 if up else 0})
+            self.to_panel({"sc_connected": 1 if up else 0})
         if self.game_actions is not None:
             self.game_actions.on_link(up)
 
@@ -375,26 +318,23 @@ class App:
         """GET /dash/<name> the plugins answer (the scan block's lookup), here and on the home-network panel."""
         return getattr(self, "_dash_routes", {})
 
-    def _to_dash(self, values: dict, once: bool = False) -> None:
-        """For the panel only (bridge_recap, the gear lines …)."""
-        if self.dash is not None and values:
-            self.dash.publish(values, once=once)
+    def plugin(self, name: str):
+        """A plugin that is on (for another plugin: the home-network panel uses the panel's parts)."""
+        return next((p for p in self.plugins if p.name == name), None)
+
+    def emit(self, hook: str, *args) -> None:
+        """One plugin tells the others (Game.log: a notification, a respawn -> the death recap)."""
+        plugins.call(plugins.overrides(self.plugins, hook), hook, *args)
+
+    def to_panel(self, values: dict, once: bool = False) -> None:
+        """For the panel only (sc_connected at a link change, bridge_game_actions …)."""
+        if values and self._on_panel:
+            plugins.call(self._on_panel, "panel", values, once)
 
     def publish(self, values: dict, once: bool = False) -> None:
-        """A value for everyone: the panel and every plugin (Companion …); once: an event."""
-        if not values:
-            return
-        self._to_dash(values, once=once)
-        if getattr(self, "_on_values", None):
+        """A value for everyone: the plugins (the panel, Companion …); once: an event."""
+        if values and self._on_values:
             plugins.call(self._on_values, "values", values, once)
-
-    def dash_layout(self) -> dict:
-        """dashboard.yaml and screens.yaml, read again on every request (change it = reload the page)."""
-        layout = load_layout(config.resolve(self.cfg["dash"]["layout"]), self.runner.actions,
-                             self.game_actions.can if self.game_actions else None,
-                             config.resolve(self.cfg["dash"].get("screens") or "screens.yaml"))
-        layout["blocks_off"] = list(getattr(self, "blocks_off", []))     # blocks of plugins that are off
-        return layout
 
     def _log_changes(self, values: dict, now: float) -> None:
         if self._t_start is None:
@@ -430,87 +370,12 @@ class App:
                 out.update(extra)
         return out
 
-    def on_notification(self, when: float, title: str) -> None:
-        """A HUD notification from Game.log, to the plugins (the death recap)."""
-        plugins.call(self.plugins, "notification", when, title, self.clock())
-
-    def check_respawn(self) -> None:
-        """A new loadout in Game.log after going down: you respawned."""
-        t = self.loadout.spawn_t
-        if not t or t == self._spawn_seen:
-            return
-        self._spawn_seen = t
-        if time.time() - t > 120 and not self.demo:
-            return
-        with self.lock:
-            where = str(self.engine.last.get("sc_location") or "")
-        plugins.call(self.plugins, "respawned", self.clock(), where)
-
-    def check_gear(self) -> None:
-        """The gear from Game.log (bridge/loadout.py) to the panel; a helmet that went on or off counts at once."""
-        if self.demo:
-            from .demo import gear_lines
-
-            if not hasattr(self.source, "loop_time"):
-                return
-            now = self.source.loop_time()
-            for line in gear_lines(self._demo_t if self._demo_t is not None else -1.0, now):
-                self.loadout.feed(line)
-            self._demo_t = now
-        self.check_respawn()
-        v = self.loadout.values()
-        if v == self._gear_last:
-            return
-        self._gear_last = v
-        state = v["gear_helmet_state"]
-        if state != self._helmet_seen and state in ("on", "hand", "off"):
-            if self._helmet_seen is not None or state == "on":
-                log.info("Helmet: %s (Game.log)", {"on": "on your head", "hand": "in your hand", "off": "off"}[state])
-            with self.lock:
-                values = self.engine.helmet_from_log(state == "on")
-            self.publish(values)
-        self._helmet_seen = state
-        self._to_dash(v)
-
-    def check_game_log(self) -> None:
-        """Gear from Game.log, and while there is no telemetry: does Game.log say why? Logged once per change."""
-        if self.game_log is None:
-            return
-        st = self.game_log.poll()
-        self.check_gear()
-        if self.engine.link_up:
-            return
-        seen = (st["state"], st["closed"], st["spawned"], st["build"])
-        if seen == self._glog_seen:
-            return
-        self._glog_seen = seen
-        msg = gamefiles.explain(st, self.cfg["channel"])
-        if msg:
-            (log.warning if st["state"] == "off" else log.info)(msg)
-        self._to_dash({"bridge_telemetry": "closed" if st["closed"] else st["state"], "bridge_build": st["build"] or ""})
-
     # -------------------------------------------------- running
     def ticker(self) -> None:
         mem_next, mem_first = time.monotonic() + 60, None
-        glog_next = time.monotonic() + 3
         while not self.stop_event.wait(0.1):
-            if time.monotonic() >= glog_next:
-                glog_next = time.monotonic() + 2
-                try:
-                    if self.demo:
-                        self.check_gear()
-                    else:
-                        self.check_game_log()
-                except Exception:  # never let a log file stop the bridge
-                    log.debug("Game.log could not be read", exc_info=True)
-            if self._on_tick:                     # the panel windows with the game
+            if self._on_tick:                     # Game.log, the panel windows, the key binding backups
                 plugins.call(self._on_tick, "tick", time.monotonic())
-            if self.keybinds_watch is not None:   # a backup of the key bindings after every change
-                try:
-                    for made in self.keybinds_watch.tick(time.monotonic()):
-                        log.info("Key bindings changed: backup %s", made)
-                except Exception:  # never let a backup stop the bridge
-                    log.debug("Key binding backup failed", exc_info=True)
             if time.monotonic() >= mem_next:      # memory in the log: after 1 minute, then every 10 minutes
                 mem_next = time.monotonic() + 600
                 mb = memory_mb()
@@ -533,8 +398,6 @@ class App:
                 log.error("Cannot open port %s for the endpoints: %s", self.cfg["api"]["port"], err)
                 self.api = None
         threading.Thread(target=self.ticker, name="ticker", daemon=True).start()
-        if self.sticks:
-            self.sticks.start()
 
         if self.demo:
             from .demo import DemoSource
@@ -580,8 +443,6 @@ class App:
 
     def shutdown(self) -> None:
         self.stop_event.set()
-        if self.sticks:
-            self.sticks.stop()
         if self.source:
             self.source.stop()
         self.runner.release_all()
@@ -754,10 +615,6 @@ def check(cfg: dict) -> int:
             warn("bindings/razer_routes.yaml is missing: run python bindings.py --apply (with the game closed)")
     else:
         bad(f"{razer_path} is missing")
-    if shutil.which("wpctl"):
-        ok("wpctl found (volume endpoints)")
-    else:
-        warn("wpctl not found: /audio/... does not work")
 
     print(f"\n{'No errors.' if not problems else f'{problems} error(s).'}")
     return 1 if problems else 0

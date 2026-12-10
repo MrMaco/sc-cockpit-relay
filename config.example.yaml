@@ -22,14 +22,17 @@ telemetry:
                         # game's profile itself. Only for a bridge on another computer: paste it here (in the game:
                         # Options, Game Telemetry Passphrase, select it to copy). It is a secret: keep it out of git.
 
-# Optional parts of the bridge (docs/plugins.md): true = on, false = off. Restart the bridge after a
-# change; the setup window (Plugins) does both.
+# Optional parts of the bridge (docs/plugins.md): true = on, false = off. The core reads the telemetry
+# and presses keys; everything else is a plugin. Restart the bridge after a change; the setup window
+# (Plugins) does both. Some keep the switch they had: the panel dash.enabled, the panel on other screens
+# remote.enabled, the key binding backups keybinds.backup, the stick mode buttons sticks.follow.
 plugins:
+  audio: true           # volume up, down and mute for Companion's buttons (POST /audio/...)
   blackbox: true        # the black box (last minute of telemetry), the death recap, collisions
   companion: true       # Bitfocus Companion: the values to it, its strips and work mode back, the Razer pages
+  gamelog: true         # Game.log: your gear and helmet, respawns and notifications, why no telemetry comes
   panelwin: true        # the panel windows on this PC: shown with the game, /panel/toggle for Companion and the tray
   scan: true            # the panel's scan block (scan signatures from your game files)
-  # the panel on other screens in the home network keeps its own switch: remote.enabled below
 
 companion:
   host: 127.0.0.1

@@ -3,6 +3,7 @@ each other, and switched in the setup window."""
 import ast
 import logging
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -46,7 +47,8 @@ def test_on_and_off(cfg):
     assert [p.name for p in made] == ["companion"]
     # the defaults: everything on but the panel in the home network
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
-        "blackbox": True, "companion": True, "panelwin": True, "remote": False, "scan": True}
+        "audio": True, "blackbox": True, "companion": True, "dash": True, "gamelog": True, "keybinds": True,
+        "panelwin": True, "remote": False, "scan": True, "sticks": True}
 
 
 class Broken(Plugin):
@@ -204,22 +206,21 @@ def test_the_black_box_plugin_feeds_the_recap_and_the_panel(cfg):
     assert p.post("/other", r) is False
 
 
-def test_the_home_network_panel_needs_the_dashboard(cfg):
-    from bridge import dash
+def test_the_home_network_panel_needs_the_panel(cfg):
+    from pluginhost import make
 
-    p = plugins.known()["remote"](host(cfg))           # no hub: no server
-    assert p.server is None and p.status() == {"remote": {"listening": False, "port": None, "asking": []}}
-    cfg["remote"].update({"host": "127.0.0.1", "port": 0})
-    h = host(cfg)
-    h.hub, h.layout = dash.DashHub(), lambda: {"views": []}
-    p = plugins.known()["remote"](h)
-    p.start()
+    cfg["remote"].update({"enabled": True, "host": "127.0.0.1", "port": 0})
+    assert make(cfg, "remote")[0] == []                      # without the panel (plugin dash): not made
+    made, _ = make(cfg, "remote", "dash")
+    assert [p.name for p in made] == ["dash", "remote"]      # the one it needs first
+    remote = made[1]
+    remote.start()
     try:
-        st = p.status()["remote"]
+        st = remote.status()["remote"]
         assert st["listening"] and st["port"] and st["asking"] == []
     finally:
-        p.stop()
-        h.hub.close()
+        remote.stop()
+        made[0].stop()
 
 
 def test_the_panel_windows_follow_the_game_and_the_tray(cfg, monkeypatch):
@@ -251,3 +252,51 @@ def test_blocks_of_plugins_that_are_off_leave_the_panel(cfg, tmp_path):
     cfg = cfgmod.deep_merge(cfg, {"plugins": {"scan": False}})
     off = sorted({b for cls in known.values() if not plugins.on(cfg, cls) for b in cls.blocks})
     assert off == ["scan"]
+
+
+def test_game_log_tells_the_recap_and_the_panel(cfg):
+    """Game.log's gear goes to the panel, the helmet to everyone, a respawn to the other plugins."""
+    from pluginhost import make
+
+    emitted, panel, published = [], [], []
+    made, _ = make(cfg, "gamelog")
+    p = made[0]
+    p.host.emit = lambda hook, *args: emitted.append((hook, args))
+    p.host.to_panel = lambda values, once=False: panel.append(values)
+    p.host.publish = lambda values, once=False: published.append(values)
+    p.loadout.feed = lambda line: None
+    p.loadout.values = lambda: {"gear_helmet_state": "on", "gear_helmet": "Pembroke"}
+    p.loadout.spawn_t = time.time()
+    p.check_gear()
+    assert panel[-1]["gear_helmet"] == "Pembroke" and published                  # helmet from the log
+    assert emitted and emitted[0][0] == "respawned"
+    p.on_notification(1.0, "Incapacitated")
+    assert emitted[-1][0] == "notification" and emitted[-1][1][:2] == (1.0, "Incapacitated")
+
+
+def test_the_stick_buttons_set_the_work_mode(cfg):
+    from pluginhost import make
+
+    published = []
+    made, _ = make(cfg, "sticks", published=published)
+    p = made[0]
+    assert p.watch is None                                     # a replay: no sticks watched
+    p.host.engine.stick_toggle = lambda op: "mining" if op == "mining" else None
+    p.on_press("right", "button5", "mining")
+    p.on_press("right", "button6", None)
+    assert published == [({"sc_op_mode": "mining"}, True)]
+
+
+def test_the_core_runs_without_any_plugin(cfg):
+    """Every plugin off: the bridge still reads the telemetry and presses keys."""
+    from pluginhost import plugin_api
+    import http.client
+
+    a, made = plugin_api(cfg)
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", a.port, timeout=2)
+        conn.request("POST", "/key/gear")
+        assert conn.getresponse().status == 200 and made == []
+        conn.close()
+    finally:
+        a.stop()

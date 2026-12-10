@@ -509,7 +509,9 @@ $("#kBbox").addEventListener("click", () => post("/api/blackbox", {}));
 function renderPlugins() {
   const list = S.plugins || [];
   $("#plugins").hidden = !list.length;
-  $("#pluginList").replaceChildren(...list.map((p) => check(p.on ? "on" : "off", p.title, p.about,
+  $("#pluginList").replaceChildren(...list.map((p) => check(
+    p.on && p.needs.length ? "caution" : p.on ? "on" : "off", p.title,
+    p.on && p.needs.length ? `${p.about} It needs ${p.needs.join(" and ")}, which is off.` : p.about,
     key(p.on ? "Switch off" : "Switch on", () => post("/api/plugins", { id: p.id, on: !p.on }),
       { disabled: busy(), "aria-label": `${p.on ? "Switch off" : "Switch on"}: ${p.title}` }))));
 }

@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from bridge.api import BridgeAPI, audio_command
+from bridge.api import BridgeAPI
+from bridge.plugins.audio import audio_command
 from bridge.joystick import FakeJoystick, FaderRouter
 from bridge.keyboard import ActionRunner, FakeKeyboard, KeyError_, load_actions, parse_combo
 
@@ -107,10 +108,18 @@ def test_down_up_and_auto_release():
 # ---------------------------------------------------------------- endpoints
 @pytest.fixture
 def api(cfg):
+    """The core's endpoints, with the volume plugin (bridge/plugins/audio/) and its commands kept here."""
+    import threading
+
+    from bridge.plugins import Host
+    from bridge.plugins.audio import Audio
+
     cfg["api"]["port"] = 0
     runner, kb, joy = make_runner()
     calls = []
-    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, run_cmd=calls.append)
+    audio = Audio(Host(cfg=cfg, engine=None, lock=threading.RLock(), publish=None, set_input=None))
+    audio.run_cmd = calls.append
+    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, plugins=[audio])
     a.start()
     yield a, kb, calls
     a.stop()
@@ -150,6 +159,7 @@ def test_api_audio(api):
     assert request(a, "POST", "/audio/up")[0] == 200
     assert request(a, "POST", "/audio/mute")[0] == 200
     assert request(a, "POST", "/audio/hard")[0] == 404
+    assert request(a, "GET", "/audio/up")[0] == 405
     assert calls[0][:2] == ["wpctl", "set-volume"] and calls[1][-1] == "toggle"
 
 

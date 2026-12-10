@@ -314,13 +314,15 @@ def test_layout_reports_unknown_actions(tmp_path, cfg):
 # ---------------------------------------------------------------- via HTTP
 @pytest.fixture
 def api(cfg):
-    cfg["api"]["port"] = 0
+    """The core's endpoints with the panel (plugin dash)."""
+    from pluginhost import plugin_api
+
     runner, kb, joy = make_runner()
-    hub = dash.DashHub()
-    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, dash=hub,
-                  layout=lambda: {"views": [], "problems": []})
-    a.start()
-    yield a, kb, hub
+    a, made = plugin_api(cfg, "dash", runner=runner)
+    panel = made[0]
+    panel.layout = lambda: {"views": [], "problems": []}
+    yield a, kb, panel.hub
+    panel.stop()
     a.stop()
 
 
@@ -358,29 +360,9 @@ def test_only_own_page_may_press(api):
     assert request(a, "POST", "/key/gear", {"Origin": own, "Host": "evil.example"})[0] == 403
 
 
-def plugin_api(cfg, *names, off=()):
-    """The local endpoints with some plugins on (bridge/plugins/) and others known but off."""
-    import threading
-
-    from bridge import plugins
-    from bridge.main import build_engine
-
-    cfg["api"]["port"] = 0
-    runner, _, _ = make_runner()
-    known = plugins.known()
-    host = plugins.Host(cfg=cfg, engine=build_engine(cfg, None), lock=threading.RLock(), publish=lambda *a, **k: None,
-                        set_input=lambda n, v: v, dry_run=True, replay=True)
-    made = [known[n](host) for n in names]
-    prefixes = [x for cls in known.values() for x in plugins.prefixes_of(cls)]
-    a = BridgeAPI(runner, dict, cfg, dash=dash.DashHub(), layout=lambda: {"views": []}, plugins=made,
-                  plugin_names=prefixes, dash_routes=lambda: plugins.routes(made),
-                  dash_off={p for n in off for p in known[n].dash_paths})
-    a.start()
-    return a, made
-
-
 def test_panel_hide_and_show_route(cfg, monkeypatch):
     from bridge import panel
+    from pluginhost import plugin_api
     a, _ = plugin_api(cfg, "panelwin")
     started = []
     monkeypatch.setattr(panel, "spawn", started.append)        # in a scope of its own (test_panel.py)
@@ -421,12 +403,13 @@ def test_stream_over_http(api):
 
 
 def test_dash_off_gives_404(cfg):
-    cfg["api"]["port"] = 0
-    runner, _, _ = make_runner()
-    a = BridgeAPI(runner, dict, cfg)
-    a.start()
+    from pluginhost import plugin_api
+
+    a, _ = plugin_api(cfg)                                     # the panel is a plugin; here it is off
     try:
-        assert request(a, "GET", "/dash/")[0] == 404
+        status, _, body = request(a, "GET", "/dash/")
+        assert status == 404 and b"off" in body
+        assert request(a, "POST", "/key/gear")[0] == 200        # the core still presses keys
     finally:
         a.stop()
 
@@ -441,15 +424,20 @@ def test_scan_route(cfg, monkeypatch):
 
     asked = []
     monkeypatch.setattr(signatures, "reply", lambda sigs, q, last: (asked.append(q) or {"ready": True, "value": 17080}, {}))
-    a, _ = plugin_api(cfg, "scan")
+    from pluginhost import plugin_api
+
+    a, made = plugin_api(cfg, "dash", "scan")
     try:
         status, _, body = request(a, "GET", "/dash/scan?value=17080&loc=Stanton2b")
         assert status == 200 and b'"value": 17080' in body and asked == [{"value": ["17080"], "loc": ["Stanton2b"]}]
     finally:
         a.stop()
-    b, _ = plugin_api(cfg, off=("scan",))                       # the plugin is off
+        made[0].stop()
+    b, made = plugin_api(cfg, "dash", off=("scan",))           # the plugin is off
     try:
         status, _, body = request(b, "GET", "/dash/scan?value=1")
         assert status == 404 and b"off" in body
+        assert made[0].layout()["blocks_off"] == ["scan"]        # and its block is on no screen
     finally:
         b.stop()
+        made[0].stop()

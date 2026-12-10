@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from bridge import models
-from bridge.api import model_reply
+from bridge.plugins.dash.routes import model_reply
 
 
 def cube_tris(size=(4.0, 2.0, 1.0)):

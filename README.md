@@ -10,6 +10,10 @@ a virtual keyboard and a virtual joystick (uinput), or, from Star Citizen 5.0, s
 game's own `TriggerGameAction` call. The bridge also serves its own dashboard, made to sit on a
 second monitor without stealing focus from the game.
 
+The bridge's core reads the telemetry and presses keys; everything else (the dashboard, Companion,
+Game.log, the black box, the panel on other screens …) is a plugin you can switch off
+([docs/plugins.md](docs/plugins.md)).
+
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
 > Star Citizen® is a trademark of Cloud Imperium Rights LLC. The game's telemetry schema and
 > default key profile are not included in this repository: you extract them from your own
@@ -121,12 +125,13 @@ A window with four parts, so you do not need the terminal for the daily things:
 - **Star Citizen installation:** the Wine prefix and game folder from `config.yaml`, the installed
   channels with their version, and a search of your home folder and mounted drives for other
   installations (pick one to use it).
-- **Plugins:** the optional parts of the bridge, each with a key to switch it on or off (it writes
-  `plugins.<name>` in `config.yaml` and restarts the bridge): **Bitfocus Companion**, **Scan
-  signatures** (the panel's scan block), **Black box and recap**, **Panel on other screens** (its
-  switch is still `remote.enabled`, the same as the key under *Other screens*) and **Panel windows on
-  this PC** (shown with the game, `/panel/toggle`). A plugin that is off is left out completely; the
-  panel, the keys and the endpoints work as before. More in `docs/plugins.md`.
+- **Plugins:** everything but the core (the telemetry and pressing keys), each with a key to switch it
+  on or off (it writes its switch in `config.yaml` and restarts the bridge): the **Panel**, **Bitfocus
+  Companion**, **Scan signatures**, **The game's log**, **Black box and recap**, **Panel on other
+  screens**, **Panel windows on this PC**, **Key binding backups**, **Stick mode buttons** and
+  **Volume**. Some keep the switch they had (`dash.enabled`, `remote.enabled`, `keybinds.backup`,
+  `sticks.follow`). A plugin that is off is left out completely; one that needs another that is off
+  says so. More in `docs/plugins.md`.
 - **Software:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
   Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
   exact command to install what is missing. The window never installs anything itself.
@@ -1065,8 +1070,8 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, screens, loadout, models, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
-| `bridge/plugins/` | parts you switch on or off (`plugins:` in `config.yaml`, the setup window's *Plugins*; `docs/plugins.md`): `companion/` (client, module, variables, pages), `scan/` (the scan block's lookup), `blackbox/` (black box, recap, collisions), `remote/` (the panel in the home network: server, starters), `panelwin/` (the panel windows with the game, `/panel/toggle`) |
+| `bridge/` | the core (telemetry, schema, mapper, engine, hitdetect, quantum, ships, shippower, passphrase, joystick, keyboard, windows, gameactions, focus, api, main), libraries the plugins and tools share (dash, screens, models, scgeom, signatures, gamefiles, loadout, keybinds, stickwatch, datacore, i18n, weapons, system, config) and the tools (setup, tray, panel, displays, scdata, demo, simulate) |
+| `bridge/plugins/` | everything but the core, each on or off (`docs/plugins.md`): `dash/` (the panel's endpoints), `companion/` (client, module, variables, pages), `scan/`, `gamelog/`, `blackbox/` (black box, recap, collisions), `remote/` (server, starters), `panelwin/`, `keybinds/`, `sticks/`, `audio/` |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |

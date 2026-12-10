@@ -1138,10 +1138,12 @@ class Setup:
     # -------------------------------------------------- other screens (bridge/plugins/remote/)
     # -------------------------------------------------- plugins (bridge/plugins/, docs/plugins.md)
     def plugins(self, cfg: dict) -> list[dict]:
-        from .plugins import known, on
+        from .plugins import known, needs, on
 
-        return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls)}
-                for name, cls in known().items()]
+        classes = known()
+        return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls),
+                 "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
+                for name, cls in classes.items()]
 
     def set_plugin(self, name, on: bool) -> dict:
         from .plugins import known, switch_of

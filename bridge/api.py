@@ -1,104 +1,36 @@
-"""Local HTTP endpoints for Companion (Generic HTTP module), the panel and the plugins, only on 127.0.0.1.
+"""The core's local endpoints, only on 127.0.0.1: pressing keys, the state, and the plugins' own.
 
 POST /key/<action>            tap (or hold for the hold_ms from razer.yaml)
 POST /key/<action>?hold_ms=N  hold for a custom duration
 POST /key/<action>/down       press (release with /up; released automatically after max_hold_s)
 POST /key/<action>/up         release
-POST /audio/up | /audio/down | /audio/mute   volume via wpctl (Windows: the volume media keys)
 GET  /status                  state of the bridge (JSON)
 GET  /actions                 all actions from bindings/razer.yaml (JSON)
-GET  /dash/                   the own dashboard (dash/ folder, see bridge/dash.py)
-GET  /dash/stream             live values for the dashboard (Server-Sent Events)
-GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
-GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/plugins/remote/)
-GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
-GET  /<plugin>/...            a plugin's own (bridge/plugins/: /companion/variables, /companion/stream)
-POST /<plugin>/...            a plugin's own (/blackbox saves the black box, /panel/toggle|show|hide)
-GET  /dash/<path>             also a plugin's (/dash/scan: the scan block's lookup)
-POST /dash/screens           save a screen arranged in the panel (JSON, bridge/screens.py)
+GET  /<prefix>/...            a plugin's own (bridge/plugins/), for example:
+POST /<prefix>/...              /dash/... the panel, /companion/stream the Companion module,
+                                /audio/up the volume, /blackbox the black box, /panel/toggle the windows
+A plugin that is off answers 404 and says so.
 
-A web page in your browser must not send keys to the game: requests with an
-Origin header are refused, except from the own dashboard (same origin), and so is a
-foreign Host.
+A web page in your browser must not send keys to the game: requests with an Origin header are refused,
+except from the own panel (same origin, http://127.0.0.1:<port>/dash/), and so is a foreign Host.
 """
 from __future__ import annotations
 
 import json
 import logging
 import socket
-import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
-
-from . import config
-from . import dash as dashmod
 
 log = logging.getLogger("bridge.api")
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 
-def audio_command(kind: str, target: str, step: str, max_volume: float) -> list[str]:
-    if kind == "up":
-        return ["wpctl", "set-volume", "-l", str(max_volume), target, f"{step}+"]
-    if kind == "down":
-        return ["wpctl", "set-volume", target, f"{step}-"]
-    if kind == "mute":
-        return ["wpctl", "set-mute", target, "toggle"]
-    raise ValueError(kind)
-
-
-def model_reply(models, path: str) -> tuple[int, Any]:
-    """GET /dash/model?ship=<class>: the model of that vehicle as edges (own file, or the game's own with
-    source 'game'), or 404 (the panel draws a generic one)."""
-    ship = (parse_qs(urlparse(path).query).get("ship") or [""])[0]
-    if models is None or not ship:
-        return 404, {"error": "no own model"}
-    try:
-        model = models.get(ship)
-    except Exception as err:  # noqa: BLE001 - a bad file must not break the panel
-        log.warning("Model for %s could not be read: %s", ship, err)
-        return 404, {"error": f"model could not be read: {err}"}
-    if model is None:
-        return 404, {"error": "no own model"}
-    reply = {"file": model["file"], "edges": model["edges"]}
-    reply.update({k: model[k] for k in ("source", "name", "parts", "nozzles") if model.get(k)})
-    return 200, reply
-
-
-def screens_reply(store, raw: bytes, length: int, ctype: str, who: str) -> tuple[int, dict]:
-    """POST /dash/screens (here and on the panel for the home network): one change to screens.yaml."""
-    from .screens import ScreenError
-
-    if length > 16384:
-        return 413, {"error": "request too large"}
-    if not ctype.startswith("application/json"):
-        return 415, {"error": "send JSON"}
-    try:
-        body = json.loads(raw or b"{}")
-    except ValueError:
-        return 400, {"error": "invalid JSON"}
-    try:
-        return 200, store.change(body, who)
-    except ScreenError as err:
-        reply = {"error": str(err), "version": store.version()}
-        if err.problems:
-            reply["problems"] = err.problems
-        return err.code, reply
-    except OSError as err:
-        log.error("Screens: cannot write %s: %s", store.path, err)
-        return 500, {"error": f"cannot write {store.path.name}: {err}"}
-
-
 class BridgeAPI:
-    def __init__(self, runner, status: Callable[[], dict], cfg: dict,
-                 run_cmd: Callable[[list[str]], Any] | None = None,
-                 dash: "dashmod.DashHub | None" = None, layout: Callable[[], dict] | None = None,
-                 dash_dir=None, models=None, screens=None, plugins=(), plugin_names=(), dash_routes=dict,
-                 dash_off=()):
+    def __init__(self, runner, status: Callable[[], dict], cfg: dict, plugins=(), plugin_names=()):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -106,24 +38,13 @@ class BridgeAPI:
         self.port = int(cfg["api"]["port"])
         self.runner = runner
         self.status = status
-        self.audio = cfg["audio"]
-        self.run_cmd = run_cmd or (lambda cmd: subprocess.run(cmd, check=False, timeout=2,
-                                                              capture_output=True))
         self.server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
-        self.dash = dash
-        self.layout = layout
-        self.dash_dir = dash_dir or dashmod.DASH_DIR
-        self.dash_hz = float((cfg.get("dash") or {}).get("max_hz", 10))
-        self.models = models
-        # the plugins that are on (bridge/plugins/): GET /<name>/... is theirs; the names of all of them
+        # the plugins that are on (bridge/plugins/): GET and POST /<prefix>/... are theirs
         from .plugins import prefixes_of
 
         self.plugins = {prefix: p for p in plugins for prefix in prefixes_of(p)}
         self.plugin_names = set(plugin_names) | set(self.plugins)      # every plugin's prefix, also when off
-        self.dash_routes = dash_routes      # GET /dash/<path> of the plugins (scan): path -> fn(query)
-        self.dash_off = set(dash_off)       # ... and of the plugins that are off
-        self.screens = screens              # POST /dash/screens: screens arranged in the panel (bridge/screens.py)
 
     def own_origin(self, origin: str) -> bool:
         """Does this request come from the own dashboard (http://127.0.0.1:<port>)?"""
@@ -174,9 +95,6 @@ class BridgeAPI:
                 if not self._allowed():
                     return
                 raw = urlparse(self.path).path
-                if raw == "/dash" or raw.startswith("/dash/"):
-                    self._dash(raw)
-                    return
                 first = raw.strip("/").split("/", 1)[0]
                 if first in api.plugin_names:
                     self._plugin(first, raw.rstrip("/"))
@@ -189,7 +107,7 @@ class BridgeAPI:
                                           "hold_ms": a.hold_ms, "sc_action": a.sc_action,
                                           **({"choose": {"by": a.choose_var, "map": a.choose}} if a.choose else {})}
                                       for n, a in api.runner.actions.items()})
-                elif path.startswith("/key/") or path.startswith("/audio/"):
+                elif path.startswith("/key/"):
                     self._reply(405, "use POST")
                 else:
                     self._reply(404, "unknown path")
@@ -205,69 +123,13 @@ class BridgeAPI:
                 url = urlparse(self.path)
                 parts = [p for p in url.path.split("/") if p]
                 query = parse_qs(url.query)
-                if parts == ["dash", "screens"]:
-                    self._screens(raw, length)
-                elif len(parts) >= 2 and parts[0] == "key":
+                if len(parts) >= 2 and parts[0] == "key":
                     self._key(parts[1], parts[2] if len(parts) > 2 else "tap", query)
-                elif len(parts) == 2 and parts[0] == "audio":
-                    self._audio(parts[1])
-                elif parts and parts[0] in api.plugin_names:         # /blackbox, /panel/... (bridge/plugins/)
+                elif parts and parts[0] in api.plugin_names:         # /dash/screens, /audio/up, /blackbox …
                     self.body = raw
                     self._plugin(parts[0], "/" + "/".join(parts), "post")
                 else:
                     self._reply(404, "unknown path")
-
-            def _screens(self, raw: bytes, length: int) -> None:
-                if api.screens is None:
-                    self._reply(404, {"error": "the dashboard is off (dash.enabled in config.yaml)"})
-                    return
-                code, reply = screens_reply(api.screens, raw, length, self.headers.get("Content-Type", ""),
-                                            "this PC")
-                self._reply(code, reply)
-
-            def _dash(self, raw: str) -> None:
-                if api.dash is None:
-                    self._reply(404, "the dashboard is off (dash.enabled in config.yaml)")
-                    return
-                if raw == "/dash":
-                    self.send_response(301)
-                    self.send_header("Location", "/dash/")
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                name = raw[len("/dash/"):]
-                if name == "stream":
-                    self._stream()
-                elif name == "layout":
-                    self._reply(200, api.layout() if api.layout else {"views": []})
-                elif name == "whoami":
-                    self._reply(200, {"name": "this PC", "kind": "local", "buttons": True})
-                elif name == "state":                    # for a page without EventSource (dash/lite.js)
-                    self._reply(200, dashmod.state_reply(api.dash, urlparse(self.path).query))
-                elif name == "model":
-                    code, body = model_reply(api.models, self.path)
-                    self._reply(code, body)
-                elif name in api.dash_routes():          # a plugin's (the scan block's lookup)
-                    code, body = api.dash_routes()[name](urlparse(self.path).query)
-                    self._reply(code, body)
-                elif name in api.dash_off:
-                    self._reply(404, {"error": f"the plugin for /dash/{name} is off (plugins: in config.yaml)"})
-                else:
-                    found = dashmod.static_file(name, api.dash_dir)
-                    if found is None:
-                        self._reply(404, "unknown file")
-                        return
-                    body, ctype = found
-                    self.send_response(200)
-                    self.send_header("Content-Type", ctype)
-                    self.send_header("Content-Length", str(len(body)))
-                    self.send_header("Cache-Control", "no-cache")
-                    # not in a frame of another site (clickjacking), and nothing loaded from outside
-                    self.send_header("X-Frame-Options", "DENY")
-                    self.send_header("Content-Security-Policy",
-                                     "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-                    self.end_headers()
-                    self.wfile.write(body)
 
             def _plugin(self, name: str, path: str, method: str = "get") -> None:
                 """GET or POST /<name>/...: the plugin's own; a plugin that is off says so."""
@@ -286,21 +148,6 @@ class BridgeAPI:
                         self._reply(500, f"the plugin {plugin.name} failed; see the bridge's log")
                     except OSError:
                         pass
-
-            def _stream(self) -> None:
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-
-                def write(data: bytes) -> None:
-                    self.wfile.write(data)
-                    self.wfile.flush()
-
-                try:
-                    dashmod.stream(api.dash, write, api.dash_hz, build=dashmod.build_id(api.dash_dir))
-                except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
-                    pass  # viewer gone
 
             def _key(self, name: str, mode: str, query: dict) -> None:
                 if mode not in ("tap", "down", "up"):
@@ -322,28 +169,6 @@ class BridgeAPI:
                          "the panel" if source == "panel" else "Companion")
                 self._reply(200, "ok")
 
-            def _audio(self, kind: str) -> None:
-                if sys.platform == "win32":                    # pragma: no cover - Windows: media keys
-                    from .windows import volume
-
-                    if not volume(kind):
-                        self._reply(404, "use /audio/up, /audio/down or /audio/mute")
-                        return
-                    self._reply(200, "ok")
-                    return
-                try:
-                    cmd = audio_command(kind, api.audio["target"], api.audio["step"], api.audio["max_volume"])
-                except ValueError:
-                    self._reply(404, "use /audio/up, /audio/down or /audio/mute")
-                    return
-                try:
-                    api.run_cmd(cmd)
-                except (OSError, subprocess.SubprocessError) as err:
-                    log.warning("wpctl failed: %s", err)
-                    self._reply(500, f"wpctl failed: {err}")
-                    return
-                self._reply(200, "ok")
-
         self.server = ThreadingHTTPServer((self.host, self.port), Handler)
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
@@ -358,14 +183,10 @@ class BridgeAPI:
                 threading.Thread(target=self.server6.serve_forever, name="api6", daemon=True).start()
             except OSError:
                 self.server6 = None
-        log.info("Endpoints for Companion on http://127.0.0.1:%d and http://localhost:%d (/key/<action>, /audio/…)",
+        log.info("Endpoints on http://127.0.0.1:%d and http://localhost:%d (/key/<action>, /status, the plugins')",
                  self.port, self.port)
-        if self.dash is not None:
-            log.info("Dashboard on http://127.0.0.1:%d/dash/", self.port)
 
     def stop(self) -> None:
-        if self.dash is not None:
-            self.dash.close()
         for srv in (self.server, getattr(self, "server6", None)):
             if srv:
                 srv.shutdown()
