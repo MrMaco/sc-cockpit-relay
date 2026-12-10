@@ -550,5 +550,11 @@
   "edit.restored": "Scherm teruggezet",
   "edit.conflict": "De schermen zijn intussen op een ander apparaat veranderd. Sla nog een keer op om de jouwe te houden.",
   "edit.empty": "Zet eerst minstens één blok op het scherm.",
-  "edit.failed": "Niet opgeslagen: {error}"
+  "edit.failed": "Niet opgeslagen: {error}",
+  "edit.keyboard": "Toetsenbord op het scherm",
+  "edit.kbd_space": "Spatie",
+  "edit.kbd_clear": "Wissen",
+  "edit.kbd_done": "Klaar",
+  "edit.kbd_shift": "Hoofdletter",
+  "edit.kbd_back": "Laatste letter weg"
 }

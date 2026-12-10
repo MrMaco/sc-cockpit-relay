@@ -550,5 +550,11 @@
   "edit.restored": "Ansicht zurückgeholt",
   "edit.conflict": "Die Ansichten wurden inzwischen auf einem anderen Gerät geändert. Speichere noch einmal, um deine zu behalten.",
   "edit.empty": "Setze zuerst mindestens einen Block in die Ansicht.",
-  "edit.failed": "Nicht gespeichert: {error}"
+  "edit.failed": "Nicht gespeichert: {error}",
+  "edit.keyboard": "Tastatur auf dem Bildschirm",
+  "edit.kbd_space": "Leertaste",
+  "edit.kbd_clear": "Leeren",
+  "edit.kbd_done": "Fertig",
+  "edit.kbd_shift": "Großbuchstabe",
+  "edit.kbd_back": "Letzten Buchstaben löschen"
 }

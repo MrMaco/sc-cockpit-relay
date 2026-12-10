@@ -550,5 +550,11 @@
   "edit.restored": "Écran rétabli",
   "edit.conflict": "Les écrans ont changé entre-temps sur un autre appareil. Enregistre à nouveau pour garder le tien.",
   "edit.empty": "Place d'abord au moins un bloc à l'écran.",
-  "edit.failed": "Non enregistré : {error}"
+  "edit.failed": "Non enregistré : {error}",
+  "edit.keyboard": "Clavier à l'écran",
+  "edit.kbd_space": "Espace",
+  "edit.kbd_clear": "Effacer",
+  "edit.kbd_done": "Terminé",
+  "edit.kbd_shift": "Majuscule",
+  "edit.kbd_back": "Effacer la dernière lettre"
 }

@@ -5,6 +5,9 @@
 // screen can be made, one deleted, a changed one set back to dashboard.yaml and a removed one brought back.
 // Saving goes to the bridge (POST screens), which writes screens.yaml for every device (bridge/screens.py);
 // every panel then loads the layout again. Only where buttons may be pressed, not on a TV.
+// The panel window on the PC never takes the keyboard focus (Star Citizen keeps it, bridge/panel.py), so
+// typed keys never reach it: the name has a keyboard of its own on the screen, which opens by itself
+// where the page cannot get keys and with its key next to the name everywhere.
 "use strict";
 
 const PanelEdit = (() => {
@@ -43,7 +46,7 @@ const PanelEdit = (() => {
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("data-i18n-attr", "aria-label:edit.bar");
   bar.innerHTML = `
-    <label class="edit-name"><span data-i18n="edit.name">Name</span><input id="editName" maxlength="40" autocomplete="off" spellcheck="false"></label>
+    <span class="edit-name"><label for="editName" data-i18n="edit.name">Name</label><input id="editName" maxlength="40" autocomplete="off" spellcheck="false"><button type="button" class="edit-kbd" id="editKbd" aria-pressed="false" aria-controls="editOsk" data-i18n-attr="aria-label:edit.keyboard;title:edit.keyboard"><svg viewBox="0 0 20 14" aria-hidden="true"><rect x="1" y="1" width="18" height="12" rx="2"/><path d="M4.5 4.5h1M8 4.5h1M11.5 4.5h1M15 4.5h1M4.5 7.5h1M8 7.5h1M11.5 7.5h1M15 7.5h1M6 10.5h8"/></svg></button></span>
     <p class="edit-where" id="editWhere"></p>
     <button type="button" id="editAddCol" data-i18n="edit.add_column">Add column</button>
     <span class="edit-gap"></span>
@@ -57,7 +60,8 @@ const PanelEdit = (() => {
       <button type="button" id="editCancel" data-i18n="edit.cancel">Cancel</button>
       <button type="button" class="edit-save" id="editSave" data-i18n="edit.save">Save</button>
     </span>
-    <p class="edit-hint" data-i18n="edit.hint">Drag a block by its handle, or move it with the arrow keys on the handle.</p>`;
+    <p class="edit-hint" data-i18n="edit.hint">Drag a block by its handle, or move it with the arrow keys on the handle.</p>
+    <div class="edit-osk" id="editOsk" hidden role="group" data-i18n-attr="aria-label:edit.keyboard"></div>`;
   const strip = $(".strip");
   if (strip) strip.append(bar);
   I18N.apply(open);
@@ -571,13 +575,118 @@ const PanelEdit = (() => {
     else sure(btn, "edit.discard", fn);
   }
 
-  $("#editName").addEventListener("input", (e) => {
-    const name = e.target.value.trim();
+  function nameChanged() {
+    const name = $("#editName").value.trim();
     if (name) {
       draft.title = name;
       draft.shown = name;
     }
     touched();
+  }
+
+  $("#editName").addEventListener("input", () => {
+    setFresh(false);
+    nameChanged();
+  });
+
+  // ------------------------------------------------------------------ the keyboard on the screen
+  // Letters are added at the end; right after it opens the whole name counts as chosen (the first
+  // letter replaces it, ⌫ empties it), as a selected field does. A name starts with a capital.
+  const ROWS = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
+  const ACCENTS = "éèêëáàâäóôöúùûüíîïçñßæø";
+  let fresh = false;
+  let shift = false;
+  let accents = false;
+
+  function setFresh(on) {
+    fresh = on;
+    $("#editName").classList.toggle("fresh", on);
+  }
+
+  function key(label, fn, cls) {
+    const b = el("button", cls ? `osk-key ${cls}` : "osk-key", label);
+    b.addEventListener("click", fn);
+    return b;
+  }
+
+  function drawKeys() {
+    const osk = $("#editOsk");
+    const name = $("#editName");
+    const upper = shift || fresh || !name.value;     // a name starts with a capital
+    const typeKey = (ch) => key(upper ? ch.toUpperCase() : ch, () => {
+      const was = fresh ? "" : name.value;
+      if (was.length >= 40) return;
+      name.value = was + (upper ? ch.toUpperCase() : ch);
+      shift = false;
+      setFresh(false);
+      nameChanged();
+      drawKeys();
+    });
+    const rows = (accents ? [ACCENTS.slice(0, 12), ACCENTS.slice(12)] : ROWS).map((r) => {
+      const row = el("div", "osk-row");
+      row.append(...[...r].map(typeKey));
+      return row;
+    });
+    const last = rows[rows.length - 1];
+    const sh = key("", () => { shift = !shift; drawKeys(); }, "osk-wide");
+    sh.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 3 10.5h4V17h6v-6.5h4z"/></svg>';
+    sh.setAttribute("aria-pressed", String(upper));
+    sh.setAttribute("aria-label", t("edit.kbd_shift"));
+    const back = key("⌫", () => {
+      name.value = fresh ? "" : name.value.slice(0, -1);
+      setFresh(false);
+      nameChanged();
+      drawKeys();
+    }, "osk-wide");
+    back.innerHTML = '<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M8 3h13v14H8l-6-7zM11.5 7l6 6M17.5 7l-6 6"/></svg>';
+    back.setAttribute("aria-label", t("edit.kbd_back"));
+    last.prepend(sh);
+    last.append(back);
+    const bottom = el("div", "osk-row");
+    const acc = key(accents ? "abc" : "àé", () => { accents = !accents; drawKeys(); }, "osk-wide");
+    acc.setAttribute("aria-pressed", String(accents));
+    bottom.append(acc,
+      key(t("edit.kbd_space"), () => {
+        if (!fresh && name.value && !name.value.endsWith(" ") && name.value.length < 40) {
+          name.value += " ";
+          nameChanged();
+        }
+      }, "osk-space"),
+      key("-", () => {
+        if (fresh || name.value.length >= 40) return;
+        name.value += "-";
+        nameChanged();
+      }),
+      key(t("edit.kbd_clear"), () => {
+        name.value = "";
+        setFresh(false);
+        drawKeys();
+      }, "osk-wide"),
+      key(t("edit.kbd_done"), () => keyboard(false), "osk-wide osk-done"));
+    osk.replaceChildren(...rows, bottom);
+  }
+
+  function keyboard(on) {
+    const osk = $("#editOsk");
+    if (on === !osk.hidden) return;                 // already so
+    osk.hidden = !on;
+    $("#editKbd").setAttribute("aria-pressed", String(on));
+    shift = false;
+    accents = false;
+    if (on) {
+      setFresh(!!$("#editName").value);
+      drawKeys();
+    } else {
+      setFresh(false);
+      if (!$("#editName").value.trim() && draft) $("#editName").value = draft.shown;   // empty: the name stays
+    }
+  }
+
+  // a page that does not get keys (the panel window on the PC) opens the keyboard when the name is tapped
+  const cannotType = () => !document.hasFocus();
+  $("#editKbd").addEventListener("click", () => keyboard($("#editOsk").hidden));
+  $("#editName").addEventListener("pointerup", () => {
+    setTimeout(() => { if (draft && cannotType()) keyboard(true); }, 120);
   });
   $("#editAddCol").addEventListener("click", () => {
     const lay = draft.views[S.view === "vehicle" ? "vehicle" : "foot"];
@@ -593,8 +702,12 @@ const PanelEdit = (() => {
     draw();
     const name = $("#editName");
     name.value = draft.shown;
-    name.focus();
-    name.select();
+    if (cannotType()) {
+      keyboard(true);
+    } else {
+      name.focus();
+      name.select();
+    }
   }));
   $("#editRestore").addEventListener("change", (e) => {
     const id = e.target.value;
@@ -645,6 +758,7 @@ const PanelEdit = (() => {
 
   function stop() {
     closePick();
+    keyboard(false);
     draft = null;
     changed = false;
     bar.hidden = true;
@@ -672,6 +786,7 @@ const PanelEdit = (() => {
     relabel() {
       I18N.apply(open);
       I18N.apply(bar);
+      if (!$("#editOsk").hidden) drawKeys();
       if (draft) draw();
     },
     get editing() { return !!draft; },

@@ -550,5 +550,11 @@
   "edit.restored": "Screen back",
   "edit.conflict": "The screens were changed on another device meanwhile. Save again to keep yours.",
   "edit.empty": "Put at least one block on the screen first.",
-  "edit.failed": "Not saved: {error}"
+  "edit.failed": "Not saved: {error}",
+  "edit.keyboard": "Keyboard on the screen",
+  "edit.kbd_space": "Space",
+  "edit.kbd_clear": "Clear",
+  "edit.kbd_done": "Done",
+  "edit.kbd_shift": "Capital letter",
+  "edit.kbd_back": "Remove the last letter"
 }

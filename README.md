@@ -557,7 +557,9 @@ view-only screen). An amber bar then shows what you can do:
   you see is what is saved;
 - a block with options shows them under its name (the power pips: lying or upright);
 - **Name**, **New screen**, **Delete screen**, **Back to default** (for a screen of `dashboard.yaml`
-  you changed) and **Bring back a screen…** (one you deleted).
+  you changed) and **Bring back a screen…** (one you deleted). The panel window on the PC never gets
+  typed keys (the game keeps the focus), so tapping the name there opens a keyboard on the screen;
+  the key next to the name opens it on any device.
 
 Nothing is pressed while you arrange. **Save** sends the screen to the bridge, which writes it to
 `screens.yaml` next to `dashboard.yaml` (not in git; the previous file goes to `backups/screens/`

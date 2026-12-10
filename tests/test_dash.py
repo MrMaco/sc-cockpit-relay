@@ -123,7 +123,10 @@ def test_arranging_is_wired_in():
         assert dash.static_file(name) is not None
     js = (ROOT / "dash" / "dash.js").read_text()
     assert "if (editing) return;" in js[js.index("async function sendAction"):]
-    assert 'fetch("screens"' in (ROOT / "dash" / "edit.js").read_text()
+    edit = (ROOT / "dash" / "edit.js").read_text()
+    assert 'fetch("screens"' in edit
+    # the panel window on the PC never gets typed keys: the name has a keyboard on the screen
+    assert 'id="editOsk"' in edit and "document.hasFocus()" in edit
 
 
 def test_the_page_holds_only_empty_blocks():
