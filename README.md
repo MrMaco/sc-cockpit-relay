@@ -977,7 +977,7 @@ have the same `js` numbers.
 | `collect_info.sh` | collect system info into `system-info.md` |
 | `diagnose.sh` | collect the running state into `diagnose.txt` |
 | `install.sh`, `install.ps1` | install or update on Linux and on Windows (uv, `.venv`, start at login) |
-| `windows/` | the Windows setup program: `get.ps1` (download the newest version, run `install.ps1`) and `setup.nsi` (makes `SC-Cockpit-Relay-Setup.exe` of it; GitHub Actions builds and tests it) |
+| `windows/` | the Windows setup program: `get.ps1` (download the newest version, run `install.ps1`), `uninstall.ps1` (what *Settings*, *Apps* runs) and `setup.nsi` (makes `SC-Cockpit-Relay-Setup.exe` of them; GitHub Actions builds and tests it) |
 | `systemd/` | the Linux user service template and its `install.sh` |
 | `TESTING-WINDOWS.md` | the checklist for the first test on a real Windows PC |
 | `.github/workflows/tests.yml` | the tests on Linux and Windows for every push (GitHub Actions) |

@@ -31,9 +31,10 @@ function Say($text) { Write-Host ""; Write-Host "== $text" }
 # PowerShell turns those lines into errors, which with "Stop" end the script. $LASTEXITCODE says if it worked.
 
 function Stop-Ours($pattern) {
-    Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
-        Where-Object { $_.CommandLine -match $pattern } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # and wait until they are gone: the port and the files are free again (a new bridge, or the uninstaller)
+    $ours = @(Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match $pattern })
+    $ours | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($ours) { Wait-Process -Id ($ours.ProcessId) -Timeout 10 -ErrorAction SilentlyContinue }
 }
 
 function Make-Link($path, $arguments, $description) {
@@ -48,7 +49,7 @@ function Make-Link($path, $arguments, $description) {
 
 if ($Off) {
     Remove-Item $bridgeLink, $trayLink -ErrorAction SilentlyContinue
-    Stop-Ours '-m bridge(\.tray)?\s*$'
+    Stop-Ours '-m bridge(\.\w+)?(\s|$)'              # the setup window and the panel too
     Say "Off: the bridge and the tray icon no longer start at login. The Start menu entries stay."
     exit 0
 }

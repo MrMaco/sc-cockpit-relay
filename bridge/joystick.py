@@ -100,6 +100,10 @@ def create(cfg: dict, enabled: bool = True):
         log.warning("python-evdev is missing (pip install evdev): no virtual joystick")
     except OSError as err:
         log.warning("Cannot open /dev/uinput (%s): no virtual joystick", err)
+    except Exception as err:                             # evdev's UInputError: no /dev/uinput at all (module not loaded)
+        if type(err).__name__ != "UInputError":
+            raise
+        log.warning("No /dev/uinput (%s): no virtual joystick", err)
     return FakeJoystick()
 
 

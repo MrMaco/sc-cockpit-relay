@@ -3,7 +3,8 @@
 ; It carries no program files itself: it runs get.ps1, which downloads the newest version from GitHub into
 ; the folder and runs install.ps1 there (uv, Python, packages, Start menu, start at login, setup window).
 ; So the same setup program always installs the newest version, and running it again is the update.
-; Per user, no administrator. Uninstall: Windows Settings, Apps (your config.yaml, backups and models stay).
+; Per user, no administrator. Uninstall: Windows Settings, Apps, which runs windows/uninstall.ps1 (your config.yaml,
+; backups and models stay).
 ;
 ; Build (Linux or Windows, NSIS 3): makensis windows/setup.nsi  -> windows/SC-Cockpit-Relay-Setup.exe
 ; GitHub Actions builds, tests and publishes it: .github/workflows/windows-setup.yml
@@ -98,16 +99,17 @@ Often it is the internet connection or a virus scanner; running this again conti
 SectionEnd
 
 Section "Uninstall"
-  DetailPrint "Stopping the bridge and the icon, and their start at login"
   !insertmacro FindPowerShell
-  ${If} ${FileExists} "$INSTDIR\install.ps1"
-    nsExec::ExecToLog '"$PS" -NoProfile -InputFormat None -ExecutionPolicy Bypass -File "$INSTDIR\install.ps1" -Off'
+  ${If} ${FileExists} "$INSTDIR\windows\uninstall.ps1"
+    DetailPrint "Stopping SC Cockpit Relay and removing it; your config.yaml, backups and models stay in $INSTDIR"
+    nsExec::ExecToLog '"$PS" -NoProfile -InputFormat None -ExecutionPolicy Bypass -File "$INSTDIR\windows\uninstall.ps1" -Dir "$INSTDIR"'
     Pop $0
+    ${If} $0 != "0"
+      SetErrorLevel 3
+    ${EndIf}
   ${EndIf}
   RMDir /r "$SMPROGRAMS\${NAME}"
-  DetailPrint "Removing the program; your config.yaml, backups and models stay in $INSTDIR"
-  nsExec::ExecToLog `"$PS" -NoProfile -InputFormat None -Command "Get-ChildItem -LiteralPath '$INSTDIR' -Force | Where-Object { $$_.Name -notin @('config.yaml', 'backups', 'models') } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"`
-  Pop $0
+  Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTKEY}"
 SectionEnd
