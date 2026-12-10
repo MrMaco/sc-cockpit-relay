@@ -184,14 +184,44 @@
   --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif; font-size: 17px;
 }
 
-/* ---------------------------------------------------------------- Vanduul: jagged and hostile, violet */
+/* ---------------------------------------------------------------- Vanduul: hostile and jagged, blood red on black */
 [data-theme="vanduul"] {
-  --room: #1a1224; --panel: #3b2950; --well: #241932; --engrave: #f2e9fc; --faint: #af9ac8;
-  --line: #6b4b91; --seam: #52396f; --ink: #b982fb; --lamp-off: #726384; --steel: #b982fb;
-  --on: #c9ff91; --caution: #ffbb00; --warning: #ff534d;
-  --sans: "Saira Semi Condensed", "B612", sans-serif; --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
-  --cut: polygon(0 0, 30% 0, 33% 9px, 36% 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
-  --cut-s: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px));
-  --tab: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 10px 100%);
+  --room: #0b0303; --panel: #1f0707; --well: #120404; --engrave: #ffeedc; --faint: #c98a80;
+  --line: #7a1010; --seam: #4a0b0b; --ink: #ff1f1f; --lamp-off: #6e4a45; --steel: #e01010;
+  --on: #c9ff91; --caution: #ffc14d; --warning: #ff7a3d;   /* warning a shade more orange than the blood red */
+  --sans: "Saira Semi Condensed", "B612", sans-serif;
+  --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
+  /* teeth and blades: every plate, key and tab cut sharp */
+  --cut: polygon(0 0, 18% 0, 21% 12px, 24% 0, 30% 0, 33% 8px, 36% 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%);
+  --cut-s: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  --tab: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 12px 100%, 0 calc(100% - 8px));
 }
-[data-theme="vanduul"] .blk-head { font-weight: 700; letter-spacing: .14em; }
+[data-theme="vanduul"] .blk-head { font-weight: 700; letter-spacing: .16em; }
+[data-theme="vanduul"] .strip { border-bottom: 2px solid var(--ink); box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 18%, transparent); }
+[data-theme="vanduul"] .blk > :not(.blk-head) { border-top-width: 3px; box-shadow: inset 0 18px 30px -24px color-mix(in srgb, var(--ink) 55%, transparent); }
+[data-theme="vanduul"] .sw[data-on="1"] { box-shadow: inset 0 3px 0 var(--on), inset 0 0 22px color-mix(in srgb, var(--ink) 28%, transparent); }
+[data-theme="vanduul"] .lamp[data-s="on"] { box-shadow: inset 0 -3px 0 var(--on), inset 0 0 16px color-mix(in srgb, var(--ink) 22%, transparent); }
+
+/* ---------------------------------------------------------------- Gatac and Esperia: gem-cut keys
+   Gatac's own MFD buttons are cut like a gem (flat top, widest at 40 %, a narrower flat bottom);
+   Esperia's keys are long diamonds. The key is clipped to the shape and drawn twice: its background is
+   the outline, a copy 1.5 px smaller on top of it is the key itself. The lamp dot is a small diamond. */
+[data-theme="gatac"] { --key-shape: polygon(16% 0, 84% 0, 100% 40%, 75% 100%, 25% 100%, 0 40%); }
+[data-theme="esperia"] { --key-shape: polygon(16% 0, 84% 0, 100% 50%, 84% 100%, 16% 100%, 0 50%); }
+[data-theme="gatac"] :is(.sw, .views button), [data-theme="esperia"] :is(.sw, .views button) {
+  position: relative; isolation: isolate; border-radius: 0; clip-path: var(--key-shape);
+  background: var(--seam); box-shadow: none;
+}
+[data-theme="gatac"] :is(.sw, .views button)::before, [data-theme="esperia"] :is(.sw, .views button)::before {
+  content: ""; position: absolute; inset: 1.5px; z-index: -1; clip-path: var(--key-shape); background: var(--key);
+}
+[data-theme="gatac"] .sw, [data-theme="esperia"] .sw { padding: 10px 16%; }
+[data-theme="gatac"] .views button, [data-theme="esperia"] .views button { padding-inline: 18px; }
+[data-theme="gatac"] :is(.sw[data-on="1"], .views button[aria-current="true"]), [data-theme="esperia"] :is(.sw[data-on="1"], .views button[aria-current="true"]) { background: var(--ink); box-shadow: none; }
+[data-theme="gatac"] .sw[data-on="1"]::before, [data-theme="esperia"] .sw[data-on="1"]::before { background: var(--key-on); }
+[data-theme="gatac"] .views button[aria-current="true"]::before, [data-theme="esperia"] .views button[aria-current="true"]::before { background: var(--ink); }
+[data-theme="gatac"] .sw[data-armed], [data-theme="esperia"] .sw[data-armed] { background: var(--caution); }
+[data-theme="gatac"] :is(.sw.danger, .sw.failed), [data-theme="esperia"] :is(.sw.danger, .sw.failed) { background: var(--warning); box-shadow: none; }
+[data-theme="gatac"] .sw.flash::before, [data-theme="esperia"] .sw.flash::before { background: var(--flash); }
+[data-theme="gatac"] .sw .cap, [data-theme="esperia"] .sw .cap,
+[data-theme="gatac"] .sw:active .cap, [data-theme="esperia"] .sw:active .cap { border-radius: 1px; transform: rotate(45deg); }
