@@ -39,6 +39,7 @@
 }
 [data-look="glass"] .views button[aria-current="true"] { box-shadow: none; border-bottom-color: var(--ink); color: var(--engrave); }
 [data-look="glass"] .screenpick select { background: var(--room); border: 1px solid var(--edge); border-radius: 0; }
+[data-look="glass"] .editopen { background: var(--room); border: 1px solid var(--edge); border-radius: 0; }      /* dash/edit.js */
 
 /* columns with corner marks, block titles as display page names */
 [data-look="glass"] .col {

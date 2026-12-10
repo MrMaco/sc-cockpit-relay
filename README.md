@@ -546,6 +546,25 @@ A screen can lay out a view differently (`foot:` or `vehicle:`, with its own `wi
 does that on foot, with the mission tracker at the top left. On a narrow screen (a phone) the columns
 stack. A button group with `style: keys` shows flat keys with the name on them, like the emotes.
 
+**Arranging a screen in the panel:** the small key with a frame and columns, next to the screen menu,
+opens the edit mode (on this PC, and on a tablet or phone that may press buttons; not on a TV or a
+view-only screen). An amber bar then shows what you can do:
+
+- drag a block by its handle (mouse or touch), or move it with the arrow keys on the handle;
+- **×** on a block takes it off the screen, **+ Add block** under a column puts one back;
+- **Add column**, **×** on a column, and the grip between two columns sets their widths;
+- the view buttons switch between on foot and in a vehicle: each keeps its own layout, and what
+  you see is what is saved;
+- a block with options shows them under its name (the power pips: lying or upright);
+- **Name**, **New screen**, **Delete screen**, **Back to default** (for a screen of `dashboard.yaml`
+  you changed) and **Bring back a screen…** (one you deleted).
+
+Nothing is pressed while you arrange. **Save** sends the screen to the bridge, which writes it to
+`screens.yaml` next to `dashboard.yaml` (not in git; the previous file goes to `backups/screens/`
+first) and every device loads it at once. `dashboard.yaml` itself is never written: a screen in
+`screens.yaml` with the same id replaces that one, another id is a new screen. When two devices
+arrange at the same time, the second to save is told and saves again to keep its own.
+
 **Folding blocks:** every block has a title bar (Instruments, Fuel, Warning lamps, Mission …). Tap it
 to fold the block down to that bar, tap again to open it. The other blocks move up. Each device
 remembers what you folded, per view (On foot or Vehicle), also after a reload.
@@ -1037,6 +1056,7 @@ have the same `js` numbers.
 | `bindings/razer.yaml` | actions for `/key/<action>`: key combination or joystick button |
 | `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
 | `dashboard.yaml` | screens and buttons of the dashboard |
+| `screens.yaml` | screens arranged in the panel itself (made by the bridge, not in git; `bridge/screens.py`) |
 | `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
 | `docs/` | plans for the project (`modules.md`: blocks as modules you arrange yourself) |
 | `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |

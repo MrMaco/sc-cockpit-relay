@@ -23,6 +23,7 @@
 [data-look="organic"] .views button { border: 0; background: var(--key); border-radius: 14px 3px; }
 [data-look="organic"] .views button[aria-current="true"] { background: var(--ink); color: var(--room); box-shadow: 0 0 14px var(--glow); }
 [data-look="organic"] .screenpick select { border-radius: 14px 3px; border: 1px solid var(--ring); background: var(--well); }
+[data-look="organic"] .editopen { border-radius: 14px 3px; border: 1px solid var(--ring); background: var(--well); }
 
 /* plates with uneven corners and a glow from above */
 [data-look="organic"] .col {

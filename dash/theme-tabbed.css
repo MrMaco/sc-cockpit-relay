@@ -31,6 +31,7 @@
 [data-look="tabbed"] .views button { background: var(--key); border: 0; border-radius: 0; clip-path: var(--cut-s); font-weight: 600; }
 [data-look="tabbed"] .views button[aria-current="true"] { background: var(--engrave); color: var(--room); box-shadow: none; }
 [data-look="tabbed"] .screenpick select { background: transparent; border: 0; border-bottom: 1px solid var(--steel); border-radius: 0; }
+[data-look="tabbed"] .editopen { background: transparent; border: 0; border-bottom: 1px solid var(--steel); border-radius: 0; }
 
 /* no column plates: every block is a plate with a tab */
 [data-look="tabbed"] .col { background: none; box-shadow: none; border-radius: 0; padding: 0; }

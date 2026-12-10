@@ -14,6 +14,8 @@ let view = null;
 let auto = true;
 let pending = false;
 let build = null;          // version of the page files; different after a restart = reload
+let editing = false;       // arranging the screen (dash/edit.js): empty columns stay, nothing is pressed
+let lastLayout = null;     // the last GET layout
 
 
 // ------------------------------------------------------------------ themes
@@ -133,6 +135,7 @@ async function useLanguage() {
     applyTheme();
     setScreens(screens);
     eachModule((m) => m.relabel && m.relabel(moduleCtx));
+    if (window.PanelEdit) PanelEdit.relabel();
     langMenu();
     schedule();
   } finally {
@@ -231,7 +234,9 @@ addEventListener("resize", markMore);
 function syncWraps() {
   for (const w of $$(".blk")) {
     const block = w.lastElementChild;
-    w.hidden = !!(block && (block.hidden || block.hasAttribute("data-empty")));
+    const away = !!(block && (block.hidden || block.hasAttribute("data-empty")));
+    w.hidden = away && !editing;          // while arranging every block keeps its place, marked as away
+    w.toggleAttribute("data-away", away);
   }
   // a column whose blocks all stepped aside (a ground vehicle without data) gives its room to the others
   for (const section of $$(".view")) {
@@ -239,7 +244,7 @@ function syncWraps() {
     let changed = false;
     for (const col of cols) {
       const blks = [...col.children].filter((c) => c.classList.contains("blk"));
-      const hide = blks.length > 0 && blks.every((w) => w.hidden);
+      const hide = !editing && blks.length > 0 && blks.every((w) => w.hidden);
       if (col.hidden !== hide) { col.hidden = hide; changed = true; }
     }
     if (changed) {
@@ -269,7 +274,7 @@ function compose(screen) {
     const widths = [];
     (own || screen.columns).forEach((names, i) => {
       const here = names.filter((n) => blocks.has(n) && !(readonly && n === "switches"));
-      if (!here.length) return;
+      if (!here.length && !editing) return;
       const col = document.createElement("div");
       col.className = "col";
       col.addEventListener("scroll", markMore, { passive: true });
@@ -283,7 +288,7 @@ function compose(screen) {
       widths.push((own ? screen[`${vid}_widths`] || [] : screen.widths || [])[i] || 1);
       col.dataset.w = String(widths[widths.length - 1]);
     });
-    if (!cols.length) {
+    if (!cols.length && !editing) {
       const col = document.createElement("div");
       col.className = "col";
       const p = document.createElement("p");
@@ -325,7 +330,7 @@ function setScreens(list) {
   const want = wantedScreen();
   const s = screens.find((x) => x.id === want) || screens.find((x) => x.id === "all") || screens[0];
   pick.value = s.id;
-  compose(s);
+  if (!editing) compose(s);
 }
 
 
@@ -374,7 +379,7 @@ function render() {
   op.hidden = !(seated && opMode);
   op.textContent = !opMode ? "" : I18N.has(`opmode.${opMode}`) ? t(`opmode.${opMode}`) : opMode[0].toUpperCase() + opMode.slice(1);
 
-  if (auto) {
+  if (auto && !editing) {
     const want = onFoot ? "foot" : seated ? "vehicle" : null;
     if (want && want !== view) show(want, false);
   }
@@ -473,6 +478,7 @@ function renderPerf() {
 // ------------------------------------------------------------------ buttons
 // dashboard.yaml (GET layout): the buttons (the switches module), language, theme and screens
 function applyLayout(layout) {
+  lastLayout = layout;
   eachModule((m) => m.layout && m.layout(layout, moduleCtx));
   if (langOk(layout.language) && layout.language !== langDefault) {
     langDefault = layout.language;
@@ -488,13 +494,16 @@ function applyLayout(layout) {
     store.set("screens", layout.screens);
     setScreens(layout.screens);
   }
-  if (layout.problems && layout.problems.length) toast(`dashboard.yaml: ${layout.problems[0]}`, true);
+  const problem = (layout.problems || [])[0];
+  if (problem) toast(/^[\w.-]+\.yaml:/.test(problem) ? problem : `dashboard.yaml: ${problem}`, true);
+  if (window.PanelEdit) PanelEdit.layoutChanged(layout);
   applyOnly();
   schedule();
 }
 
 // POST /key/<action>, as Companion does; el flashes and shows when it did not get through.
 async function sendAction(action, label, el) {
+  if (editing) return;                    // arranging: the buttons are pictures
   if (el) {
     el.classList.add("flash");
     setTimeout(() => el.classList.remove("flash"), 180);
@@ -552,12 +561,13 @@ function show(id, byHand) {
   view = id;
   for (const s of $$(".view")) s.classList.toggle("on", s.id === `view-${id}`);
   for (const b of $$("#views [data-view]")) b.setAttribute("aria-current", String(b.dataset.view === id));
-  if (byHand) {
+  if (byHand && !editing) {
     auto = false;
     $("#auto").setAttribute("aria-pressed", "false");
     store.set("auto", false);
   }
   store.set("view", id);
+  if (window.PanelEdit) PanelEdit.viewChanged(id);
 }
 
 for (const b of $$("#views [data-view]")) b.addEventListener("click", () => show(b.dataset.view, true));
@@ -693,6 +703,7 @@ function whoami() {
     $("#viewonly").hidden = !ro;
     if (ro === readonly) return;
     readonly = ro;
+    if (window.PanelEdit) PanelEdit.access();
     document.documentElement.toggleAttribute("data-readonly", ro);
     screenKey = "";
     setScreens(store.get("screens", null));
@@ -729,7 +740,7 @@ function hint(text, sub) {
 }
 
 function goScreen(i) {
-  if (screens.length < 2) return;
+  if (screens.length < 2 || editing) return;
   const s = screens[((i % screens.length) + screens.length) % screens.length];
   $("#screen").value = s.id;
   store.set("screen", s.id);
@@ -797,6 +808,7 @@ function arrow(fn) {                     // wait a moment: a pointer that moves 
 }
 addEventListener("mousemove", () => clearTimeout(arrowTimer), { passive: true });
 addEventListener("keydown", (e) => {
+  if (editing) return;                    // arranging: the keys are dash/edit.js's
   const tag = (document.activeElement && document.activeElement.tagName) || "";
   if (/^(SELECT|INPUT|TEXTAREA)$/.test(tag) || e.altKey || e.ctrlKey || e.metaKey) return;
   const is = (what) => KEYS[what].includes(e.key) || KEYS[what].includes(e.keyCode);
@@ -844,6 +856,7 @@ function connect() {
     events(d.values);
     Object.assign(V, d.values);
     if ("bridge_game_actions" in d.values) loadLayout();   // buttons that can now go through the game
+    if ("bridge_layout" in d.values) loadLayout();         // screens arranged on this or another device
     schedule();
   });
   es.onerror = () => {     // EventSource reconnects by itself
@@ -886,6 +899,48 @@ $("#lang").addEventListener("change", (e) => {
   }
   useLanguage();
 });
+
+// ------------------------------------------------------------------ for arranging (dash/edit.js)
+// What the edit mode may use of the shell; it keeps its own draft and composes it like a screen.
+const PLACES = {                        // the blocks a view has a place for, in the order of index.html
+  foot: $$("#view-foot [data-block]").map((el) => el.dataset.block),
+  vehicle: $$("#view-vehicle [data-block]").map((el) => el.dataset.block),
+};
+const PanelShell = {
+  get editing() { return editing; },
+  get readonly() { return readonly; },
+  get layout() { return lastLayout; },
+  get view() { return view; },
+  setEditing(on) {
+    editing = !!on;
+    document.body.toggleAttribute("data-editing", editing);
+    $("#screen").disabled = editing;
+    screenKey = "";
+    if (!editing) compose(currentScreen());
+    schedule();
+  },
+  compose(screen) {                     // a draft: again, also when nothing changed
+    screenKey = "";
+    compose(screen);
+    schedule();
+  },
+  current: () => currentScreen(),
+  show: (id) => show(id, true),
+  remember(id) {                        // the screen to show after the next layout (also over ?screen=)
+    store.set("screen", id);
+    const u = new URL(location.href);
+    if (u.searchParams.has("screen")) {
+      u.searchParams.delete("screen");
+      history.replaceState(null, "", u);
+    }
+  },
+  blocks: (vid) => (PLACES[vid] || []).slice(),
+  reload: () => loadLayout(),
+  toast: (text, bad) => toast(text, bad),
+  blockTitle: (vid, name) => blockTitle(vid, name),
+  screenTitle: (s) => screenTitle(s),
+};
+window.PanelShell = PanelShell;
 
 // start: the texts first (English stays in the page until the language file is there), then the rest
 I18N.use(langWanted()).finally(() => {

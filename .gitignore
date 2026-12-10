@@ -7,6 +7,7 @@ __pycache__/
 # Your own settings and personal notes
 config.yaml
 power.yaml
+screens.yaml
 system-info.md
 CLAUDE.md
 

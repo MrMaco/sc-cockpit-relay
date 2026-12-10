@@ -252,8 +252,10 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
 
 /* ---------------------------------------------------------------- narrow screens (tablet portrait, phone) */
 @media (max-width: 1100px) {
-  .view[data-cols="3"], .view[data-cols="4"] { grid-template-columns: 1fr 1fr; overflow: auto; height: auto; }
-  .view[data-cols="3"] > .col:nth-child(3) { grid-column: 1 / -1; }
+  .view[data-cols="3"], .view[data-cols="4"], .view[data-cols="5"], .view[data-cols="6"] {
+    grid-template-columns: 1fr 1fr; overflow: auto; height: auto;
+  }
+  .view[data-cols="3"] > .col:nth-child(3), .view[data-cols="5"] > .col:nth-child(5) { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
   .strip { flex-wrap: wrap; }

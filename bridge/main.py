@@ -278,6 +278,7 @@ class App:
         self.collisions = CollisionDetector()
         self.blackbox = None if (args.replay or args.demo) else BlackBox(config.resolve("logs/blackbox"))
         self.api = None
+        self.screens = None
         if not args.no_api:
             from .api import BridgeAPI
 
@@ -293,17 +294,24 @@ class App:
                                      data_p4k)
             self.models = ModelCache(config.resolve(cfg["dash"].get("models") or "models"),
                                      config.resolve("cache/models"), game=game_models)
+            # screens arranged in the panel (bridge/screens.py); every panel loads the layout again after
+            if self.dash is not None:
+                from .screens import ScreenStore
+
+                self.screens = ScreenStore(config.resolve(cfg["dash"].get("screens") or "screens.yaml"),
+                                           config.resolve(cfg["dash"]["layout"]), config.resolve("backups/screens"),
+                                           on_change=lambda v: self._to_dash({"bridge_layout": v}))
             self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
                                  models=self.models, blackbox=self.blackbox,
                                  module=(self.module_hub, lambda: self.module_defs, self.module_clients),
-                                 scan=self.scan_lookup)
+                                 scan=self.scan_lookup, screens=self.screens)
         self.remote = None
         if self.api and self.dash is not None and cfg["remote"]["enabled"]:
             from .remote import RemoteServer, RemoteStore
 
             self.remote = RemoteServer(cfg, self.dash, self.dash_layout, self.runner,
                                        RemoteStore(config.resolve("cache/remote.json")), models=self.models,
-                                       scan=self.scan_lookup)
+                                       scan=self.scan_lookup, screens=self.screens)
         self.sticks = None
         if not (self.replay or self.demo):
             from . import stickwatch
@@ -411,9 +419,10 @@ class App:
             self.dash.publish(values, once=once)
 
     def dash_layout(self) -> dict:
-        """dashboard.yaml, read again on every request (change it = reload the page)."""
+        """dashboard.yaml and screens.yaml, read again on every request (change it = reload the page)."""
         return load_layout(config.resolve(self.cfg["dash"]["layout"]), self.runner.actions,
-                           self.game_actions.can if self.game_actions else None)
+                           self.game_actions.can if self.game_actions else None,
+                           config.resolve(self.cfg["dash"].get("screens") or "screens.yaml"))
 
     def _log_changes(self, values: dict, now: float) -> None:
         if self._t_start is None:

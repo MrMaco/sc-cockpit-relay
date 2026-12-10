@@ -24,6 +24,7 @@
 [data-look="rugged"] .views button { background: var(--panel); border: 2px solid var(--edge); border-radius: 0; font-weight: 700; }
 [data-look="rugged"] .views button[aria-current="true"] { background: var(--hazard); color: var(--room); box-shadow: none; }
 [data-look="rugged"] .screenpick select { background: var(--well); border: 2px solid var(--line); border-radius: 0; }
+[data-look="rugged"] .editopen { background: var(--well); border: 2px solid var(--line); border-radius: 0; }      /* dash/edit.js */
 
 /* riveted plates, titles behind a stripe */
 [data-look="rugged"] .col {

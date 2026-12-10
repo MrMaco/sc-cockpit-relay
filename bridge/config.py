@@ -115,6 +115,7 @@ DEFAULTS: dict = {
     "dash": {
         "enabled": True,          # own dashboard on http://127.0.0.1:<api.port>/dash/
         "layout": "dashboard.yaml",
+        "screens": "screens.yaml",   # screens arranged in the panel itself (bridge/screens.py), not in git
         "max_hz": 10,             # at most this many updates per second to the page
         "models": "models",       # own vehicle models for the wireframe (models/README.md)
     },

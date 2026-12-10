@@ -208,6 +208,9 @@ def load_screens(data: Any, problems: list[str]) -> list[dict]:
             own = s.get(vid)
             if own is None:
                 continue
+            if own == [] or own == {"columns": []}:          # nothing in this view on this screen
+                screen[vid] = []
+                continue
             # a list of columns, or {columns: [...], widths: [...]}
             vcols = _columns(own.get("columns") if isinstance(own, dict) else own, f"screens/{sid}/{vid}",
                              problems, options)
@@ -265,11 +268,14 @@ def _buttons(entries: Any, actions: dict, can_game, where: str, problems: list[s
     return buttons
 
 
-def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | None = None) -> dict:
+def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | None = None,
+                screens_path: Path | None = None) -> dict:
     """Read dashboard.yaml and complete the buttons with label and route from razer.yaml.
 
     can_game: can the game run this action itself (5.0)? Then a button works without a route too.
+    screens_path: screens.yaml, the screens arranged in the panel on top of dashboard.yaml (bridge/screens.py).
     """
+    from . import screens as screenmod
     data = config.load_yaml(path) if path.exists() else {}
     views = []
     problems = []
@@ -290,7 +296,14 @@ def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | Non
                            **({"only": only} if only else {}),
                            **({"style": style} if style else {})})
         views.append({"id": vid, "title": view.get("title", vid.upper()), "groups": groups})
-    screens = load_screens(data.get("screens"), problems)
+    base = data.get("screens") if isinstance(data.get("screens"), dict) and data.get("screens") else DEFAULT_SCREENS
+    own = screenmod.read(screens_path, problems)
+    raw, origin = screenmod.merge(base, own)
+    screens = load_screens(raw, problems)
+    for scr in screens:
+        scr["origin"] = origin.get(scr["id"], "base")   # base, changed (in screens.yaml) or new
+    hidden = [{"id": str(h), "title": str((base.get(h) or {}).get("title") or h)}
+              for h in own["hidden"] if h in base]
     theme = str(data.get("theme") or "overhead").strip().lower()
     if theme not in THEMES:
         problems.append(f"theme '{theme}' does not exist (pick one of {', '.join(THEMES)})")
@@ -303,7 +316,11 @@ def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | Non
     for p in problems:
         log.warning("dashboard.yaml: %s", p)
     return {"views": views, "screens": screens, "tablets": tablets, "theme": theme, "language": language,
-            "problems": problems, "settings": data.get("settings") or {}}
+            "problems": problems, "settings": data.get("settings") or {},
+            # for the panel's edit mode: removed screens, what a block can be set to, the file's version
+            "hidden_screens": hidden, "block_options": {k: {o: list(v) for o, v in opts.items()}
+                                                        for k, opts in BLOCK_OPTIONS.items()},
+            "screens_version": screenmod.version_of(screens_path)}
 
 
 # ------------------------------------------------------------------ tablet screens (dash/lite.html)

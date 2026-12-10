@@ -12,6 +12,7 @@ GET  /dash/stream             live values for the dashboard (Server-Sent Events)
 GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
 GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/remote.py)
 GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
+POST /dash/screens           save a screen arranged in the panel (JSON, bridge/screens.py)
 
 A web page in your browser must not send keys to the game: requests with an
 Origin header are refused, except from the own dashboard (same origin), and so is a
@@ -65,11 +66,35 @@ def model_reply(models, path: str) -> tuple[int, Any]:
     return 200, reply
 
 
+def screens_reply(store, raw: bytes, length: int, ctype: str, who: str) -> tuple[int, dict]:
+    """POST /dash/screens (here and on the panel for the home network): one change to screens.yaml."""
+    from .screens import ScreenError
+
+    if length > 16384:
+        return 413, {"error": "request too large"}
+    if not ctype.startswith("application/json"):
+        return 415, {"error": "send JSON"}
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        return 400, {"error": "invalid JSON"}
+    try:
+        return 200, store.change(body, who)
+    except ScreenError as err:
+        reply = {"error": str(err), "version": store.version()}
+        if err.problems:
+            reply["problems"] = err.problems
+        return err.code, reply
+    except OSError as err:
+        log.error("Screens: cannot write %s: %s", store.path, err)
+        return 500, {"error": f"cannot write {store.path.name}: {err}"}
+
+
 class BridgeAPI:
     def __init__(self, runner, status: Callable[[], dict], cfg: dict,
                  run_cmd: Callable[[list[str]], Any] | None = None,
                  dash: "dashmod.DashHub | None" = None, layout: Callable[[], dict] | None = None,
-                 dash_dir=None, models=None, blackbox=None, module=None, scan=None):
+                 dash_dir=None, models=None, blackbox=None, module=None, scan=None, screens=None):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -91,6 +116,7 @@ class BridgeAPI:
         # the Companion module (bridge/companion_module.py): (hub, definitions(), ModuleClients)
         self.module = module
         self.scan = scan                    # GET /dash/scan: what a scan signature is (bridge/signatures.py)
+        self.screens = screens              # POST /dash/screens: screens arranged in the panel (bridge/screens.py)
 
     def own_origin(self, origin: str) -> bool:
         """Does this request come from the own dashboard (http://127.0.0.1:<port>)?"""
@@ -159,13 +185,17 @@ class BridgeAPI:
             def do_POST(self):
                 if not self._allowed():
                     return
-                length = int(self.headers.get("Content-Length") or 0)
-                if length:
-                    self.rfile.read(min(length, 4096))
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                raw = self.rfile.read(min(length, 16384)) if length > 0 else b""
                 url = urlparse(self.path)
                 parts = [p for p in url.path.split("/") if p]
                 query = parse_qs(url.query)
-                if len(parts) >= 2 and parts[0] == "key":
+                if parts == ["dash", "screens"]:
+                    self._screens(raw, length)
+                elif len(parts) >= 2 and parts[0] == "key":
                     self._key(parts[1], parts[2] if len(parts) > 2 else "tap", query)
                 elif len(parts) == 2 and parts[0] == "audio":
                     self._audio(parts[1])
@@ -184,6 +214,14 @@ class BridgeAPI:
                     self._reply(200, {"saved": path.name if path else None})
                 else:
                     self._reply(404, "unknown path")
+
+            def _screens(self, raw: bytes, length: int) -> None:
+                if api.screens is None:
+                    self._reply(404, {"error": "the dashboard is off (dash.enabled in config.yaml)"})
+                    return
+                code, reply = screens_reply(api.screens, raw, length, self.headers.get("Content-Type", ""),
+                                            "this PC")
+                self._reply(code, reply)
 
             def _dash(self, raw: str) -> None:
                 if api.dash is None:

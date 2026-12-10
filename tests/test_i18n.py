@@ -46,16 +46,17 @@ def test_files_are_served_and_loaded_first():
 def test_the_page_uses_known_keys():
     en = catalog("en")
     # the page and the markup the modules bring
-    page = "".join(f.read_text(encoding="utf-8") for f in [DASH / "index.html", *sorted(DASH.glob("mod-*.js"))])
+    page = "".join(f.read_text(encoding="utf-8") for f in [DASH / "index.html", DASH / "edit.js",
+                                                            *sorted(DASH.glob("mod-*.js"))])
     keys = re.findall(r'data-i18n="([^"]+)"', page)
     keys += [k.split(":")[1] for attr in re.findall(r'data-i18n-attr="([^"]+)"', page) for k in attr.split(";")]
     assert len(keys) > 60
     assert [k for k in keys if k not in en] == []
 
     js = "".join(f.read_text(encoding="utf-8") for f in [DASH / "dash.js", DASH / "model.js", DASH / "panel.js",
-                                                          *sorted(DASH.glob("mod-*.js"))])
+                                                          DASH / "edit.js", *sorted(DASH.glob("mod-*.js"))])
     used = set(re.findall(r'\bt\("([a-z0-9_.]+)"', js)) | set(re.findall(r'k: "([a-z0-9_.]+)"', js))
-    used |= set(re.findall(r'"((?:block|helmet|theme|recap|veh|sys|wpn|link|top|gear|foot|pips)\.[a-z0-9_.]+)"', js))
+    used |= set(re.findall(r'"((?:block|helmet|theme|recap|veh|sys|wpn|link|top|gear|foot|pips|edit)\.[a-z0-9_.]+)"', js))
     missing = [k for k in used if k not in en and f"{k}.one" not in en]
     assert missing == []
     # keys made from a name: every name that can come must have its text
@@ -71,6 +72,12 @@ def test_the_page_uses_known_keys():
         assert f"role.{role}" in en
     for mode in ("missile", "salvage", "mining", "refuel", "scan"):
         assert f"opmode.{mode}" in en
+    # the edit mode: where you are, and every option a block can have on a screen
+    for vid in ("foot", "vehicle"):
+        assert f"edit.where_{vid}" in en
+    for block, opts in dash.BLOCK_OPTIONS.items():
+        for key, values in opts.items():
+            assert f"edit.option.{key}" in en and all(f"edit.option.{key}.{v}" in en for v in values), block
 
 
 def test_nothing_hides_the_translation_function():

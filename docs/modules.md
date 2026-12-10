@@ -108,22 +108,26 @@ and two widths, against the same screenshots from before.
    (`modules/`, outside git) for modules you write yourself, and the page loads what it reports. Then
    `index.html` no longer needs a place or a `<script>` per module. Only files from those folders are
    served, and only to the panel's own origin.
-4. **Arranging in the panel.** An edit mode on the screen:
-   - drag blocks between columns;
-   - set column widths;
-   - add or remove a block;
-   - set separate layouts for on foot and in a vehicle;
-   - reset to the default layout.
-   The result is saved as a screen in `dashboard.yaml` (the bridge writes it, with a backup first), so
-   every device can use it. Or, if you choose so, it is kept on that device only.
-5. **Block options.** *Started:* `pips` has `orient` (horizontal / vertical). A module can declare
-   options, for example which systems `pips` shows or a compact size. The screen stores them with the
-   block:
-   `- {block: pips, systems: [weapons, engines, shields]}`.
-   A plain name stays valid.
+4. **Arranging in the panel.** *Done:* the edit mode (`dash/edit.js`, `dash/edit.css`) behind a key
+   next to the screen menu:
+   - drag blocks between columns (pointer events: mouse and touch; the arrow keys on the handle);
+   - set column widths (the grip between two columns, or its arrow keys);
+   - add or remove a block, add or remove a column;
+   - separate layouts for on foot and in a vehicle (what you see in a view is saved for it);
+   - name a screen, make a new one, delete one, set one back to `dashboard.yaml`, bring a deleted one back.
+   The result is saved for every device in `screens.yaml` (`bridge/screens.py`: checked, a backup in
+   `backups/screens/` first, a version so two devices do not overwrite each other unseen); the stream
+   tells every panel to load the layout again. Devices that may press buttons may arrange; a TV and a
+   view-only device may not. Keeping a layout on one device only was not chosen (for now).
+5. **Block options.** *Started:* `pips` has `orient` (horizontal / vertical), also set in the edit mode
+   under the block's name. A module can declare options, for example which systems `pips` shows or a
+   compact size. The screen stores them with the block: `- {block: pips, systems: [weapons, engines,
+   shields]}`. A plain name stays valid.
 
 ## Open questions
 
-- Should layouts be shared (in `dashboard.yaml`) or kept per device, or both?
 - Is a folder for modules of your own wanted, or are the project's modules enough?
-- Should arranging work on a tablet too (touch dragging), or only on the PC?
+- Should a device be able to keep a layout of its own besides the shared ones?
+
+Settled: layouts are shared by every device (`screens.yaml`, on top of `dashboard.yaml`), and arranging
+works on a tablet too (touch dragging), for devices that may press buttons.

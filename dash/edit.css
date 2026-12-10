@@ -1,0 +1,155 @@
+/* SC Cockpit Relay panel: arranging a screen (dash/edit.js). Like a panel opened up for maintenance: the
+   bar of what can be done carries an amber hazard edge, what can move gets a dashed outline, and the
+   blocks show a short, still preview of themselves so a whole screen fits while you arrange it. Colours
+   from the theme. Loads after the modules' styles and before the themes. */
+
+/* the key in the top strip: a sign (a frame with columns) right after the screen picker, which gives up
+   the key's width so the strip keeps its rows; its word is for screen readers and the tooltip */
+.editopen {
+  display: flex; align-items: center; margin-left: -10px; margin-left: calc(8px - var(--gap));
+  background: var(--well); border: 1px solid var(--rim); border-radius: 4px;
+  padding: 8px 7px; color: var(--faint); cursor: pointer; white-space: nowrap;
+}
+.editopen > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.editopen svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.editopen:hover { color: var(--engrave); }
+.screenpick.with-edit select { max-width: 10em; max-width: calc(13em - 42px); }
+.screenpick[hidden] + .editopen { margin-left: auto; }          /* one screen only: it leads the pickers */
+.editopen:not([hidden]) ~ .screenpick { margin-left: 0; }
+@media (max-width: 700px) {
+  .screenpick.with-edit { width: calc(100% - 52px); }          /* the key stays on the picker's row */
+  .screenpick.with-edit select { max-width: none; }
+}
+
+/* the bar: a row of its own under the strip */
+.editbar {
+  flex: 1 0 100%; order: 99; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  padding: 8px 12px 8px 22px; border-radius: 4px; background: var(--well); position: relative;
+}
+.editbar::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; border-radius: 4px 0 0 4px;
+  background: repeating-linear-gradient(-45deg, var(--caution) 0 5px, var(--well) 5px 10px);
+}
+.editbar button, .editbar select {
+  font: inherit; background: var(--panel); border: 1px solid var(--rim); border-radius: 4px;
+  padding: 7px 12px; color: var(--engrave); cursor: pointer; white-space: nowrap;
+}
+.editbar button:disabled { opacity: .45; cursor: default; }
+.editbar .edit-save { background: var(--caution); color: var(--on-ink); font-weight: 700; border-color: var(--caution); }
+.editbar [data-sure] { background: var(--warning); border-color: var(--warning); color: #fff; }
+.edit-name { display: flex; align-items: center; gap: 8px; color: var(--faint); }
+.edit-name input {
+  font: inherit; font-weight: 700; color: var(--engrave); background: var(--panel);
+  border: 1px solid var(--rim); border-radius: 4px; padding: 6px 9px; width: 14em; max-width: 50vw;
+  user-select: text; -webkit-user-select: text;
+}
+.edit-where { margin: 0; color: var(--caution); font-weight: 700; white-space: nowrap; }
+.edit-gap { flex: 1 1 0; min-width: 0; }
+.edit-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.edit-hint { flex: 1 0 100%; margin: 0; color: var(--faint); font-size: .85rem; }
+
+/* the screen while arranging: one view that scrolls, columns and blocks outlined */
+body[data-editing] .view.on { overflow: auto !important; align-items: start !important; grid-template-rows: none !important; }
+body[data-editing] .col {
+  position: relative; overflow: visible !important;
+  outline: 1.5px dashed var(--line); outline-offset: -1px;
+}
+body[data-editing] .col.more::after { display: none; }
+body[data-editing] .blk {
+  flex: none !important; max-height: none !important; position: static !important; margin: 0 !important;
+  padding: 6px; border-radius: 4px; background: var(--panel);
+  outline: 1.5px dashed rgba(255, 178, 31, .45); outline: 1.5px dashed color-mix(in srgb, var(--caution) 45%, transparent);
+}
+body[data-editing] .blk > .blk-head { display: none; }
+body[data-editing] .blk > :last-child:not(.blk-edit) {
+  max-height: 8.5rem; overflow: hidden; pointer-events: none; opacity: .8;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent);
+}
+body[data-editing] .blk.folded > .blk-edit { display: grid !important; }
+.blk.dragging { opacity: .35; }
+
+/* a block's handle, name and remove key; under them its options and whether it shows right now */
+.blk-edit { display: none; min-width: 0; }
+body[data-editing] .blk-edit { display: grid; gap: 4px; }
+.blk-edit-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.blk-edit-more { display: none; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 32px; }
+.blk[data-away] .blk-edit-more, .blk-edit.has-options .blk-edit-more { display: flex; }
+.blk-grip {
+  flex: none; width: 26px; height: 32px; padding: 0; border: 1px solid var(--rim); border-radius: 4px;
+  cursor: grab; touch-action: none; background-color: var(--well);
+  background-image: radial-gradient(circle, var(--faint) 1.6px, transparent 2px);
+  background-size: 8px 8px; background-position: 5px 4px;
+}
+.blk-grip:active { cursor: grabbing; }
+.blk-edit-title { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: .9rem; color: var(--engrave);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk-away { display: none; color: var(--faint); font-size: .78rem; }
+.blk[data-away] .blk-away { display: inline; }
+.blk-option-label { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: .8rem; }
+.blk-option {
+  font: inherit; font-size: .85rem; color: var(--engrave); background: var(--well);
+  border: 1px solid var(--rim); border-radius: 4px; padding: 4px 6px; max-width: 100%;
+}
+.blk-x, .col-x {
+  flex: none; width: 30px; height: 30px; padding: 0; border: 1px solid var(--rim); border-radius: 4px;
+  background: var(--well); color: var(--faint); font: 700 1.1rem/1 var(--sans); cursor: pointer;
+}
+.blk-x:hover, .col-x:hover { color: var(--warning); }
+.col-x[data-sure] { width: auto; padding: 0 10px; font-size: .85rem; color: #fff; background: var(--warning); border-color: var(--warning); }
+
+/* a column's name, the empty place, adding a block, the width between two columns */
+.col-edit { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+.col-name { font: 700 .78rem var(--mono); letter-spacing: .05em; color: var(--faint); }
+.col-drop {
+  margin: 0; display: grid; place-items: center; min-height: 6rem; padding: 12px; text-align: center;
+  border: 1.5px dashed var(--line); border-radius: 4px; color: var(--faint);
+}
+.col-add {
+  width: 100%; padding: 9px 10px; border: 1.5px dashed var(--line); border-radius: 4px;
+  background: none; color: var(--faint); cursor: pointer; font-weight: 700;
+}
+.col-add:hover { color: var(--engrave); border-color: var(--engrave); }
+.col-grip {
+  position: absolute; z-index: 3; top: 50%; right: -8px; right: calc(-1 * var(--gap) / 2 - 8px);
+  width: 16px; height: 64px; margin-top: -32px; padding: 0; cursor: col-resize; touch-action: none;
+  background: var(--well); border: 1px solid var(--rim); border-radius: 8px;
+}
+.col-grip::before {
+  content: ""; position: absolute; left: 5px; right: 5px; top: 18px; bottom: 18px;
+  border-left: 2px solid var(--faint); border-right: 2px solid var(--faint);
+}
+.col-grip:hover::before, .col-grip.active::before { border-color: var(--caution); }
+
+/* where the columns stack (narrow screens, dash.css) their widths do not count: no grip there */
+@media (max-width: 1100px) {
+  .view[data-cols="3"] .col-grip, .view[data-cols="4"] .col-grip, .view[data-cols="5"] .col-grip,
+  .view[data-cols="6"] .col-grip { display: none; }
+}
+@media (max-width: 700px) {
+  .col-grip { display: none; }
+}
+
+/* the list of blocks to add */
+.edit-pick {
+  display: grid; gap: 4px; padding: 6px; border-radius: 4px; background: var(--well);
+  border: 1.5px solid var(--caution);
+}
+.edit-pick button {
+  text-align: left; padding: 8px 10px; border: 1px solid var(--rim); border-radius: 3px;
+  background: var(--panel); color: var(--engrave); cursor: pointer;
+}
+.edit-pick button:hover, .edit-pick button:focus-visible { color: var(--on-ink); background: var(--caution); }
+.edit-pick-none { margin: 4px; color: var(--faint); }
+
+/* dragging: where it lands, and its name under the pointer */
+.edit-mark { flex: none; height: 4px; margin: -2px 0; border-radius: 2px; background: var(--caution);
+  box-shadow: 0 0 8px var(--caution); }
+.edit-ghost {
+  position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; white-space: nowrap;
+  padding: 8px 14px; border-radius: 4px; background: var(--panel); color: var(--engrave); font-weight: 700;
+  border: 1.5px solid var(--caution); box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
+}
+
+/* browsers without gap in flexbox (compat.js) */
+[data-nogap] .editbar > *, [data-nogap] .edit-group > * { margin: 4px 10px 4px 0; }
+[data-nogap] .blk-edit-main > * + *, [data-nogap] .blk-edit-more > * + *, [data-nogap] .blk-option-label > * + *, [data-nogap] .col-edit > * + *, [data-nogap] .edit-name > * + * { margin-left: 6px; }

@@ -113,6 +113,19 @@ def test_modules_are_wired_in():
         assert f'href="{f.name}"' in html, f.name
 
 
+def test_arranging_is_wired_in():
+    """The edit mode (dash/edit.js) comes after the shell it uses, its styles after the modules' and before
+    the themes; it saves through POST screens and never presses a key while arranging."""
+    html = (ROOT / "dash" / "index.html").read_text()
+    assert html.index('src="dash.js"') < html.index('src="edit.js"')
+    assert html.index('href="mod-lamps.css"') < html.index('href="edit.css"') < html.index('href="theme-')
+    for name in ("edit.js", "edit.css"):
+        assert dash.static_file(name) is not None
+    js = (ROOT / "dash" / "dash.js").read_text()
+    assert "if (editing) return;" in js[js.index("async function sendAction"):]
+    assert 'fetch("screens"' in (ROOT / "dash" / "edit.js").read_text()
+
+
 def test_the_page_holds_only_empty_blocks():
     """The modules bring their own markup: a block in index.html is an empty place to mount into."""
     import re

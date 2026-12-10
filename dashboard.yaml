@@ -33,6 +33,8 @@ language: auto
 
 # Screens: what a screen shows, made of blocks. Each device (the panel window, a tablet, a phone)
 # picks a screen with the "Screen" menu at the top, or with ?screen=<id> in the address.
+# You can also arrange screens in the panel itself (the key next to the Screen menu): that goes to
+# screens.yaml, on top of this list, which stays as it is ("Back to default" returns to it).
 #   columns: a list of columns, each a list of blocks from top to bottom
 #   widths:  relative width per column (optional)
 #   foot / vehicle: other columns while on foot or in a vehicle (optional): a list of columns,

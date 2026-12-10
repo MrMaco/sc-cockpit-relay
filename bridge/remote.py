@@ -397,7 +397,8 @@ def panel_actions(layout: dict) -> set[str]:
 # ------------------------------------------------------------------ the listener
 class RemoteServer:
     def __init__(self, cfg: dict, hub, layout: Callable[[], dict], runner, store: RemoteStore,
-                 models=None, dash_dir: Path | None = None, scan: Callable[[str], dict] | None = None):
+                 models=None, dash_dir: Path | None = None, scan: Callable[[str], dict] | None = None,
+                 screens=None):
         r = cfg["remote"]
         self.host = str(r.get("host") or "0.0.0.0")
         self.port = int(r.get("port") or 8768)
@@ -408,6 +409,7 @@ class RemoteServer:
         self.store = store
         self.models = models
         self.scan = scan
+        self.screens = screens          # screens arranged in the panel (bridge/screens.py)
         self.dash_dir = dash_dir or dashmod.DASH_DIR
         self.hz = float((cfg.get("dash") or {}).get("max_hz", 10))
         self.server: ThreadingHTTPServer | None = None
@@ -559,15 +561,15 @@ class RemoteServer:
             def do_POST(self):  # noqa: N802
                 if not self._guard() or not self._same_origin():
                     return
+                url = urlparse(self.path)
+                parts = [p for p in url.path.split("/") if p]
                 try:
                     size = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     size = -1
-                if not 0 <= size <= 4096:
+                if not 0 <= size <= (16384 if parts == ["dash", "screens"] else 4096):
                     return self._json(413, {"error": "request too large"})
                 raw = self.rfile.read(size) if size else b""
-                url = urlparse(self.path)
-                parts = [p for p in url.path.split("/") if p]
                 if parts == ["dash", "pair"]:
                     return self._pair(raw)
                 if parts == ["dash", "ask"]:
@@ -579,7 +581,22 @@ class RemoteServer:
                     return self._json(401, {"error": "this device is not paired"})
                 if len(parts) in (2, 3) and parts[0] == "key":
                     return self._key(device, parts[1], parts[2] if len(parts) == 3 else "tap", parse_qs(url.query))
+                if parts == ["dash", "screens"]:
+                    return self._screens(device, raw, size)
                 self._json(404, {"error": "unknown path"})
+
+            def _screens(self, device: dict, raw: bytes, size: int) -> None:
+                # arranging the screens is for the devices that may press buttons too
+                if device.get("buttons") is False:
+                    return self._json(403, {"error": "this screen only shows the panel; allow buttons for it "
+                                                     "in the setup window to arrange screens"})
+                if remote.screens is None:
+                    return self._json(404, {"error": "arranging screens is not available"})
+                from .api import screens_reply
+
+                code, reply = screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
+                                            device["name"])
+                self._json(code, reply)
 
             def _body(self, raw: bytes) -> dict | None:
                 if not self.headers.get("Content-Type", "").startswith("application/json"):

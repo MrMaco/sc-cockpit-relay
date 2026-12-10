@@ -24,6 +24,7 @@
 [data-look="soft"] .views button { border: 0; background: none; border-radius: 999px; padding: 7px 16px; }
 [data-look="soft"] .views button[aria-current="true"] { background: var(--ink); color: var(--ink-on); box-shadow: none; }
 [data-look="soft"] .screenpick select { border-radius: 999px; border: 1px solid var(--seam); background: var(--well); padding-inline: 14px; }
+[data-look="soft"] .editopen { border-radius: 999px; border: 1px solid var(--seam); background: var(--well); padding-inline: 10px; }
 
 /* rounded plates */
 [data-look="soft"] .col { border-radius: var(--r-plate); background: var(--panel); box-shadow: var(--shadow); }
