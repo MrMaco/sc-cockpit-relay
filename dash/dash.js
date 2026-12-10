@@ -5,31 +5,16 @@ window.SC_STARTED = true;          // compat.js: this browser runs the panel
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const t = (key, p) => I18N.t(key, p);     // dash/i18n.js
-// numbers in the notation of the panel's language (1,234.5 / 1.234,5 / 1 234,5); set again by useLanguage()
-let nf0, nf1, nf3, nfKm, nfPct;
-function numberFormats() {
-  const loc = I18N.locale;
-  nf0 = new Intl.NumberFormat(loc, { maximumFractionDigits: 0 });
-  nf1 = new Intl.NumberFormat(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  nf3 = new Intl.NumberFormat(loc, { maximumFractionDigits: 3 });
-  nfKm = new Intl.NumberFormat(loc, { maximumFractionDigits: 1 });
-  nfPct = new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 0 });
-}
-const pct = (n) => nfPct.format(n / 100);           // 100% / 100 % as the language writes it
-numberFormats();
+// the shared kit (dash/panel.js): numbers in the panel's language, the building blocks of blocks
+const { num, is1, store } = Panel;
 
 const V = {};              // latest value per bridge variable
 let streamUp = false;      // connected to the bridge
 let view = null;
 let auto = true;
-let views = {};            // id -> {groups}
 let pending = false;
 let build = null;          // version of the page files; different after a restart = reload
 
-const store = {
-  get(k, d) { try { const v = localStorage.getItem("scpanel." + k); return v === null ? d : JSON.parse(v); } catch (_err) { return d; } },
-  set(k, v) { try { localStorage.setItem("scpanel." + k, JSON.stringify(v)); } catch (_err) { /* no storage */ } },
-};
 
 // ------------------------------------------------------------------ themes
 // The look of the panel: <html data-theme="<id>" data-look="<look>">. A look (theme-<look>.css) is the
@@ -139,7 +124,7 @@ async function useLanguage() {
   langBusy = true;
   try {
     await I18N.use(want);
-    numberFormats();
+    Panel.numberFormats();
     document.documentElement.dataset.langReady = "1";
     for (const w of $$(".blk")) {
       const view = w.closest(".view");
@@ -147,11 +132,7 @@ async function useLanguage() {
     }
     applyTheme();
     setScreens(screens);
-    if (layoutNow) buildSwitches(layoutNow);
-    if (window.ShipModel && ShipModel.relabel) ShipModel.relabel();
     eachModule((m) => m.relabel && m.relabel(moduleCtx));
-    fillScanPlaces();
-    renderScan();
     langMenu();
     schedule();
   } finally {
@@ -173,49 +154,6 @@ function langMenu() {
 
 // Glass MFD: a speed tape beside the digits, the speed of the last 30 seconds and G against the ship's limit
 const trend = [];
-let trendAt = 0;
-let trendShip = "";
-
-function renderGlass(speed) {
-  if (document.documentElement.dataset.look !== "glass") return;
-  const now = Date.now();
-  if (String(V.sc_ship || "") !== trendShip) { trendShip = String(V.sc_ship || ""); trend.length = 0; }
-  if (speed !== null && now - trendAt >= 500) {
-    trendAt = now;
-    trend.push(Math.abs(speed));
-    if (trend.length > 60) trend.shift();
-  }
-  const top = Math.max(50, ...trend) * 1.08;
-  const x0 = 600 - (trend.length - 1) * 10;
-  $("[data-trend] polyline").setAttribute("points",
-    trend.map((v, i) => `${x0 + i * 10},${(100 - v / top * 96).toFixed(1)}`).join(" "));
-
-  const tape = $("[data-vtape]");
-  const h = tape.clientHeight;
-  if (h && speed !== null) {
-    const s = Math.abs(speed), span = 240, per = h / span;            // m/s over the height of the tape
-    tape.style.setProperty("--tick", `${10 * per}px`);
-    tape.style.setProperty("--off", `${(h / 2 + (s % 10) * per) % (10 * per)}px`);
-    const first = Math.ceil((s - span / 2) / 50) * 50;
-    $$("b", tape).forEach((el, i) => {
-      const v = first + i * 50;
-      const show = v >= 0 && v <= s + span / 2;
-      el.hidden = !show;
-      if (show) { el.textContent = v; el.style.top = `${50 - (v - s) / span * 100}%`; }
-    });
-  }
-
-  const g = num(V.sc_g), gmax = num(V.sc_g_max);
-  const box = $("[data-glimit]");
-  box.toggleAttribute("data-empty", !(gmax > 0));
-  $("[data-gcap]").toggleAttribute("data-empty", !(gmax > 0));
-  if (gmax > 0) {
-    const scale = Math.ceil(gmax * 1.05);
-    $("i", box).style.width = `${Math.min(100, Math.max(0, g || 0) / scale * 100)}%`;
-    $("em", box).style.left = `${gmax / scale * 100}%`;
-    $("[data-gcap]").textContent = t("veh.g_limit", { g: gmax });
-  }
-}
 
 // ------------------------------------------------------------------ screens (dashboard.yaml "screens")
 // A screen puts the blocks of each view (data-block in index.html) into columns. Every device keeps
@@ -269,9 +207,7 @@ function wrapBlock(vid, name, block) {
     w.append(head, block);
   }
   $(".blk-title", w).textContent = blockTitle(vid, name);
-  w.classList.toggle("with-readouts", block.classList.contains("readouts"));    // for dash.css (no :has())
-  w.classList.toggle("with-annun", block.classList.contains("annun"));
-  w.classList.toggle("with-power", block.classList.contains("powerrow"));
+  w.dataset.holds = name;          // for a module's styles: .blk[data-holds="lamps"] (no :has() in older browsers)
   applyFold(w, `${vid}:${name}`);
   return w;
 }
@@ -392,79 +328,6 @@ function setScreens(list) {
   compose(s);
 }
 
-function num(v) {
-  if (v === "" || v === null || v === undefined) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-const fmt = (n, f = nf0) => (n === null ? "—" : f.format(n));
-const is1 = (v) => String(v) === "1";
-const level = (n, warnBelow, dangerBelow) =>
-  n === null ? "" : n < dangerBelow ? "warning" : n < warnBelow ? "caution" : "";
-
-// ------------------------------------------------------------------ small building blocks
-// Every helper updates all matching elements: the flight and ground views share keys (speed, hull, h2 ...).
-function setRo(key, text, state = "", label = null) {
-  for (const el of $$(`.ro[data-k="${key}"]`)) {
-    $("[data-v]", el).textContent = text;
-    if (label !== null) $(".lbl", el).textContent = label;
-    el.classList.toggle("caution", state === "caution");
-    el.classList.toggle("warning", state === "warning");
-  }
-}
-
-// a part without data (a gauge in space, quantum fuel on LIVE) steps aside; data-only still decides the rest
-function setEmpty(sel, empty) {
-  for (const el of $$(sel)) el.toggleAttribute("data-empty", empty);
-}
-
-function countTiles() {
-  for (const box of $$(".readouts")) {
-    box.dataset.n = [...box.children].filter((el) => !el.hidden && !el.hasAttribute("data-empty")).length;
-  }
-}
-
-function setUnit(key, unit) {
-  for (const el of $$(`.ro[data-k="${key}"] small`)) el.textContent = unit;
-}
-
-function setTape(key, value, state = "") {
-  for (const el of $$(`.tape[data-k="${key}"]`)) {
-    $(".bar i", el).style.width = value === null ? "0" : Math.max(0, Math.min(100, value)) + "%";
-    $("[data-v]", el).textContent = value === null ? "—" : pct(value);
-    el.classList.toggle("caution", state === "caution");
-    el.classList.toggle("warning", state === "warning");
-  }
-}
-
-function setCount(key, n, state = "") {
-  for (const el of $$(`.cm[data-k="${key}"]`)) {
-    $("[data-v]", el).textContent = fmt(n);
-    el.classList.toggle("caution", state === "caution");
-    el.classList.toggle("warning", state === "warning");
-  }
-}
-
-function setHidden(sel, hidden) {
-  for (const el of $$(sel)) el.hidden = hidden;
-}
-
-function setLamp(name, state, blink = false) {
-  for (const el of $$(`[data-lamp="${name}"]`)) {
-    el.dataset.s = state || "off";
-    if (blink && state) el.dataset.blink = "";
-    else delete el.dataset.blink;
-  }
-}
-const annun = (v) => ({ 1: "caution", 2: "warning" })[num(v)] || "";
-
-function setFact(name, text, state = "") {
-  for (const el of $$(`[data-f="${name}"]`)) {
-    el.textContent = text;
-    el.classList.toggle("caution", state === "caution");
-    el.classList.toggle("warning", state === "warning");
-  }
-}
 
 let toastTimer = 0;
 function toast(text, bad = false) {
@@ -518,19 +381,11 @@ function render() {
 
   applyOnly();
   applyNoData();
-  renderFoot();
-  renderGear();
-  renderVehicle();
-  renderSystems();
-  renderWeapons();
-  renderGlass(num(V.sc_speed));
-  countTiles();
+  eachModule((m) => m.update(V, moduleCtx));        // every block (dash/mod-*.js)
+  eachModule((m) => m.after && m.after(V, moduleCtx));
+  renderTop();
   syncWraps();
   markMore();
-  if (window.ShipModel) ShipModel.update(V);
-  eachModule((m) => m.update(V, moduleCtx));
-  renderFive();
-  renderSwitches();
 }
 
 // One view for every vehicle: parts that only fit a ship or only a ground vehicle come and go.
@@ -540,191 +395,17 @@ function applyOnly() {
 }
 
 // Star Citizen 4.x sends no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data): the blocks that
-// would only show dashes step aside, and the readouts say why. The buttons stay.
-const NEEDS_DATA = ["shields", "fuel", "arms", "power", "pips", "systems", "model", "lamps", "facts"];
+// would only show dashes (a module with needsData) step aside, and the readouts say why. The buttons stay.
 function applyNoData() {
-  const ground = is1(V.sc_seated) && is1(V.sc_ground);
-  const none = ground && is1(V.sc_no_vehicle_data);
-  for (const name of NEEDS_DATA) setEmpty(`#view-vehicle [data-block="${name}"]`, none);
-  // a ground vehicle or a gravlev bike has no shields: the block stays for its hull (from 5.0)
-  if (!none) setEmpty('#view-vehicle [data-block="shields"]', ground && !is1(V.sc_has_hull));
-  setEmpty("#view-vehicle .readouts .ro", none);           // renderVehicle sets alt and vspeed again
-  setHidden("[data-vnote]", !none);
-}
-
-// ------------------------------------------------------------------ scan signatures
-// Type the number your scanner shows after a ping; the bridge says what it is (GET scan, from the game's
-// own data: python -m bridge.scdata). OK also sends it to Companion (sc_scan_text for a Razer key).
-const SCAN_MAX = 7;
-const scan = { digits: "", done: false, timer: 0, answer: null, places: null, asked: "" };
-const SCAN_KINDS = ["ship", "roc", "hand", "salvage", "plant"];
-
-function scanQuery(set) {
-  const q = new URLSearchParams();
-  if (scan.digits) q.set("value", scan.digits);
-  const loc = store.get("scanLoc", "");
-  if (loc) q.set("loc", loc);
-  if (!scan.places) q.set("locations", "1");
-  if (set && !readonly) q.set("set", "1");
-  return q.toString();
-}
-
-async function scanAsk(set = false) {
-  const q = scanQuery(set);
-  scan.asked = q;
-  try {
-    const r = await fetch(`scan?${q}`);
-    const answer = await r.json();
-    if (scan.asked !== q && !set) return;        // a newer question is on its way
-    scan.answer = answer;
-    if (Array.isArray(answer.locations)) {
-      scan.places = answer.locations;
-      fillScanPlaces();
-    }
-  } catch (_err) {
-    scan.answer = null;
-  }
-  renderScan();
-}
-
-function scanKey(k) {
-  if (k === "ok") {
-    scan.done = true;
-    if (scan.digits) scanAsk(true);
-    return;
-  }
-  if (scan.done && k !== "back") scan.digits = "";     // after OK a new number starts
-  scan.done = false;
-  if (k === "back") scan.digits = scan.digits.slice(0, -1);
-  else if (/^\d$/.test(k) && scan.digits.length < SCAN_MAX && !(k === "0" && !scan.digits)) scan.digits += k;
-  renderScanValue();
-  clearTimeout(scan.timer);
-  scan.timer = setTimeout(() => scanAsk(false), 220);   // the answer follows while you type
-}
-
-function renderScanValue() {
-  const text = scan.digits ? nf0.format(Number(scan.digits)) : "—";
-  for (const el of $$("[data-scan-value]")) {
-    el.textContent = text;
-    el.classList.toggle("done", scan.done);
-  }
-}
-
-function fillScanPlaces() {
-  const a = scan.answer || {};
-  for (const sel of $$("[data-scan-loc]")) {
-    const keep = store.get("scanLoc", "");
-    sel.replaceChildren();
-    if (a.location_from_game) {
-      sel.append(new Option(t("scan.from_game", { place: a.location_name || a.location }), a.location));
-      sel.disabled = true;
-      continue;
-    }
-    sel.disabled = false;
-    sel.append(new Option(t("scan.anywhere"), ""));
-    const bySystem = new Map();
-    for (const p of scan.places || []) {
-      const key = p.system || "";
-      if (!bySystem.has(key)) bySystem.set(key, []);
-      bySystem.get(key).push(p);
-    }
-    for (const [system, list] of bySystem) {
-      const og = document.createElement("optgroup");
-      og.label = system || t("scan.other");
-      for (const p of list) og.append(new Option(p.name, p.key));
-      sel.append(og);
-    }
-    sel.value = keep;
-    if (sel.value !== keep) sel.value = "";
-  }
-}
-
-function scanName(r) {
-  if (r.kind === "ship") return r.names.join(" / ");
-  return t(`scan.kind.${r.kind}`);
-}
-
-function renderScan() {
-  const a = scan.answer;
-  for (const box of $$("[data-scan-results]")) {
-    box.replaceChildren();
-    for (const [i, r] of ((a && a.results) || []).entries()) {
-      const li = document.createElement("li");
-      li.className = "sid-hit" + (i === 0 ? " best" : "") + (a.location && !r.here ? " away" : "");
-      const name = document.createElement("b");
-      name.className = "sid-name";
-      name.textContent = scanName(r);
-      const count = document.createElement("span");
-      count.className = "sid-count";
-      count.textContent = `× ${r.count}`;
-      const info = document.createElement("small");
-      const bits = [];
-      const pct = (n) => `${n.toLocaleString(I18N.lang)}%`;
-      if (r.kind === "ship") {
-        bits.push(t("scan.kind.ship"));
-        if (r.rarity) bits.push(r.rarity);
-        if (a.location && r.here) bits.push(t("scan.here", { p: r.chance.toLocaleString(I18N.lang) }));
-      } else if (r.shares && r.shares.length) {
-        bits.push(r.names.map((n, j) => `${n} ${pct(r.shares[j])}`).join(", "));   // which gem, how often here
-      } else bits.push(r.names.join(", "));
-      if (a.location && !r.here) bits.push(t("scan.not_here", { place: a.location_name }));
-      if (!r.cluster_fits) bits.push(t("scan.odd_cluster"));
-      info.textContent = bits.join(" · ");
-      li.append(name, count, info);
-      box.append(li);
-    }
-  }
-  let note;
-  if (a && a.ready === false) note = t("scan.notready");
-  else if (a && a.value && !(a.results || []).length) note = t("scan.none", { value: nf0.format(a.value) });
-  else if (a && a.value) note = a.build ? t("scan.source", { build: a.build }) : "";
-  else note = t("scan.hint");
-  for (const el of $$("[data-scan-note]")) el.textContent = note;
-}
-
-for (const pad of $$(".sid-pad")) {
-  pad.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-k]");
-    if (b) scanKey(b.dataset.k);
-  });
-}
-for (const sel of $$("[data-scan-loc]")) {
-  sel.addEventListener("change", () => {
-    store.set("scanLoc", sel.value);
-    for (const other of $$("[data-scan-loc]")) if (other !== sel) other.value = sel.value;
-    scanAsk(false);
-  });
-}
-// a keyboard types into the scan block once you click it (elsewhere the digits pick a screen)
-for (const block of $$(".scanid")) {
-  block.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "SELECT" || e.altKey || e.ctrlKey || e.metaKey) return;
-    const k = /^\d$/.test(e.key) ? e.key : e.key === "Backspace" ? "back" : e.key === "Enter" ? "ok" : "";
-    if (!k) return;
-    e.preventDefault();
-    e.stopPropagation();
-    scanKey(k);
+  const none = is1(V.sc_seated) && is1(V.sc_ground) && is1(V.sc_no_vehicle_data);
+  eachModule((m) => {
+    if (!m.needsData) return;
+    for (const el of $$(`#view-vehicle [data-block="${m.name}"]`)) el.toggleAttribute("data-empty", none);
   });
 }
 
 // ------------------------------------------------------------------ 5.0 and later only
-let contractShown = false;
-
-function clock(sec) {
-  sec = Math.max(0, Math.round(sec));
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-  return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(s).padStart(2, "0")}`;
-}
-
-function distance(m) {
-  if (m === null) return "";
-  if (m >= 1e9) return `${nfKm.format(m / 1e9)} Gm`;
-  if (m >= 1e6) return `${nfKm.format(m / 1e6)} Mm`;
-  if (m >= 1e3) return `${nfKm.format(m / 1e3)} km`;
-  return `${nf0.format(m)} m`;
-}
-
-function renderFive() {
+function renderTop() {
   const seated = is1(V.sc_seated);
 
   // location (order of the list not seen yet: the last name large, the rest small)
@@ -737,26 +418,9 @@ function renderFive() {
   $("#crime").hidden = cs <= 0;
   $("#crime").textContent = t("top.crimestat", { n: cs });
 
-  renderDefense(seated);
-
-  // quantum: destination, distance, arrival
-  const dest = seated ? String(V.sc_qt_dest || "") : "";
-  $("[data-qtdest]").hidden = !dest;
-  setFact("qtdest", dest || "—");
-  const eta = num(V.sc_qt_eta), dist = num(V.sc_qt_dist);
-  const showEta = seated && ((eta !== null && eta > 0) || (dist !== null && dist > 0));
-  $("[data-qteta]").hidden = !showEta;
-  setFact("qteta", [eta > 0 ? clock(eta) : "", dist > 0 ? distance(dist) : ""].filter(Boolean).join(", ") || "—");
-
-  // mission tracker (5.0): shown as soon as the game sends 5.0 values, with a note when nothing is tracked
-  const title = String(V.sc_contract_title || "");
-  const has50 = !!title || String(V.sc_location || "") !== "" || num(V.sc_fps) > 0;
-  contractShown = !!title;
-  for (const box of $$("[data-contract]")) renderContract(box, title, has50);
-
   renderPerf();
 }
-setInterval(() => { if (contractShown || perfPending()) schedule(); }, 1000);
+setInterval(() => { if (perfPending()) schedule(); }, 1000);
 
 // ------------------------------------------------------------------ performance: one warning in the top bar
 // FPS, server FPS, ping and VRAM (5.0) are only shown when one of them is poor for a few seconds, and
@@ -806,464 +470,10 @@ function renderPerf() {
   $("#perfText").textContent = parts.join(", ");
 }
 
-// Objective texts can carry the game's emphasis tags (<EM4>place</EM4>): shown bold, never as HTML.
-function richText(el, text) {
-  el.replaceChildren();
-  const clean = String(text || "").replace(/<(?!\/?EM\d?>)[^<>]{1,40}>/gi, "");
-  let strong = false;
-  for (const part of clean.split(/(<\/?EM\d?>)/i)) {
-    if (/^<EM\d?>$/i.test(part)) { strong = true; continue; }
-    if (/^<\/EM\d?>$/i.test(part)) { strong = false; continue; }
-    if (!part) continue;
-    if (strong) {
-      const s = document.createElement("strong");
-      s.textContent = part;
-      el.append(s);
-    } else {
-      el.append(document.createTextNode(part));
-    }
-  }
-}
-
-function renderContract(box, title, has50) {
-  box.hidden = !has50;
-  if (!has50) return;
-  box.classList.toggle("empty", !title);
-  $('[data-c="none"]', box).hidden = !!title;
-  for (const part of $$(".chead, .objective, .steps", box)) part.hidden = !title;
-  if (!title) return;
-  $('[data-c="title"]', box).textContent = title;
-  $('[data-c="giver"]', box).textContent = V.sc_contract_giver ? t("contract.for", { giver: String(V.sc_contract_giver) }) : "";
-
-  const goal = String(V.sc_contract_goal || "");
-  const goalEl = $('[data-c="goal"]', box);
-  if (goalEl.dataset.raw !== goal || goalEl.dataset.lang !== I18N.lang) {
-    goalEl.dataset.lang = I18N.lang;
-    const changed = goalEl.dataset.raw !== undefined && goalEl.dataset.raw !== "" && goalEl.dataset.raw !== goal;
-    goalEl.dataset.raw = goal;
-    richText(goalEl, goal || t("contract.no_objective"));
-    if (changed) {                      // a new objective: lit up for a moment
-      const obj = $('[data-c="objective"]', box);
-      obj.classList.remove("new");
-      void obj.offsetWidth;
-      obj.classList.add("new");
-      clearTimeout(obj._new);
-      obj._new = setTimeout(() => obj.classList.remove("new"), 3000);
-    }
-  }
-
-  const done = Math.max(0, num(V.sc_contract_done) || 0), total = num(V.sc_contract_total) || 0;
-  $('[data-c="step"]', box).textContent = total ? t("contract.step", { at: Math.min(done + 1, total), total }) : t("contract.objective");
-  const steps = $('[data-c="steps"]', box);
-  const want = total > 0 && total <= 24 ? total : 0;
-  if (steps.children.length !== want) steps.replaceChildren(...Array.from({ length: want }, () => document.createElement("li")));
-  [...steps.children].forEach((li, i) => { li.className = i < done ? "done" : i === done ? "now" : ""; });
-  steps.hidden = !want;
-
-  const ends = num(V.sc_contract_ends);
-  const left = ends ? (ends - Date.now()) / 1000 : null;
-  const el = $('[data-c="left"]', box);
-  el.parentElement.hidden = left === null;
-  el.textContent = left === null ? "" : left > 0 ? clock(left) : t("contract.expired");
-  el.className = left === null ? "" : left < 60 ? "warning" : left < 300 ? "caution" : "";
-}
-
-function renderFoot() {
-  const health = num(V.sc_health);
-  setRo("health", fmt(health), level(health, 50, 25));
-  const o2 = num(V.sc_o2);
-  setRo("o2", fmt(o2), level(o2, 35, 15));
-  const temp = num(V.sc_suit_temp);
-  setRo("temp", fmt(temp, nf1), temp === null ? "" : temp < 34 || temp > 39.5 ? "warning" : temp < 35 || temp > 38 ? "caution" : "");
-  const heart = num(V.sc_heart_rate);
-  setRo("heart", fmt(heart), heart === null ? "" : heart > 170 ? "warning" : heart > 140 ? "caution" : "");
-  const hunger = num(V.sc_hunger);
-  setTape("hunger", hunger, level(hunger, 30, 15));
-  const thirst = num(V.sc_thirst);
-  setTape("thirst", thirst, level(thirst, 30, 15));
-
-  // air: a line under the oxygen
-  const air = is1(V.sc_breathable), airKnown = V.sc_breathable !== undefined;
-  for (const el of $$("[data-air]")) {
-    el.hidden = !airKnown;
-    $("span", el).textContent = t(air ? "foot.air_yes" : "foot.air_no");
-    setDot($(".dot", el), air ? "on" : "warning");
-  }
-  // radiation and drugs: a light on their own row
-  const rad = num(V.sc_rad_level) || 0;
-  setDot($$('[data-fdot="rad"]'), rad === 2 ? "warning" : rad === 1 ? "caution" : "quiet", rad === 2);
-  const drugs = num(V.sc_drugs_level) || 0;
-  setDot($$('[data-fdot="drugs"]'), drugs === 2 ? "warning" : drugs === 1 ? "caution" : "quiet");
-  const radRate = num(V.sc_radiation);
-  setFact("rad", radRate === null ? "—" : `${nf3.format(radRate)} REM/s`, rad === 2 ? "warning" : rad === 1 ? "caution" : "");
-  const drugPct = num(V.sc_drugs);
-  setFact("drugs", drugPct === null ? "—" : pct(drugPct), drugs === 2 ? "warning" : drugs === 1 ? "caution" : "");
-}
-
-// Gear from Game.log (bridge/loadout.py): each slot with a light. Green = something in it, an open
-// ring = empty. The helmet row also says where the helmet is, and blinks red when it is not on
-// while there is no air.
-const HELMET = { on: ["helmet.on", "on"], hand: ["helmet.hand", "caution"], off: ["helmet.off", ""], none: ["helmet.none", ""] };
-const SLOTS = ["core", "arms", "legs", "undersuit", "backpack", "hands", "sidearm", "back", "tools"];
-
-function setDot(els, state, blink = false) {
-  for (const el of els instanceof Element ? [els] : els) {
-    el.dataset.s = state || "";
-    if (blink) el.dataset.blink = "";
-    else delete el.dataset.blink;
-  }
-}
-
-function setSlot(key, text, state) {
-  for (const el of $$(`[data-g="${key}"]`)) {
-    el.textContent = text || t("gear.empty");
-    el.classList.toggle("none", !text);
-  }
-  setDot($$(`[data-gdot="${key}"]`), state);
-}
-
-function renderGear() {
-  const known = is1(V.gear_known);
-  const noAir = V.sc_breathable !== undefined && !is1(V.sc_breathable);
-  for (const el of $$("[data-gear-none]")) el.hidden = known;
-  for (const el of $$("[data-gearrow]")) el.hidden = !known;
-
-  // on or not: sc_helmet (the bridge combines the log, the oxygen outside and the HELMET key);
-  // where it is when it is not on: the log
-  const logState = known && HELMET[V.gear_helmet_state] ? V.gear_helmet_state : null;
-  const state = V.sc_helmet === undefined ? logState || "none"
-    : is1(V.sc_helmet) ? "on" : logState === "hand" || logState === "none" ? logState : "off";
-  const danger = state !== "on" && noAir;
-  const name = known ? String(V.gear_helmet || "") : "";
-  for (const el of $$('[data-g="helmet"]')) el.textContent = name || (state === "none" ? "—" : t("gear.helmet"));
-  for (const el of $$('[data-g="helmet_state"]')) {
-    el.textContent = danger ? t("helmet.no_air", { state: t(HELMET[state][0]) }) : t(HELMET[state][0]);
-    el.className = danger ? "warning" : HELMET[state][1];
-  }
-  setDot($$('[data-gdot="helmet"]'), danger ? "warning" : HELMET[state][1], danger);
-  if (!known) return;
-
-  for (const k of SLOTS) {
-    const v = V["gear_" + k] === undefined || V["gear_" + k] === null ? "" : String(V["gear_" + k]);
-    setSlot(k, v, v ? "on" : "");
-  }
-  const med = num(V.gear_medpens) || 0, oxy = num(V.gear_oxypens) || 0;
-  setSlot("pens", [med && t("gear.medpen", { n: med }), oxy && t("gear.oxypen", { n: oxy })].filter(Boolean).join(", "),
-    med ? "on" : oxy ? "caution" : "");
-  const gren = num(V.gear_grenades) || 0, mags = num(V.gear_mags) || 0;
-  setSlot("ammo", [gren && t("gear.grenade", { n: gren }), mags && t("gear.magazine", { n: mags })].filter(Boolean).join(", "),
-    gren || mags ? "on" : "");
-}
-
-function renderVehicle() {
-  setRo("kmh", fmt(num(V.sc_speed_kmh)));
-  for (const el of $$('.tape[data-k="h2"] .lbl')) el.textContent = t(is1(V.sc_ground) ? "veh.fuel" : "veh.hydrogen");
-  const speed = num(V.sc_speed);
-  setRo("speed", fmt(speed === null ? null : Math.abs(speed)), is1(V.sc_at_limit) ? "caution" : "");
-  const vs = num(V.sc_vspeed);
-  setRo("vspeed", vs === null ? "—" : (vs > 0 ? "+" : "") + (Math.abs(vs) < 10 ? nf1 : nf0).format(vs));
-
-  const radar = num(V.sc_radar_alt);
-  const alt = radar && radar > 0 ? radar : num(V.sc_altitude);
-  const label = t(radar && radar > 0 ? "veh.radar_alt" : "veh.altitude");
-  // in space there is no altitude, and vertical speed means nothing: both step aside
-  setEmpty('.ro[data-k="alt"], .ro[data-k="vspeed"]', alt === null);
-  if (alt !== null && Math.abs(alt) >= 10000) {
-    setRo("alt", nf1.format(alt / 1000), "", label);
-    setUnit("alt", "km");
-  } else {
-    setRo("alt", fmt(alt), "", label);
-    setUnit("alt", "m");
-  }
-
-  if (V.sc_g === "!!") setRo("g", "!!", "warning");
-  else {
-    const g = num(V.sc_g);
-    setRo("g", fmt(g, nf1), g === null ? "" : Math.abs(g) >= 8 ? "warning" : Math.abs(g) >= 5 ? "caution" : "");
-  }
-
-  const h2 = num(V.sc_h2_pct);
-  setTape("h2", h2, level(h2, 25, 10));
-  const qt = num(V.sc_qt_fuel_pct);
-  setTape("qt", qt, level(qt, 25, 10));
-  setEmpty('.tape[data-k="qt"]', qt === null);                 // LIVE does not send it
-  const boost = num(V.sc_boost_pct);
-  setTape("boost", boost, is1(V.sc_boost_critical) ? "warning" : "");
-
-  const decoy = num(V.sc_cm_decoy);
-  setCount("decoy", decoy, decoy === 0 ? "warning" : is1(V.sc_cm_decoy_low) ? "caution" : "");
-  const noise = num(V.sc_cm_noise);
-  setCount("noise", noise, noise === 0 ? "warning" : is1(V.sc_cm_noise_low) ? "caution" : "");
-  const total = num(V.sc_weapons_total);
-  for (const el of $$("[data-guns]")) el.textContent = total ? `${fmt(num(V.sc_weapons_ready))} / ${total}` : "—";
-  const states = [];
-  for (let i = 1; i <= 8; i++) {
-    const s = num(V["sc_wpn" + i]);
-    if (s !== null && s >= 0) states.push(s);
-  }
-  for (const pips of $$("[data-pips]")) {
-    if (pips.childElementCount !== states.length) pips.innerHTML = "<i></i>".repeat(states.length);
-    states.forEach((s, i) => { pips.children[i].dataset.s = s; });
-  }
-
-  const flashing = is1(V.sc_caution_flashing);
-  for (const [lamp, name] of [["pwr", "sc_sys_power"], ["thr", "sc_sys_engines"], ["shld", "sc_sys_shields"],
-    ["wpn", "sc_sys_weapons"], ["qdrv", "sc_qdrv_lamp"], ["cool", "sc_lamp_cool"], ["radr", "sc_lamp_radar"],
-    ["prox", "sc_lamp_prox"], ["hit", "sc_hit_lamp"]]) {
-    const s = annun(V[name]);
-    setLamp(lamp, s, flashing && s === "warning");
-  }
-  setLamp("misl", is1(V.sc_missile_warn) ? "warning" : "", true);
-  setLamp("gear", is1(V.sc_gear_warn) ? "caution" : "", true);
-  const seated = is1(V.sc_seated);
-  setLamp("decoupled", seated && V.sc_coupled !== undefined && !is1(V.sc_coupled) ? "caution" : "");
-
-  const phase = num(V.sc_qt_phase) || 0;
-  const qtText = phase >= 0 && phase <= 4 ? t(`qt.${phase}`) : "—";
-  setFact("qt", seated ? qtText : "—", phase === 3 ? "caution" : "");
-  const cl = num(V.sc_caution_level) || 0;
-  setFact("caution", !seated ? "—" : cl ? String(V.sc_caution_text || "?") : t("veh.none"), cl === 2 ? "warning" : cl === 1 ? "caution" : "");
-  setFact("limiter", !seated ? "—" : t(is1(V.sc_speed_limiter) ? (is1(V.sc_at_limit) ? "veh.at_limit" : "veh.on") : "veh.off"));
-}
-
-// ------------------------------------------------------------------ components and weapons
-// The game reports each system as powered or not, with a warning lamp for most of them; it does not say
-// which power plant or cooler is fitted. A system that a ship never powers (no gravity generator, a
-// ground vehicle without guns) only shows once it has been on since boarding.
-const SYSTEMS = [
-  // key, power variable, lamp variable, always shown
-  ["power", "sc_pwr_main", "sc_sys_power", true],
-  ["thrusters", "sc_pwr_engines", "sc_sys_engines", true],
-  ["coolers", "sc_pwr_coolers", "sc_lamp_cool", true],
-  ["shields", "sc_pwr_shields", "sc_sys_shields", false],
-  ["weapons", "sc_pwr_weapons", "sc_sys_weapons", false],
-  ["quantum", "", "sc_qdrv_lamp", true],
-  ["radar", "sc_pwr_sensors", "sc_lamp_radar", false],
-  ["life", "sc_pwr_life", "", false],
-  ["gravity", "sc_pwr_gravity", "", false],
-];
-let sysShip = "";
-let sysSeen = new Set();
-
-function systemState(key, power, lamp) {
-  // [text, light]: light is on / caution / warning / quiet (off) / "" (no data)
-  if (key === "quantum") {
-    const phase = num(V.sc_qt_phase) || 0;
-    if (lamp === 2) return [t("sys.fault"), "warning"];
-    return [phase >= 1 && phase <= 4 ? t(`sys.qt.${phase}`) : t("sys.off"),
-      phase === 3 ? "caution" : phase ? "on" : "quiet"];
-  }
-  if (power === null) return ["—", ""];
-  if (!power) return [t("sys.off"), "quiet"];
-  if (lamp === 2) return [t("sys.fault"), "warning"];
-  if (key === "weapons" && is1(V.sc_weapons_low)) return [t("sys.reloading"), "caution"];
-  if (lamp === 1) return [t("sys.caution"), "caution"];
-  if (key === "shields" && is1(V.sc_has_shields) && num(V.sc_shield_pct) !== null) return [t("sys.on_pct", { pct: num(V.sc_shield_pct) }), "on"];
-  return [t("sys.on"), "on"];
-}
-
-// ------------------------------------------------------------------ shields and hull
-// The four shield faces around the ship, the hull in its middle. Star Citizen 5.0 reports the levels; before
-// that only whether the shield system has power and its warning lamp, the same on every side.
-const FACES = ["front", "right", "back", "left"];
-const PLAN_RADIUS = 50;      // the ship in the middle stays within this of the centre (the faces are at 84)
-
-// The ship's own model (model.js: a file in models/ or the game's own) from above, nose up, as the
-// hull in the middle; null: the drawn outline of a ship. Ends are rounded to half a unit and lines
-// that then fall together are drawn once, so a detailed model stays light.
-function planPath(f) {
-  let r = 0;
-  for (let i = 0; i < f.length; i += 3) r = Math.max(r, Math.hypot(f[i], f[i + 1]));
-  if (!r) return "";
-  const s = PLAN_RADIUS / r;
-  const q = (v) => Math.round(v * 2) / 2;
-  const seen = new Set();
-  const parts = [];
-  for (let i = 0; i + 5 < f.length; i += 6) {
-    let a = `${q(100 + f[i] * s)} ${q(100 - f[i + 1] * s)}`;
-    let b = `${q(100 + f[i + 3] * s)} ${q(100 - f[i + 4] * s)}`;
-    if (a === b) continue;
-    if (a > b) [a, b] = [b, a];
-    const key = `${a}|${b}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    parts.push(`M${a}L${b}`);
-  }
-  return parts.join("");
-}
-
-function planView(f) {
-  const d = f ? planPath(f) : "";
-  for (const fig of $$(".defense")) {
-    $("[data-hullmodel]", fig).setAttribute("d", d);
-    fig.classList.toggle("ownship", !!d);
-  }
-}
-
-function setArc(arc, p) {
-  let len = 100;
-  try { len = arc.getTotalLength() || 100; } catch (_err) { /* not drawn yet */ }
-  const on = (len * Math.max(0, Math.min(100, p))) / 100;
-  arc.style.strokeDasharray = `${on} ${len}`;
-  arc.style.strokeDashoffset = String(-(len - on) / 2);        // grows from the middle of the side
-}
-
-function renderDefense(seated) {
-  for (const fig of $$(".defense")) {
-    const total = num(V.sc_shield_pct);
-    const levels = is1(V.sc_has_shields) && total !== null;
-    const hull = is1(V.sc_has_hull) ? num(V.sc_hull_pct) : null;
-    const power = V.sc_pwr_shields === undefined || V.sc_pwr_shields === "" ? null : num(V.sc_pwr_shields);
-    const lamp = num(V.sc_sys_shields) || 0;
-    const sys = !seated || power === null ? "" : !power ? "quiet" : lamp === 2 ? "warning" : lamp === 1 ? "caution" : "on";
-    for (const face of FACES) {
-      const own = levels ? num(V["sc_shield_" + face]) : null;
-      const v = own !== null ? own : levels ? total : null;
-      const state = !seated ? "" : v !== null ? (level(v, 40, 15) || "on") : sys;
-      const arc = $(`[data-arc="${face}"]`, fig);
-      setArc(arc, !seated ? 0 : v !== null ? v : sys && sys !== "quiet" ? 100 : 0);
-      arc.setAttribute("class", `arc ${state}`.trim());
-      $(`[data-arcpct="${face}"]`, fig).textContent = seated && own !== null ? pct(own) : "";
-    }
-    const hullState = seated && hull !== null ? level(hull, 75, 25) || "on" : "";
-    $("[data-hullship]", fig).setAttribute("class", `hullship ${hullState}`.trim());
-    $("[data-hullmodel]", fig).setAttribute("class", `hullmodel ${hullState}`.trim());
-    $("[data-hullpct]", fig).textContent = seated && hull !== null ? pct(hull) : "—";
-    const words = { on: "sys.on", quiet: "sys.off", warning: "sys.fault", caution: "sys.caution" };
-    $("[data-shieldtxt]", fig).textContent = !seated ? "—" : levels ? pct(total) : sys ? t(words[sys]) : "—";
-    $("[data-dnote]", fig).hidden = !(seated && !levels && hull === null);
-  }
-}
-
-function renderSystems() {
-  const seated = is1(V.sc_seated);
-  const ship = seated ? String(V.sc_ship_name || V.sc_ship || "") : "";
-  if (ship !== sysShip) { sysShip = ship; sysSeen = new Set(); }
-  for (const [key, pv, lv, always] of SYSTEMS) {
-    const power = pv && V[pv] !== undefined && V[pv] !== "" ? num(V[pv]) : null;
-    const lamp = lv ? num(V[lv]) || 0 : 0;
-    if (seated && (power || lamp || (key === "quantum" && num(V.sc_qt_phase) > 0))) sysSeen.add(key);
-    const [text, light] = seated ? systemState(key, power, lamp) : ["—", ""];
-    for (const row of $$(`[data-sys="${key}"]`)) {
-      row.toggleAttribute("data-empty", !(always || sysSeen.has(key)));
-      const dd = $("dd", row);
-      if (dd) {
-        dd.textContent = text;
-        dd.classList.toggle("caution", light === "caution");
-        dd.classList.toggle("warning", light === "warning");
-        dd.classList.toggle("quiet", light === "quiet");
-      } else {
-        row.title = `${t(`sys.${key}`)}: ${text}`;                     // a pip under the buttons
-      }
-      setDot($(".dot", row), light, light === "warning");
-    }
-  }
-}
-
-// Weapons with their names, grouped when the same gun sits next to the same gun (the order is the game's).
-function weaponRows() {
-  const total = num(V.sc_weapons_total) || 0;
-  const rows = [];
-  for (let i = 1; i <= 8; i++) {
-    const raw = String(V[`sc_wpn${i}_name`] || "");
-    const name = raw === "Other weapons" ? t("wpn.other") : raw;           // bridge/weapons.py
-    const s = num(V["sc_wpn" + i]);
-    if (!name || s === null || s < 0) continue;
-    const size = num(V[`sc_wpn${i}_size`]);
-    const group = V[`sc_wpn${i}_group`] === undefined || V[`sc_wpn${i}_group`] === "" ? true : is1(V[`sc_wpn${i}_group`]);
-    const count = i === 8 && total > 8 ? total - 7 : 1;               // the last slot stands for the rest
-    const last = rows[rows.length - 1];
-    if (last && last.name === name && last.size === size && last.group === group && count === 1) {
-      last.states.push(s);
-      last.count += 1;
-    } else rows.push({ name, size, group, count, states: [s] });
-  }
-  return rows;
-}
-
-function weaponState(row) {
-  if (!row.group) return [t("wpn.not_in_group"), "quiet"];
-  const n = row.states.length;
-  const ready = row.states.filter((s) => s === 2).length;
-  if (ready === n) return [t("wpn.ready"), "on"];
-  if (ready) return [t("wpn.some_ready", { ready, total: n }), "caution"];
-  if (row.states.some((s) => s === 1)) return [t("wpn.not_ready"), "caution"];
-  return [t("wpn.no_power"), "quiet"];
-}
-
-function renderWeapons() {
-  const rows = is1(V.sc_seated) ? weaponRows() : [];
-  const key = JSON.stringify([I18N.lang, rows.map((r) => [r.name, r.size, r.count, r.group])]);
-  for (const list of $$("[data-wlist]")) {
-    list.hidden = !rows.length;
-    if (list.dataset.key !== key) {
-      list.dataset.key = key;
-      list.replaceChildren(...rows.map((r) => {
-        const row = document.createElement("div");
-        const dt = document.createElement("dt");
-        const dot = document.createElement("i");
-        dot.className = "dot";
-        const name = document.createElement("span");
-        name.className = "wname";
-        name.textContent = r.name;
-        name.title = r.name;
-        dt.append(dot, name);
-        if (r.size !== null) {
-          const size = document.createElement("small");
-          size.className = "wsize";
-          size.textContent = `S${r.size}`;
-          dt.append(size);
-        }
-        if (r.count > 1) {
-          const count = document.createElement("small");
-          count.className = "wcount";
-          count.textContent = `×${r.count}`;
-          dt.append(count);
-        }
-        row.append(dt, document.createElement("dd"));
-        return row;
-      }));
-    }
-    rows.forEach((r, i) => {
-      const row = list.children[i];
-      const [text, light] = weaponState(r);
-      row.classList.toggle("out", !r.group);
-      const dd = $("dd", row);
-      dd.textContent = text;
-      dd.classList.toggle("caution", light === "caution");
-      dd.classList.toggle("quiet", light === "quiet");
-      setDot($(".dot", row), light);
-    });
-  }
-  const preset = is1(V.sc_seated) ? String(V.sc_weapon_preset || "") : "";
-  for (const el of $$("[data-wpreset]")) {
-    el.hidden = !preset || !rows.length;
-    el.textContent = preset ? t("wpn.group", { name: preset }) : "";
-  }
-}
-
 // ------------------------------------------------------------------ buttons
-let layoutNow = null;
-
-function buildSwitches(layout) {
-  layoutNow = layout;
-  views = {};
-  for (const v of layout.views || []) views[v.id] = v;
-  for (const host of $$("[data-switches]")) {
-    const v = views[host.dataset.switches];
-    host.replaceChildren();
-    if (!v) continue;
-    for (const group of v.groups) {
-      const fs = document.createElement("fieldset");
-      fs.className = "group" + (group.style === "keys" ? " keys" : "");
-      if (group.only) fs.dataset.only = group.only;
-      const lg = document.createElement("legend");
-      lg.textContent = I18N.known("group", group.title);
-      fs.append(lg);
-      for (const b of group.buttons) fs.append(makeSwitch(b));
-      host.append(fs);
-    }
-  }
+// dashboard.yaml (GET layout): the buttons (the switches module), language, theme and screens
+function applyLayout(layout) {
+  eachModule((m) => m.layout && m.layout(layout, moduleCtx));
   if (langOk(layout.language) && layout.language !== langDefault) {
     langDefault = layout.language;
     store.set("langDefault", langDefault);
@@ -1280,53 +490,7 @@ function buildSwitches(layout) {
   }
   if (layout.problems && layout.problems.length) toast(`dashboard.yaml: ${layout.problems[0]}`, true);
   applyOnly();
-  renderSwitches();
-}
-
-function makeSwitch(b) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "sw" + (b.confirm ? " danger" : "") + (b.wide ? " wide" : "");
-  if (b.only === "ship" || b.only === "ground") btn.dataset.only = b.only;
-  btn.innerHTML = '<span class="eng"></span><span class="cap"><span class="win hi"></span><span class="win lo"></span></span>';
-  const label = I18N.known("label", b.label);     // in the panel's language; a label of your own stays as it is
-  btn._label = label;
-  $(".eng", btn).textContent = label;
-  $(".win.hi", btn).textContent = b.confirm ? t("btn.arm") : "";
-  $(".win.lo", btn).textContent = b.state ? t("btn.on") : "";
-  $(".eng", btn).dataset.armedText = t("btn.armed");       // shown by some looks while armed (theme-*.css)
-  const title = b.confirm ? t("btn.tap_twice", { label }) : label;
-  btn.title = b.off ? t("btn.not_bound", { label }) : b.game ? t("btn.through_game", { label: title }) : title;
-  if (b.off) btn.disabled = true;
-  btn._b = b;
-  btn.addEventListener("click", () => press(btn));
-  return btn;
-}
-
-function renderSwitches() {
-  for (const btn of $$(".sw")) {
-    const b = btn._b;
-    if (!b || !b.state) continue;
-    const v = V[b.state];
-    btn.dataset.on = v !== undefined && b.lit.some((x) => String(x) === String(v)) ? "1" : "0";
-  }
-}
-
-async function press(btn) {
-  const b = btn._b;
-  if (readonly) {
-    toast(t("btn.view_only"), true);
-    return;
-  }
-  if (b.confirm && !("armed" in btn.dataset)) {
-    btn.dataset.armed = "";
-    toast(t("btn.tap_again", { label: btn._label }));
-    btn._disarm = setTimeout(() => delete btn.dataset.armed, 3000);
-    return;
-  }
-  clearTimeout(btn._disarm);
-  delete btn.dataset.armed;
-  await sendAction(b.action, btn._label, btn);
+  schedule();
 }
 
 // POST /key/<action>, as Companion does; el flashes and shows when it did not get through.
@@ -1352,13 +516,17 @@ async function sendAction(action, label, el) {
 const moduleCtx = {
   t,
   get readonly() { return readonly; },
-  press(action, label, el) {
+  press(action, label, el) {                     // a key of a module: not on a view-only device
     if (readonly) {
       toast(t("btn.view_only"), true);
       return;
     }
     sendAction(action, label, el);
   },
+  send: sendAction,                               // for a module that checks view-only itself
+  toast,
+  schedule: () => schedule(),
+  view: (el) => (el.closest(".view") || { id: "view-" }).id.slice("view-".length),   // foot or vehicle
 };
 
 function eachModule(fn) {
@@ -1500,7 +668,7 @@ async function loadLayout() {
   try {
     const r = await fetch("layout");
     if (!r.ok) throw new Error(`error ${r.status}`);
-    buildSwitches(await r.json());
+    applyLayout(await r.json());
   } catch (err) {
     toast(t("btn.not_loaded", { error: err.message }), true);
   }
@@ -1721,22 +889,17 @@ $("#lang").addEventListener("change", (e) => {
 
 // start: the texts first (English stays in the page until the language file is there), then the rest
 I18N.use(langWanted()).finally(() => {
-  numberFormats();
+  Panel.numberFormats();
   document.documentElement.dataset.langReady = "1";
   langMenu();
   applyTheme();
   mountModules();
   setScreens(store.get("screens", null));
-  if (window.ShipModel) {
-    ShipModel.attach($("[data-model]"), $("[data-model-name]"), $("[data-model-hint]"), $("[data-flight]"));
-    ShipModel.onShape(planView);
-  }
   auto = store.get("auto", true);
   $("#auto").setAttribute("aria-pressed", String(auto));
   show(store.get("view", "foot"), false);
   setCycle(cycleSeconds());
   whoami();
   connect();
-  scanAsk(false);          // the places to choose from, and whether the signatures are there
   schedule();
 });

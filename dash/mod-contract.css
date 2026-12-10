@@ -1,0 +1,39 @@
+/* SC Cockpit Relay panel, module "contract" (dash/mod-contract.js): the mission tracker: the mission, its
+   objective and the steps. Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts,
+   .dot, .hint) and before the themes. */
+
+.contract { background: var(--well); border-radius: 4px; padding: 14px 16px; display: grid; gap: 12px; }
+.contract.empty { padding: 10px 14px; }
+.contract .none { margin: 0; color: var(--faint); }
+.contract .chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.contract h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
+.contract .giver { margin: 2px 0 0; color: var(--faint); }
+.contract .cleft { margin: 0; display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
+.contract .cleft b { font: 700 1.35rem var(--sans); font-variant-numeric: tabular-nums; color: var(--engrave); }
+.contract .cleft b.caution { color: var(--caution); }
+.contract .cleft b.warning { color: var(--warning); }
+.contract .objective {
+  display: grid; gap: 4px; padding: 10px 12px; border-left: 4px solid var(--on);
+  background: rgba(79, 220, 138, .05); background: color-mix(in srgb, var(--on) 5%, transparent);
+}
+.contract .goal { margin: 0; font-size: 1.2rem; line-height: 1.4; color: var(--engrave); white-space: pre-line; word-break: break-word; overflow-wrap: anywhere; }
+.contract .goal strong { color: var(--on); font-weight: 700; }
+.contract .objective.new { animation: newgoal 2.4s ease-out; }
+@keyframes newgoal {
+  from { background: rgba(79, 220, 138, .35); background: color-mix(in srgb, var(--on) 35%, transparent); }
+  to { background: rgba(79, 220, 138, .05); background: color-mix(in srgb, var(--on) 5%, transparent); }
+}
+.contract .steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 4px; }
+.contract .steps li { flex: 1; height: 8px; border-radius: 2px; background: var(--line); }
+.contract .steps li.done { background: var(--on); }
+.contract .steps li.now { background: none; box-shadow: inset 0 0 0 2px var(--on); }
+@container (min-width: 520px) {
+  .contract h2 { font-size: 1.4rem; }
+  .contract .goal { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contract .objective.new { animation: none; background: rgba(79, 220, 138, .2); background: color-mix(in srgb, var(--on) 20%, transparent); }
+}
+
+[data-nogap] .contract .chead > * + * { margin-left: 16px; }
+[data-nogap] .contract .steps > * + * { margin-left: 4px; }

@@ -1,0 +1,65 @@
+/* SC Cockpit Relay panel, module "switches" (dash/mod-switches.js): the push buttons in groups, and the flat
+   keys (emotes). Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot,
+   .hint) and before the themes. */
+
+/* a group of flat keys with the name on them (emotes) */
+.group.keys { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 9vh, 120px), 1fr)); gap: 8px; }
+.group.keys .sw .cap { display: none; }
+.group.keys .sw .eng {
+  width: 100%; min-height: 0; justify-content: center; align-items: center; padding: 12px 6px;
+  background: var(--well); color: var(--engrave); border: 1px solid var(--rim); border-radius: 4px;
+  box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo); transition: transform .06s;
+}
+.group.keys .sw:active .eng { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
+.group.keys .sw.flash .eng { background: var(--flash); }
+.group.keys .sw.failed .eng { box-shadow: inset 0 0 0 2px var(--warning); }
+
+/* the switch panel */
+.switches { display: flex; flex-direction: column; gap: var(--gap); }
+.group {
+  margin: 0; padding: 10px 10px 10px; border: 1.5px solid var(--line); border-radius: 4px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 10vh, 124px), 1fr)); gap: 12px 10px;
+}
+.group legend { padding: 0 8px; color: var(--engrave); font-weight: 700; }
+.sw {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: none; border: 0; padding: 0; cursor: pointer;
+}
+.sw .eng { font: 700 .78rem var(--sans); letter-spacing: .06em; text-transform: uppercase; text-align: center; min-height: 2.2em; display: flex; align-items: flex-end; }
+.sw .cap {
+  width: 84px; height: 68px; width: clamp(72px, 7.4vh, 96px); height: clamp(58px, 6vh, 80px); border-radius: 5px; background: var(--well);
+  border: 1px solid var(--rim); box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo);
+  display: grid; grid-template-rows: 1fr 1fr; padding: 6px; gap: 4px;
+  transition: transform .06s;
+}
+.sw .win { display: grid; place-items: center; border-radius: 2px; font: 700 .78rem var(--mono); letter-spacing: .08em; color: transparent; }
+.sw[data-on="1"] .win.lo {
+  color: var(--on); text-shadow: 0 0 8px rgba(79, 220, 138, .6); background: rgba(79, 220, 138, .08);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--on) 60%, transparent); background: color-mix(in srgb, var(--on) 8%, transparent);
+}
+.sw[data-armed] .win.hi { color: var(--on-ink); background: var(--caution); }
+.sw.flash .cap { background: var(--flash); }
+.sw:active .cap { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
+.sw.wide { grid-column: span 2; }
+.sw.wide .cap { width: 100%; }
+.sw.danger .cap {
+  border-color: #591a16; box-shadow: inset 0 0 0 2px #38110e, inset 0 -3px 0 var(--cap-lo);
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--rim)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warning) 22%, var(--rim)), inset 0 -3px 0 var(--cap-lo);
+}
+.sw.failed .win.hi { color: #fff; background: var(--warning); }
+.sw[disabled] { cursor: not-allowed; opacity: .45; }
+
+/* a column with room: the groups side by side, larger caps */
+@container (min-width: 760px) {
+  .switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
+}
+@container (min-width: 520px) {
+  .sw .cap { width: clamp(76px, 9vh, 116px); height: clamp(60px, 7.2vh, 92px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw .cap { transition: none; }
+}
+
+[data-nogap] .switches > * + * { margin-top: var(--gap); }
+[data-nogap] .sw > * + * { margin-top: 6px; }

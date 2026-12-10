@@ -1,0 +1,15 @@
+/* SC Cockpit Relay panel, module "power" (dash/mod-power.js): one light per system (on, off, caution,
+   fault). Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot, .hint) and
+   before the themes. */
+
+.powerrow { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; border-radius: 4px; background: var(--well); }
+.powerrow .pip { display: inline-flex; align-items: center; gap: 6px; }
+.powerrow .pip[data-empty] { display: none; }
+#view-vehicle .blk[data-holds="power"] {
+  position: sticky; bottom: calc(-1 * var(--gap)); z-index: 2; background: var(--panel);
+  padding: 8px 0 var(--gap); margin-bottom: calc(-1 * var(--gap));
+}   /* stays in sight under long button lists */
+.powerrow small { font: 700 .78rem var(--mono); letter-spacing: .04em; color: var(--faint); }
+
+[data-nogap] .powerrow > * { margin: 3px 14px 3px 0; }
+[data-nogap] .powerrow .pip > * + * { margin-left: 6px; }

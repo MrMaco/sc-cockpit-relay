@@ -12,26 +12,32 @@ Not all of this is needed now. This file records the direction, so that new work
   `bridge/dash.py` `BLOCKS`). A **screen** puts blocks in columns, per view (on foot / in a vehicle),
   with column widths. Screens are defined in `dashboard.yaml`; each device picks one (menu or
   `?screen=`).
-- Most blocks still have their markup in `index.html` and their code in `dash.js`. They work, but
-  moving or reusing them means changing those two big files.
-- **Modules** exist since the power pips: `dash/modules.js` is a small registry, and a module brings
-  its own code and styles. The first one is `pips` (`dash/mod-pips.js`, `dash/mod-pips.css`).
+- **Every block is a module** (step 2 is done). `index.html` holds per view only the block's empty
+  place; the module fills it with its own markup. `dash.js` is the shell; `dash/modules.js` is the
+  registry; `dash/panel.js` is the shared kit (numbers in the panel's language, big numbers, tapes,
+  lights, facts) that the shell and the modules use.
+- A block's styles are in `dash/mod-<name>.css`; what several blocks use (`.lbl`, `.tapes`/`.tape`,
+  `.facts`, `.dot`, `.hint`) stays in `dash.css`. The move changed nothing on screen: the screenshots of
+  every screen, both views, seven looks, two widths, on a TV and without flexbox gap, are the same
+  before and after.
 
 ## What a module is
 
 | Part | Where | Note |
 | --- | --- | --- |
 | name | `bridge/dash.py` `BLOCKS` | the block name screens use; title text `block.<name>` |
-| place | `<section data-block="<name>">` in `index.html` | empty; the module fills it |
-| code | `dash/mod-<name>.js` | `PanelModules.register({name, mount, update, relabel})` |
-| styles | `dash/mod-<name>.css` | its own class prefix (`pips` uses `pd-`), colours from the theme variables |
+| place | `<section data-block="<name>">` in `index.html` | empty, one per view; the module fills it |
+| code | `dash/mod-<name>.js` | `PanelModules.register({name, mount, update, …})`, see `dash/modules.js` |
+| styles | `dash/mod-<name>.css` | only if it needs more than the shared kit; loads after `dash.css`, before the themes |
 | texts | `dash/lang-*.json` | keys `<name>.*`, in every language |
 | data | bridge variables (`sc_*`) | what it reads; new ones get a description (`engine.py` / `companion_vars.py`) |
 | actions | `bindings/razer.yaml` | what its keys send (`ctx.press(action)`), the same as Companion and the Razer |
 
 Rules a module keeps:
-- it only works inside its own block, and uses its own attribute and class names (no `data-sys`, no
-  `.pips`: those belong to other blocks);
+- it only works inside its own block, and uses its own attribute and class names (`data-sys` belongs to
+  `power` and `systems`, `.pips` to `arms`; a new module picks a prefix, as `pips` uses `pd-`);
+- styles for the block's frame (title bar, folding) go through `.blk[data-holds="<name>"]`, which the
+  shell sets on the frame;
 - when one module fails, it must not stop the panel (`dash.js` catches its errors);
 - it follows the theme (variables such as `--engrave`, `--on`, `--nav`), the language and
   view-only devices (`ctx.readonly`);
@@ -39,53 +45,65 @@ Rules a module keeps:
 
 ## The modules
 
-Every block becomes a module. `index.html` keeps per view only the block's outer element (its
-`data-block`, class and label), empty; the module fills it. Shared pieces stay shared: the small
-building blocks (numbers, tapes, lights, lamps, facts) in `dash/panel.js`, and the styles that several
-blocks use (`.facts`, `.tape`, `.dot`) in `dash.css`.
+Every block is a module. `index.html` keeps per view only the block's outer element (its `data-block`,
+class and label), empty; the module fills it. Shared pieces stay shared: the small building blocks
+(numbers, tapes, lights, lamps, facts) in `dash/panel.js`, and the styles that several blocks use
+(`.facts`, `.tape`, `.dot`) in `dash.css`.
 
-| Module | Views | What it shows | Reads | Sends | Comes from (dash.js) |
+| Module | Views | What it shows | Reads | Sends | Styles |
 | --- | --- | --- | --- | --- | --- |
-| `readouts` | foot, vehicle | the big numbers: health, oxygen (with air), body temperature, heart rate / speed (km/h on the ground), vertical speed, altitude, G-force; the glass look's speed tape, trend and G limit | `sc_health` … `sc_g`, `sc_g_max`, `sc_no_vehicle_data` | | renderFoot, renderVehicle, renderGlass, countTiles, part of applyNoData |
-| `body` | foot | nutrition and hydration | `sc_hunger`, `sc_thirst` | | renderFoot |
-| `gear` | foot | gear slots from the game log, the helmet and where it is | `gear_*`, `sc_helmet`, `sc_breathable` | | renderGear |
-| `facts` | foot, vehicle | radiation and drugs / quantum, destination, arrival, caution, speed limiter | `sc_rad_*`, `sc_drugs*` / `sc_qt_*`, `sc_caution_*`, `sc_speed_limiter` | | renderFoot, renderVehicle, renderFive |
-| `contract` | foot, vehicle | the tracked contract (5.0) | `sc_contract_*` | | renderContract, renderFive |
-| `scan` | foot, vehicle | scan signature lookup | `GET scan` | `GET scan?set=1` | the scan section |
-| `switches` | foot, vehicle | the buttons from dashboard.yaml | the layout, button states | `/key/<action>` | buildSwitches, makeSwitch, renderSwitches, press |
-| `shields` | vehicle | the four shield faces, the hull in the middle (the ship from above) | `sc_shield_*`, `sc_hull_pct`, `sc_pwr_shields` | | renderDefense, planView |
-| `fuel` | vehicle | hydrogen (fuel), quantum fuel, boost | `sc_h2_pct`, `sc_qt_fuel_pct`, `sc_boost_*` | | renderVehicle |
-| `arms` | vehicle | decoys, noise, weapons ready, weapons by name, weapon group | `sc_cm_*`, `sc_wpn*`, `sc_weapon_preset` | | renderVehicle, renderWeapons |
-| `power` | vehicle | a light per system | `sc_pwr_*`, lamps | | renderSystems (shared with `systems`) |
-| `systems` | vehicle | the components, each with its state | `sc_pwr_*`, lamps, `sc_qt_phase` | | renderSystems |
-| `pips` | vehicle | the power distribution, horizontal or vertical | `sc_pip_*`, `sc_pwr_*` | `pwr_*` | (already a module) |
-| `model` | vehicle | the wireframe with flight modes | everything model.js uses | | ShipModel.attach / update |
-| `lamps` | vehicle | the warning lamps | `sc_sys_*`, `sc_lamp_*`, … | | renderVehicle |
+| `readouts` | foot, vehicle | the big numbers: health, oxygen (with air), body temperature, heart rate / speed (km/h on the ground), vertical speed, altitude, G-force; the glass look's speed tape, trend and G limit | `sc_health` … `sc_g`, `sc_g_max`, `sc_no_vehicle_data` | | `mod-readouts.css` |
+| `body` | foot | nutrition and hydration | `sc_hunger`, `sc_thirst` | | the kit (`.tape`) |
+| `gear` | foot | gear slots from the game log, the helmet and where it is | `gear_*`, `sc_helmet`, `sc_breathable` | | `mod-gear.css` |
+| `facts` | foot, vehicle | radiation and drugs / quantum, destination, arrival, caution, speed limiter | `sc_rad_*`, `sc_drugs*` / `sc_qt_*`, `sc_caution_*`, `sc_speed_limiter` | | the kit (`.facts`) |
+| `contract` | foot, vehicle | the tracked contract (5.0) | `sc_contract_*` | | `mod-contract.css` |
+| `scan` | foot, vehicle | scan signature lookup | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
+| `switches` | foot, vehicle | the buttons from dashboard.yaml | the layout, button states | `/key/<action>` | `mod-switches.css` |
+| `shields` | vehicle | the four shield faces, the hull in the middle (the ship from above) | `sc_shield_*`, `sc_hull_pct`, `sc_pwr_shields` | | `mod-shields.css` |
+| `fuel` | vehicle | hydrogen (fuel), quantum fuel, boost | `sc_h2_pct`, `sc_qt_fuel_pct`, `sc_boost_*` | | the kit (`.tape`) |
+| `arms` | vehicle | decoys, noise, weapons ready, weapons by name, weapon group | `sc_cm_*`, `sc_wpn*`, `sc_weapon_preset` | | `mod-arms.css` |
+| `power` | vehicle | a light per system | `sc_pwr_*`, lamps | | `mod-power.css` |
+| `systems` | vehicle | the components, each with its state | `sc_pwr_*`, lamps, `sc_qt_phase` | | `mod-systems.css` |
+| `pips` | vehicle | the power distribution, horizontal or vertical | `sc_pip_*`, `sc_pwr_*` | `pwr_*` | `mod-pips.css` |
+| `model` | vehicle | the wireframe with flight modes | everything model.js uses | | `mod-model.css` |
+| `lamps` | vehicle | the warning lamps | `sc_sys_*`, `sc_lamp_*`, … | | `mod-lamps.css` |
+
+`power` and `systems` read the same list of systems (`Panel.systems(V)`), so they always agree.
 
 What stays in `dash.js` (the shell): the top strip (link, ship, seat, master mode, place, performance
 warning), themes and languages, screens (composing, folding, titles), choosing the view, the stream,
 toasts, the death recap and the TV remote.
 
-What a module gets (`ctx`), besides `t`, `press` and `readonly`: `view(el)` (foot or vehicle),
+What a module gets (`ctx`, described in `dash/modules.js`), besides `t`, `press` and `readonly`: `view(el)` (foot or vehicle),
 `schedule()` (draw again, for clocks), `send(action, label, el)` (no view-only check: for modules that
 check it themselves), `toast(text, bad)`, and the options its place on the screen has (`el.dataset`).
-Optional hooks: `layout(layout, ctx)` (dashboard.yaml was loaded: the switches) and `needsData`
-(the block steps aside in a ground vehicle the game sends no data for).
+Optional hooks: `layout(layout, ctx)` (dashboard.yaml was loaded: the switches), `after(V, ctx)` (after
+every module's update: the readouts count what is shown), `relabel(ctx)` (the language changed) and
+`needsData` (the block steps aside in a ground vehicle the game sends no data for).
+
+A new module, in short:
+
+1. its name in `bridge/dash.py` `BLOCKS` and the title `block.<name>` in every `dash/lang-*.json`;
+2. an empty place per view in `index.html`, its `<script>` after `modules.js`, its `<link>` (if it has
+   styles) after `dash.css`;
+3. `mount(el, ctx)` sets the markup for `ctx.view(el)` and calls `I18N.apply(el)`; `update(V, ctx)`
+   only changes what is inside `el`, with the kit from `panel.js`;
+4. tests: `tests/test_dash.py` checks the wiring, `tests/test_i18n.py` the texts it uses,
+   `tests/test_screens.py` that it runs on a TV from 2020 (no newer JavaScript or CSS than that).
 
 Block options (step 5) come along with the pips: a screen can write
 `- {block: pips, orient: vertical}`. The bridge checks the option and passes it on; the panel puts it on
 the block as `data-orient`. A device can switch with a key in the block; that choice is kept on the
 device.
 
-Order of work: the shared kit (`panel.js`) and the shell first, then the modules from small to large.
-Every step is checked with screenshots of every screen, in both views, in six looks and two widths,
-against the same screenshots from before.
+Every change to the modules is checked with screenshots of every screen, in both views, in the looks
+and two widths, against the same screenshots from before.
 
 ## Steps
 
 1. **Module interface.** *Done:* `modules.js`, `ctx` (`t`, `press`, `readonly`), the `pips` module.
-2. **Move existing blocks to modules**, without visual changes (the table above). Each move gets
-   tests, like the blocks have now.
+2. **Move existing blocks to modules**, without visual changes (the table above). *Done:* all fifteen
+   blocks, the shared kit in `panel.js`, the styles per module.
 3. **Modules found by themselves.** The bridge lists `dash/mod-*.js`, plus a folder of your own
    (`modules/`, outside git) for modules you write yourself, and the page loads what it reports. Then
    `index.html` no longer needs a place or a `<script>` per module. Only files from those folders are
@@ -98,8 +116,9 @@ against the same screenshots from before.
    - reset to the default layout.
    The result is saved as a screen in `dashboard.yaml` (the bridge writes it, with a backup first), so
    every device can use it. Or, if you choose so, it is kept on that device only.
-5. **Block options.** A module can declare options, for example which systems `pips` shows or a compact
-   size. The screen stores them with the block:
+5. **Block options.** *Started:* `pips` has `orient` (horizontal / vertical). A module can declare
+   options, for example which systems `pips` shows or a compact size. The screen stores them with the
+   block:
    `- {block: pips, systems: [weapons, engines, shields]}`.
    A plain name stays valid.
 

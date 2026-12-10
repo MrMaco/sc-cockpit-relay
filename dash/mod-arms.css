@@ -1,0 +1,31 @@
+/* SC Cockpit Relay panel, module "arms" (dash/mod-arms.js): countermeasures, the weapons by name and the
+   ammunition as pips. Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot,
+   .hint) and before the themes. */
+
+.arms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cm, .guns { background: var(--well); border-radius: 4px; padding: 8px 12px; display: flex; align-items: baseline; gap: 10px; }
+.cm b, .guns b { font: 700 1.8rem var(--sans); font: 700 clamp(1.5rem, 3.2vh, 2.2rem) var(--sans); margin-left: auto; font-variant-numeric: tabular-nums; }
+.cm.caution b { color: var(--caution); }
+.cm.warning b { color: var(--warning); }
+.guns { grid-column: 1 / -1; flex-wrap: wrap; }
+
+/* the weapons by name */
+.wpreset { grid-column: 1 / -1; margin: 0; color: var(--faint); font-size: .9rem; }
+.wlist { grid-column: 1 / -1; }
+.wlist dt { min-width: 0; }
+.wname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--engrave); }
+.wsize, .wcount { flex: none; font-size: .8rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.wsize { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; line-height: 1.35; }
+.wlist dd { flex: none; white-space: nowrap; }
+.wlist .out { opacity: .55; }
+
+/* a row of pips (ammunition, missiles) */
+.pips { display: flex; gap: 5px; width: 100%; }
+.pips i { flex: 1; height: 8px; border-radius: 2px; background: var(--seam); }
+.pips i[data-s="2"] { background: var(--on); }
+.pips i[data-s="1"] { background: var(--caution); }
+.pips i[data-s="0"] { background: var(--lamp-off); }
+
+[data-nogap] .cm > * + *, [data-nogap] .guns > * + * { margin-left: 10px; }
+[data-nogap] .cm > b, [data-nogap] .guns > b { margin-left: auto; }          /* the number stays right */
+[data-nogap] .pips > * + * { margin-left: 4px; }

@@ -1,0 +1,5 @@
+/* SC Cockpit Relay panel, module "systems" (dash/mod-systems.js): the ship's systems as facts: a light, the
+   name, the state. Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot,
+   .hint) and before the themes. */
+
+.systems dd { flex: none; white-space: nowrap; }

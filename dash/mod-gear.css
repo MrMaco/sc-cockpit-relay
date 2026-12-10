@@ -1,0 +1,13 @@
+/* SC Cockpit Relay panel, module "gear" (dash/mod-gear.js): the gear slots on foot (helmet, armour, weapons
+   …). Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot, .hint) and
+   before the themes. */
+
+.gear { display: grid; gap: 8px; }
+.gear .facts dd { overflow-wrap: anywhere; }
+.gear .facts dd.none { color: var(--line); }
+.gear .slot-helmet dd { display: grid; justify-items: end; }
+.gear .slot-helmet dd > span { font-weight: 700; }
+.gear .slot-helmet small { font-size: .85rem; color: var(--faint); }
+.gear .slot-helmet small.on { color: var(--on); }
+.gear .slot-helmet small.caution { color: var(--caution); }
+.gear .slot-helmet small.warning { color: var(--warning); font-weight: 700; }

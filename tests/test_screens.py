@@ -226,7 +226,8 @@ def test_setup_window_answers_a_screen(tmp_path):
 
 
 # ---------------------------------------------------------------- the panel files run on older TVs
-PANEL_JS = ("dash.js", "model.js", "i18n.js", "pair.js")
+PANEL_JS = ("dash.js", "model.js", "i18n.js", "pair.js", "panel.js", "modules.js",
+            *sorted(f.name for f in (ROOT / "dash").glob("mod-*.js")))
 TOO_NEW = {
     "optional chaining ?.": re.compile(r"\?\.(?!\d)"),
     "?? (nullish)": re.compile(r"\?\?"),
@@ -266,9 +267,10 @@ def test_the_panel_script_runs_on_tvs_from_2020():
 
 
 def test_the_panel_style_has_a_plain_value_before_each_newer_one():
-    """dash.css and pair.css: every clamp()/min()/max()/container unit comes after a plain value of the same
-    property in the same rule, so a TV from 2020 keeps a sensible size; no :is()/:has()/inset."""
-    for name in ("dash.css", "pair.css"):
+    """dash.css, pair.css and the modules' styles: every clamp()/min()/max()/container unit comes after a
+    plain value of the same property in the same rule, so a TV from 2020 keeps a sensible size; no
+    :is()/:has()/inset."""
+    for name in ("dash.css", "pair.css", *sorted(f.name for f in (ROOT / "dash").glob("mod-*.css"))):
         css = re.sub(r"/\*.*?\*/", "", (ROOT / "dash" / name).read_text(), flags=re.S)
         # inside @container only browsers that know container queries look: no plain value needed there
         css = re.sub(r"@container[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", css)

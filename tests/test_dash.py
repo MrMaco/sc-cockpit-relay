@@ -87,20 +87,40 @@ def test_dash_folder_is_complete():
 
 
 def test_modules_are_wired_in():
-    """Every module (dash/mod-<name>.js) registers under a known block name, has its place, its
-    styles and its script, after modules.js and before dash.js (which mounts them)."""
+    """Every block is a module (dash/mod-<name>.js): it registers under its block name, has its place
+    in the page and its script after the shared kit and modules.js and before dash.js (which mounts
+    them). Its own styles (mod-<name>.css), if it has any, load after dash.css and before the themes."""
     import re
 
     html = (ROOT / "dash" / "index.html").read_text()
     mods = sorted((ROOT / "dash").glob("mod-*.js"))
-    assert mods and dash.static_file("modules.js") is not None
+    assert sorted(f.stem[len("mod-"):] for f in mods) == sorted(dash.BLOCKS)
+    assert dash.static_file("modules.js") is not None and dash.static_file("panel.js") is not None
+    assert html.index('src="panel.js"') < html.index('src="modules.js"')
+    first_theme = html.index('href="theme-')
     for f in mods:
         name = f.stem[len("mod-"):]
         js = f.read_text()
-        assert f'name: "{name}"' in js and name in dash.BLOCKS, name
-        assert f'data-block="{name}"' in html and f'href="mod-{name}.css"' in html, name
+        assert f'name: "{name}"' in js, name
+        assert f'data-block="{name}"' in html, name
         assert html.index('src="modules.js"') < html.index(f'src="mod-{name}.js"') < html.index('src="dash.js"')
-        assert not re.search(r"data-sys|dataset\.sys", js), name        # data-sys belongs to the systems blocks
+        if name not in ("power", "systems"):                            # data-sys belongs to those two
+            assert not re.search(r"data-sys|dataset\.sys", js), name
+        if (ROOT / "dash" / f"mod-{name}.css").exists():
+            assert html.index('href="dash.css"') < html.index(f'href="mod-{name}.css"') < first_theme, name
+    for f in (ROOT / "dash").glob("mod-*.css"):
+        assert f.with_suffix(".js").exists(), f.name                    # no styles without their module
+        assert f'href="{f.name}"' in html, f.name
+
+
+def test_the_page_holds_only_empty_blocks():
+    """The modules bring their own markup: a block in index.html is an empty place to mount into."""
+    import re
+
+    html = (ROOT / "dash" / "index.html").read_text()
+    places = re.findall(r'<(\w+)\b[^>]*\bdata-block="(\w+)"[^>]*>(.*?)</\1>', html, re.S)
+    assert len(places) == html.count("data-block=")
+    assert [name for _, name, inner in places if inner.strip()] == []
 
 
 def test_build_id_changes_with_files(tmp_path):

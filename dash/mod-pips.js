@@ -191,5 +191,5 @@
     }
   }
 
-  if (window.PanelModules) PanelModules.register({ name: "pips", mount, update, relabel });
+  if (window.PanelModules) PanelModules.register({ name: "pips", mount, update, relabel, needsData: true });
 })();

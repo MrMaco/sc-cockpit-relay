@@ -6,7 +6,18 @@
 <title>SC Cockpit Relay</title>
 <link rel="icon" href="favicon.svg">
 <link rel="stylesheet" href="dash.css">
+<link rel="stylesheet" href="mod-readouts.css">
+<link rel="stylesheet" href="mod-gear.css">
+<link rel="stylesheet" href="mod-contract.css">
+<link rel="stylesheet" href="mod-scan.css">
+<link rel="stylesheet" href="mod-switches.css">
+<link rel="stylesheet" href="mod-shields.css">
+<link rel="stylesheet" href="mod-arms.css">
+<link rel="stylesheet" href="mod-power.css">
 <link rel="stylesheet" href="mod-pips.css">
+<link rel="stylesheet" href="mod-systems.css">
+<link rel="stylesheet" href="mod-model.css">
+<link rel="stylesheet" href="mod-lamps.css">
 <link rel="stylesheet" href="theme-fonts.css">
 <link rel="stylesheet" href="theme-glass.css">
 <link rel="stylesheet" href="theme-rugged.css">
@@ -41,209 +52,28 @@
 
 <main>
   <section class="view" id="view-foot" aria-label="On foot" data-i18n-attr="aria-label:view.foot">
-      <div class="readouts" data-block="readouts">
-        <div class="ro" data-k="health"><span class="lbl" data-i18n="foot.health">Health</span><b data-v>—</b><small>%</small></div>
-        <div class="ro" data-k="o2"><span class="lbl" data-i18n="foot.oxygen">Oxygen</span><b data-v>—</b><small>%</small>
-          <span class="air" data-air hidden><i class="dot"></i><span></span></span></div>
-        <div class="ro" data-k="temp"><span class="lbl" data-i18n="foot.body_temp">Body temperature</span><b data-v>—</b><small>°C</small></div>
-        <div class="ro" data-k="heart"><span class="lbl" data-i18n="foot.heart_rate">Heart rate</span><b data-v>—</b><small>BPM</small></div>
-      </div>
-      <div class="tapes" data-block="body">
-        <div class="tape" data-k="hunger"><span class="lbl" data-i18n="foot.nutrition">Nutrition</span><span class="bar"><i></i></span><b data-v>—</b></div>
-        <div class="tape" data-k="thirst"><span class="lbl" data-i18n="foot.hydration">Hydration</span><span class="bar"><i></i></span><b data-v>—</b></div>
-      </div>
-      <section class="gear" data-block="gear" aria-label="Gear" data-i18n-attr="aria-label:block.gear">
-        <dl class="facts slots">
-          <div class="slot-helmet"><dt><i class="dot" data-gdot="helmet"></i><span data-i18n="gear.helmet">Helmet</span></dt>
-            <dd><span data-g="helmet">—</span><small data-g="helmet_state"></small></dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="core"></i><span data-i18n="gear.core">Core</span></dt><dd data-g="core">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="arms"></i><span data-i18n="gear.arms">Arms</span></dt><dd data-g="arms">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="legs"></i><span data-i18n="gear.legs">Legs</span></dt><dd data-g="legs">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="undersuit"></i><span data-i18n="gear.undersuit">Undersuit</span></dt><dd data-g="undersuit">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="backpack"></i><span data-i18n="gear.backpack">Backpack</span></dt><dd data-g="backpack">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="hands"></i><span data-i18n="gear.hands">In hands</span></dt><dd data-g="hands">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="sidearm"></i><span data-i18n="gear.sidearm">Sidearm</span></dt><dd data-g="sidearm">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="back"></i><span data-i18n="gear.back">On the back</span></dt><dd data-g="back">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="pens"></i><span data-i18n="gear.pens">Pens</span></dt><dd data-g="pens">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="ammo"></i><span data-i18n="gear.ammo">Ammo</span></dt><dd data-g="ammo">—</dd></div>
-          <div data-gearrow><dt><i class="dot" data-gdot="tools"></i><span data-i18n="gear.tools">Tools</span></dt><dd data-g="tools">—</dd></div>
-        </dl>
-        <p class="hint" data-gear-none data-i18n="gear.none">The rest of your gear shows here once the game log has it: when you spawn or change gear.</p>
-      </section>
-      <dl class="facts" data-block="facts">
-        <div><dt><i class="dot" data-fdot="rad"></i><span data-i18n="foot.radiation">Radiation</span></dt><dd data-f="rad">—</dd></div>
-        <div><dt><i class="dot" data-fdot="drugs"></i><span data-i18n="foot.drugs">Drugs</span></dt><dd data-f="drugs">—</dd></div>
-      </dl>
-      <section class="contract" data-block="contract" data-contract hidden aria-label="Mission" data-i18n-attr="aria-label:block.contract">
-        <div class="chead">
-          <div>
-            <h2 data-c="title"></h2>
-            <p class="giver" data-c="giver"></p>
-          </div>
-          <p class="cleft"><span class="lbl" data-i18n="contract.time_left">Time left</span><b data-c="left"></b></p>
-        </div>
-        <div class="objective" data-c="objective">
-          <span class="lbl" data-c="step">Objective</span>
-          <p class="goal" data-c="goal"></p>
-        </div>
-        <ol class="steps" data-c="steps" aria-hidden="true"></ol>
-        <p class="none" data-c="none" data-i18n="contract.none">No contract tracked. Pick one to track in the mobiGlas contracts app.</p>
-      </section>
-      <section class="scanid" data-block="scan" aria-label="Scan signature" data-i18n-attr="aria-label:block.scan">
-        <div class="sid-top">
-          <output class="sid-value" data-scan-value tabindex="0" aria-live="polite">—</output>
-          <label class="sid-place"><span data-i18n="scan.place">Place</span><select data-scan-loc></select></label>
-        </div>
-        <div class="sid-body">
-          <div class="sid-pad" role="group" aria-label="Number keys" data-i18n-attr="aria-label:scan.keys">
-            <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-            <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
-            <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
-            <button type="button" data-k="back" aria-label="Delete" data-i18n-attr="aria-label:scan.back">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">OK</button>
-          </div>
-          <ol class="sid-results" data-scan-results></ol>
-        </div>
-        <p class="sid-note" data-scan-note data-i18n="scan.hint">Type the number your scanner shows after a ping.</p>
-      </section>
+      <div class="readouts" data-block="readouts"></div>
+      <div class="tapes" data-block="body"></div>
+      <section class="gear" data-block="gear" aria-label="Gear" data-i18n-attr="aria-label:block.gear"></section>
+      <dl class="facts" data-block="facts"></dl>
+      <section class="contract" data-block="contract" data-contract hidden aria-label="Mission" data-i18n-attr="aria-label:block.contract"></section>
+      <section class="scanid" data-block="scan" aria-label="Scan signature" data-i18n-attr="aria-label:block.scan"></section>
       <div class="switches" data-block="switches" data-switches="foot"></div>
   </section>
 
   <section class="view" id="view-vehicle" aria-label="Vehicle" data-i18n-attr="aria-label:view.vehicle">
-      <div class="readouts" data-block="readouts">
-        <p class="vnote" data-vnote hidden data-i18n="veh.no_data">Star Citizen sends no data for this vehicle yet, only the seat you sit in. Speed, fuel and damage stay empty; the buttons work.</p>
-        <div class="ro" data-k="kmh" data-only="ground"><span class="lbl" data-i18n="veh.speed">Speed</span><b data-v>—</b><small>km/h</small></div>
-        <div class="ro" data-k="speed"><span class="lbl" data-i18n="veh.speed">Speed</span><b data-v>—</b><small>m/s</small>
-          <span class="vtape" data-vtape aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></span>
-          <svg class="trend" data-trend viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg></div>
-        <div class="ro" data-k="vspeed" data-only="ship"><span class="lbl" data-i18n="veh.vertical">Vertical</span><b data-v>—</b><small>m/s</small></div>
-        <div class="ro" data-k="alt" data-only="ship"><span class="lbl">Radar altitude</span><b data-v>—</b><small>m</small></div>
-        <div class="ro" data-k="g" data-only="ship"><span class="lbl" data-i18n="veh.g_force">G-force</span><b data-v>—</b><small>G</small>
-          <span class="glimit" data-glimit aria-hidden="true"><i></i><em></em></span><span class="gcap" data-gcap></span></div>
-      </div>
-      <figure class="defense" data-block="shields" aria-label="Shields and hull" data-i18n-attr="aria-label:block.shields">
-        <svg viewBox="0 0 200 200" aria-hidden="true">
-          <path class="track" d="M47.1 34.7A84 84 0 0 1 152.9 34.7"/>
-          <path class="track" d="M165.3 47.1A84 84 0 0 1 165.3 152.9"/>
-          <path class="track" d="M152.9 165.3A84 84 0 0 1 47.1 165.3"/>
-          <path class="track" d="M34.7 152.9A84 84 0 0 1 34.7 47.1"/>
-          <path class="arc" data-arc="front" d="M47.1 34.7A84 84 0 0 1 152.9 34.7"/>
-          <path class="arc" data-arc="right" d="M165.3 47.1A84 84 0 0 1 165.3 152.9"/>
-          <path class="arc" data-arc="back" d="M152.9 165.3A84 84 0 0 1 47.1 165.3"/>
-          <path class="arc" data-arc="left" d="M34.7 152.9A84 84 0 0 1 34.7 47.1"/>
-          <path class="hullship" data-hullship d="M100 50L109 67L111 87L136 104L138 118L112 114L110 132L122 143L122 150L100 146L78 150L78 143L90 132L88 114L62 118L64 104L89 87L91 67Z"/>
-          <path class="hullmodel" data-hullmodel d=""/>
-          <text class="facepct" x="100" y="40" data-arcpct="front"></text>
-          <text class="facepct" x="155" y="104" data-arcpct="right"></text>
-          <text class="facepct" x="100" y="173" data-arcpct="back"></text>
-          <text class="facepct" x="45" y="104" data-arcpct="left"></text>
-        </svg>
-        <figcaption>
-          <span><span data-i18n="veh.shields">Shields</span> <b data-shieldtxt>—</b></span>
-          <span><span data-i18n="veh.hull">Hull</span> <b data-hullpct>—</b></span>
-        </figcaption>
-        <p class="dnote" data-dnote hidden data-i18n="def.no_levels">Shield and hull levels come with Star Citizen 5.0; until then the shield system's state.</p>
-      </figure>
-      <div class="tapes" data-block="fuel">
-        <div class="tape" data-k="h2"><span class="lbl">Hydrogen</span><span class="bar"><i></i></span><b data-v>—</b></div>
-        <div class="tape" data-k="qt" data-only="ship"><span class="lbl" data-i18n="veh.qt_fuel">Quantum fuel</span><span class="bar"><i></i></span><b data-v>—</b></div>
-        <div class="tape" data-k="boost"><span class="lbl" data-i18n="veh.boost">Boost</span><span class="bar"><i></i></span><b data-v>—</b></div>
-      </div>
-      <div class="arms" data-block="arms">
-        <div class="cm" data-k="decoy" data-only="ship"><span class="lbl" data-i18n="veh.decoys">Decoys</span><b data-v>—</b></div>
-        <div class="cm" data-k="noise" data-only="ship"><span class="lbl" data-i18n="veh.noise">Noise</span><b data-v>—</b></div>
-        <div class="guns"><span class="lbl" data-i18n="veh.weapons_ready">Weapons ready</span><b data-guns>—</b><span class="pips" data-pips></span></div>
-        <p class="wpreset" data-wpreset hidden></p>
-        <dl class="facts wlist" data-wlist hidden></dl>
-      </div>
-      <div class="powerrow" data-block="power" role="list" aria-label="Power" data-i18n-attr="aria-label:block.power">
-        <span class="pip" role="listitem" data-sys="power"><i class="dot"></i><small>PWR</small></span>
-        <span class="pip" role="listitem" data-sys="thrusters"><i class="dot"></i><small>THR</small></span>
-        <span class="pip" role="listitem" data-sys="coolers"><i class="dot"></i><small>COOL</small></span>
-        <span class="pip" role="listitem" data-sys="shields"><i class="dot"></i><small>SHLD</small></span>
-        <span class="pip" role="listitem" data-sys="weapons"><i class="dot"></i><small>WPN</small></span>
-        <span class="pip" role="listitem" data-sys="quantum" data-only="ship"><i class="dot"></i><small>QDRV</small></span>
-        <span class="pip" role="listitem" data-sys="radar"><i class="dot"></i><small>RADR</small></span>
-        <span class="pip" role="listitem" data-sys="life"><i class="dot"></i><small>LIFE</small></span>
-        <span class="pip" role="listitem" data-sys="gravity"><i class="dot"></i><small>GRAV</small></span>
-      </div>
+      <div class="readouts" data-block="readouts"></div>
+      <figure class="defense" data-block="shields" aria-label="Shields and hull" data-i18n-attr="aria-label:block.shields"></figure>
+      <div class="tapes" data-block="fuel"></div>
+      <div class="arms" data-block="arms"></div>
+      <div class="powerrow" data-block="power" role="list" aria-label="Power" data-i18n-attr="aria-label:block.power"></div>
       <section data-block="pips" aria-label="Power distribution" data-i18n-attr="aria-label:block.pips"></section>
-      <dl class="facts systems" data-block="systems">
-        <div data-sys="power"><dt><i class="dot"></i><span data-i18n="sys.power">Power plant</span></dt><dd>—</dd></div>
-        <div data-sys="thrusters"><dt><i class="dot"></i><span data-i18n="sys.thrusters">Thrusters</span></dt><dd>—</dd></div>
-        <div data-sys="coolers"><dt><i class="dot"></i><span data-i18n="sys.coolers">Coolers</span></dt><dd>—</dd></div>
-        <div data-sys="shields"><dt><i class="dot"></i><span data-i18n="sys.shields">Shields</span></dt><dd>—</dd></div>
-        <div data-sys="weapons"><dt><i class="dot"></i><span data-i18n="sys.weapons">Weapons</span></dt><dd>—</dd></div>
-        <div data-sys="quantum" data-only="ship"><dt><i class="dot"></i><span data-i18n="sys.quantum">Quantum drive</span></dt><dd>—</dd></div>
-        <div data-sys="radar"><dt><i class="dot"></i><span data-i18n="sys.radar">Radar</span></dt><dd>—</dd></div>
-        <div data-sys="life"><dt><i class="dot"></i><span data-i18n="sys.life">Life support</span></dt><dd>—</dd></div>
-        <div data-sys="gravity"><dt><i class="dot"></i><span data-i18n="sys.gravity">Gravity</span></dt><dd>—</dd></div>
-      </dl>
-      <figure class="model" data-block="model">
-        <div class="model-view">
-          <canvas data-model aria-label="Wireframe of the vehicle with its shields" data-i18n-attr="aria-label:model.aria"></canvas>
-          <p class="flight" data-flight>
-            <span data-flight-flag="mode" hidden></span>
-            <span data-flight-flag="decoupled" data-i18n="model.decoupled" hidden>Decoupled</span>
-            <span data-flight-flag="cruise" data-i18n="model.cruise" hidden>Cruise</span>
-            <span data-flight-flag="boost" data-i18n="model.boost" hidden>Boost</span>
-            <span data-flight-flag="vtol" data-i18n="model.vtol" hidden>VTOL</span>
-            <span data-flight-flag="gear" data-i18n="model.gear" hidden>Gear</span>
-          </p>
-        </div>
-        <figcaption><span data-model-name></span><small data-model-hint></small></figcaption>
-      </figure>
-      <div class="annun" id="annun-vehicle" data-block="lamps">
-        <span class="lamp" data-lamp="pwr">PWR</span>
-        <span class="lamp" data-lamp="thr">THR</span>
-        <span class="lamp" data-lamp="shld" data-only="ship">SHLD</span>
-        <span class="lamp" data-lamp="wpn">WPN</span>
-        <span class="lamp" data-lamp="qdrv" data-only="ship">QDRV</span>
-        <span class="lamp" data-lamp="cool">COOL</span>
-        <span class="lamp" data-lamp="radr" data-only="ship">RADR</span>
-        <span class="lamp" data-lamp="prox" data-only="ship">PROX</span>
-        <span class="lamp" data-lamp="hit">HIT</span>
-        <span class="lamp" data-lamp="misl">MISL</span>
-        <span class="lamp" data-lamp="gear" data-only="ship">GEAR</span>
-        <span class="lamp" data-lamp="decoupled" data-only="ship">DECOUPLED</span>
-      </div>
-      <dl class="facts" data-block="facts">
-        <div data-only="ship"><dt data-i18n="veh.quantum">Quantum</dt><dd data-f="qt">—</dd></div>
-        <div data-qtdest hidden><dt data-i18n="veh.destination">Destination</dt><dd data-f="qtdest">—</dd></div>
-        <div data-qteta hidden><dt data-i18n="veh.arrival">Arrival</dt><dd data-f="qteta">—</dd></div>
-        <div><dt data-i18n="veh.caution">Caution</dt><dd data-f="caution">—</dd></div>
-        <div data-only="ship"><dt data-i18n="veh.limiter">Speed limiter</dt><dd data-f="limiter">—</dd></div>
-      </dl>
-      <section class="contract" data-block="contract" data-contract hidden aria-label="Mission" data-i18n-attr="aria-label:block.contract">
-        <div class="chead">
-          <div>
-            <h2 data-c="title"></h2>
-            <p class="giver" data-c="giver"></p>
-          </div>
-          <p class="cleft"><span class="lbl" data-i18n="contract.time_left">Time left</span><b data-c="left"></b></p>
-        </div>
-        <div class="objective" data-c="objective">
-          <span class="lbl" data-c="step">Objective</span>
-          <p class="goal" data-c="goal"></p>
-        </div>
-        <ol class="steps" data-c="steps" aria-hidden="true"></ol>
-        <p class="none" data-c="none" data-i18n="contract.none">No contract tracked. Pick one to track in the mobiGlas contracts app.</p>
-      </section>
-      <section class="scanid" data-block="scan" aria-label="Scan signature" data-i18n-attr="aria-label:block.scan">
-        <div class="sid-top">
-          <output class="sid-value" data-scan-value tabindex="0" aria-live="polite">—</output>
-          <label class="sid-place"><span data-i18n="scan.place">Place</span><select data-scan-loc></select></label>
-        </div>
-        <div class="sid-body">
-          <div class="sid-pad" role="group" aria-label="Number keys" data-i18n-attr="aria-label:scan.keys">
-            <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-            <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
-            <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
-            <button type="button" data-k="back" aria-label="Delete" data-i18n-attr="aria-label:scan.back">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">OK</button>
-          </div>
-          <ol class="sid-results" data-scan-results></ol>
-        </div>
-        <p class="sid-note" data-scan-note data-i18n="scan.hint">Type the number your scanner shows after a ping.</p>
-      </section>
+      <dl class="facts systems" data-block="systems"></dl>
+      <figure class="model" data-block="model"></figure>
+      <div class="annun" id="annun-vehicle" data-block="lamps"></div>
+      <dl class="facts" data-block="facts"></dl>
+      <section class="contract" data-block="contract" data-contract hidden aria-label="Mission" data-i18n-attr="aria-label:block.contract"></section>
+      <section class="scanid" data-block="scan" aria-label="Scan signature" data-i18n-attr="aria-label:block.scan"></section>
       <div class="switches" data-block="switches" data-switches="vehicle"></div>
   </section>
 </main>
@@ -268,8 +98,23 @@
 <script src="compat.js"></script>
 <script src="i18n.js"></script>
 <script src="model.js"></script>
+<script src="panel.js"></script>
 <script src="modules.js"></script>
+<script src="mod-readouts.js"></script>
+<script src="mod-body.js"></script>
+<script src="mod-gear.js"></script>
+<script src="mod-facts.js"></script>
+<script src="mod-contract.js"></script>
+<script src="mod-scan.js"></script>
+<script src="mod-switches.js"></script>
+<script src="mod-shields.js"></script>
+<script src="mod-fuel.js"></script>
+<script src="mod-arms.js"></script>
+<script src="mod-power.js"></script>
 <script src="mod-pips.js"></script>
+<script src="mod-systems.js"></script>
+<script src="mod-model.js"></script>
+<script src="mod-lamps.js"></script>
 <script src="dash.js"></script>
 </body>
 </html>

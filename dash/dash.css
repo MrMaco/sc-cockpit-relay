@@ -141,23 +141,9 @@ main { min-height: 0; position: relative; }
 .blk.folded > :not(.blk-head) { display: none !important; }
 .lbl { color: var(--faint); font-size: .85rem; }
 
-/* gauges with large digits */
-.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.ro {
-  background: var(--well); border-radius: 4px; padding: 10px 12px 8px;
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline;
-}
-.ro .lbl { grid-column: 1 / -1; }
-.vtape, .trend, .glimit, .gcap { display: none; }        /* extras that only a theme shows (Glass MFD) */
-.ro > b {
-  font: 700 2.6rem/1.15 var(--sans); font: 700 clamp(2.1rem, 6.4vh, 4.8rem)/1.15 var(--sans);
-  font: 700 clamp(2.1rem, min(6.4vh, 9cqi), 4.8rem)/1.15 var(--sans); font-variant-numeric: tabular-nums;
-}
-.ro small { color: var(--faint); font-size: .8rem; }
-.ro.caution > b { color: var(--caution); }
-.ro.warning > b { color: var(--warning); }
-
-/* bars */
+/* ---------------------------------------------------------------- shared kit
+   What several blocks are built from (dash/panel.js); a block's own styles are in mod-<block>.css. */
+/* bars (body, fuel) */
 .tapes { display: grid; gap: 10px; }
 .tape { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 4.2em; align-items: center; gap: 10px; }
 .tape .bar { height: 18px; height: clamp(14px, 2vh, 22px); background: var(--well); border-radius: 2px; overflow: hidden; }
@@ -168,149 +154,7 @@ main { min-height: 0; position: relative; }
 .tape.warning .bar i { background: var(--warning); }
 .tape.warning b { color: var(--warning); }
 
-/* shield per face */
-/* shields and hull: the four shield faces around the ship, the hull in its middle (dash.js renderDefense) */
-.defense { margin: 0; display: grid; justify-items: center; gap: 6px; }
-.defense svg { display: block; width: 100%; max-width: 22rem; max-height: 34vh; overflow: visible; }
-.defense .track, .defense .arc { fill: none; stroke-width: 11; }
-.defense .track { stroke: var(--well); }
-.defense .arc { stroke: var(--lamp-off); stroke-dasharray: 0 200; transition: stroke-dasharray .4s, stroke-dashoffset .4s; }
-.defense .arc.on { stroke: var(--on); }
-.defense .arc.caution { stroke: var(--caution); }
-.defense .arc.warning { stroke: var(--warning); }
-.defense .hullship { fill: var(--well); stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }
-.defense .hullship.on { stroke: var(--on); }
-.defense .hullship.caution { stroke: var(--caution); fill: rgba(255, 178, 31, .12); }
-.defense .hullship.warning { stroke: var(--warning); fill: rgba(255, 75, 62, .16); }
-/* the ship's own model from above instead of the outline (dash.js planView) */
-.defense.ownship .hullship { display: none; }
-.defense .hullmodel { fill: none; stroke: var(--engrave); stroke-width: .8px; stroke-opacity: .4;
-  vector-effect: non-scaling-stroke; stroke-linecap: round; }
-.defense:not(.ownship) .hullmodel { display: none; }
-.defense .hullmodel.on { stroke: var(--on); }
-.defense .hullmodel.caution { stroke: var(--caution); stroke-opacity: .7; }
-.defense .hullmodel.warning { stroke: var(--warning); stroke-opacity: .8; }
-.defense text { fill: var(--engrave); font-family: var(--sans); font-weight: 700; text-anchor: middle; }
-.defense .facepct { font-size: 12px; fill: var(--faint); font-variant-numeric: tabular-nums; }
-.defense figcaption { color: var(--faint); font-size: .95rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; }
-.defense figcaption b { color: var(--engrave); font-variant-numeric: tabular-nums; }
-.defense .dnote { margin: 0; color: var(--faint); font-size: .8rem; text-align: center; max-width: 26rem; }
-.readouts .vnote { grid-column: 1 / -1; margin: 0; padding: 12px 14px; color: var(--faint); font-size: .9rem;
-  line-height: 1.45; max-width: 34rem; }
-@keyframes shieldhit { from { stroke: #fff; } }
-body.hit .defense .arc { animation: shieldhit .6s; }
-
-/* power under the buttons: one pip per system (on, off, caution, fault) */
-.powerrow { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; border-radius: 4px; background: var(--well); }
-.powerrow .pip { display: inline-flex; align-items: center; gap: 6px; }
-.powerrow .pip[data-empty] { display: none; }
-#view-vehicle .blk.with-power {
-  position: sticky; bottom: calc(-1 * var(--gap)); z-index: 2; background: var(--panel);
-  padding: 8px 0 var(--gap); margin-bottom: calc(-1 * var(--gap));
-}   /* stays in sight under long button lists */
-.powerrow small { font: 700 .78rem var(--mono); letter-spacing: .04em; color: var(--faint); }
-
-/* mission tracker */
-.contract { background: var(--well); border-radius: 4px; padding: 14px 16px; display: grid; gap: 12px; }
-.contract.empty { padding: 10px 14px; }
-.contract .none { margin: 0; color: var(--faint); }
-.contract .chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.contract h2 { margin: 0; font-size: 1.25rem; line-height: 1.25; }
-.contract .giver { margin: 2px 0 0; color: var(--faint); }
-.contract .cleft { margin: 0; display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
-.contract .cleft b { font: 700 1.35rem var(--sans); font-variant-numeric: tabular-nums; color: var(--engrave); }
-.contract .cleft b.caution { color: var(--caution); }
-.contract .cleft b.warning { color: var(--warning); }
-.contract .objective {
-  display: grid; gap: 4px; padding: 10px 12px; border-left: 4px solid var(--on);
-  background: rgba(79, 220, 138, .05); background: color-mix(in srgb, var(--on) 5%, transparent);
-}
-.contract .goal { margin: 0; font-size: 1.2rem; line-height: 1.4; color: var(--engrave); white-space: pre-line; word-break: break-word; overflow-wrap: anywhere; }
-.contract .goal strong { color: var(--on); font-weight: 700; }
-.contract .objective.new { animation: newgoal 2.4s ease-out; }
-@keyframes newgoal {
-  from { background: rgba(79, 220, 138, .35); background: color-mix(in srgb, var(--on) 35%, transparent); }
-  to { background: rgba(79, 220, 138, .05); background: color-mix(in srgb, var(--on) 5%, transparent); }
-}
-.contract .steps { margin: 0; padding: 0; list-style: none; display: flex; gap: 4px; }
-.contract .steps li { flex: 1; height: 8px; border-radius: 2px; background: var(--line); }
-.contract .steps li.done { background: var(--on); }
-.contract .steps li.now { background: none; box-shadow: inset 0 0 0 2px var(--on); }
-@container (min-width: 520px) {
-  .contract h2 { font-size: 1.4rem; }
-  .contract .goal { font-size: 1.35rem; }
-}
-
-/* ---------------------------------------------------------------- scan signatures */
-.scanid { background: var(--well); border-radius: 4px; padding: 12px 14px; display: grid; gap: 10px; }
-.sid-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
-.sid-value {
-  font: 700 1.9rem var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .04em; min-width: 7ch;
-  color: var(--engrave); border-radius: 3px;
-}
-.sid-value.done { color: var(--on); }
-.sid-place { display: flex; align-items: center; gap: 8px; color: var(--faint); }
-.sid-place select {
-  font: inherit; color: var(--engrave); background: var(--panel); border: 1px solid var(--rim);
-  border-radius: 3px; padding: 4px 6px; max-width: 15rem;
-}
-.sid-body { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
-.sid-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: 0 1 230px; min-width: 180px; }
-.sid-pad button {
-  font: 700 1.25rem var(--mono); padding: 10px 0; background: var(--panel); color: var(--engrave); cursor: pointer;
-  border: 1px solid var(--rim); border-radius: 4px; box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo);
-  transition: transform .06s;
-}
-.sid-pad button:active { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
-.sid-pad .ok { color: var(--on); }
-.sid-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; align-content: start; flex: 1 1 220px; min-width: 0; }
-.sid-hit { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 5px 10px; border-left: 3px solid var(--line); }
-.sid-hit.best { border-left-color: var(--on); }
-.sid-hit.away { opacity: .6; }
-.sid-name { font-size: 1.05rem; overflow-wrap: anywhere; }
-.sid-count { font: 700 1.15rem var(--mono); justify-self: end; white-space: nowrap; }
-.sid-hit.best .sid-name { font-size: 1.35rem; }
-.sid-hit.best .sid-count { font-size: 1.5rem; color: var(--on); }
-.sid-hit small { grid-column: 1 / -1; color: var(--faint); }
-.sid-note { margin: 0; color: var(--faint); font-size: .85rem; }
-
-/* a group of flat keys with the name on them (emotes) */
-.group.keys { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 9vh, 120px), 1fr)); gap: 8px; }
-.group.keys .sw .cap { display: none; }
-.group.keys .sw .eng {
-  width: 100%; min-height: 0; justify-content: center; align-items: center; padding: 12px 6px;
-  background: var(--well); color: var(--engrave); border: 1px solid var(--rim); border-radius: 4px;
-  box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo); transition: transform .06s;
-}
-.group.keys .sw:active .eng { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
-.group.keys .sw.flash .eng { background: var(--flash); }
-.group.keys .sw.failed .eng { box-shadow: inset 0 0 0 2px var(--warning); }
-
-/* countermeasures and weapons */
-.arms { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.cm, .guns { background: var(--well); border-radius: 4px; padding: 8px 12px; display: flex; align-items: baseline; gap: 10px; }
-.cm b, .guns b { font: 700 1.8rem var(--sans); font: 700 clamp(1.5rem, 3.2vh, 2.2rem) var(--sans); margin-left: auto; font-variant-numeric: tabular-nums; }
-.cm.caution b { color: var(--caution); }
-.cm.warning b { color: var(--warning); }
-.guns { grid-column: 1 / -1; flex-wrap: wrap; }
-
-/* ---------------------------------------------------------------- weapons by name, components */
-.wpreset { grid-column: 1 / -1; margin: 0; color: var(--faint); font-size: .9rem; }
-.wlist { grid-column: 1 / -1; }
-.wlist dt { min-width: 0; }
-.wname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--engrave); }
-.wsize, .wcount { flex: none; font-size: .8rem; color: var(--faint); font-variant-numeric: tabular-nums; }
-.wsize { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; line-height: 1.35; }
-.wlist dd, .systems dd { flex: none; white-space: nowrap; }
-.wlist .out { opacity: .55; }
-.facts dd.quiet { color: var(--faint); }
-.pips { display: flex; gap: 5px; width: 100%; }
-.pips i { flex: 1; height: 8px; border-radius: 2px; background: var(--seam); }
-.pips i[data-s="2"] { background: var(--on); }
-.pips i[data-s="1"] { background: var(--caution); }
-.pips i[data-s="0"] { background: var(--lamp-off); }
-
-/* ---------------------------------------------------------------- status lights (gear slots, radiation, air) */
+/* status lights (gear slots, systems, radiation, air) */
 .dot {
   display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%;
   background: transparent; box-shadow: inset 0 0 0 2px var(--line);      /* empty: an open ring */
@@ -320,66 +164,17 @@ body.hit .defense .arc { animation: shieldhit .6s; }
 .dot[data-s="warning"] { background: var(--warning); box-shadow: 0 0 6px rgba(255, 75, 62, .7); box-shadow: 0 0 6px color-mix(in srgb, var(--warning) 70%, transparent); }
 .dot[data-s="quiet"] { background: var(--line); box-shadow: none; }      /* nothing to report */
 .dot[data-blink] { animation: blink 1s steps(1) infinite; }
-.facts dt { display: flex; align-items: center; gap: 10px; }
-
-/* ---------------------------------------------------------------- gear (on foot) */
-.gear { display: grid; gap: 8px; }
-.gear .facts dd { overflow-wrap: anywhere; }
-.gear .facts dd.none { color: var(--line); }
-.gear .slot-helmet dd { display: grid; justify-items: end; }
-.gear .slot-helmet dd > span { font-weight: 700; }
-.gear .slot-helmet small { font-size: .85rem; color: var(--faint); }
-.gear .slot-helmet small.on { color: var(--on); }
-.gear .slot-helmet small.caution { color: var(--caution); }
-.gear .slot-helmet small.warning { color: var(--warning); font-weight: 700; }
-.ro .air { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: .8rem; color: var(--faint); }
-
-/* ---------------------------------------------------------------- vehicle model */
-.model { margin: 0; display: grid; gap: 6px; }
-.model canvas {
-  width: 100%; aspect-ratio: 4 / 3; max-height: calc(100vh - 150px);
-  background: var(--well); border-radius: 4px; touch-action: none; cursor: grab;
-}
-.model canvas:active { cursor: grabbing; }
-.model-view { position: relative; }
-.model-view canvas { display: block; }
-.flight {
-  position: absolute; left: 8px; top: 8px; right: 8px; margin: 0;
-  display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none;
-}
-.flight span {
-  font: 700 .75rem var(--mono); letter-spacing: .05em; padding: 1px 7px;
-  border: 1.5px solid currentColor; border-radius: 3px; color: var(--engrave); background: var(--well);
-}
-.flight [data-state="nav"], .flight [data-state="quantum"], .flight [data-state="spool"] { color: var(--nav); }
-.flight [data-state="spool"] { animation: blink 1s steps(1) infinite; }
-.flight [data-flight-flag="decoupled"] { color: var(--caution); }
-.flight [data-flight-flag="boost"] { color: var(--boost); }
-.flight [data-flight-flag="cruise"], .flight [data-flight-flag="vtol"], .flight [data-flight-flag="gear"] { color: var(--on); }
-.flight [data-state="moving"] { animation: blink .76s steps(1) infinite; }
-.model figcaption { display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: .85rem; }
-.model figcaption span { color: var(--engrave); }
-
-/* ---------------------------------------------------------------- lamps */
-.hint { margin: 0; color: var(--faint); font-size: .9rem; }
-.annun { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
-.lamp {
-  font: 700 .9rem var(--mono); letter-spacing: .05em; text-align: center;
-  padding: 14px 4px; padding: clamp(10px, 1.8vh, 20px) 4px; border-radius: 3px; background: var(--well); color: var(--lamp-off);
-  border: 1px solid var(--rim);
-}
-.lamp[data-s="on"] { color: var(--on); text-shadow: 0 0 8px rgba(79, 220, 138, .55); text-shadow: 0 0 8px color-mix(in srgb, var(--on) 55%, transparent); }
-.lamp[data-s="caution"] { color: var(--on-ink); background: var(--caution); }
-.lamp[data-s="warning"] { color: #fff; background: var(--warning); }
-.lamp[data-blink] { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { filter: brightness(.45); } }
 
+/* facts: a name and its value per row (facts, systems, gear, weapons) */
 .facts { margin: 0; display: grid; gap: 4px; }
 .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--seam); }
-.facts dt { color: var(--faint); }
+.facts dt { display: flex; align-items: center; gap: 10px; color: var(--faint); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.facts dd.quiet { color: var(--faint); }
 .facts dd.caution { color: var(--caution); }
 .facts dd.warning { color: var(--warning); }
+.hint { margin: 0; color: var(--faint); font-size: .9rem; }
 
 /* ---------------------------------------------------------------- death recap */
 .recapchip {
@@ -413,42 +208,6 @@ body.hit .defense .arc { animation: shieldhit .6s; }
   background: var(--well); color: var(--engrave); border: 1px solid var(--rim);
 }
 
-/* ---------------------------------------------------------------- switch panel */
-.switches { display: flex; flex-direction: column; gap: var(--gap); }
-.group {
-  margin: 0; padding: 10px 10px 10px; border: 1.5px solid var(--line); border-radius: 4px;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-  grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 10vh, 124px), 1fr)); gap: 12px 10px;
-}
-.group legend { padding: 0 8px; color: var(--engrave); font-weight: 700; }
-.sw {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  background: none; border: 0; padding: 0; cursor: pointer;
-}
-.sw .eng { font: 700 .78rem var(--sans); letter-spacing: .06em; text-transform: uppercase; text-align: center; min-height: 2.2em; display: flex; align-items: flex-end; }
-.sw .cap {
-  width: 84px; height: 68px; width: clamp(72px, 7.4vh, 96px); height: clamp(58px, 6vh, 80px); border-radius: 5px; background: var(--well);
-  border: 1px solid var(--rim); box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo);
-  display: grid; grid-template-rows: 1fr 1fr; padding: 6px; gap: 4px;
-  transition: transform .06s;
-}
-.sw .win { display: grid; place-items: center; border-radius: 2px; font: 700 .78rem var(--mono); letter-spacing: .08em; color: transparent; }
-.sw[data-on="1"] .win.lo {
-  color: var(--on); text-shadow: 0 0 8px rgba(79, 220, 138, .6); background: rgba(79, 220, 138, .08);
-  text-shadow: 0 0 8px color-mix(in srgb, var(--on) 60%, transparent); background: color-mix(in srgb, var(--on) 8%, transparent);
-}
-.sw[data-armed] .win.hi { color: var(--on-ink); background: var(--caution); }
-.sw.flash .cap { background: var(--flash); }
-.sw:active .cap { transform: translateY(2px); box-shadow: inset 0 1px 0 var(--cap-hi); }
-.sw.wide { grid-column: span 2; }
-.sw.wide .cap { width: 100%; }
-.sw.danger .cap {
-  border-color: #591a16; box-shadow: inset 0 0 0 2px #38110e, inset 0 -3px 0 var(--cap-lo);
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--rim)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warning) 22%, var(--rim)), inset 0 -3px 0 var(--cap-lo);
-}
-.sw.failed .win.hi { color: #fff; background: var(--warning); }
-.sw[disabled] { cursor: not-allowed; opacity: .45; }
-
 /* hit: short red border around the whole panel */
 body.hit main::after {
   content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none;
@@ -472,49 +231,22 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
 
 /* ---------------------------------------------------------------- wide columns (a screen with few columns) */
 @container (min-width: 760px) {
-  .switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
-  .readouts { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .ro > b { font-size: clamp(2.6rem, min(9vh, 7cqi), 6.5rem); }
   .tape .bar { height: clamp(18px, 2.6vh, 30px); }
   .tape b { font-size: 1.4rem; }
-}
-@container (min-width: 520px) {
-  .sw .cap { width: clamp(76px, 9vh, 116px); height: clamp(60px, 7.2vh, 92px); }
-  .annun .lamp { font-size: 1rem; }
 }
 
 /* ---------------------------------------------------------------- vehicle view on a wide screen: use the height
    Every column is as tall as the screen and scrolls by itself when it has more (the buttons). The gauges
-   take what their column has left, so the digits grow; the warning lamps grow too. In space only speed
-   and G are left, one above the other. */
+   take what their column has left, so the digits grow; the warning lamps grow too (mod-readouts.css,
+   mod-lamps.css). */
 @media (min-width: 1101px) {
   #view-vehicle.on { grid-template-rows: minmax(0, 1fr); align-items: stretch; overflow: hidden; }
   #view-vehicle .col { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  #view-vehicle .blk.with-readouts:not(.folded) { flex: 1 0 auto; grid-template-rows: auto minmax(0, 1fr); }
-  #view-vehicle .readouts { grid-auto-rows: minmax(88px, 1fr); }
-  #view-vehicle .readouts[data-n="1"], #view-vehicle .readouts[data-n="2"] { grid-template-columns: 1fr; }
-  #view-vehicle .readouts[data-n="4"] { grid-template-columns: 1fr 1fr; }
-  #view-vehicle .ro { container-type: size; grid-template-rows: auto 1fr; }
-  #view-vehicle .ro > b, #view-vehicle .ro small { align-self: center; }
-  #view-vehicle .ro > b { font-size: 4rem; font-size: clamp(2.1rem, 7vh, 6rem); font-size: clamp(2.1rem, min(52cqh, 28cqi), 13rem); line-height: 1; }
   /* a column with more below than fits: a shadow along the bottom edge */
   #view-vehicle .col.more::after {
     content: ""; position: sticky; bottom: calc(-1 * var(--gap)); flex: none; height: 32px;
     margin: calc(-32px - var(--gap)) calc(-1 * var(--gap)) calc(-1 * var(--gap));
     background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .6)); pointer-events: none;
-  }
-  /* the warning lamps fill what is left in their column, up to 40 % of the screen; 3 or 4 to a row.
-     The floor of 290px stays above what 4 rows need at the least, so the cap never cuts into them. */
-  #view-vehicle .blk.with-annun:not(.folded) {
-    flex: 1 1 auto; max-height: 40vh; max-height: max(40vh, 290px); grid-template-rows: auto minmax(0, 1fr);
-  }
-  #view-vehicle .annun { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); }
-  #view-vehicle .annun .lamp {
-    display: grid; place-items: center; padding: 12px 2px; padding: clamp(8px, 1.6vh, 20px) 2px; font-size: .8rem; letter-spacing: .02em;
-  }
-  @container (min-width: 400px) {
-    #view-vehicle .annun { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    #view-vehicle .annun .lamp { font-size: .95rem; letter-spacing: .05em; }
   }
 }
 
@@ -533,28 +265,19 @@ body.stale [data-block="facts"], body.stale [data-block="model"] { opacity: .45;
   .tape { grid-template-columns: 7.5em 1fr 4em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lamp[data-blink], .dot[data-blink], .flight span { animation: none; }
+  .dot[data-blink] { animation: none; }
   .blk-caret { transition: none; }
-  .tape .bar i, .sw .cap, .toast, .tvhint, .defense .arc { transition: none; }
-  body.hit .defense .arc { animation: none; }
-  .contract .objective.new { animation: none; background: rgba(79, 220, 138, .2); background: color-mix(in srgb, var(--on) 20%, transparent); }
+  .tape .bar i, .toast, .tvhint { transition: none; }
 }
 
 /* ---------------------------------------------------------------- browsers without gap in flexbox (compat.js) */
 [data-nogap] .strip > * { margin-top: 4px; margin-bottom: 4px; margin-right: var(--gap); }
-[data-nogap] .col > * + *, [data-nogap] .switches > * + * { margin-top: var(--gap); }
-[data-nogap] .sw > * + * { margin-top: 6px; }
+[data-nogap] .col > * + * { margin-top: var(--gap); }
 [data-nogap] .link > * + *, [data-nogap] .modes > * + *, [data-nogap] .screenpick > * + *,
-[data-nogap] .ro .air > * + *, [data-nogap] .tvnav > * + *, [data-nogap] .flight > * + * { margin-left: 8px; }
+[data-nogap] .tvnav > * + * { margin-left: 8px; }
 [data-nogap] .views > * + * { margin-left: 6px; }
-[data-nogap] .cm > * + *, [data-nogap] .guns > * + *, [data-nogap] .facts dt > * + * { margin-left: 10px; }
-[data-nogap] .cm > b, [data-nogap] .guns > b { margin-left: auto; }          /* the number stays right */
-[data-nogap] .facts div > * + *, [data-nogap] .model figcaption > * + * { margin-left: 12px; }
-[data-nogap] .powerrow > * { margin: 3px 14px 3px 0; }
-[data-nogap] .defense figcaption > * + * { margin-left: 22px; }
-[data-nogap] .powerrow .pip > * + * { margin-left: 6px; }
-[data-nogap] .contract .chead > * + * { margin-left: 16px; }
-[data-nogap] .contract .steps > * + *, [data-nogap] .pips > * + * { margin-left: 4px; }
+[data-nogap] .facts dt > * + * { margin-left: 10px; }
+[data-nogap] .facts div > * + * { margin-left: 12px; }
 
 /* ---------------------------------------------------------------- view only, TV (dash.js, compat.js) */
 .viewonly {

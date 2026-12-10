@@ -1,0 +1,34 @@
+/* SC Cockpit Relay panel, module "model" (dash/mod-model.js): the ship's model, turning, with its flight
+   mode on top. Loads after dash.css (the shell and the shared kit: .lbl, .tapes, .tape, .facts, .dot, .hint)
+   and before the themes. */
+
+.model { margin: 0; display: grid; gap: 6px; }
+.model canvas {
+  width: 100%; aspect-ratio: 4 / 3; max-height: calc(100vh - 150px);
+  background: var(--well); border-radius: 4px; touch-action: none; cursor: grab;
+}
+.model canvas:active { cursor: grabbing; }
+.model-view { position: relative; }
+.model-view canvas { display: block; }
+.flight {
+  position: absolute; left: 8px; top: 8px; right: 8px; margin: 0;
+  display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none;
+}
+.flight span {
+  font: 700 .75rem var(--mono); letter-spacing: .05em; padding: 1px 7px;
+  border: 1.5px solid currentColor; border-radius: 3px; color: var(--engrave); background: var(--well);
+}
+.flight [data-state="nav"], .flight [data-state="quantum"], .flight [data-state="spool"] { color: var(--nav); }
+.flight [data-state="spool"] { animation: blink 1s steps(1) infinite; }
+.flight [data-flight-flag="decoupled"] { color: var(--caution); }
+.flight [data-flight-flag="boost"] { color: var(--boost); }
+.flight [data-flight-flag="cruise"], .flight [data-flight-flag="vtol"], .flight [data-flight-flag="gear"] { color: var(--on); }
+.flight [data-state="moving"] { animation: blink .76s steps(1) infinite; }
+.model figcaption { display: flex; justify-content: space-between; gap: 12px; color: var(--faint); font-size: .85rem; }
+.model figcaption span { color: var(--engrave); }
+@media (prefers-reduced-motion: reduce) {
+  .flight span { animation: none; }
+}
+
+[data-nogap] .flight > * + * { margin-left: 8px; }
+[data-nogap] .model figcaption > * + * { margin-left: 12px; }

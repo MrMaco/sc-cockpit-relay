@@ -1,7 +1,8 @@
 /* Look "glass": the panel as a glass multifunction display. Line work in the theme's ink colour on
    dark glass, corner marks instead of filled plates, keys with a lamp strip, square status lights. On a
    wide screen the speed gets a tape and the speed of the last 30 seconds, G a bar up to the ship's
-   limit (dash.js renderGlass). Used by the Glass MFD theme (below) and by makers in theme-makers.css.
+   limit (the readouts module, dash/mod-readouts.js). Used by the Glass MFD theme (below) and by makers
+   in theme-makers.css.
    Only active while <html data-look="glass">. */
 
 /* the Glass MFD theme */

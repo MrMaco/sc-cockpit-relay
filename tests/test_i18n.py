@@ -45,13 +45,14 @@ def test_files_are_served_and_loaded_first():
 
 def test_the_page_uses_known_keys():
     en = catalog("en")
-    page = (DASH / "index.html").read_text(encoding="utf-8")
+    # the page and the markup the modules bring
+    page = "".join(f.read_text(encoding="utf-8") for f in [DASH / "index.html", *sorted(DASH.glob("mod-*.js"))])
     keys = re.findall(r'data-i18n="([^"]+)"', page)
     keys += [k.split(":")[1] for attr in re.findall(r'data-i18n-attr="([^"]+)"', page) for k in attr.split(";")]
     assert len(keys) > 60
     assert [k for k in keys if k not in en] == []
 
-    js = "".join(f.read_text(encoding="utf-8") for f in [DASH / "dash.js", DASH / "model.js",
+    js = "".join(f.read_text(encoding="utf-8") for f in [DASH / "dash.js", DASH / "model.js", DASH / "panel.js",
                                                           *sorted(DASH.glob("mod-*.js"))])
     used = set(re.findall(r'\bt\("([a-z0-9_.]+)"', js)) | set(re.findall(r'k: "([a-z0-9_.]+)"', js))
     used |= set(re.findall(r'"((?:block|helmet|theme|recap|veh|sys|wpn|link|top|gear|foot|pips)\.[a-z0-9_.]+)"', js))
