@@ -12,7 +12,8 @@ accepts changes only from its own page (Host, Origin and a token per run). It st
 when its window closes, or after ten minutes in which the page asked for nothing.
 
 What it changes, and nothing else:
-- config.yaml: `channel`, `paths.wine_prefix` and `remote.enabled` (only those lines; comments stay);
+- config.yaml: `channel`, `paths.wine_prefix`, `remote.enabled` and `plugins.<name>` (only those lines;
+  comments stay);
 - cache/remote.json: pairing codes, screens that ask, paired devices (bridge/remote.py);
 - user.cfg of a channel: the two telemetry lines (with a backup first);
 - the bridge service: through systemd/install.sh and systemctl --user;
@@ -1133,6 +1134,28 @@ class Setup:
         return {"message": f"Saved: logs/blackbox/{saved}"}
 
     # -------------------------------------------------- other screens (bridge/remote.py)
+    # -------------------------------------------------- plugins (bridge/plugins/, docs/plugins.md)
+    def plugins(self, cfg: dict) -> list[dict]:
+        from .plugins import is_on, known
+
+        return [{"id": name, "title": cls.title or name, "about": cls.about, "on": is_on(cfg, name, cls.default)}
+                for name, cls in known().items()]
+
+    def set_plugin(self, name, on: bool) -> dict:
+        from .plugins import known
+
+        plugin = known().get(str(name or ""))
+        if plugin is None:
+            raise SetupError(f"There is no plugin '{name}'.")
+        on = bool(on)
+        edit_config(self.cfg_path, ("plugins", plugin.name), on, self.project / "config.example.yaml")
+        word = "on" if on else "off"
+        svc = self.service()
+        if svc.get("installed") and svc.get("state") in ("active", "activating"):
+            return {"message": f"{plugin.title} {word}. The bridge restarts to apply it.",
+                    "job": self.service_action("restart")}
+        return {"message": f"{plugin.title} {word}. Start or restart the bridge to apply it."}
+
     def remote_store(self) -> RemoteStore:
         return RemoteStore(self.path("cache/remote.json"))
 
@@ -1268,7 +1291,9 @@ class Setup:
         svc = self.service()
         bridge = http_json(f"http://127.0.0.1:{cfg['api']['port']}/status")
         c = cfg["companion"]
-        companion_up = http_up(f"http://{c['host']}:{c['port']}/")
+        plugins = self.plugins(cfg)
+        companion_on = any(p["id"] == "companion" and p["on"] for p in plugins)
+        companion_up = companion_on and http_up(f"http://{c['host']}:{c['port']}/")
         pids = bridge_pids(procs)
         manual = [p for p in pids if p != (svc.get("pid") or -1)]
         return {
@@ -1283,7 +1308,8 @@ class Setup:
                         "connected": bridge.get("connected"), "frames": bridge.get("frames"),
                         "game_actions": (bridge.get("game_actions") or {}).get("count")}
                        if isinstance(bridge, dict) else {"up": False}),
-            "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}"},
+            "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}", "plugin": companion_on},
+            "plugins": plugins,
             "remote": self.remote(cfg, bridge),
             "blackbox": self.blackbox_files(),
             "panel": self.panel_state(),
@@ -1297,9 +1323,9 @@ class Setup:
 def code_id(project: Path) -> str:
     """Changes when the code of the bridge changes; a setup that runs older code says so on its page."""
     parts = []
-    for f in sorted((project / "bridge").glob("*.py")):
+    for f in sorted((project / "bridge").rglob("*.py")):          # the plugins' code too
         try:
-            parts.append(f"{f.name}:{f.stat().st_mtime_ns}")
+            parts.append(f"{f.relative_to(project).as_posix()}:{f.stat().st_mtime_ns}")
         except OSError:
             pass
     return ";".join(parts)
@@ -1441,6 +1467,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, setup.panel_action(op))
             if path == "/api/blackbox":
                 return self._json(200, setup.blackbox_save())
+            if path == "/api/plugins":
+                return self._json(200, setup.set_plugin(body.get("id"), body.get("on") is True))
             if path == "/api/remote/enable":
                 return self._json(200, setup.set_remote(body.get("on") is True))
             if path == "/api/remote/pair":

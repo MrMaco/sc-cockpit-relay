@@ -1,6 +1,6 @@
 import re
 
-from bridge import companion_vars as cv
+from bridge.plugins.companion import variables as cv
 from bridge.engine import COMPANION_VARIABLES
 
 

@@ -22,6 +22,11 @@ telemetry:
                         # game's profile itself. Only for a bridge on another computer: paste it here (in the game:
                         # Options, Game Telemetry Passphrase, select it to copy). It is a secret: keep it out of git.
 
+# Optional parts of the bridge (docs/plugins.md): true = on, false = off. Restart the bridge after a
+# change; the setup window (Plugins) does both.
+plugins:
+  companion: true       # Bitfocus Companion: the values to it, its strips and work mode back, the Razer pages
+
 companion:
   host: 127.0.0.1
   port: 8000            # Companion web/HTTP API

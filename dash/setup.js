@@ -171,6 +171,7 @@ function render() {
   renderInstall();
   renderSoftware();
   renderRemote();
+  renderPlugins();
   renderBlackbox();
   renderPanel();
   if (job === null && S.job) { job = S.job; renderJob(); if (job.running) pollJob(); }
@@ -186,7 +187,8 @@ function renderStrip() {
   if (g.game) setAnn("annGame", "on", `running${g.channel ? ` (${g.channel})` : ""}${b.connected ? ", linked" : ""}`);
   else if (g.launcher) setAnn("annGame", "caution", "launcher open");
   else setAnn("annGame", "off", "not running");
-  setAnn("annCompanion", S.companion.up ? "on" : "off", S.companion.up ? "running" : "not running");
+  if (S.companion.plugin === false) setAnn("annCompanion", "off", "plugin off");
+  else setAnn("annCompanion", S.companion.up ? "on" : "off", S.companion.up ? "running" : "not running");
 }
 
 function channelList() {
@@ -502,6 +504,15 @@ function renderBlackbox() {
   $("#kBbox").disabled = !S.bridge.up;
 }
 $("#kBbox").addEventListener("click", () => post("/api/blackbox", {}));
+
+// ------------------------------------------------------------------ plugins (bridge/plugins/)
+function renderPlugins() {
+  const list = S.plugins || [];
+  $("#plugins").hidden = !list.length;
+  $("#pluginList").replaceChildren(...list.map((p) => check(p.on ? "on" : "off", p.title, p.about,
+    key(p.on ? "Switch off" : "Switch on", () => post("/api/plugins", { id: p.id, on: !p.on }),
+      { disabled: busy(), "aria-label": `${p.on ? "Switch off" : "Switch on"}: ${p.title}` }))));
+}
 
 // ------------------------------------------------------------------ other screens
 let pin = null;              // {code, until, devices} while a pairing code is shown

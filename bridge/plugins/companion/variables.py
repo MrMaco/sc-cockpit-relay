@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .engine import BRIDGE_VARIABLES, COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
+from ...engine import BRIDGE_VARIABLES, COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 
 FILE_VERSION = 12
 DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"  # Companion version this was built against
@@ -113,7 +113,7 @@ def defaults(engine: Engine) -> dict[str, Any]:
 def build_export(engine: Engine, build: str | None = None, merge: dict | None = None,
                  kept_only: bool = False) -> dict:
     """kept_only: only the variables Companion keeps itself (COMPANION_VARIABLES); the rest comes from
-    the Companion module (bridge/companion_module.py), and old custom variables of the bridge are left out."""
+    the Companion module (bridge/plugins/companion/module.py), and old custom variables of the bridge are left out."""
     bridge_names = engine.variable_names()
     names = [] if kept_only else bridge_names
     start = defaults(engine)

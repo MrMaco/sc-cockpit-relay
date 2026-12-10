@@ -25,8 +25,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .companion_module import LABEL as MODULE
-from .engine import COMPANION_VARIABLES
+from .module import LABEL as MODULE
+from ...engine import COMPANION_VARIABLES
 
 FILE_VERSION = 12
 DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"

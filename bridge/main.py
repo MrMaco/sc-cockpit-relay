@@ -1,4 +1,5 @@
-"""Start the bridge: telemetry (or --replay / --demo) -> Companion, plus the virtual input.
+"""Start the bridge: telemetry (or --replay / --demo) -> the panel and the plugins (Companion …), plus the
+virtual input.
 
 Examples (in the project folder, venv active):
     python -m bridge --check                       # check everything, start nothing
@@ -22,8 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import __version__, config, gamefiles
-from .companion import CompanionClient, InputPoller
+from . import __version__, config, gamefiles, plugins
 from .dash import DashHub, load_layout
 from .engine import COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 from .mapper import FieldMap
@@ -221,18 +221,6 @@ class App:
         if levels:
             log.warning("This schema has power distribution fields (%s); the panel does not show them yet",
                         ", ".join(levels))
-        c = cfg["companion"]
-        # the Companion module (companion-module/) reads the same values from /companion/stream
-        from .companion_module import ModuleClients, variables as module_variables
-
-        self.module_hub = DashHub()
-        self.module_clients = ModuleClients()
-        self.module_defs = module_variables(self.engine)
-        self.companion = CompanionClient(c["host"], int(c["port"]), float(c["max_rate_hz"]),
-                                         float(c["timeout_s"]), dry_run=args.dry_run,
-                                         hub=self.module_hub, module_active=self.module_clients.active)
-        self.poller = None if args.dry_run else InputPoller(self.companion, self.on_input,
-                                                            float(c["fader_hz"]), float(c["input_hz"]))
         use_uinput = not (args.no_uinput or args.dry_run)
         from . import joystick, keyboard
 
@@ -251,6 +239,11 @@ class App:
 
             self.runner.refocus = for_desktop(config.resolve("cache/focus-game.js"))
         self.dash = DashHub() if cfg["dash"]["enabled"] else None
+        # the parts you switch on or off (bridge/plugins/, plugins: in config.yaml): Companion …
+        self.plugin_names = list(plugins.known())
+        self.plugins = plugins.create(plugins.Host(cfg=cfg, engine=self.engine, lock=self.lock, publish=self.publish,
+                                                   set_input=self.set_input, dry_run=bool(args.dry_run),
+                                                   replay=self.replay, demo=self.demo))
         from .signatures import Signatures
 
         # scan signatures from the game files (python -m bridge.scdata): the panel's scan block
@@ -302,9 +295,8 @@ class App:
                                            config.resolve(cfg["dash"]["layout"]), config.resolve("backups/screens"),
                                            on_change=lambda v: self._to_dash({"bridge_layout": v}))
             self.api = BridgeAPI(self.runner, self.status, cfg, dash=self.dash, layout=self.dash_layout,
-                                 models=self.models, blackbox=self.blackbox,
-                                 module=(self.module_hub, lambda: self.module_defs, self.module_clients),
-                                 scan=self.scan_lookup, screens=self.screens)
+                                 models=self.models, blackbox=self.blackbox, scan=self.scan_lookup,
+                                 screens=self.screens, plugins=self.plugins, plugin_names=self.plugin_names)
         self.remote = None
         if self.api and self.dash is not None and cfg["remote"]["enabled"]:
             from .remote import RemoteServer, RemoteStore
@@ -355,27 +347,23 @@ class App:
                 self._to_dash({"bridge_recap": dict(recap)}, once=True)
                 if self.blackbox is not None:
                     self.blackbox.mark(now, "died" if recap["kind"] == "dead" else "down")
-            self.companion.update(up.values)
-            self.companion.send_once(up.once)
-            self._to_dash(up.values)
-            self._to_dash(up.once, once=True)
+            self.publish(up.values)
+            self.publish(up.once, once=True)
             if self.replay:
                 self._log_changes(up.values, now)
 
-    def on_input(self, name: str, value: Any) -> None:
+    def set_input(self, name: str, value: Any) -> Any:
+        """An input from outside (a plugin: Companion's strips and work mode); returns what it became."""
         with self.lock:
             used = self.engine.set_input(name, self.faders.correct(name, value))
             self.router.update(self.engine.inputs)
-        if name == "sc_op_mode" and used != value:
-            log.info("Companion still had %s = %r (old name); set to %r", name, value, used)
-            self.companion.send_once({name: used})
+        return used
 
     def on_action(self, name: str) -> None:
         with self.lock:
             values = self.engine.on_action(name)
         if values:                               # e.g. the flashlight lamp: shown right away, also without telemetry
-            self.companion.update(values)
-            self._to_dash(values)
+            self.publish(values)
 
     def on_stick(self, side: str, inp: str, op: str | None) -> None:
         """Mode button on a stick: the game switches itself, the bridge sets sc_op_mode along (Razer page)."""
@@ -384,8 +372,7 @@ class App:
         with self.lock:
             new = self.engine.stick_toggle(op)
             if new is not None:
-                self.companion.send_once({"sc_op_mode": new})
-                self._to_dash({"sc_op_mode": new}, once=True)
+                self.publish({"sc_op_mode": new}, once=True)
         if new is None:
             log.info("Stick %s %s (%s): nothing changed (on foot, in a turret or another master mode)", side, inp, op)
         else:
@@ -399,7 +386,7 @@ class App:
             self.game_actions.on_link(up)
 
     def scan_lookup(self, query: str) -> dict:
-        """GET /dash/scan: what a scan signature is; with set=1 the answer also goes to Companion."""
+        """GET /dash/scan: what a scan signature is; with set=1 the answer also goes to the plugins (Companion)."""
         from urllib.parse import parse_qs
 
         from .signatures import reply
@@ -410,13 +397,20 @@ class App:
         answer, values = reply(self.signatures, parse_qs(query), last)
         if values:
             log.info("Scan %s: %s", values["sc_scan_value"], values["sc_scan_text"])
-            self.companion.update(values)
-            self._to_dash(values)
+            self.publish(values)
         return answer
 
     def _to_dash(self, values: dict, once: bool = False) -> None:
+        """For the panel only (bridge_recap, the gear lines …)."""
         if self.dash is not None and values:
             self.dash.publish(values, once=once)
+
+    def publish(self, values: dict, once: bool = False) -> None:
+        """A value for everyone: the panel and every plugin (Companion …); once: an event."""
+        if not values:
+            return
+        self._to_dash(values, once=once)
+        plugins.call(self.plugins, "values", values, once)
 
     def dash_layout(self) -> dict:
         """dashboard.yaml and screens.yaml, read again on every request (change it = reload the page)."""
@@ -441,15 +435,12 @@ class App:
     def status(self) -> dict:
         with self.lock:
             last = dict(self.engine.last)
-            return {
+            out = {
                 "version": __version__,
                 "channel": self.cfg["channel"],
                 "connected": bool(self.engine.link_up),
                 "frames": self.engine.frames,
                 "hits": self.engine.hits.hits,
-                "companion_reachable": self.companion.reachable,
-                "companion_missing": [] if self.module_clients.active() else sorted(self.companion.missing),
-                "companion_module": self.module_clients.count,
                 "inputs": dict(self.engine.inputs),
                 "game_actions": {"possible": self.game_actions is not None,
                                  "count": self.game_actions.count if self.game_actions else 0},
@@ -457,7 +448,12 @@ class App:
                            "port": self.remote.port if self.remote else None,
                            "asking": self._remote_asks()},
                 "values": last,
+                "plugins": [p.name for p in self.plugins],
             }
+        for extra in plugins.call(self.plugins, "status"):      # e.g. companion_reachable
+            if isinstance(extra, dict):
+                out.update(extra)
+        return out
 
     def _remote_asks(self) -> list[dict]:
         """Screens in the home network that wait to be allowed (for the tray icon's message)."""
@@ -533,8 +529,7 @@ class App:
                 log.info("Helmet: %s (Game.log)", {"on": "on your head", "hand": "in your hand", "off": "off"}[state])
             with self.lock:
                 values = self.engine.helmet_from_log(state == "on")
-            self.companion.update(values)
-            self._to_dash(values)
+            self.publish(values)
         self._helmet_seen = state
         self._to_dash(v)
 
@@ -594,13 +589,10 @@ class App:
                 continue
             with self.lock:
                 up = self.engine.tick(self.clock())
-                self.companion.update(up.values)
-                self._to_dash(up.values)
+                self.publish(up.values)
 
     def run(self) -> int:
-        self.companion.start()
-        if self.poller:
-            self.poller.start()
+        plugins.call(self.plugins, "start")
         if self.api:
             try:
                 self.api.start()
@@ -666,18 +658,13 @@ class App:
         if self.source:
             self.source.stop()
         self.runner.release_all()
-        with self.lock:
-            self.companion.update({"sc_connected": 0})
-        time.sleep(0.15)
-        if self.poller:
-            self.poller.stop()
+        plugins.call(self.plugins, "stop")        # Companion: sc_connected 0, its streams end
         if self.blackbox is not None:
             self.blackbox.flush()
         if self.remote:
             self.remote.stop()
         if self.api:
             self.api.stop()
-        self.companion.stop()
         self.joystick.close()
         self.keyboard.close()
         log.info("Bridge stopped")
@@ -700,28 +687,6 @@ def list_variables(cfg: dict) -> int:
         print("\n# Not in this schema (from 5.0)")
         for name, path in engine.fm.unavailable.items():
             print(f"{name:22} {path}")
-    return 0
-
-
-def companion_vars(cfg: dict, out: str, merge_path: str | None) -> int:
-    from . import companion_vars as cv
-
-    engine = build_engine(cfg, None)  # without a schema: create the 5.0 variables already
-    merge = None
-    build = None
-    if merge_path:
-        merge = cv.read_companion_file(merge_path)
-        if merge.get("type") != "full":
-            print(f"{merge_path} is not a full export (type {merge.get('type')!r}); export 'Full' in Companion")
-            return 2
-        build = merge.get("companionBuild")
-    data = cv.build_export(engine, build=build, merge=merge)
-    cv.write_companion_file(data, out)
-    own = sum(1 for v in data["custom_variables"].values() if str(v.get("collectionId", "")).startswith("scb-"))
-    kept = len(data["custom_variables"]) - own
-    print(f"{out}: {own} variables of the bridge" + (f", {kept} own variables kept" if kept else ""))
-    print("Companion: Import/Export → Import → this file → only 'Custom Variables' on → "
-          "'Import Preserving Unselected'. NOT 'Full Reset & Import'.")
     return 0
 
 
@@ -820,35 +785,17 @@ def check(cfg: dict) -> int:
     except OSError:
         warn(f"nothing on {cfg['telemetry']['address']}: normal when the game is not running")
 
-    print("\nCompanion")
-    c = cfg["companion"]
-    client = CompanionClient(c["host"], int(c["port"]), timeout_s=1.0)
-    import httpx
-
-    try:
-        httpx.get(f"http://{c['host']}:{c['port']}/", timeout=1.0)
-        ok(f"reachable on {c['host']}:{c['port']}")
-        from .companion_module import connection_state
-
+    # the plugins (bridge/plugins/): their own section, or that they are off
+    report = plugins.Report(ok, warn, bad)
+    for name, cls in plugins.known().items():
+        print(f"\n{cls.title} (plugin {name})")
+        if not plugins.is_on(cfg, name, cls.default):
+            print(f"  -     off (plugins: {name}: false in config.yaml)")
+            continue
         try:
-            r = httpx.get(f"http://{c['host']}:{c['port']}/api/connections", timeout=1.0)
-            conns = r.json() if r.status_code == 200 else None
-        except (httpx.HTTPError, ValueError):
-            conns = None
-        good, text = connection_state(conns)
-        (ok if good else warn)(text)
-        # only what Companion keeps itself is a custom variable now; the module has the rest
-        names = list(COMPANION_VARIABLES)
-        missing = [n for n in names if client.get(n) is None]
-        if missing:
-            warn(f"{len(missing)} of {len(names)} custom variables do not exist in Companion yet: "
-                 + "  ".join(missing))
-            print("         make them with --companion-all (Custom Variables on when importing)")
-        else:
-            ok(f"the {len(names)} custom variables Companion keeps exist")
-    except httpx.HTTPError:
-        warn(f"not reachable on {c['host']}:{c['port']} (is Companion running?)")
-    client.stop()
+            cls.check(cfg, report)
+        except Exception as err:  # a plugin's check must not end the others
+            bad(f"the check of {name} failed: {err}")
 
     print("\nVirtual input")
     if sys.platform == "win32":
@@ -908,15 +855,8 @@ def parse_args(argv=None):
     ap.add_argument("--list-variables", action="store_true", help="list all variables and stop")
     ap.add_argument("--sim-auto", action="store_true",
                     help="test run without game and Companion: go through all automatic states and work modes")
-    ap.add_argument("--companion-vars", metavar="OUT",
-                    help="make an import file (.companionconfig) with all custom variables and stop")
-    ap.add_argument("--companion-page", nargs=2, metavar=("PAGE", "OUT"),
-                    help="make an import file for one Razer page (on_foot, scm, nav, turret, salvage, mining, "
-                         "missile, refuel, work) and stop")
-    ap.add_argument("--companion-all", metavar="OUT",
-                    help="make a full export with all pages, the page trigger and the variables, and stop")
-    ap.add_argument("--merge", metavar="EXPORT",
-                    help="with --companion-vars: keep existing custom variables from a full Companion export")
+    for cls in plugins.known().values():          # the plugins' own tools (--companion-all …)
+        cls.add_arguments(ap)
     return ap.parse_args(argv)
 
 
@@ -934,41 +874,10 @@ def main(argv=None) -> int:
         from . import simulate
 
         return simulate.main(cfg)
-    if args.companion_page:
-        from . import companion_pages as cp
-
-        name, out = args.companion_page
-        if name not in cp.PAGES:
-            print(f"Unknown page '{name}'. Available: {', '.join(cp.PAGES)}")
-            return 2
-        data = cp.build_page_export(name)
-        cp.write(data, out)
-        n = sum(len(r) for r in data["page"]["controls"].values())
-        print(f"{out}: page '{data['page']['name']}' with {n} buttons")
-        print("Companion: Import/Export → Import → this file → choose the target page (or 'new page') → "
-              "link 'scbridge' to your Generic HTTP connection (or create a new one) → import.")
-        return 0
-    if args.companion_all:
-        from . import companion_pages as cp
-        from . import companion_vars as cv
-
-        surface = cfg["companion"].get("surface") or ""
-        if not surface:
-            print("Set companion.surface in config.yaml (the id of your Razer, see Surfaces in Companion)")
-            return 2
-        merge = cv.read_companion_file(args.merge) if args.merge else None
-        data = cp.build_full_export(surface, cv.build_export(build_engine(cfg, None), merge=merge, kept_only=True))
-        cp.write(data, args.companion_all)
-        print(f"{args.companion_all}: {len(data['pages'])} pages, page trigger, "
-              f"{len(data['custom_variables'])} custom variables (the rest comes from the Companion module)")
-        print("First: the Companion module (companion-module/README.md), connection named 'scb'.")
-        print("Companion: Import/Export → Import → this file → switch on Buttons and Triggers → "
-              "'Import Preserving Unselected'. NOT 'Full Reset & Import'. Custom Variables only when "
-              "--check says some are missing: it replaces all your custom variables.")
-        return 0
-    if args.companion_vars:
-        logging.basicConfig(level=logging.ERROR)
-        return companion_vars(cfg, args.companion_vars, args.merge)
+    for cls in plugins.known().values():          # a plugin's own tool, also while the plugin is off
+        done = cls.command(args, cfg)
+        if done is not None:
+            return done
     setup_logging(cfg, args.verbose)
     lock = None
     if not args.dry_run:   # a dry run sends nothing and creates no devices: it may run next to a real one

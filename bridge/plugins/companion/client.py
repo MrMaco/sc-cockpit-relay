@@ -4,7 +4,7 @@
 - Read:  GET  /api/custom-variable/<name>/value
 - Only send when a value changes, at most max_rate_hz times per second per variable.
 - Companion unreachable: log and carry on; as soon as it is back, send everything again.
-- With the Companion module (bridge/companion_module.py) every value also goes to its hub; a custom
+- With the Companion module (bridge/plugins/companion/module.py) every value also goes to its hub; a custom
   variable that does not exist is then no reason for a warning: the module has it.
 """
 from __future__ import annotations

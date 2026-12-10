@@ -1,7 +1,7 @@
 """Checks of the generated Razer pages (structure, actions and variables)."""
 import re
 
-from bridge import companion_pages as cp
+from bridge.plugins.companion import pages as cp
 from bridge import config
 from bridge.engine import COMPANION_VARIABLES
 from bridge.keyboard import load_actions
@@ -125,7 +125,7 @@ def test_reproducible(tmp_path):
 
 
 def test_full_export_with_trigger(full_engine):
-    from bridge import companion_vars as cv
+    from bridge.plugins.companion import variables as cv
 
     data = cp.build_full_export("loupedeck:TEST", cv.build_export(full_engine, kept_only=True))
     assert data["type"] == "full" and set(data["pages"]) == {str(n) for _, n, _ in cp.PAGES.values()}

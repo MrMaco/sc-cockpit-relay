@@ -121,6 +121,10 @@ A window with four parts, so you do not need the terminal for the daily things:
 - **Star Citizen installation:** the Wine prefix and game folder from `config.yaml`, the installed
   channels with their version, and a search of your home folder and mounted drives for other
   installations (pick one to use it).
+- **Plugins:** the optional parts of the bridge, each with a key to switch it on or off (it writes
+  `plugins.<name>` in `config.yaml` and restarts the bridge). Now: **Bitfocus Companion**. With it
+  off the bridge makes no connection to Companion at all; the panel, the keys and the endpoints work
+  as before. More in `docs/plugins.md`.
 - **Software:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
   Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
   exact command to install what is missing. The window never installs anything itself.
@@ -361,6 +365,9 @@ panel's keyboard: click the number first, then type, Backspace and Enter.
 (zstd built in) or the `zstandard` package (the installer adds it).
 
 ## Set up Companion
+
+Companion is a plugin of the bridge (`bridge/plugins/companion/`), on by default: `plugins:
+companion: false` in `config.yaml` (or **Plugins** in the setup window) leaves it out.
 
 - **Never choose "Full Reset & Import"**: it wipes your whole Companion configuration. Always use
   **Import Preserving Unselected**.
@@ -1050,7 +1057,8 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, companion, companion_module, companion_vars, companion_pages, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/` | the code (telemetry, mapper, engine, hitdetect, quantum, ships, datacore, signatures, scgeom, shippower, passphrase, joystick, keyboard, gameactions, api, dash, loadout, recap, collision, blackbox, models, remote, starters, panel, displays, setup, keybinds, tray, i18n, weapons, system, windows, focus, schema, scdata, demo, main) |
+| `bridge/plugins/` | parts you switch on or off (`plugins:` in `config.yaml`, the setup window's *Plugins*): `companion/` (client, module, variables, pages); the plan for the others in `docs/plugins.md` |
 | `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
@@ -1060,7 +1068,7 @@ have the same `js` numbers.
 | `dashboard.yaml` | screens and buttons of the dashboard |
 | `screens.yaml` | screens arranged in the panel itself (made by the bridge, not in git; `bridge/screens.py`) |
 | `dash/` | the dashboard, the ship model, the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
-| `docs/` | plans for the project (`modules.md`: blocks as modules you arrange yourself) |
+| `docs/` | plans for the project (`modules.md`: blocks as modules you arrange yourself; `plugins.md`: optional parts as plugins) |
 | `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |
 | `capture.py` | record the telemetry stream to JSONL |
 | `bindings.py` | update `actionmaps.xml` (show first, `--apply` to write) |

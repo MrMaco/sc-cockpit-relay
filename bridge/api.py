@@ -1,4 +1,4 @@
-"""Local HTTP endpoints for Companion (Generic HTTP module), only on 127.0.0.1.
+"""Local HTTP endpoints for Companion (Generic HTTP module), the panel and the plugins, only on 127.0.0.1.
 
 POST /key/<action>            tap (or hold for the hold_ms from razer.yaml)
 POST /key/<action>?hold_ms=N  hold for a custom duration
@@ -12,6 +12,7 @@ GET  /dash/stream             live values for the dashboard (Server-Sent Events)
 GET  /dash/layout             dashboard buttons (dashboard.yaml, JSON)
 GET  /dash/whoami             this PC to the panel: buttons allowed (other screens: bridge/remote.py)
 GET  /dash/state?since=<n>    the values that changed since n (for a page without EventSource)
+GET  /<plugin>/...            a plugin's own (bridge/plugins/: /companion/variables, /companion/stream)
 POST /dash/screens           save a screen arranged in the panel (JSON, bridge/screens.py)
 
 A web page in your browser must not send keys to the game: requests with an
@@ -94,7 +95,8 @@ class BridgeAPI:
     def __init__(self, runner, status: Callable[[], dict], cfg: dict,
                  run_cmd: Callable[[list[str]], Any] | None = None,
                  dash: "dashmod.DashHub | None" = None, layout: Callable[[], dict] | None = None,
-                 dash_dir=None, models=None, blackbox=None, module=None, scan=None, screens=None):
+                 dash_dir=None, models=None, blackbox=None, scan=None, screens=None, plugins=(),
+                 plugin_names=()):
         host = cfg["api"]["host"]
         if host not in LOCAL_HOSTS:
             raise ValueError(f"api.host must be 127.0.0.1, not {host!r} (listen locally only)")
@@ -113,8 +115,9 @@ class BridgeAPI:
         self.dash_hz = float((cfg.get("dash") or {}).get("max_hz", 10))
         self.models = models
         self.blackbox = blackbox            # bridge/blackbox.py: POST /blackbox saves the last minute
-        # the Companion module (bridge/companion_module.py): (hub, definitions(), ModuleClients)
-        self.module = module
+        # the plugins that are on (bridge/plugins/): GET /<name>/... is theirs; the names of all of them
+        self.plugins = {p.name: p for p in plugins}
+        self.plugin_names = set(plugin_names) | set(self.plugins)
         self.scan = scan                    # GET /dash/scan: what a scan signature is (bridge/signatures.py)
         self.screens = screens              # POST /dash/screens: screens arranged in the panel (bridge/screens.py)
 
@@ -135,6 +138,10 @@ class BridgeAPI:
 
             def log_message(self, fmt, *args):  # quiet; own logging below
                 log.debug("%s %s", self.address_string(), fmt % args)
+
+            def reply(self, code: int, body: Any, ctype: str = "text/plain; charset=utf-8") -> None:
+                """For the plugins (Plugin.get)."""
+                self._reply(code, body, ctype)
 
             def _reply(self, code: int, body: Any, ctype: str = "text/plain; charset=utf-8") -> None:
                 data = body if isinstance(body, bytes) else (
@@ -166,8 +173,9 @@ class BridgeAPI:
                 if raw == "/dash" or raw.startswith("/dash/"):
                     self._dash(raw)
                     return
-                if raw.startswith("/companion/"):
-                    self._module(raw.rstrip("/"))
+                first = raw.strip("/").split("/", 1)[0]
+                if first in api.plugin_names:
+                    self._plugin(first, raw.rstrip("/"))
                     return
                 path = raw.rstrip("/")
                 if path == "/status":
@@ -264,39 +272,23 @@ class BridgeAPI:
                     self.end_headers()
                     self.wfile.write(body)
 
-            def _module(self, path: str) -> None:
-                """The Companion module: its variable definitions and a stream of their values."""
-                if api.module is None:
-                    self._reply(404, "no Companion module support here (demo or replay without values)")
+            def _plugin(self, name: str, path: str) -> None:
+                """GET /<name>/...: the plugin's own; a plugin that is off says so."""
+                plugin = api.plugins.get(name)
+                if plugin is None:
+                    self._reply(404, f"the plugin {name} is off (plugins: in config.yaml)")
                     return
-                hub, definitions, clients = api.module
-                if path == "/companion/variables":
-                    defs = definitions()
-                    from .companion_module import LABEL, version
-
-                    self._reply(200, {"version": version(defs), "label": LABEL, "variables": defs})
-                    return
-                if path != "/companion/stream":
-                    self._reply(404, "use /companion/variables or /companion/stream")
-                    return
-                from .companion_module import plain, version
-
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                self.send_header("Cache-Control", "no-cache")
-                self.end_headers()
-
-                def write(data: bytes) -> None:
-                    self.wfile.write(data)
-                    self.wfile.flush()
-
-                with clients:
-                    log.info("Companion module connected (%d)", clients.count)
+                try:
+                    if not plugin.get(path, self):
+                        self._reply(404, f"unknown path of the plugin {name}")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                except Exception:  # a plugin must not take the endpoints down
+                    log.exception("Plugin %s: GET %s failed", name, path)
                     try:
-                        dashmod.stream(hub, write, api.dash_hz, build=version(definitions()), convert=plain)
-                    except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
-                        pass  # module gone
-                log.info("Companion module disconnected")
+                        self._reply(500, f"the plugin {name} failed; see the bridge's log")
+                    except OSError:
+                        pass
 
             def _stream(self) -> None:
                 self.send_response(200)
@@ -377,8 +369,6 @@ class BridgeAPI:
     def stop(self) -> None:
         if self.dash is not None:
             self.dash.close()
-        if self.module is not None:
-            self.module[0].close()          # ends the module's stream: it connects again to the new bridge
         for srv in (self.server, getattr(self, "server6", None)):
             if srv:
                 srv.shutdown()

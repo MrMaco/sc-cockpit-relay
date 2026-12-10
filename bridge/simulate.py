@@ -21,8 +21,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import config
-from .companion_module import LABEL as MODULE
-from .companion_vars import COMPANION_DEFAULTS
+from .plugins.companion.module import LABEL as MODULE
+from .plugins.companion.variables import COMPANION_DEFAULTS
 from .engine import COMPANION_VARIABLES
 from .keyboard import ActionRunner, Action, FakeKeyboard, load_actions
 from .joystick import FakeJoystick
@@ -402,8 +402,8 @@ class Result:
 
 class Simulation:
     def __init__(self, cfg: dict | None = None):
-        from . import companion_pages as cp
-        from . import companion_vars as cv
+        from .plugins.companion import pages as cp
+        from .plugins.companion import variables as cv
         from .main import build_engine, load_schema
 
         self.cfg = cfg or config.load()

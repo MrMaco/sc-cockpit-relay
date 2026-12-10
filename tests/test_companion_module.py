@@ -8,8 +8,8 @@ import pytest
 
 from bridge import dash
 from bridge.api import BridgeAPI
-from bridge.companion import CompanionClient
-from bridge.companion_module import LABEL, ModuleClients, plain, variables, version
+from bridge.plugins.companion.client import CompanionClient
+from bridge.plugins.companion.module import LABEL, ModuleClients, plain, variables, version  # noqa: F401
 from bridge.demo import PERIOD, frame_at
 from bridge.engine import COMPANION_VARIABLES
 from bridge.joystick import FaderRouter
@@ -76,14 +76,24 @@ def test_empty_strip_value_is_no_error(cfg):
 # ---------------------------------------------------------------- via HTTP
 @pytest.fixture
 def module_api(cfg):
+    """The Companion plugin (dry run: nothing goes to Companion) behind the local endpoints."""
+    import threading
+
+    from bridge.main import build_engine
+    from bridge.plugins import Host
+    from bridge.plugins.companion import Companion
+
     cfg["api"]["port"] = 0
     runner, _, _ = make_runner()
-    hub = dash.DashHub()
-    clients = ModuleClients()
+    host = Host(cfg=cfg, engine=build_engine(cfg, None), lock=threading.RLock(), publish=lambda *a: None,
+                set_input=lambda n, v: v, dry_run=True)
+    plugin = Companion(host)
     defs = [{"id": "sc_speed", "name": "sc_speed · m/s"}, {"id": "sc_ground", "name": "sc_ground · 0/1"}]
-    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, module=(hub, lambda: defs, clients))
+    plugin.defs = defs
+    a = BridgeAPI(runner, lambda: {"ok": True}, cfg, plugins=[plugin], plugin_names=["companion"])
     a.start()
-    yield a, hub, clients, defs
+    yield a, plugin.hub, plugin.clients, defs
+    plugin.hub.close()
     a.stop()
 
 
@@ -133,15 +143,20 @@ def test_no_module_support_gives_404(cfg):
     cfg["api"]["port"] = 0
     runner, _, _ = make_runner()
     a = BridgeAPI(runner, dict, cfg)
+    off = BridgeAPI(runner, dict, cfg, plugin_names=["companion"])       # the plugin is there but off
     a.start()
+    off.start()
     try:
         assert get(a, "/companion/variables")[0] == 404
+        status, body = get(off, "/companion/stream")
+        assert status == 404 and b"off" in body
     finally:
         a.stop()
+        off.stop()
 
 
 def test_connection_state_in_companion():
-    from bridge.companion_module import connection_state
+    from bridge.plugins.companion.module import connection_state
 
     assert connection_state(None)[0] is False
     assert "not added" in connection_state([{"label": "obs", "moduleId": "obs-studio"}])[1]

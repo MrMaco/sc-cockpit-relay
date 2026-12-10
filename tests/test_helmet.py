@@ -71,5 +71,5 @@ def test_drugs_key_is_yellow_from_30():
     bg = lambda: sim.comp.layer(1, 3, "Background", "color")
     dark = bg()
     sim.comp.set_from_bridge({"sc_drugs_level": 1, "sc_drugs": 35})
-    from bridge.companion_pages import YELLOW
+    from bridge.plugins.companion.pages import YELLOW
     assert bg() == YELLOW and dark != YELLOW

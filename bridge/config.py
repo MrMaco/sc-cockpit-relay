@@ -119,6 +119,10 @@ DEFAULTS: dict = {
         "max_hz": 10,             # at most this many updates per second to the page
         "models": "models",       # own vehicle models for the wireframe (models/README.md)
     },
+    # the parts you switch on or off (bridge/plugins/, docs/plugins.md); restart the bridge after a change
+    "plugins": {
+        "companion": True,        # Bitfocus Companion: the values to it, its strips back, the Razer pages
+    },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)
         "host": "0.0.0.0",        # all network cards; or the address of one of them

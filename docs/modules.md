@@ -30,7 +30,7 @@ Not all of this is needed now. This file records the direction, so that new work
 | code | `dash/mod-<name>.js` | `PanelModules.register({name, mount, update, …})`, see `dash/modules.js` |
 | styles | `dash/mod-<name>.css` | only if it needs more than the shared kit; loads after `dash.css`, before the themes |
 | texts | `dash/lang-*.json` | keys `<name>.*`, in every language |
-| data | bridge variables (`sc_*`) | what it reads; new ones get a description (`engine.py` / `companion_vars.py`) |
+| data | bridge variables (`sc_*`) | what it reads; new ones get a description (`engine.py` / `bridge/plugins/companion/variables.py`) |
 | actions | `bindings/razer.yaml` | what its keys send (`ctx.press(action)`), the same as Companion and the Razer |
 
 Rules a module keeps:

@@ -18,8 +18,8 @@ import hashlib
 import threading
 from typing import Any
 
-from .companion_vars import describe
-from .engine import COMPANION_VARIABLES, Engine
+from .variables import describe
+from ...engine import COMPANION_VARIABLES, Engine
 
 LABEL = "scb"            # the connection label the Razer pages use: $(scb:sc_speed)
 MODULE_ID = "sc-cockpit-relay"
