@@ -269,9 +269,37 @@ PART_CELL = 0.6                       # parts are small: merged on a finer grid 
 NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to the back, vtol down
 
 
-def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=()) -> dict:
+def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=None) -> dict:
     """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'};
-    parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}."""
+    parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}.
+    poses {'landed': {'verts', 'tris', 'parts'}, ...}: the same ship in other poses (bridge/scgeom.py),
+    as 'poses' {'landed': {'edges', 'parts', 'nozzles'}} on the same scale and middle, so they lie on
+    top of each other."""
+    if not tris:
+        raise ModelError("no triangles")
+    base = _lines(verts, tris, creases, parts)
+    others = {}
+    for name, p in (poses or {}).items():
+        try:
+            others[name] = _lines(p["verts"], p["tris"], creases, p.get("parts") or ())
+        except ModelError as err:
+            log.info("pose %s left out: %s", name, err)
+    # the middle and the size: of the hull and what is always on it (not the legs), in every pose
+    pts = []
+    for lines, _grid, groups, _noz in (base, *others.values()):
+        pts += [p for e in lines for p in e]
+        pts += [p for g, ls in groups.items() if g not in ("gear", "legs") for e in ls for p in e]
+    center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
+    radius = max(math.dist(p, center) for p in pts) or 1.0
+    out = _packed(base, center, radius)
+    out.update({"triangles": len(tris) + sum(len(t) for _g, _v, t in parts or ()), "grid": base[1]})
+    if others:
+        out["poses"] = {name: _packed(made, center, radius) for name, made in others.items()}
+    return out
+
+
+def _lines(verts, tris, creases, parts):
+    """(hull lines, grid, {group: lines}, {group: [(x, y, z, r)]}) of one pose, in metres."""
     if not tris:
         raise ModelError("no triangles")
     grid = GRID
@@ -307,15 +335,14 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=()) -> dict:
         found = _longest(pick(edges(gv, gt, cell=cell), target=most, creases=creases), most * 3 // 2)
         if found:
             groups[group] = found
-    # the middle and the size: of the hull and what is always on it (not the legs)
-    pts = [p for e in lines for p in e] + [p for g, ls in groups.items() if g not in ("gear", "legs")
-                                           for e in ls for p in e]
-    center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
-    radius = max(math.dist(p, center) for p in pts) or 1.0
-    out = {"edges": _flat(lines, center, radius), "triangles": len(tris), "grid": grid}
+    return lines, grid, groups, nozzles
+
+
+def _packed(made, center, radius) -> dict:
+    lines, _grid, groups, nozzles = made
+    out = {"edges": _flat(lines, center, radius)}
     if groups:
         out["parts"] = {g: _flat(ls, center, radius) for g, ls in groups.items()}
-        out["triangles"] += sum(len(t) for _g, _v, t in parts)
     if nozzles:
         scale = lambda n: [round((n[i] - center[i]) / radius * 1000) for i in range(3)] + [round(n[3] / radius * 1000)]
         out["nozzles"] = {g: [scale(n) for n in ns] for g, ns in nozzles.items()}
@@ -337,7 +364,7 @@ def build_game(game, ship_class: str) -> dict:
     """The game's own model (bridge/scgeom.py) as edges; it already lies the right way."""
     m = game.load(ship_class)
     return {"file": m["file"], "name": m["name"], "source": "game",
-            **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or ())}
+            **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or (), m.get("poses"))}
 
 
 class ModelCache:
@@ -345,7 +372,7 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-2"           # change when the way game models are drawn changes
+    GAME_RECIPE = "game-3"           # change when the way game models are drawn changes (3: poses)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):
         self.folder = Path(folder)

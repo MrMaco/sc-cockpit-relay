@@ -488,7 +488,9 @@ minute around each one to `logs/blackbox/` for a replay. Plugin `blackbox`, on f
 
 The ship you sit in as a wireframe on the panel, from the game's own model in your `Data.p4k` or an
 STL or OBJ of your own: the shield ring, the landing gear and thrusters, NAV, quantum and boost, and
-the same ship seen from above in the shields block. Plugin `models`, on from the start
+the same ship seen from above in the shields block. With the game's model it takes the game's own
+poses: wings that fold up when you land, legs that unfold, VTOL thrusters that turn, a Gatac ship that
+stands on its tail. Plugin `models`, on from the start
 (`plugins.models`). [Full description](bridge/plugins/models/README.md).
 
 ### Scan signatures
@@ -531,8 +533,9 @@ bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from 
 database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock and salvage piece and
 where they spawn (plugin [`scan`](bridge/plugins/scan/README.md)), `power.json`: what each ship's
 power plant makes and its systems take (the panel's power pips), and `vehicles.json`: every vehicle's
-name and where its 3D model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`, for
-the panel's [ship model](bridge/plugins/models/README.md). Run it again after a patch.
+name and where its 3D model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`,
+with what its landing and VTOL animations move (`bridge/scanim.py`), for the panel's
+[ship model](bridge/plugins/models/README.md). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import re
 import struct
 from pathlib import Path
@@ -110,12 +111,89 @@ def node_names(cga: bytes) -> list[str]:
     return [n.decode("utf-8", "replace") for n in names[:count]]
 
 
-def nodes(cga: bytes) -> dict[str, tuple[float, ...]]:
-    """Node name (in lower case) -> its matrix; the first of a name counts."""
+def nodes(cga: bytes, worlds=None) -> dict[str, tuple[float, ...]]:
+    """Node name (in lower case) -> its matrix; the first of a name counts. worlds: another pose (posed())."""
     out: dict[str, tuple[float, ...]] = {}
-    for name, m in zip(node_names(cga), node_matrices(cga)):
+    for name, m in zip(node_names(cga), worlds or node_matrices(cga)):
         out.setdefault(name.lower(), m)
     return out
+
+
+def node_tree(cga: bytes) -> tuple[list[str], list[tuple[float, ...]], list[tuple[float, ...]], list[int]]:
+    """(names, world matrices, local matrices, parent index or -1) of every node of a .cga. A node
+    record has its world matrix at 16, its matrix relative to its parent at 64 (both 3 × 4, row by row)
+    and the index of its parent at 132 (0xFFFF: none)."""
+    start, end = _chunk(cga, CH_NODES)
+    names = node_names(cga)
+    worlds = node_matrices(cga)
+    locals_, parents = [], []
+    for i in range(len(worlds)):
+        rec = start + 48 + NODE_SIZE * i
+        locals_.append(struct.unpack_from("<12f", cga, rec + 64))
+        parent = struct.unpack_from("<H", cga, rec + 132)[0]
+        parents.append(parent if parent < len(worlds) and parent != i else -1)
+    return names, worlds, locals_, parents
+
+
+def quat_matrix(q, p) -> tuple[float, ...]:
+    """The 3 × 4 matrix of a rotation (quaternion x, y, z, w) and a position."""
+    x, y, z, w = q
+    n = math.sqrt(x * x + y * y + z * z + w * w) or 1.0
+    x, y, z, w = x / n, y / n, z / n, w / n
+    return (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), p[0],
+            2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), p[1],
+            2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), p[2])
+
+
+def posed(cga: bytes, pose: dict[str, tuple]) -> list[tuple[float, ...]]:
+    """The world matrix of every node with some nodes in another pose: node name -> (rotation or None,
+    position or None) relative to its parent (bridge/scanim.py); the nodes under a node follow it."""
+    if not pose:
+        return node_matrices(cga)
+    names, worlds, locals_, parents = node_tree(cga)
+    moved = {}
+    for i, name in enumerate(names):
+        if name in pose and i not in moved:
+            moved[i] = pose[name]
+    out: list[tuple[float, ...] | None] = [None] * len(worlds)
+
+    def world(i: int, depth: int = 0) -> tuple[float, ...]:
+        if out[i] is not None:
+            return out[i]
+        local = locals_[i]
+        if i in moved:
+            q, p = moved[i]
+            here = (local[3], local[7], local[11])
+            local = quat_matrix(q, p or here) if q is not None else local[:3] + (p[0],) + local[4:7] + (p[1],) + local[8:11] + (p[2],)
+        par = parents[i]
+        if par < 0 or depth > 200:
+            # a root keeps its own place; one that moves turns about it
+            out[i] = worlds[i] if i not in moved else compose(_unlocal(worlds[i], locals_[i]), local)
+        else:
+            out[i] = compose(world(par, depth + 1), local)
+        return out[i]
+
+    for i in range(len(worlds)):
+        world(i)
+    return out
+
+
+def _unlocal(world, local) -> tuple[float, ...]:
+    """world × local⁻¹: where a root's local matrix counts from."""
+    return compose(world, invert(local))
+
+
+def invert(m) -> tuple[float, ...]:
+    """The inverse of a 3 × 4 matrix (rotation and translation)."""
+    a, b, c, d, e, f, g, h, i = m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) or 1.0
+    r = ((e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+         (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+         (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det)
+    t = (m[3], m[7], m[11])
+    return (r[0], r[1], r[2], -(r[0] * t[0] + r[1] * t[1] + r[2] * t[2]),
+            r[3], r[4], r[5], -(r[3] * t[0] + r[4] * t[1] + r[5] * t[2]),
+            r[6], r[7], r[8], -(r[6] * t[0] + r[7] * t[1] + r[8] * t[2]))
 
 
 def compose(a, b) -> tuple[float, ...]:
@@ -199,15 +277,16 @@ def mesh(cgam: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int,
 DAMAGED = re.compile(r"(_dmg|_damaged?|_destroyed)(_|\d|$)", re.I)   # what a part looks like when it is shot off
 
 
-def model(cga: bytes, cgam: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
+def model(cga: bytes, cgam: bytes, worlds=None, meshed=None) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
     """The whole vehicle: every part put in its place (x right, y forward, z up, in metres). Parts on a
-    node for the damaged look (…_dmg) are left out: they lie on top of the whole one."""
-    nodes = node_matrices(cga)
+    node for the damaged look (…_dmg) are left out: they lie on top of the whole one. worlds: the node
+    matrices of another pose (posed()); meshed: mesh(cgam) when it is already read."""
+    nodes = worlds or node_matrices(cga)
     try:
         names = node_names(cga)
     except GeometryError:
         names = []
-    verts, tris, subs = mesh(cgam)
+    verts, tris, subs = meshed or mesh(cgam)
     out = list(verts)
     hidden = bytearray(len(verts))
     for node, first, count in subs:
@@ -387,6 +466,7 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
     a file from Data.p4k by its name (for the landing legs' .cdf files)."""
     vc = dc.struct_index.get("VehicleComponentParams")
     geo = dc.struct_index.get("SGeometryResourceParams")
+    anim = dc.struct_index.get("SAnimationControllerParams")
     out: dict[str, dict] = {}
     if vc is None or geo is None:
         return out
@@ -412,12 +492,16 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
         box = v.get("maxBoundingBoxSize") or {}
         name = names.get(str(v.get("vehicleName") or "").lstrip("@").lower(), "")
         found = parts(items, loadout_entries(dc, ptrs)) + landing_gear(dc, v.get("landingSystem"), skin_of)
+        adb = ""
+        if anim is not None and "SAnimationControllerParams" in ptrs:
+            adb = str(dc.instance(anim, ptrs["SAnimationControllerParams"], depth=1).get("AnimationDatabase") or "")
         out[rec["_record"].split(".", 1)[-1]] = {
             "geometry": path.replace("\\", "/"),
             "name": " ".join(name.replace("\\n", " ").split()),
             "box": [round(float(box.get(k) or 0), 2) for k in "xyz"],
             "kind": str(v.get("movementClass") or ""),
             "parts": found,
+            **({"animations": adb.replace("\\", "/")} if adb else {}),
         }
     return out
 
@@ -542,12 +626,15 @@ class GameModels:
             return None
         _cls, vehicle, files = found
         made = ";".join(f"{f[0]}@{f[1]}:{f[3]}" for f in [files["cga"], *files["meshes"]])
-        parts = json.dumps(vehicle.get("parts") or [], separators=(",", ":"))
+        parts = json.dumps([vehicle.get("parts") or [], vehicle.get("poses") or {}, vehicle.get("part_poses") or {}],
+                           separators=(",", ":"))
         return f"{made};parts:{hashlib.sha1(parts.encode()).hexdigest()[:12]}"
 
     def load(self, ship_class: str) -> dict:
         """{'verts', 'tris', 'file', 'name', 'class', 'parts'} of the vehicle, from the lightest mesh with
-        enough triangles; parts: [(group, verts, tris)] of every part that could be placed, in ship space."""
+        enough triangles; parts: [(group, verts, tris)] of every part that could be placed, in ship space.
+        With the game's poses (vehicles.json 'poses', bridge/scanim.py) this is the ship in flight, and
+        'poses' has {'landed': {'verts', 'tris', 'parts'}, 'vtol': {...}} as well."""
         from .scdata import read_entries
 
         found = self.find(ship_class)
@@ -560,23 +647,67 @@ class GameModels:
             data, = read_entries(path, [_entry(place)])
             if triangles(data) >= MIN_TRIANGLES:
                 break
-        verts, tris = model(cga, data)
+        meshed = mesh(data)
+        parts = vehicle.get("parts") or []
         try:
-            placed = self._parts(path, vehicle.get("parts") or [], cga)
+            shapes = self._part_shapes(path, parts)
         except (GeometryError, OSError, ValueError, KeyError, IndexError, struct.error) as err:
             log.info("%s: the parts could not be placed (%s); the hull alone is drawn", cls, err)
-            placed = []
-        return {"verts": verts, "tris": tris, "file": place[0].replace("\\", "/").rsplit("/", 1)[-1],
-                "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "parts": placed}
+            shapes = None
+        made = {}
+        for state, pose, part_pose in states(vehicle.get("poses"), vehicle.get("part_poses")):
+            try:
+                worlds = posed(cga, pose)
+                verts, tris = model(cga, data, worlds, meshed)
+                hull = nodes(cga, worlds)
+            except (GeometryError, ValueError, IndexError, struct.error) as err:
+                if state != "flight":
+                    log.info("%s: pose %s left out (%s)", cls, state, err)
+                    continue
+                verts, tris = model(cga, data, None, meshed)
+                try:
+                    hull = nodes(cga)
+                except GeometryError:
+                    hull = {}
+            placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose)) if shapes else []
+            if state == "landed":
+                turn = stance(verts, placed)
+                if turn is not None:
+                    verts = apply(turn, verts)
+                    placed = [(g, apply(turn, v), t) for g, v, t in placed]
+            made[state] = {"verts": verts, "tris": tris, "parts": placed}
+        flight = made.pop("flight")
+        return {**flight, "file": place[0].replace("\\", "/").rsplit("/", 1)[-1],
+                "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "poses": made}
 
-    def _parts(self, path: Path, parts: list, cga: bytes) -> list[tuple[str, list, list]]:
+    @staticmethod
+    def _posed_parts(shapes: tuple, part_pose: dict) -> tuple[dict, dict]:
+        """The parts' shapes and nodes with some parts in another pose (their own landing legs, say)."""
+        made, maps, node_files, meshes = shapes
+        if not part_pose:
+            return made, maps
+        made, maps = dict(made), dict(maps)
+        for g, pose in part_pose.items():
+            if g not in node_files or g not in made:
+                continue
+            try:
+                worlds = posed(node_files[g], pose)
+                made[g] = model(node_files[g], meshes[g], worlds)
+                maps[g] = nodes(node_files[g], worlds)
+            except (GeometryError, ValueError, IndexError, struct.error) as err:
+                log.debug("%s: %s", g, err)
+        return made, maps
+
+    def _part_shapes(self, path: Path, parts: list) -> tuple[dict, dict, dict, dict]:
+        """Every part's shape (in its own space) and its nodes, read once for every pose; and the files
+        they come from (.cga, mesh), to put a part in another pose."""
         from .scdata import read_entries
 
         data = self._index() or {}
         known = data.get("files") or {}
         shapes = sorted({p[3] for p in parts if p[3] in known})
         if not parts or not shapes:
-            return []
+            return {}, {}, {}, {}
         files = {g: known[g] for g in shapes}
         with_nodes = [g for g in shapes if files[g]["cga"]]
         node_files = dict(zip(with_nodes, read_entries(path, [_entry(files[g]["cga"]) for g in with_nodes])))
@@ -605,7 +736,11 @@ class GameModels:
                     made[g] = (v, t)
             except GeometryError as err:
                 log.debug("%s: %s", g, err)
-        hull = nodes(cga)
+        return made, maps, node_files, meshes
+
+    @staticmethod
+    def _place(parts: list, hull: dict, made: dict, maps: dict) -> list[tuple[str, list, list]]:
+        """The parts on the hull's ports (and on each other's), in ship space."""
         where: list[tuple[float, ...] | None] = []
         out = []
         for group, parent, port, g in parts:
@@ -625,6 +760,154 @@ class GameModels:
                 v, t = made[g]
                 out.append((group, apply(place, v), t))
         return out
+
+
+def states(poses: dict | None, part_poses: dict | None = None) -> list[tuple[str, dict, dict]]:
+    """The poses to draw, from vehicles.json: 'poses' {'gear': {node: [q0, p0, q1, p1]}, 'vtol': ...}
+    moves nodes of the hull, 'part_poses' {'gear': {part geometry: {node: [...]}}, 'vtol': ...} nodes of
+    parts (landing legs with their own skeleton). [(name, hull pose, {part geometry: pose})]: flight
+    (everything before), landed (the gear after) and vtol (VTOL after); landed and vtol only when
+    something moves for them."""
+    poses = poses if isinstance(poses, dict) else {}
+    part_poses = part_poses if isinstance(part_poses, dict) else {}
+
+    def take(moves, end: int) -> dict:
+        if not isinstance(moves, dict):
+            return {}
+        return {node: (v[2 * end], v[2 * end + 1]) for node, v in moves.items()
+                if isinstance(v, list) and len(v) == 4 and (v[2 * end] is not None or v[2 * end + 1] is not None)}
+
+    def merge(into: dict, moves: dict) -> None:
+        for node, (q, p) in moves.items():         # a node both move: rotation and position each from the
+            old = into.get(node, (None, None))       # pose that is drawn, else from the other
+            into[node] = (q if q is not None else old[0], p if p is not None else old[1])
+
+    def state(gear: int, vtol: int, first: str) -> tuple[dict, dict]:
+        ends = {"gear": gear, "vtol": vtol}
+        order = [w for w in ("gear", "vtol") if w != first] + [first]
+        hull: dict = {}
+        parts: dict[str, dict] = {}
+        for which in order:
+            merge(hull, take(poses.get(which), ends[which]))
+            for g, moves in (part_poses.get(which) or {}).items():
+                merge(parts.setdefault(g, {}), take(moves, ends[which]))
+        return hull, {g: p for g, p in parts.items() if p}
+
+    out = [("flight", *state(0, 0, "gear"))]
+    if poses.get("gear") or part_poses.get("gear"):
+        out.append(("landed", *state(1, 0, "gear")))
+    if poses.get("vtol") or part_poses.get("vtol"):
+        out.append(("vtol", *state(0, 1, "vtol")))
+    return out
+
+
+LEGS = ("gear", "legs")
+STANCE_POINTS = 4000           # hull points looked at to see whether it rests on its legs
+STANCE_SLACK = 0.06            # how far (of its size) the hull may reach past the plane under the feet
+STANCE_UPRIGHT = 45            # degrees: a ship this far from level stands on its tail; less: drawn level
+
+
+def stance(verts, parts) -> tuple[float, ...] | None:
+    """How a landed vehicle stands, when it stands on its tail (the Gatac Syulen and Hyūn: "vertically
+    orientated upon landing"): the turn (a 3 × 4 matrix, nose up, never sideways) that puts the plane
+    under the feet of its landing legs level. None for a ship that sits (about) level on its legs, as
+    most do: a few degrees either way are within what the legs in their default pose can tell, so
+    those are drawn level; also None when it cannot be told (fewer than three legs) or the hull would
+    go through the ground. The feet: of every leg the point lowest along "down"; down starts as -z
+    and follows the plane through the feet until it settles."""
+    legs = [v for g, v, _t in parts if g in LEGS and v]
+    if len(legs) < 3 or not verts:
+        return None
+    step = max(1, len(verts) // STANCE_POINTS)
+    points = list(verts[::step]) + [p for g, v, _t in parts if g not in LEGS for p in v[::max(1, len(v) // 200)]]
+    legs = [v[::max(1, len(v) // 400)] for v in legs]
+    lo = [min(p[i] for p in points) for i in range(3)]
+    hi = [max(p[i] for p in points) for i in range(3)]
+    size = math.dist(lo, hi) or 1.0
+    mid = [(lo[i] + hi[i]) / 2 for i in range(3)]
+    down = (0.0, 0.0, -1.0)
+    for _ in range(12):
+        feet = [max(leg, key=lambda p: _dot(p, down)) for leg in legs]
+        normal = _plane(feet, down)
+        if normal is None:
+            return None
+        away = _dot([sum(f[i] for f in feet) / len(feet) - mid[i] for i in range(3)], normal)
+        if away < -0.01 * size or (abs(away) <= 0.01 * size and _dot(normal, down) < 0):
+            normal = tuple(-x for x in normal)             # down: from the middle of the ship to its feet
+        settled = _dot(normal, down) > math.cos(math.radians(0.2))
+        down = normal
+        if settled:
+            break
+    ground = max(_dot(f, down) for f in [max(leg, key=lambda p: _dot(p, down)) for leg in legs])
+    if max(_dot(p, down) for p in points) > ground + STANCE_SLACK * size:
+        return None                                        # the hull would be under the ground
+    length = math.hypot(down[1], down[2])
+    if length < 1e-6 or math.degrees(math.acos(max(-1.0, min(1.0, -down[2] / length)))) < STANCE_UPRIGHT:
+        return None
+    return _turn((0.0, down[1] / length, down[2] / length), (0.0, 0.0, -1.0))
+
+
+def _dot(a, b) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _plane(points, down) -> tuple[float, float, float] | None:
+    """The normal of the plane that fits the points best (the least spread); with points on a line, the
+    plane through that line that is closest to level for 'down'."""
+    n = len(points)
+    c = [sum(p[i] for p in points) / n for i in range(3)]
+    q = [[sum((p[i] - c[i]) * (p[j] - c[j]) for p in points) for j in range(3)] for i in range(3)]
+    values, vectors = _eigen(q)
+    order = sorted(range(3), key=lambda k: values[k])
+    if values[order[2]] <= 1e-12:
+        return None
+    if values[order[1]] < 1e-4 * values[order[2]]:          # on a line: keep down as far as it can
+        line = [vectors[r][order[2]] for r in range(3)]
+        d = _dot(down, line)
+        v = [down[i] - d * line[i] for i in range(3)]
+    else:
+        v = [vectors[r][order[0]] for r in range(3)]
+    length = math.sqrt(_dot(v, v))
+    return tuple(x / length for x in v) if length > 1e-9 else None
+
+
+def _eigen(a):
+    """Eigenvalues and eigenvectors (as columns) of a symmetric 3 × 3 matrix (Jacobi)."""
+    a = [row[:] for row in a]
+    v = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+    for _ in range(50):
+        p, q = max(((0, 1), (0, 2), (1, 2)), key=lambda ij: abs(a[ij[0]][ij[1]]))
+        if abs(a[p][q]) < 1e-15:
+            break
+        theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+        t = (1 if theta >= 0 else -1) / (abs(theta) + math.sqrt(theta * theta + 1))
+        cos = 1 / math.sqrt(t * t + 1)
+        sin = t * cos
+        for k in range(3):
+            akp, akq = a[k][p], a[k][q]
+            a[k][p], a[k][q] = cos * akp - sin * akq, sin * akp + cos * akq
+        for k in range(3):
+            apk, aqk = a[p][k], a[q][k]
+            a[p][k], a[q][k] = cos * apk - sin * aqk, sin * apk + cos * aqk
+        for k in range(3):
+            vkp, vkq = v[k][p], v[k][q]
+            v[k][p], v[k][q] = cos * vkp - sin * vkq, sin * vkp + cos * vkq
+    return [a[i][i] for i in range(3)], v
+
+
+def _turn(a, b) -> tuple[float, ...]:
+    """The shortest turn (3 × 4 matrix) that takes direction a to direction b."""
+    axis = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    s = math.sqrt(_dot(axis, axis))
+    c = _dot(a, b)
+    if s < 1e-9:
+        return (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0) if c > 0 else \
+               (1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0)
+    x, y, z = (k / s for k in axis)
+    t = 1 - c
+    return (t * x * x + c, t * x * y - s * z, t * x * z + s * y, 0.0,
+            t * x * y + s * z, t * y * y + c, t * y * z - s * x, 0.0,
+            t * x * z - s * y, t * y * z + s * x, t * z * z + c, 0.0)
 
 
 MIRROR_X = (-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)

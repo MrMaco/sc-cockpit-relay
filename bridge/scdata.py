@@ -370,7 +370,7 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> list[str]:
     """From the game database: signatures.json and vehicles.json; a line per file for the summary.
     A part that fails says so and never stops the rest."""
-    from . import datacore, scgeom, shippower, signatures
+    from . import datacore, scanim, scgeom, shippower, signatures
 
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
@@ -395,11 +395,12 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
             return pak.read(e) if e else None
 
         found = scgeom.vehicles(dc, labels, read)
+        moving = scanim.add_poses(found, read)
         index = scgeom.index(pak.entries, found, pak.path.stat().st_size, build)
         scgeom.write(index, out_dir)
         parts = sum(1 for v in index["vehicles"].values() for p in v["parts"] if p[3])
         notes.append(f"{len(index['vehicles'])} vehicle shapes ({len(index['files'])} models, {parts} parts "
-                     f"on them) → {out_dir / scgeom.FILE}")
+                     f"on them, {moving} with parts that move for landing or VTOL) → {out_dir / scgeom.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"vehicle shapes: the game database could not be read ({err})")
     try:

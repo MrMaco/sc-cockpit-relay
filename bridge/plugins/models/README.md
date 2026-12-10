@@ -9,8 +9,8 @@ The shape comes from your own game files, or from a model of your own (the one y
 - **Needs:** nothing; its block is on the [panel](../../../dash/README.md), and the panel on other
   screens ([`remote`](../remote/README.md)) shows it too.
 - **Code:** `bridge/plugins/models/`; the readers stay in `bridge/` because `python -m bridge.scdata`
-  uses them too: `scgeom.py` (the game's models in `Data.p4k`) and `models.py` (your own STL and OBJ
-  files, the cache).
+  uses them too: `scgeom.py` (the game's models in `Data.p4k`), `scanim.py` (their landing and VTOL
+  animations) and `models.py` (your own STL and OBJ files, the cache).
 - **Settings:** `dash.models` in `config.yaml`, the folder with your own models (`models/`).
 
 Reading a model from `Data.p4k` is the heaviest thing the panel does; with this plugin off the bridge
@@ -30,8 +30,8 @@ With the game's own model the drawing also shows what the ship does:
 | SCM | the ship in the panel's white, with the shield ring |
 | NAV | the ship in blue with a soft glow, no shield ring (the shields are off in NAV) |
 | Quantum | while the drive spools the glow pulses; in the jump it glows more and streaks go by |
-| Landing gear | out: drawn; in: gone (legs that stay outside the hull stay, faint); moving: blinking |
-| VTOL | the VTOL thrusters light up green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
+| Landing gear | out: drawn, the ship in its landed pose (see below); in: gone (legs that stay outside the hull stay, faint, folded in); moving: blinking |
+| VTOL | the ship in its VTOL pose (thrusters or wings turned) and the VTOL thrusters lit green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
 | Boost | the main thrusters glow orange with an exhaust |
 
 Small flags in the corner name the mode and say *Decoupled*, *Cruise*, *Boost*, *VTOL* and *Gear*.
@@ -48,6 +48,28 @@ again the panel draws a generic shape for the kind of vehicle, as it does withou
 Reading the models needs zstd, as `scdata` does (Python 3.14 or the `zstandard` package, which the
 installer adds).
 
+## Poses: landed and VTOL
+
+Many ships change shape when the gear goes out: the Mustang and the Arrow fold their wings up, the
+Defender swings its wings down onto the ground, doors open, legs unfold out of the hull, and a Gatac
+Hyūn opens like a tent and stands on its tail (the Syulen too: "vertically orientated upon landing").
+The game does that with animations, and `python -m bridge.scdata` reads them (`bridge/scanim.py`):
+the ship's Mannequin database says which animations play when the gear goes out (group
+`Landing_Gear`, `Deploy`) and when VTOL turns on (group `VTOL`); its `.chrparams` says in which file
+each one is (a `.caf` of its own or an entry of a `.dba`). From those it keeps, per node of the hull
+or of a landing leg with a skeleton of its own, where it is before and after: the first and the last
+key, never the model's own pose, because some models are kept landed and others in flight. They go
+into `vehicles.json`, and the panel gets the ship three times on the same scale: in flight, landed
+(gear out or moving) and in VTOL, when something moves for those.
+
+A ship whose legs put it on its tail is drawn standing up; any other is drawn level, also when its
+legs would tilt it a few degrees (that is within what the legs in their default pose can say). Legs
+drawn as a skinned mesh (`.skin`, many small ships) stay in the pose they are made in; only node
+animations are followed. Of the 159 vehicle models in the game (December 2026), 117 move for landing
+and 42 for VTOL.
+
+## Your own model
+
 An STL or OBJ of your own (for example the one you 3D-print) in `models/`, named after the ship's class
 (`AEGS_Vulture.stl`), comes first: see [`models/README.md`](../../../models/README.md). Nothing from
 the game is shipped with this project: the models are read from your own game files and stay on your
@@ -57,6 +79,8 @@ machine.
 
 `GET /dash/model?ship=<class>`: the model of that vehicle as a set of edges (your own file first, then
 the game's), or 404 when there is none (the panel then draws a generic shape for the kind of vehicle).
+A game model may have `poses` as well: `landed` and `vtol`, each with its own edges, parts and
+nozzles on the same scale.
 The panel asks it when you take a seat, on this PC and on other screens.
 
 ## Files
@@ -64,7 +88,7 @@ The panel asks it when you take a seat, on this PC and on other screens.
 | File | What |
 | --- | --- |
 | `models/` | your own vehicle models, named after the ship's class (not in git; see [`models/README.md`](../../../models/README.md)) |
-| `cache/sc/vehicles.json` | where every vehicle's model and parts are in `Data.p4k` (made by `python -m bridge.scdata`, not in git) |
+| `cache/sc/vehicles.json` | where every vehicle's model and parts are in `Data.p4k`, and what moves for landing and VTOL (made by `python -m bridge.scdata`, not in git) |
 | `cache/models/` | the lines of the models read so far (not in git) |
 
 `python -m bridge --check` says how many own models there are, whether `vehicles.json` is there and

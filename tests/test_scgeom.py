@@ -449,6 +449,6 @@ def test_other_parts_make_another_model(with_parts, tmp_path):
 
 def test_a_part_that_cannot_be_read_leaves_the_hull(with_parts, monkeypatch):
     _index, game, _cache = with_parts
-    monkeypatch.setattr(scgeom, "nodes", lambda cga: (_ for _ in ()).throw(scgeom.GeometryError("odd")))
+    monkeypatch.setattr(scgeom, "node_names", lambda cga: (_ for _ in ()).throw(scgeom.GeometryError("odd")))
     m = game.load("Ship")
     assert m["parts"] == [] and len(m["tris"]) == 12

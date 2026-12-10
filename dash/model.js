@@ -10,7 +10,9 @@
 // the landing gear out, in (gone) or moving (blinking); the VTOL thrusters lit when VTOL is on; the main
 // thrusters glowing with an exhaust on boost; the hull in the NAV colour with a glow in NAV, more glow and
 // streaks going by in a quantum jump, the shield ring only in SCM. Small flags over the drawing name the
-// mode and say decoupled, cruise, boost, VTOL and gear.
+// mode and say decoupled, cruise, boost, VTOL and gear. When the game moves parts of the hull for landing
+// or VTOL (wings that fold up, a hull that opens, legs that unfold, a ship that stands on its tail), the
+// model comes in those poses too ('poses': landed, vtol), and the drawing takes the one that fits.
 // ShipModel.onShape(cb) shares the ship's own model (or null for a generic one) with the shields block,
 // which draws it from above between its four shield faces (dash.js).
 "use strict";
@@ -139,6 +141,7 @@ const ShipModel = (() => {
   let edges = null, bounds = [1, 1, 0.4];
   let parts = {};               // group -> its edges, like edges (game models only)
   let nozzles = {};             // group -> [[x, y, z, r]]: where the exhaust comes out (main: back, vtol: down)
+  let poses = {};               // name (landed, vtol) -> {f, parts, nozzles}: the same ship in another pose
   let kind = "", shipClass = "", loading = "";
   const own = new Map();        // class -> {f, label, hint} of its own model, once loaded
   const listeners = [];
@@ -173,6 +176,7 @@ const ShipModel = (() => {
     edges = packed;
     parts = (own && own.parts) || {};
     nozzles = (own && own.nozzles) || {};
+    poses = (own && own.poses) || {};
     let mx = 0, my = 0, mz = 0;
     for (const f of [edges, ...ALWAYS.map((g) => parts[g]).filter(Boolean)]) {
       for (let i = 0; i < f.length; i += 3) {
@@ -234,13 +238,20 @@ const ShipModel = (() => {
         for (let i = 0; i < f.length; i++) f[i] = list[i] / 1000;
         return f;
       };
-      const f = scaled(d.edges);
-      const parts = {}, nozzles = {};
-      for (const [g, list] of Object.entries(d.parts || {})) if (Array.isArray(list) && list.length) parts[g] = scaled(list);
-      for (const [g, list] of Object.entries(d.nozzles || {})) {
-        if (Array.isArray(list)) nozzles[g] = list.filter((n) => Array.isArray(n) && n.length === 4).map((n) => n.map((v) => v / 1000));
+      const unpack = (p) => {
+        const parts = {}, nozzles = {};
+        for (const [g, list] of Object.entries(p.parts || {})) if (Array.isArray(list) && list.length) parts[g] = scaled(list);
+        for (const [g, list] of Object.entries(p.nozzles || {})) {
+          if (Array.isArray(list)) nozzles[g] = list.filter((n) => Array.isArray(n) && n.length === 4).map((n) => n.map((v) => v / 1000));
+        }
+        return { f: scaled(p.edges), parts, nozzles };
+      };
+      const { f, parts, nozzles } = unpack(d);
+      const poses = {};
+      for (const [name, p] of Object.entries(d.poses || {})) {
+        if (p && Array.isArray(p.edges) && p.edges.length) poses[name] = unpack(p);
       }
-      const m = { f, parts, nozzles, label: d.name || cls.replace(/_/g, " "),
+      const m = { f, parts, nozzles, poses, label: d.name || cls.replace(/_/g, " "),
         plan: joined([f, ...ALWAYS.filter((g) => parts[g]).map((g) => parts[g])]),
         hint: d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}` };
       own.set(cls, m);
@@ -311,6 +322,13 @@ const ShipModel = (() => {
     set("boost", F.boost);
     set("vtol", F.vtol === 1 || F.vtol === 2, F.vtol === 2 ? "moving" : "");
     set("gear", F.gear === 1 || F.gear === 2, F.gear === 2 ? "moving" : "");
+  }
+
+  // the pose to draw: landed while the gear is out or moving, VTOL while that is on, else in flight
+  function pose(F) {
+    if ((F.gear === 1 || F.gear === 2) && poses.landed) return poses.landed;
+    if ((F.vtol === 1 || F.vtol === 2) && poses.vtol) return poses.vtol;
+    return { f: edges, parts, nozzles };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -408,7 +426,8 @@ const ShipModel = (() => {
     const halo = F.mode === "quantum" ? [6, 0.8] : F.spool ? [3 + 3 * wave, 0.2 + 0.5 * wave]
       : F.mode === "nav" ? [3, 0.3] : [0, 0];
     const blink = reduce || Math.floor(t / 380) % 2 === 0;
-    const vtolGroup = parts.vtol ? "vtol" : "main";         // no VTOL thrusters of their own: the main ones turn
+    const S = pose(F), P = S.parts, N = S.nozzles;
+    const vtolGroup = P.vtol ? "vtol" : "main";             // no VTOL thrusters of their own: the main ones turn
     const vtolOn = F.vtol === 1 || (F.vtol === 2 && blink);
     const lit = {};                                          // group -> its colour while it works
     if (vtolOn) lit[vtolGroup] = colors.on;
@@ -429,15 +448,15 @@ const ShipModel = (() => {
       ctx.stroke(near);
       ctx.globalAlpha = 1;
     };
-    stroke([edges, ...ALWAYS.filter((g) => parts[g] && !lit[g]).map((g) => parts[g])], hullColor, 1, halo);
+    stroke([S.f, ...ALWAYS.filter((g) => P[g] && !lit[g]).map((g) => P[g])], hullColor, 1, halo);
     // the landing gear: out, moving (blinking) or in (gone; legs that stay outside the hull stay, faint)
     const gearAlpha = F.gear === 1 ? 1 : F.gear === 2 ? (blink ? 1 : 0.25) : 0;
-    if (parts.gear && gearAlpha) stroke([parts.gear], hullColor, gearAlpha, halo);
-    if (parts.legs) stroke([parts.legs], hullColor, Math.max(gearAlpha, 0.3), halo);
+    if (P.gear && gearAlpha) stroke([P.gear], hullColor, gearAlpha, halo);
+    if (P.legs) stroke([P.legs], hullColor, Math.max(gearAlpha, 0.3), halo);
     // thrusters at work, and their exhaust
-    for (const [g, color] of Object.entries(lit)) if (parts[g]) stroke([parts[g]], color, 1, [5, 1]);
-    if (F.boost) plumes(nozzles.main, "back", colors.boost, t, project, dpr);
-    if (vtolOn && parts.vtol) plumes(nozzles.vtol, "down", colors.on, t, project, dpr);
+    for (const [g, color] of Object.entries(lit)) if (P[g]) stroke([P[g]], color, 1, [5, 1]);
+    if (F.boost) plumes(N.main, "back", colors.boost, t, project, dpr);
+    if (vtolOn && P.vtol) plumes(N.vtol, "down", colors.on, t, project, dpr);
 
     drawFaces(true);
 
