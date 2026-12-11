@@ -51,7 +51,8 @@ def test_on_and_off(cfg):
     # the defaults: everything on but the panel in the home network
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
         "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
-        "panelwin": True, "remote": False, "scan": True, "sticks": True}
+        "panelwin": True, "remote": False, "scan": True, "sticks": True,
+        "discord": False, "rsi": False, "webhook": False}                 # links to the outside start off
 
 
 class Broken(Plugin):
@@ -97,8 +98,9 @@ def test_a_plugin_that_fails_does_not_stop_the_others(cfg, caplog, monkeypatch):
 
 def test_the_core_does_not_import_a_plugin():
     """The core uses the plugins only through the base (bridge.plugins); simulate.py is the test bench of the
-    Companion pages, and the setup window manages the pairing store (also while the bridge is stopped)."""
-    allowed = {"simulate.py": "plugins.companion", "setup.py": "plugins.remote"}
+    Companion pages, and the setup window manages the pairing store and tries the links (also while the
+    bridge is stopped); settings.py lists what the links may send."""
+    allowed = {"simulate.py": "plugins.companion", "setup.py": "plugins.", "settings.py": "plugins."}
     for f in sorted((ROOT / "bridge").glob("*.py")):
         tree = ast.parse(f.read_text())
         for node in ast.walk(tree):

@@ -1397,6 +1397,37 @@ class Setup:
         label = settings.one(self.cfg(), tuple(name.split(".")))["label"]
         return {"message": f"{label}: saved. The bridge uses it after a restart."}
 
+    # -------------------------------------------------- the links to the outside: a try from the window
+    def discord_test(self) -> dict:
+        """A test status in Discord for ten seconds (the plugin discord need not be on, nor the bridge)."""
+        from .plugins.discord.ipc import Client, DiscordError
+
+        client = Client(self.cfg()["discord"].get("app_id", ""))
+        try:
+            place = client.connect()
+            client.set_activity({"details": "SC Cockpit Relay", "state": "A test of your status",
+                                 "assets": {"large_text": "Star Citizen"}})
+        except (DiscordError, OSError) as err:
+            client.close()
+            raise SetupError(f"Discord: {err}.") from None
+        threading.Timer(10.0, client.close).start()
+        return {"message": f"Discord shows a test status for 10 seconds ({place})."}
+
+    def webhook_test(self) -> dict:
+        """One test message to the webhook's address (never shown or logged)."""
+        from .plugins.webhook import body, send
+
+        url = str(self.cfg()["webhook"].get("url") or "")
+        if not url:
+            raise SetupError("The webhook has no address yet.")
+        try:
+            code = send(url, body(url, "test", {}))
+        except (ValueError, ConnectionError) as err:
+            raise SetupError(f"Webhook: no answer ({err}).") from None
+        if not 200 <= code < 300:
+            raise SetupError(f"Webhook: the address answered {code}; nothing was posted.")
+        return {"message": f"Webhook: sent (the address answered {code})."}
+
     def set_remote(self, on: bool) -> dict:
         on = bool(on)
         edit_config(self.cfg_path, ("remote", "enabled"), on, self.project / "config.example.yaml")
@@ -1613,7 +1644,8 @@ class Setup:
                         "connected": bridge.get("connected"), "frames": bridge.get("frames"),
                         "started": bridge.get("started"),
                         "game_actions": (bridge.get("game_actions") or {}).get("count"),
-                        "now": now_from(bridge.get("values") or {})}
+                        "now": now_from(bridge.get("values") or {}),
+                        "links": {k: bridge.get(k) for k in ("discord", "rsi", "webhook") if isinstance(bridge.get(k), dict)}}
                        if isinstance(bridge, dict) else {"up": False}),
             "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}", "plugin": companion_on},
             "plugins": plugins,
@@ -1761,6 +1793,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, {"job": setup.service_action(path.rsplit("/", 1)[1])})
             if path == "/api/schema":
                 return self._json(200, {"job": setup.extract_schema(body.get("channel"))})
+            if path == "/api/discord/test":
+                return self._json(200, setup.discord_test())
+            if path == "/api/webhook/test":
+                return self._json(200, setup.webhook_test())
             if path == "/api/devices":
                 return self._json(200, setup.set_devices(body))
             if path == "/api/setting":

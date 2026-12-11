@@ -128,3 +128,16 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: false                       # on or off; the bridge restarts to apply it
     host: 0.0.0.0                        # which network card (0.0.0.0: all)
     port: 8768                           # only the panel lives here, with a key per device
+  discord:
+    enabled: false                       # on or off; the bridge restarts to apply it
+    app_id: ''                           # the Application ID of your own Discord app (Discord Developer Portal)
+    share: [ship, doing, playtime]       # what goes out: ship, doing, playtime, location, org; never your handle
+    every_s: 15                          # at most one change this often (not below 15)
+    image: ''                            # optional: an image you uploaded to your Discord app (Rich Presence art)
+  rsi:
+    enabled: false                       # on or off; the bridge restarts to apply it
+  webhook:
+    enabled: false                       # on or off; the bridge restarts to apply it
+    url: ''                              # the address; a secret like a password, never in the log
+    events: [dead, downed, contract_done]  # which moments: dead, downed, respawn, spawn, enter_seat, leave_seat, contract_done, qt_arrived
+    share: [ship]                        # what goes with it: ship, doing, playtime, location, org; never your handle

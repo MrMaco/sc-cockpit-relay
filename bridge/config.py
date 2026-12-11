@@ -130,6 +130,20 @@ DEFAULTS: dict = {
         "models": True,           # the ship's own shape on the panel (the wireframe block)
         "panelwin": True,         # the panel windows on this PC: with the game, /panel/toggle
         "scan": True,             # the panel's scan block (scan signatures)
+        "discord": False,         # your status in Discord (a link to the outside: off until you switch it on)
+        "rsi": False,             # your org and rank from your public RSI page (asks a website)
+        "webhook": False,         # chosen moments to an address of yours (sends to the internet)
+    },
+    "discord": {                  # bridge/plugins/discord: what goes out is share: (bridge/plugins/share.py)
+        "app_id": "",             # the Application ID of your own Discord app (its name is what friends see)
+        "share": ["ship", "doing", "playtime"],
+        "every_s": 15,            # at most one change this often (not below 15)
+        "image": "",              # optional: the name of an image you uploaded to your Discord app
+    },
+    "webhook": {                  # bridge/plugins/webhook
+        "url": "",                # a secret, like a password: never in the log
+        "events": ["dead", "downed", "contract_done"],
+        "share": ["ship"],
     },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)
@@ -238,7 +252,9 @@ OLD = {                                          # older places, and where they 
     "log": "advanced.log",
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
-PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "keybinds", "sticks", "remote")
+PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "keybinds", "sticks", "remote",
+                "discord", "rsi", "webhook")
+OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
 
 
 def _put(out: dict, path: tuple, value) -> None:
@@ -332,7 +348,7 @@ def _new_place(path: tuple, user: dict) -> tuple:
     for name, section in SECTIONS.items():
         if head == section:
             return ("plugins", name) + path[1:]
-    if head in ("remote", "keybinds", "sticks"):
+    if head in PLUGIN_ORDER and head not in CORE:       # a plugin's own section: remote, discord, webhook …
         return ("plugins", head) + path[1:]
     return path
 
@@ -379,6 +395,9 @@ def to_file(user: dict) -> dict:
             plugins.setdefault(name, {}).update(inside[section])
     if inside.get("companion"):
         plugins.setdefault("companion", {}).update(inside["companion"])
+    for name in OWN_SECTIONS:                             # a newer plugin with a section of its own name
+        if isinstance(inside.get(name), dict) and inside[name]:
+            plugins.setdefault(name, {}).update(inside[name])
     for (name, key), where in SPECIAL.items():
         node = inside
         for part in where:
@@ -389,7 +408,7 @@ def to_file(user: dict) -> dict:
         order = {n: i for i, n in enumerate(PLUGIN_ORDER)}
         out["plugins"] = dict(sorted(plugins.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0])))
     known = {"channel", "paths", "plugins", "advanced", "thresholds", "shields", "log", "pages", "faders",
-             "companion", "remote", "keybinds", "sticks", *CORE, *SECTIONS.values()}
+             "companion", "remote", "keybinds", "sticks", *CORE, *SECTIONS.values(), *OWN_SECTIONS}
     for key, value in inside.items():                     # anything else stays, at the end
         if key not in known:
             out[key] = value
@@ -462,8 +481,11 @@ def migrate(path: Path, write: bool = False, backups: Path | None = None) -> tup
     return new_text, backup
 
 
+SECRETS = ("passphrase", "url")                 # never printed: the telemetry passphrase, the webhook address
+
+
 def _hide_secrets(line: str) -> str:
-    return re.sub(r"(passphrase:\s*)\S.*", r"\1<hidden>", line)
+    return re.sub(r"\b(" + "|".join(SECRETS) + r"):(\s*)[^\s#].*", r"\1:\2<hidden>", line)
 
 
 def main(argv: list[str] | None = None) -> int:

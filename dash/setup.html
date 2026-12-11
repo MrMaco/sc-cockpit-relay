@@ -241,6 +241,28 @@
     <div class="form" data-settings="plugins.sticks"></div>
   </div>
 
+  <div data-plugin="discord">
+    <p class="small" id="discordLine"></p>
+    <p class="small">Make an application in the Discord Developer Portal and paste its Application ID below;
+      its name is what your friends see on top. Works with the usual Discord app, Flatpak, Snap and Windows.
+      At most one change every 15 seconds; when the game is closed, the status goes.</p>
+    <div class="form" data-settings="plugins.discord"></div>
+    <div class="keys"><button type="button" class="key" id="kDiscordTest">Send a test</button></div>
+  </div>
+
+  <div data-plugin="rsi">
+    <p class="small" id="rsiLine"></p>
+    <p class="small">Reads your public citizen page on robertsspaceindustries.com once per session, as soon as
+      the bridge knows your handle, and keeps your org, its SID and your rank in memory only. Add "Your org"
+      to what the Discord status shares to show the SID there.</p>
+  </div>
+
+  <div data-plugin="webhook">
+    <p class="small" id="webhookLine"></p>
+    <div class="form" data-settings="plugins.webhook"></div>
+    <div class="keys"><button type="button" class="key" id="kWebhookTest">Send a test</button></div>
+  </div>
+
   <div data-plugin="remote" id="remote">
     <div class="lamps">
       <span class="lamp" id="lRemoteOn">ENABLED</span>

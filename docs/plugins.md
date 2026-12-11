@@ -34,6 +34,9 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
 | [`sticks`](../bridge/plugins/sticks/README.md) | the mode buttons on your joysticks set the work mode | `plugins.sticks.enabled` (on) | | `plugins/sticks/`; `stickwatch.py` |
+| [`discord`](../bridge/plugins/discord/README.md) | your status in Discord (Rich Presence, through the Discord app on this PC) | `plugins.discord.enabled` (off) | | `plugins/discord/`; `plugins/share.py` |
+| [`rsi`](../bridge/plugins/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/rsi/` |
+| [`webhook`](../bridge/plugins/webhook/README.md) | chosen moments to an address of yours | `plugins.webhook.enabled` (off) | | `plugins/webhook/`; `plugins/share.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
 would). A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the

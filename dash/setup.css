@@ -390,12 +390,12 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .steps li[aria-current] { box-shadow: inset 0 0 0 1px var(--on); }
 .steps li > span:last-child { display: grid; }
 .steps small { color: var(--faint); font-size: .82rem; }
-.num {
+.stepnum {
   flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: var(--well); color: var(--faint); font: 700 .9rem var(--mono);
 }
-.steps li[aria-current] .num { background: var(--on); color: #10261a; }
-.steps li[data-done="1"] .num { color: var(--on); }
+.steps li[aria-current] .stepnum { background: var(--on); color: #10261a; }
+.steps li[data-done="1"] .stepnum { color: var(--on); }
 .wstep h2 { border: 0; padding: 0; font-size: 1.25rem; }
 .wstep > p { margin: 0; max-width: 46rem; }
 .wstep h2:focus { outline: none; }
@@ -410,3 +410,11 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .devs td small { display: block; color: var(--faint); font-size: .82rem; }
 .notice.block { display: block; }
 .notice.plain { border-color: var(--line); }
+
+/* settings: a list you pick from */
+.setting.multi { align-items: start; }
+.mlabel { font-weight: 700; font-size: .92rem; }
+.picks { display: grid; gap: 2px; }
+.pick { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+.pick .what { flex: 1; min-width: 0; display: grid; }
+.pick small { color: var(--faint); font-size: .82rem; }

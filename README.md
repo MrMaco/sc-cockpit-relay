@@ -50,9 +50,13 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Panel on other screens](bridge/plugins/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
 | [Key binding backups](bridge/plugins/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
 | [Stick mode buttons](bridge/plugins/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
+| [Discord status](bridge/plugins/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
+| [RSI org](bridge/plugins/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
+| [Webhook](bridge/plugins/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
 
-The panel on other screens is the only one that starts off: it is the only part of the bridge that
-listens on more than `127.0.0.1`. Switch any plugin under **Plugins** in the setup window (that
+The panel on other screens and the three links to the outside (Discord, RSI org, webhook) start off:
+they are the parts of the bridge that reach beyond this PC. Each sends only what you switch on under its
+`share:`, and your handle never goes out (`bridge/plugins/share.py`). Switch any plugin under **Plugins** in the setup window (that
 restarts the bridge), or in `config.yaml`:
 
 ```yaml
@@ -550,6 +554,24 @@ The panel on a tablet, phone, smart TV or another computer in your home network,
 (8768) with a key per paired device; old tablets get simple screens of their own. Plugin `remote`,
 **off** from the start (`plugins.remote.enabled`): switch it on in the setup window, on the card **Panel on other screens**.
 [Full description](bridge/plugins/remote/README.md).
+
+### Discord status
+
+Your ship and what you do as your Discord status, with the time you have been playing; only what you
+choose goes out, never your handle, and at most once every 15 seconds. Plugin `discord`, **off** from the
+start; it needs a Discord app of your own (its Application ID). [Full description](bridge/plugins/discord/README.md).
+
+### RSI org
+
+Your org and rank from your public citizen page, read once per session and kept in memory only, for the
+panel, Companion and the other links. Plugin `rsi`, **off** from the start.
+[Full description](bridge/plugins/rsi/README.md).
+
+### Webhook
+
+Chosen moments (died, went down, contract done, quantum jump done …) to an address of yours: your org's
+site or a Discord channel. The address is a secret and never goes to the log. Plugin `webhook`, **off**
+from the start. [Full description](bridge/plugins/webhook/README.md).
 
 ### Key binding backups
 

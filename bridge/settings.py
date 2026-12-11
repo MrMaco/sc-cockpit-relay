@@ -114,6 +114,13 @@ HELP: dict[str, str] = {
     "plugins.remote.port": "only the panel lives here, with a key per device",
     "plugins.sticks.rescan_s": "look again this often for a stick that was not found",
     "plugins.models.folder": "your own vehicle models",
+    "plugins.discord.app_id": "the Application ID of your own Discord app (Discord Developer Portal)",
+    "plugins.discord.share": "what goes out: ship, doing, playtime, location, org; never your handle",
+    "plugins.discord.every_s": "at most one change this often (not below 15)",
+    "plugins.discord.image": "optional: an image you uploaded to your Discord app (Rich Presence art)",
+    "plugins.webhook.url": "the address; a secret like a password, never in the log",
+    "plugins.webhook.events": "which moments: dead, downed, respawn, spawn, enter_seat, leave_seat, contract_done, qt_arrived",
+    "plugins.webhook.share": "what goes with it: ship, doing, playtime, location, org; never your handle",
 }
 
 
@@ -144,7 +151,23 @@ PLUGIN_SETTINGS: dict[str, list[tuple[str, ...]]] = {
     "remote": [("remote", "port"), ("remote", "host")],
     "sticks": [("sticks", "rescan_s")],
     "models": [("dash", "models")],
+    "discord": [("discord", "app_id"), ("discord", "share"), ("discord", "every_s"), ("discord", "image")],
+    "webhook": [("webhook", "url"), ("webhook", "events"), ("webhook", "share")],
 }
+SECRET = {("webhook", "url")}             # shown as set or not, never again as text (bridge/plugins/webhook)
+
+
+def multi_choices(path: tuple) -> list[dict] | None:
+    """The items of a list setting you pick from (what goes out, which moments): [{id, label, example}]."""
+    if path[-1] == "share" and path[0] in ("discord", "webhook"):
+        from .plugins.share import ITEMS
+
+        return [{"id": k, "label": label, "example": ex} for k, (label, ex, _) in ITEMS.items()]
+    if path == ("webhook", "events"):
+        from .plugins.webhook import EVENTS
+
+        return [{"id": k, "label": text, "example": k} for k, text in EVENTS.items()]
+    return None
 PAGES = ("pages",)                       # every page number of Companion is a setting of its own
 GROUP_TITLES = {"hits_and_hull": "Hits and hull", "warnings": "Warnings", "quantum_4x": "Quantum (only 4.x)",
                 "reading": "Reading the telemetry", "log": "Log"}
@@ -165,6 +188,8 @@ LABELS = {
     "host": "Address", "port": "Port", "surface": "Your button device in Companion", "max_rate_hz": "Updates a second per value",
     "fader_hz": "Read the strips", "input_hz": "Read the work mode", "rescan_s": "Look for sticks every",
     "models": "Folder with your own models",
+    "app_id": "Application ID", "share": "What goes out", "every_s": "At most one change every", "image": "Image",
+    "url": "Address", "events": "Moments",
 }
 UNITS = (("_ms", "ms"), ("_hz", "per second"), ("_s", "s"))
 
@@ -194,6 +219,10 @@ def _unit(path: tuple) -> str:
 
 
 def _kind(path: tuple, default) -> str:
+    if path in SECRET:
+        return "secret"
+    if multi_choices(path) is not None:
+        return "multi"
     if path in CHOICES:
         return "choice"
     if isinstance(default, bool):
@@ -233,9 +262,13 @@ def one(cfg: dict, path: tuple) -> dict:
     default = _get(DEFAULTS, path)
     value = _get(cfg, path)
     file_place = ".".join(place_in_file(path, {}))
-    return {"path": ".".join(path), "file": file_place, "label": _label(path), "help": help_for(file_place) or "",
-            "unit": _unit(path), "kind": _kind(path, default), "choices": CHOICES.get(path),
-            "value": value, "default": default, "changed": value != default}
+    kind = _kind(path, default)
+    out = {"path": ".".join(path), "file": file_place, "label": _label(path), "help": help_for(file_place) or "",
+           "unit": _unit(path), "kind": kind, "choices": multi_choices(path) if kind == "multi" else CHOICES.get(path),
+           "value": value, "default": default, "changed": value != default}
+    if kind == "secret":                         # never back out to the window: only whether it is set
+        out.update(value="", default="", set=bool(value), changed=bool(value))
+    return out
 
 
 def describe(cfg: dict) -> dict:
@@ -269,6 +302,20 @@ def coerce(path: str, raw):
         if text not in CHOICES[parts]:
             raise ValueError("one of " + ", ".join(CHOICES[parts]))
         return text
+    if kind == "multi":
+        ids = [c["id"] for c in multi_choices(parts)]
+        items = [str(x).strip() for x in raw] if isinstance(raw, list) else [p.strip() for p in text.split(",")]
+        items = [x for x in items if x]
+        wrong = [x for x in items if x not in ids]
+        if wrong:
+            raise ValueError(f"unknown: {', '.join(wrong)}; one or more of {', '.join(ids)}")
+        return [x for x in ids if x in items]          # in the window's order, each once
+    if kind == "secret":
+        if not text:
+            return ""
+        if not re.fullmatch(r"https?://[^\s/]+\S{0,490}", text):
+            raise ValueError("an address that starts with https://")
+        return text
     if kind in ("int", "float", "number"):
         if kind == "number" and text == "":
             return None
@@ -290,6 +337,8 @@ def coerce(path: str, raw):
         return items
     if len(text) > 300 or "\n" in text:
         raise ValueError("one short line")
+    if parts == ("discord", "app_id") and text and not text.isdigit():
+        raise ValueError("the Application ID: only digits")
     if parts == ("telemetry", "address") and not re.fullmatch(r"[\w.\-]+:\d{1,5}", text):
         raise ValueError("host:port, e.g. 127.0.0.1:2942")
     return text

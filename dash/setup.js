@@ -207,6 +207,7 @@ function render() {
   renderPanel();
   renderModels();
   renderSticks();
+  renderLinks();
   renderRemote();
   renderSettings();
   renderSoftware();
@@ -637,6 +638,8 @@ function save(it, value) {
 function settingRow(it) {
   const id = `set-${it.path.replace(/\./g, "-")}`;
   let ctl;
+  if (it.kind === "multi") return multiRow(it, id);
+  if (it.kind === "secret") return secretRow(it, id);
   if (it.kind === "bool") {
     ctl = el("button", { type: "button", class: "sw", id, "aria-pressed": String(Boolean(it.value)),
       text: it.value ? "ON" : "OFF", onclick: () => save(it, !it.value) });
@@ -661,6 +664,35 @@ function settingRow(it) {
       it.changed ? key("Default", () => save(it, it.kind === "bool" || it.kind === "choice" ? it.default : def),
         { class: "key small-key", "aria-label": `${it.label}: back to the default` }) : null),
     el("small", { class: "help", title: it.file, text: help }));
+}
+
+/** A list you pick from (what goes out, which moments): a switch per item, with an example. */
+function multiRow(it, id) {
+  const on = new Set(Array.isArray(it.value) ? it.value : []);
+  const rows = it.choices.map((c) => {
+    const pressed = on.has(c.id);
+    return el("div", { class: "pick" },
+      el("span", { class: "what" }, el("b", { text: c.label }), el("small", { text: c.example })),
+      el("button", { type: "button", class: "sw", "aria-pressed": String(pressed), text: pressed ? "ON" : "OFF",
+        "aria-label": `${it.label}: ${c.label}, ${pressed ? "on" : "off"}`,
+        onclick: () => save(it, it.choices.map((x) => x.id).filter((x) => (x === c.id ? !pressed : on.has(x)))) }));
+  });
+  return el("div", { class: "setting multi", id, data: it.changed ? { changed: "" } : {} },
+    el("span", { class: "mlabel", text: it.label }),
+    el("div", { class: "picks" }, ...rows),
+    el("small", { class: "help", title: it.file, text: it.help }));
+}
+
+/** A secret (the webhook's address): typed once, then only "set" or "not set"; never shown again. */
+function secretRow(it, id) {
+  const input = el("input", { id, class: "in", type: "password", autocomplete: "off", spellcheck: "false",
+    placeholder: it.set ? "set (type a new one to replace it)" : "not set" });
+  input.addEventListener("change", () => { if (input.value.trim()) save(it, input.value.trim()); });
+  return el("div", { class: "setting", data: it.set ? { changed: "" } : {} },
+    el("label", { for: id, text: it.label }),
+    el("div", { class: "ctl" }, input,
+      it.set ? key("Clear", () => save(it, ""), { class: "key small-key", "aria-label": `${it.label}: clear` }) : null),
+    el("small", { class: "help", title: it.file, text: `${it.help}${it.set ? ". One is set." : ""}` }));
 }
 
 function fillForm(node, list) {
@@ -718,6 +750,23 @@ function pluginState(p) {
       if (!b.up) return ["off", "the bridge is stopped"];
       if (!r.listening) return ["caution", "restart the bridge"];
       return ["on", `${(r.devices || []).length} paired`];
+    }
+    case "discord": {
+      const d = ((b.links || {}).discord) || {};
+      if (!b.up) return ["off", "the bridge is stopped"];
+      if (d.error) return ["caution", d.error];
+      return d.connected ? ["on", d.showing ? "showing your status" : "connected"] : ["off", "waiting for the game"];
+    }
+    case "rsi": {
+      const r = ((b.links || {}).rsi) || {};
+      if (!b.up) return ["off", "the bridge is stopped"];
+      return r.state === "failed" ? ["caution", "could not read your page"] : [r.org ? "on" : "off", r.state || "waiting"];
+    }
+    case "webhook": {
+      const w = ((b.links || {}).webhook) || {};
+      if (!b.up) return ["off", "the bridge is stopped"];
+      if (!w.address) return ["caution", "no address yet"];
+      return [w.waiting ? "caution" : "on", w.waiting ? `${w.waiting} waiting` : (w.last || "ready")];
     }
     case "sticks":
       if (!(S.files || {}).sticks_exists) return ["off", "no stick layout of your own"];
@@ -782,6 +831,25 @@ function renderCompanion() {
   $("#companionLine").textContent = c.up ? `Companion answers on ${c.address}.`
     : `Nothing answers on ${c.address}. Start Companion, or check the address and port below.`;
 }
+
+function renderLinks() {
+  const b = S.bridge, links = b.links || {};
+  const app = val("discord.app_id", "");
+  const d = links.discord || {};
+  $("#discordLine").textContent = !app ? "No Application ID yet: nothing can be shown."
+    : !b.up ? "The bridge is stopped. Send a test works anyway."
+      : d.error ? `Discord: ${d.error}.` : d.connected ? `Connected to Discord (${d.place}).` : "Not connected to Discord now.";
+  $("#kDiscordTest").disabled = !app;
+  const r = links.rsi || {};
+  $("#rsiLine").textContent = !b.up ? "The bridge is stopped." : r.state ? `Your page: ${r.state}.` : "";
+  const w = links.webhook || {};
+  const url = setting("webhook.url") || {};
+  $("#webhookLine").textContent = !url.set ? "No address yet."
+    : b.up && w.last ? `Last: ${w.last}. Sent ${w.sent || 0}, not sent ${w.failed || 0}.` : "An address is set.";
+  $("#kWebhookTest").disabled = !url.set;
+}
+$("#kDiscordTest").addEventListener("click", () => post("/api/discord/test", {}));
+$("#kWebhookTest").addEventListener("click", () => post("/api/webhook/test", {}));
 
 function renderSticks() {
   const f = S.files || {};
