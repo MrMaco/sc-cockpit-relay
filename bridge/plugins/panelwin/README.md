@@ -29,7 +29,7 @@ After `bash systemd/install.sh`, **SC Cockpit Relay** and **SC Cockpit Relay: sh
 in the application menu too (on Windows in the Start menu: **SC Cockpit Relay panel**). A fixed
 monitor goes in `config.yaml` as `plugins: {panelwin: {screen: DP-2}}`.
 
-**Several monitors:** in the setup window, under **Cockpit panel > Monitors**, choose per monitor
+**Several monitors:** in the setup window, on the card **Panel windows on this PC** (under **Plugins**), at **Monitors**, choose per monitor
 which screen from `dashboard.yaml` it shows (or "No panel"). That goes into `config.yaml` as
 `panel: {windows: "DP-2=instruments, HDMI-A-1=ship"}`, and every monitor in it gets its own panel
 window (own browser profile and window class, `sc-panel-dp-2`, with its own KWin rule). Hide and show
@@ -52,7 +52,7 @@ take the focus when you click it.
 
 ## With the game
 
-In the setup window, under **Cockpit panel**, **With the game** shows the panel windows by itself when
+In the setup window, on the card **Panel windows on this PC**, **With the game** shows the panel windows by itself when
 Star Citizen starts (`panel: {with_game: show}`), and if you like hides them again when it stops
 (`show_hide`). The plugin looks every 3 seconds whether `StarCitizen.exe` runs (the RSI Launcher
 alone does not count), and reads the setting again at every change of the game. A panel window it
@@ -63,7 +63,7 @@ the bridge's memory limit and stays open when the bridge restarts.
 
 The panel stays out of the taskbar, so it has its own ways back:
 
-- the **Cockpit panel** plate in the setup window (Show, Hide);
+- the card **Panel windows on this PC** in the setup window (Show, Hide);
 - the tray icon: a left click, or **Show or hide panel** in its menu;
 - a keyboard shortcut: in the system settings under Shortcuts, add the menu entry
   "SC Cockpit Relay: show or hide panel" and give it a key;

@@ -1,4 +1,5 @@
 // SC Cockpit Relay setup: shows /api/status of the setup server and runs its actions.
+// Overview on top (what goes on, what needs you), the core on the left, the plugins on the right, tools below.
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -59,6 +60,12 @@ function lamp(id, s) {
   if (s) l.dataset.s = s; else delete l.dataset.s;
 }
 
+/** A status light: data-s on, caution, warning; anything else is dark. */
+function light(node, s) {
+  if (!node) return;
+  if (s && s !== "off") node.dataset.s = s; else delete node.dataset.s;
+}
+
 function busy() {
   return Boolean(job && job.running);
 }
@@ -83,6 +90,26 @@ function short(list, max = 6) {
 
 function key(label, onclick, extra = {}) {
   return el("button", { type: "button", class: "key", onclick, ...extra, text: label });
+}
+
+function clock(epoch) {
+  if (!epoch) return "";
+  const d = new Date(epoch * 1000);
+  const today = new Date().toDateString() === d.toDateString();
+  const t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return today ? t : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${t}`;
+}
+
+/** Open a part of the window (a fold, a plugin card or a section) and bring it into view. */
+function goto(id) {
+  const part = document.getElementById(id);
+  if (!part) return;
+  const fold = part.matches("details") ? part : part.querySelector("details");
+  if (fold) fold.open = true;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  part.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  const focus = part.querySelector("summary") || part;
+  focus.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------ actions
@@ -147,6 +174,7 @@ async function pollJob() {
 
 function renderJob() {
   const box = $("#output");
+  $("#kOutput").hidden = !job || closedJob !== job.id;
   if (!job || closedJob === job.id) { box.hidden = true; return; }
   box.hidden = false;
   $("#outputTitle").textContent = job.title;
@@ -166,16 +194,38 @@ function render() {
   $("#outdated").hidden = S.outdated === false;      // undefined = a setup process from before this check
   $("#project").textContent = S.project;
   renderStrip();
+  renderOverview();
+  renderAttention();
   renderChannel();
   renderService();
   renderInstall();
-  renderSoftware();
-  renderRemote();
+  renderCore();
   renderPlugins();
+  renderCompanion();
   renderBlackbox();
   renderPanel();
+  renderModels();
+  renderRemote();
+  renderSettings();
+  renderSoftware();
   if (job === null && S.job) { job = S.job; renderJob(); if (job.running) pollJob(); }
   for (const b of document.querySelectorAll("[data-job]")) b.disabled = busy() || b.dataset.off === "1";
+}
+
+function current() {
+  return S.game.channels.find((x) => x.name === S.config.channel) || null;
+}
+
+/** Telemetry in one word for the strip and the overview: [light, WORD, line]. */
+function telemetryState() {
+  const b = S.bridge, g = S.game;
+  if (!b.up) return ["off", "OFF", "The bridge is not running."];
+  if (b.connected) {
+    const frames = Number(b.frames || 0).toLocaleString("en-GB");
+    return ["on", "LIVE", `${frames} frames so far` + (b.game_actions ? `, ${b.game_actions} buttons through the game` : "")];
+  }
+  if (g.game) return ["caution", "WAITING", "The game runs; data comes once your character has spawned."];
+  return ["off", "WAITING", "Starts by itself when you are in the game."];
 }
 
 function renderStrip() {
@@ -184,13 +234,85 @@ function renderStrip() {
   else if (svc.state === "activating") setAnn("annBridge", "caution", "starting");
   else if (svc.state === "failed") setAnn("annBridge", "warning", "stopped with an error");
   else setAnn("annBridge", "off", svc.installed ? "stopped" : "not installed");
-  if (g.game) setAnn("annGame", "on", `running${g.channel ? ` (${g.channel})` : ""}${b.connected ? ", linked" : ""}`);
+  if (g.game) setAnn("annGame", "on", `running${g.channel ? ` (${g.channel})` : ""}`);
   else if (g.launcher) setAnn("annGame", "caution", "launcher open");
   else setAnn("annGame", "off", "not running");
-  if (S.companion.plugin === false) setAnn("annCompanion", "off", "plugin off");
-  else setAnn("annCompanion", S.companion.up ? "on" : "off", S.companion.up ? "running" : "not running");
+  const [s, word] = telemetryState();
+  setAnn("annTelemetry", s, word.toLowerCase());
 }
 
+// ------------------------------------------------------------------ overview
+function bigState(id, s, text) {
+  const b = $(`#${id}`);
+  light(b, s);
+  b.querySelector("span").textContent = text;
+}
+
+function renderOverview() {
+  const b = S.bridge, svc = S.service, g = S.game;
+  const manual = svc.manual_pids && svc.manual_pids.length;
+  const active = svc.state === "active" || svc.state === "activating";
+  if (b.up) bigState("tBridgeState", "on", "RUNNING");
+  else if (svc.state === "activating") bigState("tBridgeState", "caution", "STARTING");
+  else if (svc.state === "failed") bigState("tBridgeState", "warning", "FAILED");
+  else bigState("tBridgeState", "off", svc.installed ? "STOPPED" : "NOT INSTALLED");
+  const bits = [];
+  if (b.up && b.started) bits.push(`since ${clock(b.started)}`);
+  if (manual) bits.push(`started by hand (PID ${svc.manual_pids.join(", ")})`);
+  else if (svc.installed) bits.push(svc.enabled ? "starts at login" : "not at login");
+  if (svc.state === "failed") bits.push("the log under Bridge service says why");
+  if (!svc.installed && !manual) bits.push("install it under Bridge service");
+  $("#tBridgeLine").textContent = bits.join(" · ");
+  const keys = $("#tBridgeKeys");
+  const can = svc.available && svc.installed && !manual;
+  keys.querySelector('[data-op="restart"]').hidden = !(can && active);
+  keys.querySelector('[data-op="stop"]').hidden = !(can && active);
+  keys.querySelector('[data-op="start"]').hidden = !(can && !active);
+  keys.hidden = !can;
+  for (const k of keys.querySelectorAll("[data-op]")) k.toggleAttribute("data-job", true);
+
+  const c = current();
+  const name = `${S.config.channel}${c && c.version ? ` ${c.version}` : ""}`;
+  bigState("tGameState", g.game ? "on" : g.launcher ? "caution" : "off", name);
+  $("#tGameLine").textContent = g.game ? `Star Citizen runs${g.channel && g.channel !== S.config.channel ? ` (${g.channel})` : ""}`
+    : g.launcher ? "The RSI Launcher is open" : c ? "The game is not running" : "Not installed on this PC";
+
+  const [s, word, line] = telemetryState();
+  bigState("tTelState", s, word);
+  const pp = c && c.passphrase;
+  $("#tTelLine").textContent = line + (pp && pp.source ? ` Passphrase from ${pp.source}.` : "");
+
+  const now = b.now || {};
+  $("#tNowShip").textContent = now.ship || "—";
+  const parts = [now.doing, now.location].filter(Boolean);
+  $("#tNowLine").textContent = b.connected ? (parts.join(" · ") || "No ship or seat yet.")
+    : "Fills in once the telemetry comes.";
+}
+
+function renderAttention() {
+  const list = S.attention || [];
+  $("#attCount").textContent = list.length ? String(list.length) : "";
+  $("#allGood").hidden = list.length > 0;
+  $("#attention").hidden = !list.length;
+  $("#attention").replaceChildren(...list.map((a) => {
+    const s = a.level === "info" ? "off" : a.level;
+    const act = [];
+    if (a.action && a.action.post) {
+      act.push(key(a.action.label, () => post(a.action.post, a.action.body || {}), { class: "key go", "data-job": "" }));
+    } else if (a.action && a.action.copy) {
+      const code = el("code", { text: a.action.copy, tabindex: "0" });
+      act.push(el("div", { class: "fix" }, code, key(a.action.label, () => copy(a.action.copy, code))));
+    }
+    return el("li", { data: { s } },
+      el("i", { class: "dot", "aria-hidden": "true" }),
+      el("div", { class: "what" }, el("b", { text: a.title }), el("span", { text: a.text })),
+      a.goto ? el("button", { type: "button", class: "where-link", "data-goto": a.goto, text: a.where })
+        : el("span", { class: "small", text: a.where }),
+      ...act);
+  }));
+}
+
+// ------------------------------------------------------------------ game and channel
 function channelList() {
   const list = S.game.channels.slice();
   if (!list.some((c) => c.name === S.config.channel)) {
@@ -384,23 +506,6 @@ function renderFound() {
   }));
 }
 
-function renderSoftware() {
-  const items = S.software;
-  const missReq = items.filter((i) => !i.ok && i.need === "required").length;
-  const missRec = items.filter((i) => !i.ok && i.need === "recommended").length;
-  $("#softwareSummary").textContent = missReq
-    ? `${missReq} required ${missReq === 1 ? "item is" : "items are"} missing. The commands below install ${missReq === 1 ? "it" : "them"}; run them in a terminal.`
-    : missRec ? `Everything required is there. ${missRec} recommended ${missRec === 1 ? "item is" : "items are"} missing.`
-      : "Everything the bridge needs is there.";
-  const groups = [["required", "Required"], ["recommended", "Recommended"], ["optional", "Optional"]];
-  const box = $("#softwareGroups");
-  box.replaceChildren(...groups.flatMap(([need, title]) => {
-    const rows = items.filter((i) => i.need === need);
-    if (!rows.length) return [];
-    return [el("h3", { class: "group-title", text: title }), ...rows.map(softwareRow)];
-  }));
-}
-
 function softwareRow(i) {
   const s = i.ok ? "on" : i.need === "required" ? "warning" : i.need === "recommended" ? "caution" : "off";
   const row = el("div", { class: "sw-row", data: { s } },
@@ -419,6 +524,264 @@ function softwareRow(i) {
   }
   return row;
 }
+
+// ------------------------------------------------------------------ the core's folds: one line each when closed
+function setting(path) {
+  const all = S.settings || {};
+  for (const list of Object.values(all.core || {})) for (const it of list) if (it.path === path) return it;
+  for (const g of all.advanced || []) for (const it of g.settings) if (it.path === path) return it;
+  for (const list of Object.values(all.plugins || {})) for (const it of list) if (it.path === path) return it;
+  return null;
+}
+
+function val(path, fallback = "") {
+  const it = setting(path);
+  return it && it.value !== null && it.value !== undefined ? it.value : fallback;
+}
+
+function renderCore() {
+  const c = current();
+  const g = S.game;
+  $("#sumGame").textContent = [S.config.channel + (c && c.version ? ` ${c.version}` : ""), g.root ? shortDir(g.root) : "no game folder"]
+    .join(" · ");
+  light($("#dotGame"), !c ? "warning" : c.exe ? "on" : "warning");
+
+  const svc = S.service;
+  const words = !svc.available ? ["no systemd user services"]
+    : [svc.installed ? "installed" : "not installed", svc.installed ? (svc.enabled ? "at login" : "not at login") : "",
+      svc.state === "active" ? "running" : svc.state === "failed" ? "stopped with an error" : svc.installed ? svc.state : ""];
+  $("#sumService").textContent = words.filter(Boolean).join(" · ");
+  light($("#dotService"), S.bridge.up ? "on" : svc.state === "failed" ? "warning" : svc.state === "activating" ? "caution" : "off");
+
+  const pp = c && c.passphrase;
+  const sc = c && c.schema;
+  const tel = [val("telemetry.address", "127.0.0.1:2942"),
+    pp ? (pp.source ? "passphrase from the game's profile" : "no passphrase yet") : "",
+    sc ? (!sc.exists ? "no schema" : sc.stale ? "schema older than the game" : "schema up to date") : ""];
+  $("#sumTelemetry").textContent = tel.filter(Boolean).join(" · ");
+  const worst = (S.attention || []).filter((a) => a.goto === "coreTelemetry").map((a) => a.level);
+  light($("#dotTelemetry"), worst.includes("warning") ? "warning" : worst.includes("caution") ? "caution"
+    : S.bridge.connected ? "on" : "off");
+
+  const keys = ["keyboard"];
+  if (val("joystick.enabled", false)) keys.push(`virtual joystick ${val("joystick.name", "")}`.trim());
+  if (val("game_actions.enabled", false)) keys.push("through the game (5.0)");
+  $("#sumKeys").textContent = keys.join(" · ");
+  $("#sumDash").textContent = `${val("dash.layout", "dashboard.yaml")} · ${val("dash.max_hz", "?")} updates a second`;
+  const changed = ((S.settings || {}).advanced || []).flatMap((g2) => g2.settings).filter((it) => it.changed).length;
+  $("#sumAdvanced").textContent = changed ? `${changed} changed from the defaults` : "all on the defaults";
+}
+
+// ------------------------------------------------------------------ settings forms (bridge/settings.py)
+const formSig = new Map();          // form node -> what it was built from
+
+function shown(it, v = it.value) {
+  if (Array.isArray(v)) return v.join(", ");
+  if (v === null || v === undefined) return "";
+  return String(v);
+}
+
+function save(it, value) {
+  return post("/api/setting", { path: it.path, value });
+}
+
+function settingRow(it) {
+  const id = `set-${it.path.replace(/\./g, "-")}`;
+  let ctl;
+  if (it.kind === "bool") {
+    ctl = el("button", { type: "button", class: "sw", id, "aria-pressed": String(Boolean(it.value)),
+      text: it.value ? "ON" : "OFF", onclick: () => save(it, !it.value) });
+  } else if (it.kind === "choice") {
+    ctl = el("select", { id, onchange: (e) => save(it, e.target.value) },
+      ...it.choices.map((c) => el("option", { value: c, text: c })));
+    ctl.value = shown(it);
+  } else {
+    const num = ["int", "float", "number"].includes(it.kind);
+    ctl = el("input", { id, class: num ? "in num" : "in", value: shown(it), inputmode: num ? "decimal" : null,
+      spellcheck: "false", autocomplete: "off",
+      placeholder: it.kind === "number" && it.value === null ? "off" : null });
+    ctl.addEventListener("change", () => save(it, ctl.value));
+    ctl.addEventListener("keydown", (e) => { if (e.key === "Escape") { ctl.value = shown(it); ctl.blur(); } });
+  }
+  const def = shown(it, it.default);
+  const help = [it.help, it.changed ? `default ${def === "" ? "empty" : def}${it.unit ? ` ${it.unit}` : ""}` : ""]
+    .filter(Boolean).join(". ");
+  return el("div", { class: "setting", data: it.changed ? { changed: "" } : {} },
+    el("label", { for: id, text: it.label }),
+    el("div", { class: "ctl" }, ctl, it.unit ? el("span", { class: "unit", text: it.unit }) : null,
+      it.changed ? key("Default", () => save(it, it.kind === "bool" || it.kind === "choice" ? it.default : def),
+        { class: "key small-key", "aria-label": `${it.label}: back to the default` }) : null),
+    el("small", { class: "help", title: it.file, text: help }));
+}
+
+function fillForm(node, list) {
+  if (!node || !list) return;
+  const sig = JSON.stringify(list);
+  if (formSig.get(node) === sig || node.contains(document.activeElement) && document.activeElement.matches("input, select")) return;
+  formSig.set(node, sig);
+  const pages = list.filter((it) => it.path.startsWith("pages."));
+  const rest = list.filter((it) => !it.path.startsWith("pages."));
+  node.replaceChildren(...rest.map(settingRow));
+  if (pages.length) {
+    node.append(el("h3", { class: "sub", text: "Pages in Companion" }),
+      el("p", { class: "small", text: "The page number in Companion for each work mode." }),
+      el("div", { class: "pages" }, ...pages.map((it) => {
+        const id = `set-${it.path.replace(/\./g, "-")}`;
+        const input = el("input", { id, class: "in num", value: shown(it), inputmode: "numeric", autocomplete: "off" });
+        input.addEventListener("change", () => save(it, input.value));
+        return el("label", { for: id, class: it.changed ? "page changed" : "page" }, el("span", { text: it.label }), input);
+      })));
+  }
+}
+
+function renderSettings() {
+  const all = S.settings;
+  if (!all) return;
+  for (const node of document.querySelectorAll("[data-settings]")) {
+    const [side, name] = node.dataset.settings.split(".");
+    fillForm(node, (all[side] || {})[name]);
+  }
+  const box = $("#advancedGroups");
+  if (box.children.length !== all.advanced.length) {
+    box.replaceChildren(...all.advanced.map((g) => el("div", { class: "group" },
+      el("h3", { class: "sub", text: g.title }), el("div", { class: "form", data: { group: g.id } }))));
+  }
+  for (const g of all.advanced) fillForm(box.querySelector(`[data-group="${g.id}"]`), g.settings);
+}
+
+// ------------------------------------------------------------------ plugin cards
+let cardSig = "";
+
+/** What a plugin is doing now, for its card: [light, words]. */
+function pluginState(p) {
+  if (!p.on) return ["off", "off"];
+  if (p.needs.length) return ["caution", `needs ${p.needs.join(" and ")}`];
+  const b = S.bridge;
+  switch (p.id) {
+    case "companion":
+      return S.companion.up ? ["on", "connected"] : ["caution", "not reachable"];
+    case "blackbox":
+      return b.up ? ["on", "recording"] : ["off", "the bridge is stopped"];
+    case "panelwin":
+      return (S.panel || {}).running ? ["on", "shown"] : ["off", "hidden"];
+    case "remote": {
+      const r = S.remote || {};
+      if (!b.up) return ["off", "the bridge is stopped"];
+      if (!r.listening) return ["caution", "restart the bridge"];
+      return ["on", `${(r.devices || []).length} paired`];
+    }
+    case "models": {
+      const gd = (current() || {}).gamedata || {};
+      return !gd.exists ? ["caution", "game files not read"] : gd.stale ? ["caution", "game files are old"]
+        : ["on", `game files of ${gd.date}`];
+    }
+    default:
+      return b.up ? ["on", "on"] : ["off", "the bridge is stopped"];
+  }
+}
+
+function pluginCard(p) {
+  const body = document.querySelector(`#pluginBodies [data-plugin="${p.id}"]`)
+    || document.querySelector(`#pluginCards [data-plugin="${p.id}"]`);
+  const state = el("span", { class: "pstate" }, el("i", { class: "dot", "aria-hidden": "true" }), el("span"));
+  const sw = el("button", { type: "button", class: "sw", "data-switch": p.id,
+    onclick: () => { const q = (S.plugins || []).find((x) => x.id === p.id); if (q) post("/api/plugins", { id: q.id, on: !q.on }); } });
+  const head = [el("span", { class: "sumtext" }, el("b", { text: p.title }), el("small", { text: p.about })), state];
+  let main;
+  if (body) {
+    main = el("details", { class: "pfold" },
+      el("summary", {}, el("span", { class: "chev", "aria-hidden": "true" }), ...head),
+      el("div", { class: "body" }, body));
+  } else {
+    main = el("div", { class: "pfold flat" }, el("span", { class: "chev none", "aria-hidden": "true" }), ...head);
+  }
+  return el("div", { class: "plate pcard", id: `plugin-${p.id}` }, main, sw);
+}
+
+function renderPlugins() {
+  const list = S.plugins || [];
+  const sig = list.map((p) => p.id).join(",");
+  if (sig !== cardSig) {
+    const open = new Set([...document.querySelectorAll("#pluginCards details[open]")].map((d) => d.closest(".pcard").id));
+    cardSig = sig;
+    $("#pluginCards").replaceChildren(...list.map(pluginCard));
+    for (const id of open) { const d = document.querySelector(`#${id} details`); if (d) d.open = true; }
+  }
+  const on = list.filter((p) => p.on).length;
+  $("#pluginsLine").textContent = `${list.length}, ${on} on. Each on or off on its own; the bridge restarts after a change.`;
+  for (const p of list) {
+    const card = $(`#plugin-${p.id}`);
+    if (!card) continue;
+    card.toggleAttribute("data-off", !p.on);
+    const [s, words] = pluginState(p);
+    const st = card.querySelector(".pstate");
+    light(st, s);
+    st.querySelector("span").textContent = words;
+    const sw = card.querySelector("[data-switch]");
+    sw.textContent = p.on ? "ON" : "OFF";
+    sw.setAttribute("aria-pressed", String(p.on));
+    sw.setAttribute("aria-label", `${p.title}: ${p.on ? "on, switch off" : "off, switch on"}`);
+    sw.disabled = busy();
+  }
+}
+
+function renderCompanion() {
+  const c = S.companion;
+  $("#companionLine").textContent = c.up ? `Companion answers on ${c.address}.`
+    : `Nothing answers on ${c.address}. Start Companion, or check the address and port below.`;
+}
+
+function renderModels() {
+  const c = current();
+  const gd = (c || {}).gamedata || {};
+  $("#modelsLine").textContent = !c ? "No game folder for this channel."
+    : !gd.exists ? "The ship models come from your game files, which were not read yet. Reading takes a few minutes; the game may run meanwhile."
+      : gd.stale ? `The game files were read on ${gd.date}, before the last patch. Read them again for the new ships and poses.`
+        : `Read from your game files on ${gd.date}.`;
+  const k = $("#kGameData");
+  k.textContent = gd.exists ? "Read the game files again" : "Read the game files";
+  k.dataset.off = c ? "0" : "1";
+  k.toggleAttribute("data-job", true);
+}
+$("#kGameData").addEventListener("click", () => post("/api/gamedata", { channel: S.config.channel }));
+
+// ------------------------------------------------------------------ black box
+function renderBlackbox() {
+  const files = S.blackbox || [];
+  $("#bboxFiles").replaceChildren(...files.map((f) => check("on", f.name.replace(/\.jsonl\.gz$/, ""), `${f.kb} kB`)));
+  $("#bboxFiles").hidden = !files.length;
+  $("#kBbox").disabled = !S.bridge.up;
+}
+$("#kBbox").addEventListener("click", () => post("/api/blackbox", {}));
+
+// ------------------------------------------------------------------ tools
+function renderSoftware() {
+  const items = S.software;
+  const missReq = items.filter((i) => !i.ok && i.need === "required").length;
+  const missRec = items.filter((i) => !i.ok && i.need === "recommended").length;
+  $("#softwareSummary").textContent = missReq
+    ? `${missReq} required ${missReq === 1 ? "item is" : "items are"} missing. The commands below install ${missReq === 1 ? "it" : "them"}; run them in a terminal.`
+    : missRec ? `Everything required is there. ${missRec} recommended ${missRec === 1 ? "item is" : "items are"} missing.`
+      : "Software: everything the bridge needs is there.";
+  light($("#softwareLine"), missReq ? "warning" : missRec ? "caution" : "on");
+  if (missReq && !softwareSeen) { softwareSeen = true; showSoftware(true); }
+  const groups = [["required", "Required"], ["recommended", "Recommended"], ["optional", "Optional"]];
+  const box = $("#softwareGroups");
+  box.replaceChildren(...groups.flatMap(([need, title]) => {
+    const rows = items.filter((i) => i.need === need);
+    if (!rows.length) return [];
+    return [el("h3", { class: "group-title", text: title }), ...rows.map(softwareRow)];
+  }));
+}
+
+let softwareSeen = false;
+function showSoftware(open) {
+  $("#softwareGroups").hidden = !open;
+  $("#kSoftware").setAttribute("aria-expanded", String(open));
+  $("#kSoftware").textContent = open ? "Hide the software" : "Show the software";
+}
+$("#kSoftware").addEventListener("click", () => showSoftware($("#softwareGroups").hidden));
+$("#kOutput").addEventListener("click", () => { closedJob = null; renderJob(); goto("output"); });
 
 // ------------------------------------------------------------------ cockpit panel window
 function renderPanel() {
@@ -496,26 +859,6 @@ $("#kMonSave").addEventListener("click", async () => {
 });
 $("#kMonScan").addEventListener("click", () => post("/api/panel", { op: "rescan" }));
 
-// ------------------------------------------------------------------ black box
-function renderBlackbox() {
-  const files = S.blackbox || [];
-  $("#bboxFiles").replaceChildren(...files.map((f) => check("on", f.name.replace(/\.jsonl\.gz$/, ""), `${f.kb} kB`)));
-  $("#bboxFiles").hidden = !files.length;
-  $("#kBbox").disabled = !S.bridge.up;
-}
-$("#kBbox").addEventListener("click", () => post("/api/blackbox", {}));
-
-// ------------------------------------------------------------------ plugins (bridge/plugins/)
-function renderPlugins() {
-  const list = S.plugins || [];
-  $("#plugins").hidden = !list.length;
-  $("#pluginList").replaceChildren(...list.map((p) => check(
-    p.on && p.needs.length ? "caution" : p.on ? "on" : "off", p.title,
-    p.on && p.needs.length ? `${p.about} It needs ${p.needs.join(" and ")}, which is off.` : p.about,
-    key(p.on ? "Switch off" : "Switch on", () => post("/api/plugins", { id: p.id, on: !p.on }),
-      { disabled: busy(), "aria-label": `${p.on ? "Switch off" : "Switch on"}: ${p.title}` }))));
-}
-
 // ------------------------------------------------------------------ other screens
 let pin = null;              // {code, until, devices} while a pairing code is shown
 let pinTimer = null;
@@ -526,7 +869,6 @@ function renderRemote() {
   $("#remote").hidden = false;
   lamp("lRemoteOn", r.enabled ? "on" : null);
   lamp("lRemoteListen", r.listening ? "on" : r.enabled && S.bridge.up ? "caution" : null);
-  $("#kRemote").textContent = r.enabled ? "Switch off" : "Switch on";
   $("#kPair").disabled = !r.enabled || !r.listening;
 
   const msgs = [];
@@ -626,10 +968,6 @@ function stopPin() {
   $("#pinBox").hidden = true;
 }
 
-$("#kRemote").addEventListener("click", () => {
-  if (!S) return;
-  post("/api/remote/enable", { on: !S.remote.enabled });
-});
 $("#kPair").addEventListener("click", async () => {
   const res = await post("/api/remote/pair", {});
   if (!res) return;
@@ -707,7 +1045,7 @@ function loop(fn, ms) {
 }
 
 // ------------------------------------------------------------------ wiring
-$("#serviceKeys").addEventListener("click", (e) => {
+function serviceKey(e) {
   const btn = e.target.closest("[data-op]");
   if (!btn || btn.disabled) return;
   const op = btn.dataset.op;
@@ -716,6 +1054,12 @@ $("#serviceKeys").addEventListener("click", (e) => {
     return;
   }
   post(`/api/service/${op}`, {});
+}
+$("#serviceKeys").addEventListener("click", serviceKey);
+$("#tBridgeKeys").addEventListener("click", serviceKey);
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-goto]");
+  if (g) goto(g.dataset.goto);
 });
 $("#channelRestart").addEventListener("click", () => post("/api/service/restart", {}));
 $("#kSearch").addEventListener("click", () => post("/api/search", {}));

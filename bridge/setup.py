@@ -51,7 +51,7 @@ import yaml
 
 from . import __version__, config, keybinds, system
 from .plugins.remote.server import RemoteStore, home_network
-from .gamefiles import GameLog, build_info, build_version, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
+from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
 APP = "sc-cockpit-relay-setup"
 SERVICE = "sc-bridge"
@@ -86,7 +86,18 @@ _YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null", "~"}
 def _literal(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
+    if value is None:
+        return "null"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_literal(str(v)) for v in value) + "]"
     plain = re.fullmatch(r"[\w./~+-]+", value) and value.lower() not in _YAML_WORDS
+    if plain:
+        try:
+            plain = yaml.safe_load(value) == value             # "100" stays text, not the number 100
+        except yaml.YAMLError:
+            plain = False
     return value if plain else json.dumps(value)          # "off" stays the word, not false
 
 
@@ -99,7 +110,12 @@ def _replace_value(line: str, lit: str) -> str:
     m = _LINE.match(line)
     if m is None:
         raise SetupError(f"config.yaml: cannot change this line safely: {line.strip()}")
-    return f"{m['head']} {lit}{m['comment'] or ''}{m['nl'] or ''}"
+    comment = m["comment"] or ""
+    if comment:                                  # the comment keeps its column, if the new value leaves room
+        column = m.start("comment") + len(comment) - len(comment.lstrip(" \t"))
+        start = len(m["head"]) + 1 + len(lit)
+        comment = " " * max(2, column - start) + comment.lstrip(" \t")
+    return f"{m['head']} {lit}{comment}{m['nl'] or ''}"
 
 
 def _indent(line: str) -> str:
@@ -228,6 +244,91 @@ def game_processes(procs) -> dict:
         if "rsi launcher" in low:
             launcher = True
     return {"game": game, "launcher": launcher, "channel": channel}
+
+
+def now_from(values: dict) -> dict:
+    """What you are doing, from the bridge's last values: the overview's "Now"."""
+    ship = values.get("sc_ship_label") or values.get("sc_ship_name") or ""
+    if values.get("sc_on_foot"):
+        doing = "on foot"
+    elif values.get("sc_seated"):
+        doing = " · ".join(p for p in (values.get("sc_master_mode") or "", "landed" if values.get("sc_landed") else "",
+                                        values.get("sc_seat_name") or "") if p)
+    else:
+        doing = ""
+    return {"ship": ship if values.get("sc_seated") else "", "doing": doing,
+            "location": values.get("sc_location") or ""}
+
+
+# the part of the setup window each "where" of attention() is (dash/setup.html)
+GOTO = {"Core › Game and channel": "coreGame", "Core › Telemetry": "coreTelemetry",
+        "Core › Bridge service": "coreService", "Plugins › Bitfocus Companion": "plugin-companion",
+        "Plugins › Ship models": "plugin-models", "Tools": "tools"}
+
+
+def attention(st: dict, cfg: dict) -> list[dict]:
+    """What needs you, most urgent first: each with a level (warning, caution, info), a title, a line, the
+    part of the window it is about and what to do (a POST of this window, or a command to copy)."""
+    out: list[dict] = []
+
+    def add(level, title, text, where, action=None):
+        out.append({"level": level, "title": title, "text": text, "where": where, "action": action,
+                    "goto": GOTO.get(where, "")})
+
+    channel = st["config"]["channel"]
+    ch = next((c for c in st["game"]["channels"] if c["name"] == channel), None)
+    plugins_on = {p["id"] for p in st.get("plugins", []) if p.get("on")}
+    if ch is None:
+        add("warning", f"No game folder for {channel}", "Choose where Star Citizen is installed.",
+            "Core › Game and channel", {"label": "Search this PC", "post": "/api/search", "body": {}})
+    else:
+        pp = ch.get("passphrase")
+        if pp and pp.get("option_off"):
+            add("warning", "Game Telemetry is off in the game", "Switch it on in the game's options; until then "
+                "the game sends nothing.", "Core › Telemetry")
+        elif pp and not pp.get("source"):
+            add("warning", "No telemetry passphrase found", "Star Citizen 5.0 asks for one. With Game Telemetry "
+                "on, the game makes one and the bridge reads it from the game's profile.", "Core › Telemetry")
+        if ch.get("usercfg") and not ch["usercfg"].get("ok"):
+            add("caution", "The telemetry lines are missing in user.cfg",
+                "Missing: " + ", ".join(ch["usercfg"].get("missing") or []) + ". A copy of user.cfg comes first.",
+                "Core › Telemetry", {"label": "Switch on", "post": "/api/usercfg", "body": {"channel": channel}})
+        sc = ch.get("schema") or {}
+        if not sc.get("exists"):
+            add("warning", f"No telemetry schema for {channel}", "Without it the bridge cannot read the game.",
+                "Core › Telemetry", {"label": "Make the schema", "post": "/api/schema", "body": {"channel": channel}})
+        elif sc.get("stale"):
+            add("caution", "The schema is older than the game", "The game was updated after the schema was made; "
+                "new fields stay empty until you make it again.", "Core › Telemetry",
+                {"label": "Make the schema", "post": "/api/schema", "body": {"channel": channel}})
+        gd = ch.get("gamedata") or {}
+        if "models" in plugins_on and (not gd.get("exists") or gd.get("stale")):
+            add("caution", "The ship models are from before the last patch" if gd.get("exists")
+                else "The game files were not read yet",
+                "The ship models and their poses, the texts and the default bindings come from the game files.",
+                "Plugins › Ship models", {"label": "Read the game files", "post": "/api/gamedata",
+                                          "body": {"channel": channel}})
+        bridge = st.get("bridge") or {}
+        if st["game"].get("game") and bridge.get("up") and not bridge.get("connected"):
+            why = explain(ch.get("gamelog") or {"state": "none", "closed": False}, channel) if ch.get("gamelog") else None
+            add("caution", "The game runs, but no telemetry comes",
+                why or "Data comes once your character has spawned; until then this is normal.", "Core › Telemetry")
+    missing = [i["name"] for i in st.get("software") or [] if i.get("need") == "required" and not i.get("ok")]
+    if missing:
+        add("warning", "Required software is missing", ", ".join(missing) + ". Tools shows the command that "
+            "installs it.", "Tools")
+    if "companion" in plugins_on and not (st.get("companion") or {}).get("up"):
+        add("caution", "Companion is not reachable", f"Nothing answers on {st['companion']['address']}. "
+            "Start Companion, or switch the plugin off if you do not use it.", "Plugins › Bitfocus Companion")
+    if (st.get("bridge") or {}).get("up") and st["config"].get("newer_than_bridge"):
+        add("caution", "Restart the bridge to use your changes", "config.yaml changed after the bridge started.",
+            "Core › Bridge service", {"label": "Restart the bridge", "post": "/api/service/restart", "body": {}})
+    if cfg.get("_moved"):
+        add("info", "config.yaml uses the older layout", "It works as it is. The new layout puts the core and "
+            "the plugins apart; a dated copy is kept.", "Tools",
+            {"label": "Copy the command", "copy": "python -m bridge.config --migrate --write"})
+    order = {"warning": 0, "caution": 1, "info": 2}
+    return sorted(out, key=lambda a: order[a["level"]])
 
 
 def http_json(url: str, timeout: float = 0.5):
@@ -682,7 +783,28 @@ class Setup:
             "schema": schema, "routes": routes,
             "actionmaps": config.find_ci(d, ACTIONMAPS) is not None,
             "profile": (self.path(config.per_channel("cache/sc", name)) / "defaultProfile.xml").exists(),
+            "gamedata": self.game_data(name, exe_mtime),
         }
+
+    def game_data(self, channel: str, exe_mtime: float | None) -> dict:
+        """What python -m bridge.scdata read from Data.p4k for this channel (vehicles.json), and whether
+        the game changed since."""
+        f = self.path(config.per_channel("cache/sc", channel)) / "vehicles.json"
+        try:
+            made = f.stat().st_mtime
+        except OSError:
+            return {"exists": False, "stale": False, "date": None}
+        return {"exists": True, "stale": bool(exe_mtime and exe_mtime > made),
+                "date": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M")}
+
+    def read_game_data(self, channel: str) -> dict:
+        """python -m bridge.scdata for a channel: the default key bindings, the texts, the ship models."""
+        ch = str(channel or "").upper()
+        found = next((c for c in self.channels(self.cfg()) if c["name"] == ch), None)
+        if found is None:
+            raise SetupError(f"No game folder for channel {channel}.")
+        argv = [self.python, "-m", "bridge.scdata", "--game-dir", str(found["dir"]), "--config", str(self.cfg_path)]
+        return self.jobs.run(f"Read the game files ({ch})", argv, self.project)
 
     @staticmethod
     def passphrase_info(cfg: dict, channel_dir: Path) -> dict | None:
@@ -1166,10 +1288,13 @@ class Setup:
     def plugins(self, cfg: dict) -> list[dict]:
         from .plugins import known, needs, on
 
+        from .config import PLUGIN_ORDER
+
         classes = known()
+        order = {n: i for i, n in enumerate(PLUGIN_ORDER)}           # the same order as in config.yaml
         return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls),
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
-                for name, cls in classes.items()]
+                for name, cls in sorted(classes.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))]
 
     def set_plugin(self, name, on: bool) -> dict:
         from .plugins import known, switch_of
@@ -1188,6 +1313,19 @@ class Setup:
 
     def remote_store(self) -> RemoteStore:
         return RemoteStore(self.path("cache/remote.json"))
+
+    def set_setting(self, path, value) -> dict:
+        """One setting from the window (bridge/settings.py says which, and checks the value)."""
+        from . import settings
+
+        name = str(path or "")
+        try:
+            got = settings.coerce(name, value)
+        except ValueError as err:
+            raise SetupError(f"{name}: {err}.") from None
+        edit_config(self.cfg_path, tuple(name.split(".")), got, self.project / "config.example.yaml")
+        label = settings.one(self.cfg(), tuple(name.split(".")))["label"]
+        return {"message": f"{label}: saved. The bridge uses it after a restart."}
 
     def set_remote(self, on: bool) -> dict:
         on = bool(on)
@@ -1312,6 +1450,20 @@ class Setup:
         raise SetupError("unknown keybinds request")
 
     # -------------------------------------------------- everything for the page
+    def _newer_than_bridge(self, bridge) -> bool:
+        """Was config.yaml changed after the running bridge started (so it does not use the change yet)?"""
+        started = bridge.get("started") if isinstance(bridge, dict) else None
+        try:
+            return bool(started) and self.cfg_path.stat().st_mtime > float(started) + 1
+        except (OSError, TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _settings(cfg: dict) -> dict:
+        from . import settings
+
+        return settings.describe(cfg)
+
     def status(self) -> dict:
         cfg = self.cfg()
         procs = processes(self.proc)
@@ -1326,17 +1478,20 @@ class Setup:
         companion_up = companion_on and http_up(f"http://{c['host']}:{c['port']}/")
         pids = bridge_pids(procs)
         manual = [p for p in pids if p != (svc.get("pid") or -1)]
-        return {
+        out = {
             "app": APP, "version": __version__, "project": home_short(self.project, self.home),
             "config": {"file": home_short(self.cfg_path, self.home), "exists": self.cfg_path.exists(),
-                       "channel": cfg["channel"]},
+                       "channel": cfg["channel"], "newer_than_bridge": self._newer_than_bridge(bridge)},
+            "settings": self._settings(cfg),
             "game": {"prefix": home_short(prefix, self.home), "prefix_exists": prefix.is_dir(),
                      "root": home_short(root, self.home) if root else None, "channels": chans,
                      **game_processes(procs)},
             "service": {**svc, "manual_pids": manual},
             "bridge": ({"up": True, "version": bridge.get("version"), "channel": bridge.get("channel"),
                         "connected": bridge.get("connected"), "frames": bridge.get("frames"),
-                        "game_actions": (bridge.get("game_actions") or {}).get("count")}
+                        "started": bridge.get("started"),
+                        "game_actions": (bridge.get("game_actions") or {}).get("count"),
+                        "now": now_from(bridge.get("values") or {})}
                        if isinstance(bridge, dict) else {"up": False}),
             "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}", "plugin": companion_on},
             "plugins": plugins,
@@ -1347,6 +1502,8 @@ class Setup:
             "distro": self.distro,
             "job": self.jobs.state(),
         }
+        out["attention"] = attention(out, cfg)
+        return out
 
 
 # ------------------------------------------------------------------ the web server
@@ -1482,6 +1639,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, {"job": setup.service_action(path.rsplit("/", 1)[1])})
             if path == "/api/schema":
                 return self._json(200, {"job": setup.extract_schema(body.get("channel"))})
+            if path == "/api/setting":
+                return self._json(200, setup.set_setting(body.get("path"), body.get("value")))
+            if path == "/api/gamedata":
+                return self._json(200, {"job": setup.read_game_data(body.get("channel"))})
             if path == "/api/check":
                 return self._json(200, {"job": setup.run_check()})
             if path == "/api/search":
@@ -1577,6 +1738,17 @@ def report(st: dict) -> str:
     out = [f"SC Cockpit Relay {st['version']} setup report", f"project: {st['project']}",
            f"config:  {st['config']['file']}" + ("" if st["config"]["exists"] else " (not made yet)"),
            f"channel: {st['config']['channel']}", ""]
+    att = st.get("attention") or []                     # the same order as the window: what needs you first
+    out.append("Attention needed" if att else "Attention needed: nothing")
+    for a in att:
+        mark = {"warning": "WARN", "caution": "NOTE", "info": "info"}[a["level"]]
+        todo = (a.get("action") or {}).get("copy") or (a.get("action") or {}).get("label") or ""
+        out.append(f"  {mark} {a['title']} ({a['where']})" + (f": {todo}" if todo else ""))
+    out.append("")
+    on = [p["title"] for p in st.get("plugins") or [] if p.get("on")]
+    off = [p["title"] for p in st.get("plugins") or [] if not p.get("on")]
+    if on or off:
+        out += ["Plugins", f"  on:  {', '.join(on) or 'none'}", f"  off: {', '.join(off) or 'none'}", ""]
     g = st["game"]
     out.append("Star Citizen")
     out.append(f"  prefix {g['prefix']}" + ("" if g["prefix_exists"] else "  (NOT FOUND)"))

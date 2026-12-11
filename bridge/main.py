@@ -242,6 +242,7 @@ class App:
         from .privacy import Identity
 
         self.identity = Identity(cfg)
+        self._started = time.time()
         if not (self.replay or self.demo):
             from .gameactions import GameActions
 
@@ -394,6 +395,7 @@ class App:
                 "values": last,
                 "plugins": [p.name for p in self.plugins],
                 "identity": self.identity.status(),
+                "started": self._started,
             }
         for extra in plugins.call(self.plugins, "status"):      # e.g. companion_reachable
             if isinstance(extra, dict):

@@ -6,6 +6,8 @@ plugin has, "plugins.*.enabled". tests/test_config_layout.py checks that every d
 """
 from __future__ import annotations
 
+import re
+
 HELP: dict[str, str] = {
     # what matters most
     "channel": "LIVE or PTU: the game folder, schema and routes the bridge follows",
@@ -119,3 +121,171 @@ def help_for(path: str) -> str | None:
     if len(parts) >= 3 and parts[0] == "plugins":
         return HELP.get(".".join(["plugins", "*"] + parts[2:]))
     return None
+
+
+# ------------------------------------------------------------------ the setup window's settings
+# which settings the window shows where, as places inside the bridge (bridge/config.py: DEFAULTS); the
+# window changes only these (anything else stays a line in config.yaml)
+CORE_SECTIONS: dict[str, list[tuple[str, ...]]] = {
+    "telemetry": [("telemetry", "address"), ("telemetry", "reconnect_s"), ("telemetry", "no_data_s"),
+                  ("identity", "show")],
+    "keys": [("keys", "tap_ms"), ("keys", "modifier_gap_ms"), ("keys", "max_hold_s"), ("keys", "refocus_game"),
+             ("joystick", "enabled"), ("joystick", "name"), ("game_actions", "enabled"),
+             ("game_actions", "timeout_s")],
+    "dash": [("dash", "layout"), ("dash", "max_hz")],
+}
+PLUGIN_SETTINGS: dict[str, list[tuple[str, ...]]] = {
+    "companion": [("companion", "host"), ("companion", "port"), ("companion", "surface"),
+                  ("companion", "max_rate_hz"), ("companion", "fader_hz"), ("companion", "input_hz")],
+    "remote": [("remote", "port"), ("remote", "host")],
+    "sticks": [("sticks", "rescan_s")],
+    "models": [("dash", "models")],
+}
+PAGES = ("pages",)                       # every page number of Companion is a setting of its own
+GROUP_TITLES = {"hits_and_hull": "Hits and hull", "warnings": "Warnings", "quantum_4x": "Quantum (only 4.x)",
+                "reading": "Reading the telemetry", "log": "Log"}
+CHOICES = {("shields", "scale"): ["auto", "01", "100"], ("log", "level"): ["DEBUG", "INFO", "WARNING", "ERROR"]}
+LABELS = {
+    "hit_threshold": "Hit threshold", "pulse_ms": "A hit stays lit", "hull_damaged": "Hull damaged below",
+    "hull_critical": "Hull critical below", "ignore_after_connect_s": "Quiet after the link comes",
+    "boot_quiet_s": "Quiet after boarding", "landing_speed": "Landing speed", "cm_low_fraction": "Countermeasures low",
+    "lamp_debounce_s": "Lamp filter", "caution_rotate_s": "MASTER CAUTION changes", "g_clamp_factor": "Collision spike: G times the max",
+    "g_clamp_max": "Collision spike: G above", "at_limit_s": "At the limit after", "at_limit_tolerance": "At the limit: give",
+    "rad_danger": "Radiation danger", "drugs_warn": "Drugs: yellow from", "drugs_danger": "Drugs: red from",
+    "qt_spool_estimate_s": "Spooling takes", "qt_travel_still_s": "A jump after standing still",
+    "qt_travel_speed": "Always quantum above", "scale": "Scale of shields and hull", "faces": "Order of the shield faces",
+    "file": "Log file", "level": "Detail", "address": "Address", "reconnect_s": "Try again every",
+    "no_data_s": "No link after", "tap_ms": "A tap lasts", "modifier_gap_ms": "Pause after Ctrl/Alt",
+    "max_hold_s": "Let a key go after", "refocus_game": "Focus the game first", "enabled": "On",
+    "name": "Name in the game", "timeout_s": "Wait for the game", "layout": "Layout file", "max_hz": "Updates a second",
+    "host": "Address", "port": "Port", "surface": "Your button device in Companion", "max_rate_hz": "Updates a second per value",
+    "fader_hz": "Read the strips", "input_hz": "Read the work mode", "rescan_s": "Look for sticks every",
+    "models": "Folder with your own models",
+}
+UNITS = (("_ms", "ms"), ("_hz", "per second"), ("_s", "s"))
+
+
+def _label(path: tuple) -> str:
+    key = path[-1]
+    if path[0] == "pages":
+        return key.replace("_", " ")
+    if path == ("game_actions", "enabled"):
+        return "Buttons through the game (5.0)"
+    if path == ("joystick", "enabled"):
+        return "Virtual joystick"
+    if path == ("identity", "show"):
+        return "Your handle to Companion (sc_handle)"
+    if path == ("joystick", "name"):
+        return "Its name in the game"
+    return LABELS.get(key, key.replace("_", " ").capitalize())
+
+
+def _unit(path: tuple) -> str:
+    for suffix, unit in UNITS:
+        if path[-1].endswith(suffix):
+            return unit
+    return {"hull_damaged": "%", "hull_critical": "%", "landing_speed": "m/s", "at_limit_tolerance": "m/s",
+            "qt_travel_speed": "m/s", "rad_danger": "REM/s", "drugs_warn": "%", "drugs_danger": "%",
+            "hit_threshold": "points", "g_clamp_max": "G", "g_clamp_factor": "×"}.get(path[-1], "")
+
+
+def _kind(path: tuple, default) -> str:
+    if path in CHOICES:
+        return "choice"
+    if isinstance(default, bool):
+        return "bool"
+    if isinstance(default, int):
+        return "int"
+    if isinstance(default, float):
+        return "float"
+    if isinstance(default, list):
+        return "list"
+    if default is None:
+        return "number" if path[-1] in ("qt_travel_speed",) else "text"
+    return "text"
+
+
+def _get(tree: dict, path: tuple):
+    for part in path:
+        tree = tree.get(part) if isinstance(tree, dict) else None
+    return tree
+
+
+def editable() -> set[tuple]:
+    """Every place the window may change."""
+    from .config import ADVANCED, DEFAULTS
+
+    out = {p for ps in CORE_SECTIONS.values() for p in ps} | {p for ps in PLUGIN_SETTINGS.values() for p in ps}
+    out |= {("pages", k) for k in DEFAULTS["pages"]}
+    for section, keys in ADVANCED.values():
+        out |= {(section, k) for k in keys}
+    return out
+
+
+def one(cfg: dict, path: tuple) -> dict:
+    """One setting for the window: where it is, what it is called and for, its value and its default."""
+    from .config import DEFAULTS, place_in_file
+
+    default = _get(DEFAULTS, path)
+    value = _get(cfg, path)
+    file_place = ".".join(place_in_file(path, {}))
+    return {"path": ".".join(path), "file": file_place, "label": _label(path), "help": help_for(file_place) or "",
+            "unit": _unit(path), "kind": _kind(path, default), "choices": CHOICES.get(path),
+            "value": value, "default": default, "changed": value != default}
+
+
+def describe(cfg: dict) -> dict:
+    """All the window's settings: the core's sections, advanced in its groups, and per plugin."""
+    from .config import ADVANCED, DEFAULTS
+
+    advanced = [{"id": group, "title": GROUP_TITLES.get(group, group),
+                 "settings": [one(cfg, (section, k)) for k in keys if k in DEFAULTS.get(section, {})]}
+                for group, (section, keys) in ADVANCED.items()]
+    plugins = {name: [one(cfg, p) for p in ps] for name, ps in PLUGIN_SETTINGS.items()}
+    plugins["companion"] += [one(cfg, ("pages", k)) for k in DEFAULTS["pages"]]
+    return {"core": {name: [one(cfg, p) for p in ps] for name, ps in CORE_SECTIONS.items()},
+            "advanced": advanced, "plugins": plugins}
+
+
+def coerce(path: str, raw):
+    """A value from the window for a setting, checked against what its default is. Raises ValueError."""
+    from .config import DEFAULTS
+
+    parts = tuple(str(path or "").split("."))
+    if parts not in editable():
+        raise ValueError(f"'{path}' cannot be changed here; it stays in config.yaml")
+    default = _get(DEFAULTS, parts)
+    kind = _kind(parts, default)
+    text = "" if raw is None else str(raw).strip()
+    if kind == "bool":
+        if isinstance(raw, bool):
+            return raw
+        raise ValueError("on or off")
+    if kind == "choice":
+        if text not in CHOICES[parts]:
+            raise ValueError("one of " + ", ".join(CHOICES[parts]))
+        return text
+    if kind in ("int", "float", "number"):
+        if kind == "number" and text == "":
+            return None
+        try:
+            value = float(text.replace(",", "."))
+        except ValueError:
+            raise ValueError("a number") from None
+        if value < 0 or value != value or value > 1e7:
+            raise ValueError("a number from 0")
+        if kind == "int":
+            if value != int(value):
+                raise ValueError("a whole number")
+            return int(value)
+        return value
+    if kind == "list":
+        items = [p.strip() for p in text.split(",") if p.strip()]
+        if not items and default:
+            raise ValueError("at least one")
+        return items
+    if len(text) > 300 or "\n" in text:
+        raise ValueError("one short line")
+    if parts == ("telemetry", "address") and not re.fullmatch(r"[\w.\-]+:\d{1,5}", text):
+        raise ValueError("host:port, e.g. 127.0.0.1:2942")
+    return text

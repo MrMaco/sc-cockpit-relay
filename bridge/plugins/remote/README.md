@@ -4,8 +4,8 @@ The panel on other screens in your home network: a tablet or phone, a smart TV, 
 (a laptop, a Raspberry Pi next to the cockpit). The plugin opens a second, separate port (8768) that
 only offers the panel, for devices you pair once.
 
-- **Switch:** `plugins: {remote: {enabled: true}}` in `config.yaml`, or **Switch on** under **Other screens**
-  (or **Plugins**) in the setup window (the bridge restarts to apply it). **Off by default**: it is
+- **Switch:** `plugins: {remote: {enabled: true}}` in `config.yaml`, or the switch on the card **Panel on
+  other screens** under **Plugins** in the setup window (the bridge restarts to apply it). **Off by default**: it is
   the only part of the bridge that listens on more than 127.0.0.1.
 - **Needs:** nothing: it serves the core's [panel](../../../dash/README.md), with the blocks and paths
   of the plugins that are on (the scan block, the ship models). Not with `--no-api`.
@@ -15,7 +15,7 @@ only offers the panel, for devices you pair once.
 
 ## Switch it on and pair a screen
 
-1. Open the setup window, go to **Other screens** and click **Switch on**. The bridge restarts and
+1. Open the setup window and switch the card **Panel on other screens** on. The bridge restarts and
    opens the port 8768. The window shows its address, like `http://192.168.1.23:8768`.
 2. On the other screen, open that address in its browser. It shows a 4-digit code and asks the PC
    for permission.

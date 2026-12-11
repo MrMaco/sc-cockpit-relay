@@ -37,8 +37,10 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
 would). A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the
-same; the others are under `plugins:`. The setup window's *Plugins* section switches each of them and
-restarts the bridge.
+same; the others are under `plugins:`. The setup window has a card per plugin under *Plugins*: what it
+is doing now, its switch (which restarts the bridge), and its own settings and buttons. Which settings a
+card shows is in `bridge/settings.py` (`PLUGIN_SETTINGS`); its buttons are in `dash/setup.html`
+(`#pluginBodies`).
 
 Libraries that a plugin uses but tools or other plugins use too stay in `bridge/` (for example
 `scgeom.py`, which `scdata` uses to write `vehicles.json`, and `gamefiles.py`, which the setup window
@@ -101,7 +103,7 @@ Rules a plugin keeps:
 ## Steps
 
 1. **Base and Companion.** *Done.*
-2. **Switching in the setup window.** *Done:* the *Plugins* section.
+2. **Switching in the setup window.** *Done:* a card per plugin, with its settings.
 3. **`scan`, `blackbox`, `remote`, `panelwin`.** *Done.*
 4. **The core: telemetry and keys.** *Done:* the panel (`dash`), Game.log (`gamelog`), the key binding
    backups (`keybinds`), the stick mode buttons (`sticks`) and the volume (`audio`) became plugins; the

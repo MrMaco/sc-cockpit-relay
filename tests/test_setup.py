@@ -49,7 +49,7 @@ def test_set_lines_keeps_comments_and_other_lines():
     lines = ["# top\n", "channel: LIVE    # game channel\n", "paths:\n", "  wine_prefix: ~/x  # where\n",
              "  fields: fields.yaml\n", "telemetry:\n", "  address: 127.0.0.1:2942\n"]
     out = setup.set_lines(lines, ("channel",), "PTU")
-    assert out[1] == "channel: PTU    # game channel\n"
+    assert out[1] == "channel: PTU     # game channel\n"          # the comment keeps its column
     out = setup.set_lines(out, ("paths", "wine_prefix"), '"/a b/c"')
     assert out[3] == '  wine_prefix: "/a b/c"  # where\n'
     assert out[0] == lines[0] and out[4:] == lines[4:]
@@ -69,7 +69,16 @@ def test_edit_config_makes_the_file_from_the_example(tmp_path):
     example.write_text("# example\nchannel: LIVE  # c\n")
     target = tmp_path / "config.yaml"
     setup.edit_config(target, ("channel",), "PTU", example)
-    assert target.read_text() == "# example\nchannel: PTU  # c\n"
+    assert target.read_text() == "# example\nchannel: PTU   # c\n"
+
+
+def test_edit_config_quotes_text_that_reads_as_another_type(tmp_path):
+    target = tmp_path / "config.yaml"
+    target.write_text("shields:\n  scale: auto   # how\n")
+    setup.edit_config(target, ("shields", "scale"), "100")
+    assert target.read_text() == 'shields:\n  scale: "100"  # how\n'
+    setup.edit_config(target, ("shields", "scale"), "01")
+    assert yaml.safe_load(target.read_text())["shields"]["scale"] == "01"
 
 
 def test_edit_config_handles_quoted_values(tmp_path):
@@ -655,3 +664,27 @@ def test_channel_reports_the_passphrase_for_5_0_only(env):
                                          '<Attr name="GameTelemetryPassphrase" value="never-shown"/></Attributes>')
     info = s.passphrase_info(cfg, root / "PTU")
     assert info["option_off"] and "profile" in info["source"] and "never-shown" not in json.dumps(info)
+
+
+# ------------------------------------------------------------------ settings from the window (bridge/settings.py)
+def test_the_window_changes_one_setting_and_checks_it(server, env):
+    tok = {"X-Setup-Token": server.token}
+    assert call(server, "/api/setting", {"path": "thresholds.landing_speed", "value": "25"})[0] == 403
+    code, _, body = call(server, "/api/setting", {"path": "thresholds.landing_speed", "value": "25"}, tok)
+    assert code == 200 and "Landing speed" in json.loads(body)["message"]
+    assert config.load(env["cfg"])["thresholds"]["landing_speed"] == 25.0
+    for path, value in (("thresholds.landing_speed", "fast"), ("thresholds.landing_speed", "-3"),
+                        ("telemetry.passphrase", "x"), ("identity.handle", "me"), ("channel", "PTU"),
+                        ("shields.scale", "50"), ("telemetry.address", "nope"), ("dash.layout", "a\nb")):
+        code, _, body = call(server, "/api/setting", {"path": path, "value": value}, tok)
+        assert code == 400, (path, value)
+    assert config.load(env["cfg"])["channel"] == "LIVE"
+    code, _, _ = call(server, "/api/setting", {"path": "shields.scale", "value": "100"}, tok)
+    assert code == 200 and config.load(env["cfg"])["shields"]["scale"] == "100"
+    code, _, _ = call(server, "/api/setting", {"path": "identity.show", "value": True}, tok)
+    assert code == 200 and config.load(env["cfg"])["identity"]["show"] is True
+    code, _, _ = call(server, "/api/setting", {"path": "pages.scan", "value": "16"}, tok)
+    assert code == 200 and config.load(env["cfg"])["pages"]["scan"] == 16
+    st = env["setup"].status()
+    landing = next(it for g in st["settings"]["advanced"] for it in g["settings"] if it["path"] == "thresholds.landing_speed")
+    assert landing["changed"] and landing["file"] == "advanced.warnings.landing_speed" and landing["unit"] == "m/s"

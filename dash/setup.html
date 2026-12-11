@@ -13,7 +13,7 @@
   <h1>SC Cockpit Relay <span>setup</span></h1>
   <p class="ann" id="annBridge" data-s="off"><i></i><span>Bridge</span><small id="annBridgeText">checking…</small></p>
   <p class="ann" id="annGame" data-s="off"><i></i><span>Game</span><small id="annGameText">checking…</small></p>
-  <p class="ann" id="annCompanion" data-s="off"><i></i><span>Companion</span><small id="annCompanionText">checking…</small></p>
+  <p class="ann" id="annTelemetry" data-s="off"><i></i><span>Telemetry</span><small id="annTelemetryText">checking…</small></p>
   <p class="where" id="project"></p>
   <a class="key" href="/keybinds">Keybinds</a>
 </header>
@@ -22,52 +22,165 @@
   Close this window and open SC Cockpit Relay setup again.</p>
 
 <main id="main">
-  <section class="plate" id="channel" aria-labelledby="channelTitle">
-    <h2 id="channelTitle">Game channel</h2>
-    <p class="intro">The bridge follows one channel at a time. Pick the one you are going to play.</p>
-    <div class="selector" id="channels" role="group" aria-label="Channel"></div>
-    <p class="notice" id="channelNotice" hidden><span id="channelNoticeText"></span>
-      <button type="button" class="key" id="channelRestart">Restart the bridge</button></p>
-    <ul class="checks" id="channelChecks"></ul>
+  <!-- ============================================================ overview -->
+  <section class="plate" id="overview" aria-labelledby="overviewTitle">
+    <div class="head"><h2 id="overviewTitle">Overview</h2><span class="small">what goes on now, and what needs you</span></div>
+    <div class="tiles">
+      <div class="tile" id="tBridge"><span class="small">Bridge</span><b class="big" id="tBridgeState"><i class="dot"></i><span>…</span></b>
+        <span class="small" id="tBridgeLine"></span>
+        <div class="keys" id="tBridgeKeys">
+          <button type="button" class="key" data-op="restart">Restart</button>
+          <button type="button" class="key" data-op="stop">Stop</button>
+          <button type="button" class="key" data-op="start">Start</button>
+        </div></div>
+      <div class="tile" id="tGame"><span class="small">Game</span><b class="big" id="tGameState"><i class="dot"></i><span>…</span></b>
+        <span class="small" id="tGameLine"></span>
+        <div class="keys"><button type="button" class="key" data-goto="coreGame">Switch channel</button></div></div>
+      <div class="tile" id="tTelemetry"><span class="small">Telemetry</span><b class="big" id="tTelState"><i class="dot"></i><span>…</span></b>
+        <span class="small" id="tTelLine"></span></div>
+      <div class="tile" id="tNow"><span class="small">Now</span><b class="big" id="tNowShip">—</b>
+        <span class="small" id="tNowLine"></span></div>
+    </div>
+    <h3 class="att-title">Attention needed <span class="small" id="attCount"></span></h3>
+    <ul class="attention" id="attention" aria-live="polite"></ul>
+    <p class="allgood" id="allGood" hidden><i class="dot"></i>All good: nothing needs you.</p>
   </section>
 
-  <section class="plate" id="service" aria-labelledby="serviceTitle">
-    <h2 id="serviceTitle">Bridge service</h2>
-    <div class="lamps">
-      <span class="lamp" id="lInstalled">INSTALLED</span>
-      <span class="lamp" id="lLogin">AT LOGIN</span>
-      <span class="lamp" id="lRunning">RUNNING</span>
-      <span class="lamp" id="lLink">GAME LINK</span>
+  <div class="columns">
+    <!-- ============================================================ the core -->
+    <section class="column" id="core" aria-labelledby="coreTitle">
+      <div class="colhead"><h2 id="coreTitle">Core</h2><span class="small">always on: reads the telemetry, presses keys and serves the panel</span></div>
+
+      <details class="plate fold" id="coreGame" open>
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Game and channel</b><small id="sumGame"></small></span><i class="dot" id="dotGame"></i></summary>
+        <div class="body">
+          <p class="intro">The bridge follows one channel at a time. Pick the one you are going to play.</p>
+          <div class="selector" id="channels" role="group" aria-label="Channel"></div>
+          <p class="notice" id="channelNotice" hidden><span id="channelNoticeText"></span>
+            <button type="button" class="key" id="channelRestart">Restart the bridge</button></p>
+          <ul class="checks" id="channelChecks"></ul>
+          <h3 class="sub">Installation</h3>
+          <dl class="facts" id="gameFacts"></dl>
+          <table class="table" id="channelTable">
+            <thead><tr><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Game files</th><th scope="col">Key bindings</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="keys"><button type="button" class="key" id="kSearch">Search this PC</button></div>
+          <ul class="found" id="found" hidden></ul>
+        </div>
+      </details>
+
+      <details class="plate fold" id="coreService" open>
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Bridge service</b><small id="sumService"></small></span><i class="dot" id="dotService"></i></summary>
+        <div class="body">
+          <div class="lamps">
+            <span class="lamp" id="lInstalled">INSTALLED</span>
+            <span class="lamp" id="lLogin">AT LOGIN</span>
+            <span class="lamp" id="lRunning">RUNNING</span>
+            <span class="lamp" id="lLink">GAME LINK</span>
+          </div>
+          <p class="notice warn" id="serviceNotice" hidden></p>
+          <dl class="facts" id="serviceFacts"></dl>
+          <div class="keys" id="serviceKeys">
+            <button type="button" class="key" data-op="install" id="kInstall">Install</button>
+            <button type="button" class="key" data-op="start">Start</button>
+            <button type="button" class="key" data-op="restart">Restart</button>
+            <button type="button" class="key" data-op="stop">Stop</button>
+            <button type="button" class="key danger" data-op="remove" id="kRemove">Remove</button>
+          </div>
+          <p class="small" id="installNote">Install also starts Companion at login and adds the panel and this setup to the application menu.</p>
+          <details class="log" open>
+            <summary>Log</summary>
+            <pre id="log" tabindex="0">…</pre>
+          </details>
+        </div>
+      </details>
+
+      <details class="plate fold" id="coreTelemetry">
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Telemetry</b><small id="sumTelemetry"></small></span><i class="dot" id="dotTelemetry"></i></summary>
+        <div class="body">
+          <p class="intro">Where the game's telemetry comes from. The passphrase (5.0) comes from the game's own
+            profile: there is nothing to type here.</p>
+          <div class="form" data-settings="core.telemetry"></div>
+        </div>
+      </details>
+
+      <details class="plate fold" id="coreKeys">
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Keys</b><small id="sumKeys"></small></span></summary>
+        <div class="body">
+          <p class="intro">How the bridge presses keys for a button: on the keyboard, on its own virtual joystick,
+            or straight in the game (5.0).</p>
+          <div class="form" data-settings="core.keys"></div>
+        </div>
+      </details>
+
+      <details class="plate fold" id="coreDash">
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Panel on this PC</b><small id="sumDash"></small></span></summary>
+        <div class="body">
+          <p class="intro">The cockpit panel the bridge serves on this PC. Which monitor shows what is under the
+            plugin Panel windows on this PC.</p>
+          <div class="form" data-settings="core.dash"></div>
+        </div>
+      </details>
+
+      <details class="plate fold" id="coreAdvanced">
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Advanced</b><small id="sumAdvanced"></small></span></summary>
+        <div class="body">
+          <p class="intro">When the panel counts a hit, warns, or calls something quantum, and how it reads the
+            telemetry. The defaults suit most ships; change one only if the panel gets it wrong for you.</p>
+          <div id="advancedGroups"></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ============================================================ plugins -->
+    <section class="column" id="plugins" aria-labelledby="pluginsTitle">
+      <div class="colhead"><h2 id="pluginsTitle">Plugins</h2><span class="small" id="pluginsLine">each on or off on its own; the bridge restarts after a change</span></div>
+      <div id="pluginCards"></div>
+      <p class="small" id="pluginsNote">One that is off is left out completely: no connection, no threads, no files.</p>
+    </section>
+  </div>
+
+  <!-- ============================================================ tools -->
+  <section class="plate" id="tools" aria-labelledby="toolsTitle">
+    <div class="head"><h2 id="toolsTitle">Tools</h2><span class="small">checks and output, for when something does not work</span></div>
+    <div class="toolrow">
+      <p class="swline" id="softwareLine"><i class="dot"></i><span id="softwareSummary"></span></p>
+      <button type="button" class="key" id="kSoftware" aria-expanded="false" aria-controls="softwareGroups">Show the software</button>
+      <button type="button" class="key" id="kCheck">Run the full check</button>
+      <button type="button" class="key" id="kOutput" hidden>Show the output</button>
     </div>
-    <p class="notice warn" id="serviceNotice" hidden></p>
-    <dl class="facts" id="serviceFacts"></dl>
-    <div class="keys" id="serviceKeys">
-      <button type="button" class="key" data-op="install" id="kInstall">Install</button>
-      <button type="button" class="key" data-op="start">Start</button>
-      <button type="button" class="key" data-op="restart">Restart</button>
-      <button type="button" class="key" data-op="stop">Stop</button>
-      <button type="button" class="key danger" data-op="remove" id="kRemove">Remove</button>
-    </div>
-    <p class="small" id="installNote">Install also starts Companion at login and adds the panel and this setup to the application menu.</p>
-    <div class="bbox">
-      <h3>Black box</h3>
-      <p class="small">The bridge keeps the last minute of telemetry and saves it by itself on a collision,
-        when you go down or die. Missed one? Save it here within a minute.</p>
-      <ul class="checks" id="bboxFiles"></ul>
-      <div class="keys"><button type="button" class="key" id="kBbox">Save the last minute</button></div>
-    </div>
-    <details class="log" open>
-      <summary>Log</summary>
-      <pre id="log" tabindex="0">…</pre>
-    </details>
+    <div id="softwareGroups" hidden></div>
   </section>
 
-  <section class="plate" id="panel" aria-labelledby="panelTitle">
-    <h2 id="panelTitle">Cockpit panel</h2>
-    <p class="intro">The panel on your other monitors. Hide closes its windows, Show opens them again
-      (a second or two). For a keyboard shortcut, give "SC Cockpit Relay: show or hide panel" one in
-      the system settings (Shortcuts).</p>
-    <div class="lamps"><span class="lamp" id="lPanel">SHOWN</span></div>
+  <section class="plate output" id="output" aria-labelledby="outputTitle" hidden>
+    <div class="outhead">
+      <h2 id="outputTitle">Output</h2>
+      <span class="lamp" id="outLamp">RUNNING</span>
+      <button type="button" class="key" id="outClose">Close</button>
+    </div>
+    <pre id="outText" tabindex="0" aria-live="polite"></pre>
+  </section>
+</main>
+
+<!-- what some plugins bring to their card; setup.js moves each into its card -->
+<div id="pluginBodies" hidden>
+  <div data-plugin="companion">
+    <p class="small" id="companionLine"></p>
+    <div class="form" data-settings="plugins.companion"></div>
+  </div>
+
+  <div data-plugin="blackbox">
+    <p class="small">The bridge keeps the last minute of telemetry and saves it by itself on a collision,
+      when you go down or die. Missed one? Save it here within a minute.</p>
+    <ul class="checks" id="bboxFiles"></ul>
+    <div class="keys"><button type="button" class="key go" id="kBbox">Save the last minute</button></div>
+  </div>
+
+  <div data-plugin="panelwin">
+    <p class="small">Hide closes the panel windows, Show opens them again (a second or two). For a keyboard
+      shortcut, give "SC Cockpit Relay: show or hide panel" one in the system settings (Shortcuts).</p>
+    <div class="lamps one"><span class="lamp" id="lPanel">SHOWN</span></div>
     <div class="keys">
       <button type="button" class="key go" data-panel="show" id="kPanelShow">Show</button>
       <button type="button" class="key" data-panel="hide" id="kPanelHide">Hide</button>
@@ -80,7 +193,7 @@
       </select>
     </label>
     <h3 class="sub">Monitors</h3>
-    <p class="intro">Choose what each monitor shows. Every monitor with a screen gets its own panel
+    <p class="small">Choose what each monitor shows. Every monitor with a screen gets its own panel
       window; leave the main monitor on "No panel" for the game.</p>
     <p class="notice warn" id="panelPlaceNote" hidden></p>
     <table class="table mons" id="monTable">
@@ -93,12 +206,19 @@
       <button type="button" class="key go" id="kMonSave" disabled>Save</button>
       <button type="button" class="key" id="kMonScan">Look again</button>
     </div>
-  </section>
+  </div>
 
-  <section class="plate" id="remote" aria-labelledby="remoteTitle">
-    <h2 id="remoteTitle">Other screens</h2>
-    <p class="intro">Show the cockpit panel on a tablet, phone, smart TV or another computer in your
-      home network. While this is off, everything stays on this PC.</p>
+  <div data-plugin="models">
+    <p class="small" id="modelsLine"></p>
+    <div class="keys"><button type="button" class="key" id="kGameData">Read the game files</button></div>
+    <div class="form" data-settings="plugins.models"></div>
+  </div>
+
+  <div data-plugin="sticks">
+    <div class="form" data-settings="plugins.sticks"></div>
+  </div>
+
+  <div data-plugin="remote" id="remote">
     <div class="lamps">
       <span class="lamp" id="lRemoteOn">ENABLED</span>
       <span class="lamp" id="lRemoteListen">LISTENING</span>
@@ -120,50 +240,10 @@
       <div class="fix"><code id="remoteFwCmd" tabindex="0"></code><button type="button" class="key" id="kFwCopy">Copy</button></div>
     </div>
     <ul class="checks" id="remoteDevices"></ul>
-    <div class="keys">
-      <button type="button" class="key" id="kRemote">Switch on</button>
-      <button type="button" class="key" id="kPair">Pair with a code</button>
-    </div>
-  </section>
-
-  <section class="plate" id="plugins" aria-labelledby="pluginsTitle" hidden>
-    <h2 id="pluginsTitle">Plugins</h2>
-    <p class="intro">The bridge's core reads the telemetry, presses keys and serves the panel; everything
-      else is a plugin.
-      One that is off is left out completely: no connection, no threads, no files. The bridge restarts
-      to apply a change.</p>
-    <ul class="checks" id="pluginList"></ul>
-  </section>
-
-  <section class="plate" id="install" aria-labelledby="installTitle">
-    <h2 id="installTitle">Star Citizen installation</h2>
-    <dl class="facts" id="gameFacts"></dl>
-    <table class="table" id="channelTable">
-      <thead><tr><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Game files</th><th scope="col">Key bindings</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <div class="keys">
-      <button type="button" class="key" id="kSearch">Search this PC</button>
-      <button type="button" class="key" id="kCheck">Run the full check</button>
-    </div>
-    <ul class="found" id="found" hidden></ul>
-  </section>
-
-  <section class="plate" id="software" aria-labelledby="softwareTitle">
-    <h2 id="softwareTitle">Software</h2>
-    <p class="intro" id="softwareSummary"></p>
-    <div id="softwareGroups"></div>
-  </section>
-
-  <section class="plate output" id="output" aria-labelledby="outputTitle" hidden>
-    <div class="outhead">
-      <h2 id="outputTitle">Output</h2>
-      <span class="lamp" id="outLamp">RUNNING</span>
-      <button type="button" class="key" id="outClose">Close</button>
-    </div>
-    <pre id="outText" tabindex="0" aria-live="polite"></pre>
-  </section>
-</main>
+    <div class="keys"><button type="button" class="key" id="kPair">Pair with a code</button></div>
+    <div class="form" data-settings="plugins.remote"></div>
+  </div>
+</div>
 
 <p class="toast" id="toast" role="status" aria-live="polite"></p>
 <script src="setup.js"></script>

@@ -184,36 +184,48 @@ active window again. How depends on the desktop:
 .venv/bin/python -m bridge.setup
 ```
 
-A window for the daily things, so you do not need the terminal:
+A window for the daily things, so you do not need the terminal. It is laid out like `config.yaml`:
+what matters most on top, then the core, then the plugins.
 
-- **Game channel:** switch between LIVE and PTU (and EPTU or Tech Preview when installed). Per
-  channel it shows whether the game files are there, whether `user.cfg` switches the telemetry on
-  (with a button that adds the lines, after a backup), whether the telemetry schema exists and
-  is newer than the game (with a button to extract it), whether that schema allows buttons through
-  the game, and the state of the Razer routes and key bindings. When the bridge still runs on the
-  other channel, it offers a restart.
-- **Bridge service:** installed, starts at login, running, linked to the game; buttons to install,
-  start, stop, restart or remove the service, the last lines of its log, and the black box's latest
-  saves with **Save the last minute**.
-- **Cockpit panel:** show or hide the panel windows, which screen each monitor shows, and whether
-  they come with the game (plugin [`panelwin`](bridge/plugins/panelwin/README.md)).
-- **Other screens:** switch the panel for the home network on, pair devices and say per device
-  whether it may press buttons (plugin [`remote`](bridge/plugins/remote/README.md)).
-- **Plugins:** every plugin with its state and a key to switch it on or off. It writes the switch in
-  `config.yaml` and restarts the bridge.
-- **Star Citizen installation:** the Wine prefix and game folder from `config.yaml`, the installed
-  channels with their version, and a search of your home folder and mounted drives for other
-  installations (pick one to use it).
-- **Software:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
+- **Overview:** the bridge (since when, restart or stop), the game (channel, version, running), the
+  telemetry (live or waiting) and what you are doing now (ship, seat, location with 5.0). Below it
+  **Attention needed**: only what needs you, most urgent first, each with the button that fixes it
+  (switch the telemetry on in `user.cfg`, make the schema, read the game files, restart the bridge
+  after a change) or the command to copy. When nothing does, it says so.
+- **Core**, always on:
+  - **Game and channel:** switch between LIVE and PTU (and EPTU or Tech Preview when installed). Per
+    channel it shows whether the game files are there, whether `user.cfg` switches the telemetry on
+    (with a button that adds the lines, after a backup), whether the telemetry schema exists and is
+    newer than the game (with a button to extract it), whether that schema allows buttons through the
+    game, and the state of the Razer routes and key bindings. Below that the Wine prefix and game
+    folder, the installed channels, and a search of your home folder and mounted drives for other
+    installations (pick one to use it). When the bridge still runs on the other channel, it offers a
+    restart.
+  - **Bridge service:** installed, starts at login, running, linked to the game; buttons to install,
+    start, stop, restart or remove the service, and the last lines of its log.
+  - **Telemetry**, **Keys** and **Panel on this PC:** their settings, each with one line that says
+    what it does.
+  - **Advanced:** hits and hull, warnings, quantum (only 4.x), reading the telemetry and the log.
+    A setting you changed shows its default and a key to go back to it.
+- **Plugins:** one card per plugin, in the order of `config.yaml`, with what it is doing now and a
+  switch. A card opens on the plugin's own settings and buttons: Companion's address and pages, the
+  black box's latest saves with **Save the last minute**, the panel windows (show or hide, which
+  screen each monitor shows, whether they come with the game; plugin
+  [`panelwin`](bridge/plugins/panelwin/README.md)), the ship models (**Read the game files**), and the
+  panel on other screens (pair devices and say per device whether it may press buttons; plugin
+  [`remote`](bridge/plugins/remote/README.md)). A switch writes `plugins.<name>.enabled` and restarts
+  the bridge.
+- **Tools:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
   Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
-  exact command to install what is missing. The window never installs anything itself.
+  exact command to install what is missing, the full check and the output of the last job. The window
+  never installs anything itself.
 
 The window is a small web page served by the setup process itself, on `127.0.0.1:8767` only, so it
 works while the bridge is stopped or not installed yet. It opens as an app window (Chromium, Chrome
 or Brave) or as a separate Firefox window, and stops when you close it. It only changes what you
-click: lines in `config.yaml` (the channel, the game folder, a plugin's switch, the panel's monitors;
-only those lines), `user.cfg` of a channel (with a backup), the bridge service and the schema files.
-`python -m bridge.setup --report` prints the same checks in the terminal. After
+click: lines in `config.yaml` (the channel, the game folder, a plugin's switch, the panel's monitors,
+a setting you change; only those lines, each checked before it is kept), `user.cfg` of a channel (with a backup), the bridge service and the schema files.
+`python -m bridge.setup --report` prints the same checks in the terminal, also with what needs you first. After
 `bash systemd/install.sh` it is in the application menu as **SC Cockpit Relay setup**.
 
 ## Turn on the game's telemetry
@@ -521,7 +533,7 @@ game. Plugin `panelwin`, on from the start (`plugins.panelwin`).
 
 The panel on a tablet, phone, smart TV or another computer in your home network, on a port of its own
 (8768) with a key per paired device; old tablets get simple screens of their own. Plugin `remote`,
-**off** from the start (`plugins.remote.enabled`): switch it on in the setup window under **Other screens**.
+**off** from the start (`plugins.remote.enabled`): switch it on in the setup window, on the card **Panel on other screens**.
 [Full description](bridge/plugins/remote/README.md).
 
 ### Key binding backups
