@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+import yaml
 
 from bridge import config, setup
 from conftest import ROOT
@@ -138,7 +139,7 @@ def test_set_channel(env):
     s, cfg = env["setup"], env["cfg"]
     assert s.set_channel("ptu") == "PTU"
     assert config.load(cfg)["channel"] == "PTU"
-    assert "channel: PTU" in cfg.read_text() and "# Game channel" in cfg.read_text()
+    assert "channel: PTU" in cfg.read_text() and "# --- Most important" in cfg.read_text()
     with pytest.raises(setup.SetupError):
         s.set_channel("../etc")
     with pytest.raises(setup.SetupError):
@@ -537,7 +538,7 @@ def test_remote_switch_pair_and_remove(env, server):
     code, _, body = call(server, "/api/remote/enable", {"on": True}, tok)
     assert code == 200 and config.load(env["cfg"])["remote"]["enabled"] is True
     text = env["cfg"].read_text()
-    assert "remote:\n  enabled: true\n" in text and "channel: LIVE" in text    # only that line added
+    assert yaml.safe_load(text)["plugins"]["remote"]["enabled"] is True and "channel: LIVE" in text
     code, _, body = call(server, "/api/remote/pair", {}, tok)
     pin = json.loads(body)["pin"]
     assert code == 200 and len(pin) == 6 and pin.isdigit()

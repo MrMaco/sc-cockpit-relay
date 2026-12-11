@@ -5,7 +5,7 @@ its own number and a group of rocks shows it that many times: 17,080 is 4 × 4,2
 The game does not send that number in its telemetry, so you type it on the panel, and this plugin
 says what it is.
 
-- **Switch:** `plugins: {scan: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {scan: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing; its block is on the [panel](../../../dash/README.md), here and on other screens.
 - **Code:** `bridge/plugins/scan/`; the block on the panel is `dash/mod-scan.js`. The signatures

@@ -12,8 +12,9 @@ accepts changes only from its own page (Host, Origin and a token per run). It st
 when its window closes, or after ten minutes in which the page asked for nothing.
 
 What it changes, and nothing else:
-- config.yaml: `channel`, `paths.wine_prefix`, `remote.enabled` and `plugins.<name>` (only those lines;
-  comments stay);
+- config.yaml: `channel`, `paths.wine_prefix`, the plugin switches and the panel windows' settings (only
+  those lines; comments stay). In a file in the new layout at the new place (`plugins.<name>.enabled`),
+  in an older one where the setting already was (bridge/config.py: place_in_file);
 - cache/remote.json: pairing codes, screens that ask, paired devices (bridge/plugins/remote/);
 - user.cfg of a channel: the two telemetry lines (with a backup first);
 - the bridge service: through systemd/install.sh and systemctl --user;
@@ -79,10 +80,14 @@ class Busy(SetupError):
 
 
 # ------------------------------------------------------------------ config.yaml, line by line
+_YAML_WORDS = {"y", "n", "yes", "no", "on", "off", "true", "false", "null", "~"}
+
+
 def _literal(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
-    return value if re.fullmatch(r"[\w./~+-]+", value) else json.dumps(value)
+    plain = re.fullmatch(r"[\w./~+-]+", value) and value.lower() not in _YAML_WORDS
+    return value if plain else json.dumps(value)          # "off" stays the word, not false
 
 
 _LINE = re.compile(r"^(?P<head>[ \t]*[A-Za-z_][\w-]*:)(?P<sp>[ \t]*)"
@@ -97,37 +102,56 @@ def _replace_value(line: str, lit: str) -> str:
     return f"{m['head']} {lit}{m['comment'] or ''}{m['nl'] or ''}"
 
 
+def _indent(line: str) -> str:
+    return re.match(r"^[ \t]*", line).group(0)
+
+
+def _quiet(line: str) -> bool:
+    return not line.strip() or line.lstrip().startswith("#")
+
+
 def set_lines(lines: list[str], keys: tuple[str, ...], lit: str) -> list[str]:
-    """Set a top-level key or a key one level down, keeping every other line as it is."""
+    """Set a key at any depth (plugins.companion.port), keeping every other line as it is. A key that is
+    missing is added at the end of its block; a block written on one line ({...}) is not changed."""
     out = list(lines)
     if out and not out[-1].endswith("\n"):
         out[-1] += "\n"
-    top = re.compile(rf"^{re.escape(keys[0])}:(\s|$)")
-    if len(keys) == 1:
-        for i, line in enumerate(out):
-            if top.match(line):
-                out[i] = _replace_value(line, lit)
-                return out
-        return out + [f"{keys[0]}: {lit}\n"]
-    if len(keys) != 2:
-        raise ValueError("only one or two levels")
-    child = re.compile(rf"^([ \t]+){re.escape(keys[1])}:(\s|$)")
-    for i, line in enumerate(out):
-        if not top.match(line):
-            continue
-        indent = "  "
-        j = i + 1
-        while j < len(out) and (out[j].strip() == "" or out[j].lstrip().startswith("#") or out[j][:1] in " \t"):
-            m = child.match(out[j])
-            if m:
-                out[j] = _replace_value(out[j], lit)
-                return out
-            if out[j].strip() and not out[j].lstrip().startswith("#") and indent == "  ":
-                indent = re.match(r"^[ \t]+", out[j]).group(0)
+    lo, hi, parent = 0, len(out), None          # the block to look in, and the line that holds it
+    for depth, key in enumerate(keys):
+        last = depth == len(keys) - 1
+        want = None if depth else ""             # the indent of this block's keys: the first one says it
+        found = None
+        for i in range(lo, hi):
+            line = out[i]
+            if _quiet(line):
+                continue
+            ind = _indent(line)
+            if want is None:
+                want = ind
+            if ind == want:
+                if re.match(rf"{re.escape(key)}:(\s|$)", line[len(ind):]):
+                    found = i
+                    break
+        if found is None:
+            if parent is not None:
+                m = _LINE.match(out[parent])
+                if m and m["val"].strip():
+                    raise SetupError(f"config.yaml: cannot change this line safely: {out[parent].strip()}")
+            pad = want if want is not None else (_indent(out[parent]) + "  " if parent is not None else "")
+            new = [f"{pad}{'  ' * d}{k}:" + (f" {lit}\n" if depth + d == len(keys) - 1 else "\n")
+                   for d, k in enumerate(keys[depth:])]
+            at = lo if depth else len(out)       # right under the line that holds the block
+            out[at:at] = new
+            return out
+        if last:
+            out[found] = _replace_value(out[found], lit)
+            return out
+        own = len(_indent(out[found]))
+        j = found + 1
+        while j < len(out) and (_quiet(out[j]) or len(_indent(out[j])) > own):
             j += 1
-        out.insert(i + 1, f"{indent}{keys[1]}: {lit}\n")
-        return out
-    return out + [f"{keys[0]}:\n", f"  {keys[1]}: {lit}\n"]
+        lo, hi, parent = found + 1, j, found
+    return out
 
 
 def edit_config(path: Path, keys: tuple[str, ...], value, example: Path | None = None) -> None:
@@ -138,6 +162,10 @@ def edit_config(path: Path, keys: tuple[str, ...], value, example: Path | None =
         else:
             path.write_text("", encoding="utf-8")
     old = path.read_text(encoding="utf-8")
+    try:
+        keys = config.place_in_file(tuple(keys), yaml.safe_load(old) or {})   # the new layout, or where it was
+    except yaml.YAMLError as err:
+        raise SetupError(f"config.yaml could not be read: {err}") from err
     text = "".join(set_lines(old.splitlines(keepends=True), keys, _literal(value)))
     try:
         data = yaml.safe_load(text) or {}

@@ -6,7 +6,7 @@ of its own that never take the focus. This plugin is the bridge's side of those 
 them when Star Citizen starts (and hides them when it stops, if you like), and it lets a Companion
 button or the tray icon show and hide them.
 
-- **Switch:** `plugins: {panelwin: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {panelwin: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing; the windows show the core's [panel](../../../dash/README.md).
 - **Code:** `bridge/plugins/panelwin/`. The windows themselves are the tool `python -m bridge.panel`
@@ -27,7 +27,7 @@ button or the tray icon show and hide them.
 
 After `bash systemd/install.sh`, **SC Cockpit Relay** and **SC Cockpit Relay: show or hide panel** are
 in the application menu too (on Windows in the Start menu: **SC Cockpit Relay panel**). A fixed
-monitor goes in `config.yaml` as `panel: {screen: DP-2}`.
+monitor goes in `config.yaml` as `plugins: {panelwin: {screen: DP-2}}`.
 
 **Several monitors:** in the setup window, under **Cockpit panel > Monitors**, choose per monitor
 which screen from `dashboard.yaml` it shows (or "No panel"). That goes into `config.yaml` as

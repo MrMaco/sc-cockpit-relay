@@ -1,117 +1,123 @@
-# Settings of SC Cockpit Relay. Copy this file to config.yaml and adjust it.
-# Anything missing here gets the default from bridge/config.py.
+# Settings of SC Cockpit Relay. Copy this file to config.yaml and adjust it; the setup window
+# (python -m bridge.setup) changes the most common ones for you. Anything missing gets the default
+# from bridge/config.py. An older config.yaml still works: python -m bridge.config --migrate shows it
+# in this layout, and --migrate --write saves it (a dated backup first).
 
-# Game channel: LIVE or PTU. Decides which folder (user.cfg, actionmaps.xml) is used,
-# and which schema (sc.desc or sc-PTU.desc) and Razer routes file.
-channel: LIVE
+# --- Most important: your game channel and where the game is
+channel: LIVE                            # LIVE or PTU: the game folder, schema and routes the bridge follows
+paths:                                   # where things are; relative paths start in the project folder
+  wine_prefix: ~/Games/star-citizen      # Linux: the game's Wine prefix (LUG helper default); empty on Windows
+  game_root: drive_c/Program Files/Roberts Space Industries/StarCitizen # the StarCitizen folder (inside the prefix on Linux)
+  schema: sc.desc                        # the telemetry schema: python -m bridge.schema makes it
+  fields: fields.yaml                    # which telemetry field becomes which value
+  ships: ships.yaml                      # your own notes per ship (power, modules)
+  razer: bindings/razer.yaml             # the actions behind the buttons
 
-paths:
-  wine_prefix: ~/Games/star-citizen          # LUG helper default (Linux; on Windows this and game_root are ignored
-                                             # until you set game_root to C:/... yourself or in the setup window)
-  game_root: drive_c/Program Files/Roberts Space Industries/StarCitizen
-  schema: sc.desc                            # make it with: python -m bridge.schema
-  fields: fields.yaml
-  ships: ships.yaml
-  razer: bindings/razer.yaml
+# --- The core: always on
+telemetry:                               # the game's telemetry stream
+  address: 127.0.0.1:2942                # where the game serves its telemetry
+  reconnect_s: 2.0                       # try again this often while the game is closed
+  no_data_s: 3.0                         # this long without data counts as no link (loading screen, menu)
+  # passphrase: ""                       # 5.0; leave it out: read from the game's profile. A secret: never in git
+keys:                                    # pressing keys
+  tap_ms: 60                             # how long a key is pressed on a tap
+  modifier_gap_ms: 15                    # pause between Ctrl/Alt and the key (Wine misses them otherwise)
+  max_hold_s: 10.0                       # safety: a key held longer than this is let go
+  refocus_game: true                     # before a key from the panel: give Star Citizen the focus (KDE)
+joystick:                                # the bridge's own virtual joystick
+  enabled: true                          # make the virtual joystick (SC Bridge)
+  name: SC Bridge                        # its name in actionmaps.xml
+  keyboard_name: SC Bridge Keyboard      # the name of its keyboard
+  axis_max: 1023                         # the highest value of an axis
+  vjoy_device: 1                         # Windows: the vJoy device that is the bridge's joystick
+  invert: []                             # axes that run the wrong way, e.g. [x]
+  salvage_sub_scrape: [scrape, '1', module1, scraper] # names of the salvage scraper mode
+  salvage_sub_tractor: [tractor, '2', module2] # names of the salvage tractor mode
+game_actions:                            # 5.0: buttons straight through the game
+  enabled: true                          # press through the game when it can (TriggerGameAction)
+  timeout_s: 1.0                         # how long to wait for the game's answer
+dash:                                    # the panel on this PC
+  layout: dashboard.yaml                 # the panel's blocks and screens
+  max_hz: 10                             # at most this many updates a second to the page
+api:                                     # the bridge's endpoints
+  host: 127.0.0.1                        # always 127.0.0.1: the bridge refuses anything else
+  port: 8766                             # the endpoints and the panel: http://127.0.0.1:<port>/dash/
+identity:                                # who you are in the game: only in memory, never in a file
+  handle: ''                             # your handle, for when neither the telemetry nor Game.log says it
+  show: false                            # true: the panel and Companion get it as sc_handle
 
-telemetry:
-  address: 127.0.0.1:2942
-  reconnect_s: 2        # retry every 2 s while the game is closed
-  no_data_s: 3          # this long without frames = sc_connected 0 (loading screen, menu)
-  # passphrase: ""      # Star Citizen 5.0 asks apps for a passphrase. Leave it out: the bridge reads it from the
-                        # game's profile itself. Only for a bridge on another computer: paste it here (in the game:
-                        # Options, Game Telemetry Passphrase, select it to copy). It is a secret: keep it out of git.
+# --- Advanced: rarely changed; the defaults come from recordings of the game
+advanced:                                # rarely changed; the defaults come from recordings of the game
+  hits_and_hull:                         # hits and hull
+    hit_threshold: 0.5                   # shield drop in one frame (percentage points) that counts as a hit (5.0)
+    pulse_ms: 600                        # how long a hit stays lit
+    hull_damaged: 75                     # below this % the hull is damaged (amber)
+    hull_critical: 25                    # below this % the hull is critical (red)
+    ignore_after_connect_s: 2.0          # no hits this long after the link comes
+    boot_quiet_s: 10.0                   # no alarm after boarding while the shields come up
+  warnings:                              # warnings
+    g_clamp_factor: 3.0                  # G above this many times the max ...
+    g_clamp_max: 20.0                    # ... or above this many G: a collision spike, shown as !!
+    landing_speed: 30.0                  # m/s: gear out above this speed warns
+    cm_low_fraction: 0.25                # countermeasures are almost out below this part of what you had
+    at_limit_s: 1.0                      # speed this long the same with the limiter on: at the limit
+    at_limit_tolerance: 0.5              # m/s of give for 'the same'
+    caution_rotate_s: 1.0                # MASTER CAUTION changes its text this often
+    lamp_debounce_s: 0.5                 # a warning lamp counts after this long (no flashes at power-up)
+    rad_danger: 80                       # REM/s: radiation above what an undersuit clears
+    drugs_warn: 30                       # % drugs in your blood: yellow from here
+    drugs_danger: 50                     # % drugs in your blood: red from here
+  quantum_4x:                            # quantum, only for 4.x (5.0 sends the real state)
+    qt_spool_estimate_s: 6.0             # this long after switching to NAV counts as spooling (an estimate)
+    qt_travel_still_s: 0.5               # speed frozen this long without G: a quantum jump
+    qt_travel_speed: null                # optional: above this speed you are always in quantum
+  reading:                               # reading the telemetry
+    scale: auto                          # 5.0 sends shields and hull as 0-1 or 0-100; auto decides
+    faces: [front, back, left, right]    # the order of the shield faces in the telemetry
+  log:                                   # the bridge's log
+    file: logs/bridge.log                # where the bridge writes what it does
+    level: INFO                          # INFO is enough; DEBUG to hunt a fault
 
-# Optional parts of the bridge: true = on, false = off. The core reads the telemetry, presses keys and
-# serves the panel; everything else is a plugin, described in bridge/plugins/<name>/README.md. Restart the
-# bridge after a change; the setup window (Plugins) does both. Some keep the switch they had: the panel on
-# other screens remote.enabled, the key binding backups keybinds.backup, the stick mode buttons sticks.follow.
-plugins:
-  blackbox: true        # the black box (last minute of telemetry), the death recap, collisions
-  companion: true       # Bitfocus Companion: the values to it, its strips and work mode back, the Razer pages
-  gamelog: true         # Game.log: your gear and helmet, respawns and notifications, why no telemetry comes
-  models: true          # the ship's own shape on the panel: the wireframe block (your models/ or the game's)
-  panelwin: true        # the panel windows on this PC: shown with the game, /panel/toggle for Companion and the tray
-  scan: true            # the panel's scan block (scan signatures from your game files)
-
-companion:
-  host: 127.0.0.1
-  port: 8000            # Companion web/HTTP API
-  max_rate_hz: 10       # at most 10 updates per second per variable
-  fader_hz: 20          # read the faders
-  input_hz: 2           # read sc_op_mode, sc_salvage_sub, sc_mining_sub
-  surface: ""           # id of your Razer Stream Controller in Companion (Surfaces), for the page trigger
-
-api:
-  host: 127.0.0.1       # local only; the bridge refuses anything else
-  port: 8766            # Companion (Generic HTTP) -> http://127.0.0.1:8766/key/<action>
-
-thresholds:
-  hit_threshold: 0.5    # shield drop (percentage points) within one frame = hit (from 5.0)
-  pulse_ms: 600         # how long sc_hit stays 1
-  hull_damaged: 75      # sc_hull_state 1 below this percentage
-  hull_critical: 25     # sc_hull_state 2 below this percentage
-  ignore_after_connect_s: 2
-  boot_quiet_s: 10      # no alarm after boarding, until the shields are normal
-  g_clamp_factor: 3     # G above 3x the max ...
-  g_clamp_max: 20       # ... or above 20 G = collision spike: '!!'
-  landing_speed: 30     # m/s; gear down above this speed = sc_gear_warn
-  cm_low_fraction: 0.25 # "almost out" below a quarter of the start
-  qt_spool_estimate_s: 6   # LIVE: this long after switching to NAV counts as "spooling" (estimate)
-  qt_travel_still_s: 0.5   # LIVE: speed frozen this long without g-meter = quantum jump
-  qt_travel_speed: null    # optional: speed above which you are always in quantum
-  at_limit_s: 1.0          # speed equal this long with the limiter on = sc_at_limit
-  at_limit_tolerance: 0.5  # m/s
-  caution_rotate_s: 1.0    # MASTER CAUTION cycles its text every second
-  lamp_debounce_s: 0.5     # a warning lamp only counts after 0.5 s (filters flashes on power-up)
-
-# Page numbers in Companion (sc_page). Change them if your pages are numbered differently.
-pages:
-  on_foot: 1
-  scm: 2
-  nav: 3
-  turret: 4
-  salvage: 5
-  mining: 6
-  missile: 7
-  refuel: 8
-  work: 9
-  scan: 10
-  ground: 15            # ground vehicles, gravlev bikes and boats
-
-shields:
-  scale: auto           # 5.0: shields/hull as 0-1 or 0-100; 'auto' decides by itself
-  faces: [front, back, left, right]   # order of shields.faces (check in a 5.0 recording)
-
-joystick:
-  enabled: true
-  name: SC Bridge                 # its name in actionmaps.xml (Product)
-  keyboard_name: SC Bridge Keyboard
-  axis_max: 1023
-  vjoy_device: 1                  # Windows: the vJoy device that is the bridge's joystick
-  invert: []                      # e.g. [x] if the speed limiter runs the wrong way
-  salvage_sub_scrape: [scrape, "1", module1, scraper]
-  salvage_sub_tractor: [tractor, "2", module2]
-
-keys:
-  tap_ms: 60            # how long a key is pressed on a tap
-  modifier_gap_ms: 15   # pause between Ctrl/Alt and the key (Wine sometimes misses them otherwise)
-  max_hold_s: 10        # safety: a key stuck longer than this is released
-  refocus_game: true    # before a key from the panel: make Star Citizen the active window (KDE)
-
-log:
-  file: logs/bridge.log
-  level: INFO
-
-# Optional sections, with their defaults:
-# dash: {layout: dashboard.yaml, max_hz: 10, models: models}   # the panel on http://127.0.0.1:8766/dash/ (core)
-# remote: {enabled: false, host: 0.0.0.0, port: 8768}         # panel on other screens at home (setup window)
-# game_actions: {enabled: true, timeout_s: 1.0}               # 5.0: buttons through the game (TriggerGameAction)
-# panel: {screen: null, windows: "", with_game: "off"}         # monitor for python -m bridge.panel, e.g. DP-2;
-#                                                             # several: windows: "DP-2=vehicle, HDMI-A-1=combat";
-#                                                             # with_game: show (when the game starts) or show_hide
-# sticks: {follow: true}                                      # follow the mode buttons on the sticks (read-only)
-# faders: {left_max: null}                                    # fixed strip range instead of the learned one
-# setup: {port: 8767}                                         # setup window: python -m bridge.setup
-# keybinds: {backup: true}                                    # backup of actionmaps.xml after every change
-# identity: {handle: "", show: false}                          # who you are: in memory only (README: Your handle)
+# --- Plugins: one block each, with enabled and its own settings (bridge/plugins/<name>/README.md)
+plugins:                                 # one block each: enabled, and its own settings
+  companion:
+    enabled: true                        # on or off; the bridge restarts to apply it
+    host: 127.0.0.1                      # where Companion runs
+    port: 8000                           # Companion's web port
+    max_rate_hz: 10                      # at most this many updates a second per value
+    fader_hz: 20                         # read the strips this often
+    input_hz: 2                          # read the work mode this often
+    surface: ''                          # optional: your button device in Companion (for the page trigger)
+    pages:                               # page numbers in Companion (sc_page)
+      on_foot: 1
+      scm: 2
+      nav: 3
+      turret: 4
+      salvage: 5
+      mining: 6
+      missile: 7
+      refuel: 8
+      work: 9
+      scan: 10
+      ground: 15
+  gamelog:
+    enabled: true                        # on or off; the bridge restarts to apply it
+  blackbox:
+    enabled: true                        # on or off; the bridge restarts to apply it
+  panelwin:
+    enabled: true                        # on or off; the bridge restarts to apply it
+    with_game: 'off'                     # off, show (when Star Citizen starts) or show_hide (and hide it when it stops)
+    windows: ''                          # several monitors, e.g. "DP-2=vehicle, HDMI-A-1=combat"
+  models:
+    enabled: true                        # on or off; the bridge restarts to apply it
+    folder: models                       # your own vehicle models
+  scan:
+    enabled: true                        # on or off; the bridge restarts to apply it
+  keybinds:
+    enabled: true                        # on or off; the bridge restarts to apply it
+  sticks:
+    enabled: true                        # on or off; the bridge restarts to apply it
+  remote:
+    enabled: false                       # on or off; the bridge restarts to apply it
+    host: 0.0.0.0                        # which network card (0.0.0.0: all)
+    port: 8768                           # only the panel lives here, with a key per device

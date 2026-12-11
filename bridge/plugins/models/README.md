@@ -4,14 +4,14 @@ The ship's own shape on the panel: a wireframe of the vehicle you sit in, with i
 landing gear and thrusters, and the same ship seen from above between the faces of the shields block.
 The shape comes from your own game files, or from a model of your own (the one you 3D-print, say).
 
-- **Switch:** `plugins: {models: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {models: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing; its block is on the [panel](../../../dash/README.md), and the panel on other
   screens ([`remote`](../remote/README.md)) shows it too.
 - **Code:** `bridge/plugins/models/`; the readers stay in `bridge/` because `python -m bridge.scdata`
   uses them too: `scgeom.py` (the game's models in `Data.p4k`), `scanim.py` (their landing and VTOL
   animations) and `models.py` (your own STL and OBJ files, the cache).
-- **Settings:** `dash.models` in `config.yaml`, the folder with your own models (`models/`).
+- **Settings:** `plugins: {models: {folder: models}}` in `config.yaml`, the folder with your own models.
 
 Reading a model from `Data.p4k` is the heaviest thing the panel does; with this plugin off the bridge
 never opens the game's archive for the panel.

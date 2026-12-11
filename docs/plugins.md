@@ -25,15 +25,15 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 
 | Plugin | What it does | Switch (default) | Adds to the panel | Code |
 | --- | --- | --- | --- | --- |
-| [`companion`](../bridge/plugins/companion/README.md) | Bitfocus Companion: values to Companion and its module, the strips and work mode back, the import files and Razer pages | `plugins.companion` (on) | | `plugins/companion/` |
-| [`gamelog`](../bridge/plugins/gamelog/README.md) | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog` (on) | block `gear` | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
-| [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox` (on) | the recap card's values | `plugins/blackbox/` |
-| [`models`](../bridge/plugins/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models` (on) | block `model`, `/dash/model` | `plugins/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
-| [`scan`](../bridge/plugins/scan/README.md) | the scan signatures lookup | `plugins.scan` (on) | block `scan`, `/dash/scan` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
-| [`remote`](../bridge/plugins/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `remote.enabled` (off) | | `plugins/remote/` |
-| [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
-| [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `keybinds.backup` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
-| [`sticks`](../bridge/plugins/sticks/README.md) | the mode buttons on your joysticks set the work mode | `sticks.follow` (on) | | `plugins/sticks/`; `stickwatch.py` |
+| [`companion`](../bridge/plugins/companion/README.md) | Bitfocus Companion: values to Companion and its module, the strips and work mode back, the import files and Razer pages | `plugins.companion.enabled` (on) | | `plugins/companion/` |
+| [`gamelog`](../bridge/plugins/gamelog/README.md) | Game.log: your gear and helmet, respawns and HUD notifications (to the recap), why no telemetry comes | `plugins.gamelog.enabled` (on) | block `gear` | `plugins/gamelog/`; `gamefiles.py`, `loadout.py` |
+| [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox.enabled` (on) | the recap card's values | `plugins/blackbox/` |
+| [`models`](../bridge/plugins/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models.enabled` (on) | block `model`, `/dash/model` | `plugins/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
+| [`scan`](../bridge/plugins/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
+| [`remote`](../bridge/plugins/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/remote/` |
+| [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
+| [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
+| [`sticks`](../bridge/plugins/sticks/README.md) | the mode buttons on your joysticks set the work mode | `plugins.sticks.enabled` (on) | | `plugins/sticks/`; `stickwatch.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
 would). A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the
@@ -51,7 +51,8 @@ and `--check` read `Game.log` with). The core never imports them for itself.
 | code | `bridge/plugins/<name>/` | a package; `__init__.py` has `PLUGIN`, a subclass of `bridge.plugins.Plugin`; heavy imports in `__init__` of the object or the hooks, so listing plugins stays light |
 | name | `Plugin.name` | the key under `plugins:`, and the first part of its endpoints (`/<name>/…`, or `Plugin.prefixes`: `/panel/…`) |
 | for people | `Plugin.title`, `Plugin.about` | the log, `--check` and the setup window |
-| on or off | `plugins: {<name>: true}` | `Plugin.default` when the file does not say; `Plugin.switch` for one that keeps its own key |
+| on or off | `plugins: {<name>: {enabled: true}}` | `Plugin.default` when the file does not say; `Plugin.switch` for one that keeps its own key inside (then also in `bridge/config.py`: `SWITCHES`) |
+| its settings | `plugins: {<name>: {<key>: ...}}` | inside they are the section `<name>` (`cfg["<name>"]`), unless `bridge/config.py` says otherwise (`SECTIONS`, `SPECIAL`); a line for each in `bridge/settings.py` (a test checks it) |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
 | panel | `Plugin.blocks`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | tests | `tests/test_<name>*.py`, `tests/test_plugins.py` | `tests/pluginhost.py` makes plugins and the endpoints as the bridge does |

@@ -4,7 +4,7 @@ Star Citizen 4.x does not report the operator mode (missiles, mining, scanning).
 one of your joysticks switches the game to such a mode, this plugin sees the press and sets the
 bridge's work mode (`sc_op_mode`) along with it, so the Razer page and the panel follow.
 
-- **Switch:** `sticks: {follow: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {sticks: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/sticks/`; reading the sticks is `bridge/stickwatch.py`.

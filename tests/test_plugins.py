@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 
 from bridge import config, plugins
 from bridge.main import build_engine, parse_args
@@ -29,7 +30,9 @@ def test_every_plugin_is_found_with_its_name_and_texts():
         assert cls.title and cls.about, name
         section, key = plugins.switch_of(cls)
         assert key in config.DEFAULTS[section], name                    # its switch has a default in config.py
-        assert f"{key}:" in (ROOT / "config.example.yaml").read_text()   # and is in the example
+        assert config.switch_place(name) == (section, key), name        # config.py knows where it lives
+        example = yaml.safe_load((ROOT / "config.example.yaml").read_text())
+        assert "enabled" in example["plugins"][name], name               # and the example has it, the new way
     assert set(found) >= {"blackbox", "companion", "panelwin", "remote", "scan"}
     assert plugins.switch_of(found["remote"]) == ("remote", "enabled")     # kept from before it was a plugin
 
@@ -149,11 +152,11 @@ def test_the_setup_window_lists_and_switches_plugins(setup_env):
     listed = {p["id"]: p for p in s.plugins(s.cfg())}
     assert listed["companion"]["on"] is True and listed["companion"]["title"] == "Bitfocus Companion"
     reply = s.set_plugin("companion", False)
-    assert "off" in reply["message"] and "plugins:\n  companion: false" in cfg.read_text()
+    assert "off" in reply["message"] and "plugins:\n  companion:\n    enabled: false" in cfg.read_text()
     assert "channel: LIVE" in cfg.read_text()                       # the rest of the file stays
     assert {p["id"]: p["on"] for p in s.plugins(s.cfg())}["companion"] is False
     s.set_plugin("companion", True)
-    assert "companion: true" in cfg.read_text()
+    assert "    enabled: true" in cfg.read_text()
     with pytest.raises(SetupError):
         s.set_plugin("nonsense", True)
 
@@ -356,8 +359,7 @@ def test_every_plugin_is_described_and_linked():
         assert own.is_file(), f"{name} has no README.md"
         text = own.read_text(encoding="utf-8")
         assert text.startswith(f"# {cls.title} (plugin `{name}`)"), name
-        section, key = plugins.switch_of(cls)
-        switch = f"`{section}: {{{key}: {'true' if not cls.default else 'false'}}}`"
+        switch = f"`plugins: {{{name}: {{enabled: {'true' if not cls.default else 'false'}}}}}`"
         assert switch in text, f"{name}: its README does not say how to switch it ({switch})"
         assert "## When it is off" in text, name
         for needed in getattr(cls, "requires", ()):

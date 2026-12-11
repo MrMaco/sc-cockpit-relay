@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -184,15 +185,314 @@ def load_yaml(path: Path) -> dict:
 
 
 def load(path: str | os.PathLike | None = None) -> dict:
-    """Read config.yaml (or the given file) and fill in the defaults."""
+    """Read config.yaml (or the given file) and fill in the defaults. The file may be laid out the new way
+    (core and plugins apart) or the old way, or a mix: see to_internal()."""
     p = Path(path) if path else PROJECT_DIR / "config.yaml"
     user = load_yaml(p) if p.exists() else {}
-    cfg = deep_merge(DEFAULTS, user)
+    inside, moved = to_internal(user)
+    cfg = deep_merge(DEFAULTS, inside)
+    cfg["_moved"] = moved
     if IS_WINDOWS and str(cfg["paths"]["game_root"]).lower().startswith("drive_c"):
         # a config.yaml from the Linux example: on Windows there is no Wine prefix, the game folder is plain
         cfg["paths"]["wine_prefix"], cfg["paths"]["game_root"] = _PREFIX, _GAME_ROOT
     cfg["_file"] = str(p) if p.exists() else None
     return cfg
+
+
+# ------------------------------------------------------------------ the file's layout (since December 2026)
+# config.yaml is laid out in three parts: what matters most (channel, paths), the core (telemetry, keys,
+# joystick, game_actions, dash, api, identity, advanced: {...}) and plugins: {<name>: {enabled: ..., its
+# own settings}}. Inside, the bridge keeps the sections it always had (DEFAULTS), so the code reads
+# cfg["companion"]["port"] as before; an older config.yaml, or a mix, works too. In both layouts the newer
+# place wins. python -m bridge.config --migrate turns an older file into this layout.
+SWITCHES = {"remote": ("remote", "enabled"), "keybinds": ("keybinds", "backup"), "sticks": ("sticks", "follow")}
+SECTIONS = {"panelwin": "panel"}                 # a plugin whose settings live in a section of another name
+SPECIAL = {                                      # (plugin, key) in the file -> where it lives inside
+    ("companion", "pages"): ("pages",),
+    ("companion", "faders"): ("faders",),
+    ("companion", "fader_max_margin"): ("thresholds", "fader_max_margin"),
+    ("models", "folder"): ("dash", "models"),
+}
+ADVANCED = {                                     # advanced.<group> in the file -> section inside, its keys
+    "hits_and_hull": ("thresholds", ("hit_threshold", "pulse_ms", "hull_damaged", "hull_critical",
+                                     "ignore_after_connect_s", "boot_quiet_s")),
+    "warnings": ("thresholds", ("landing_speed", "cm_low_fraction", "lamp_debounce_s", "caution_rotate_s",
+                                "g_clamp_factor", "g_clamp_max", "at_limit_s", "at_limit_tolerance",
+                                "rad_danger", "drugs_warn", "drugs_danger")),
+    "quantum_4x": ("thresholds", ("qt_spool_estimate_s", "qt_travel_still_s", "qt_travel_speed")),
+    "reading": ("shields", ("scale", "faces")),
+    "log": ("log", ("file", "level")),
+}
+CORE = ("telemetry", "keys", "joystick", "game_actions", "dash", "api", "identity", "devices", "setup")
+OLD = {                                          # older places, and where they went
+    "companion": "plugins.companion", "pages": "plugins.companion.pages",
+    "faders": "plugins.companion.faders", "remote": "plugins.remote", "panel": "plugins.panelwin",
+    "keybinds": "plugins.keybinds (backup is now enabled)", "sticks": "plugins.sticks (follow is now enabled)",
+    "thresholds": "advanced (hits_and_hull, warnings, quantum_4x)", "shields": "advanced.reading",
+    "log": "advanced.log",
+}
+GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
+PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "keybinds", "sticks", "remote")
+
+
+def _put(out: dict, path: tuple, value) -> None:
+    node = out
+    for key in path[:-1]:
+        if not isinstance(node.get(key), dict):
+            node[key] = {}
+        node = node[key]
+    if isinstance(value, dict) and isinstance(node.get(path[-1]), dict):
+        node[path[-1]] = deep_merge(node[path[-1]], value)
+    else:
+        node[path[-1]] = copy.deepcopy(value)
+
+
+def switch_place(name: str) -> tuple:
+    """Where a plugin's on/off lives inside (bridge.plugins.Plugin.switch says the same)."""
+    return SWITCHES.get(name, ("plugins", name))
+
+
+def to_internal(user: dict) -> tuple[dict, list[str]]:
+    """A config.yaml (new layout, old layout or a mix) as the sections the bridge reads, and a line for
+    every older place it found (for --check)."""
+    out: dict = {}
+    moved: list[str] = []
+    user = user if isinstance(user, dict) else {}
+    for key, value in user.items():                       # first everything at its older place
+        if key in ("plugins", "advanced"):
+            continue
+        if key in OLD:
+            moved.append(f"{key}: moves to {OLD[key]}")
+        elif key in GONE:
+            moved.append(f"{key}: not used any more ({GONE[key]}); you can remove it")
+        elif key == "dash" and isinstance(value, dict) and "models" in value:
+            moved.append("dash.models: moves to plugins.models.folder")
+        _put(out, (key,), value)
+    for name, value in (user.get("plugins") or {}).items():   # then the new places, which win
+        if not isinstance(value, dict):
+            _put(out, switch_place(name), value)               # plugins: {name: true} as before
+            continue
+        for k, v in value.items():
+            if k == "enabled":
+                _put(out, switch_place(name), v)
+            elif (name, k) in SPECIAL:
+                _put(out, SPECIAL[(name, k)], v)
+            else:
+                _put(out, (SECTIONS.get(name, name), k), v)
+    for group, value in (user.get("advanced") or {}).items():
+        section = ADVANCED.get(group, ("thresholds", ()))[0]
+        if isinstance(value, dict):
+            _put(out, (section,), value)
+    return out, moved
+
+
+def place_in_file(path: tuple, user: dict | None = None) -> tuple:
+    """Where a setting goes in config.yaml: its new place, unless the file still has the older one (then
+    there, so a file is never half one way and half the other for one setting)."""
+    user = user if isinstance(user, dict) else {}
+    new = _new_place(path, user)
+    if len(new) > 2 and new[0] == "plugins" and new[2:] != ("enabled",):
+        own = (user.get("plugins") or {}).get(new[1])
+        if own is not None and not isinstance(own, dict):     # plugins: {name: true}: its settings stay put
+            return path
+    return new
+
+
+def _new_place(path: tuple, user: dict) -> tuple:
+    head = path[0]
+    if head == "plugins" and len(path) == 2:                      # a switch
+        name = path[1]
+        if not isinstance((user.get("plugins") or {}).get(name, {}), dict):
+            return path
+        return ("plugins", name, "enabled")
+    for name, (section, key) in SWITCHES.items():
+        if path == (section, key):
+            return path if isinstance(user.get(section), dict) else ("plugins", name, "enabled")
+    if head in OLD and isinstance(user.get(head), dict):
+        return path
+    if head == "dash" and path[1:] == ("models",):
+        return path if "models" in (user.get("dash") or {}) else ("plugins", "models", "folder")
+    if head in ("thresholds", "shields", "log"):
+        for group, (section, keys) in ADVANCED.items():
+            if section == head and (path[1] in keys or (head != "thresholds")):
+                return ("advanced", group) + path[1:]
+        if path[1:] == ("fader_max_margin",):
+            return ("plugins", "companion", "fader_max_margin")
+        return ("advanced", "warnings") + path[1:]
+    if head in ("pages", "faders"):
+        return ("plugins", "companion", head) + path[1:]
+    if head == "companion":
+        return ("plugins", "companion") + path[1:]
+    for name, section in SECTIONS.items():
+        if head == section:
+            return ("plugins", name) + path[1:]
+    if head in ("remote", "keybinds", "sticks"):
+        return ("plugins", head) + path[1:]
+    return path
+
+
+def to_file(user: dict) -> dict:
+    """An older config.yaml as the new layout: the same settings (only the ones the file has), at their
+    new places, in the order of the file: what matters most, the core, advanced, plugins."""
+    inside, _ = to_internal(user)
+    out: dict = {}
+    for key in ("channel", "paths"):
+        if key in inside:
+            out[key] = inside[key]
+    for key in CORE:
+        if key in inside:
+            value = copy.deepcopy(inside[key])
+            if key == "dash" and isinstance(value, dict):
+                value.pop("models", None)
+                value.pop("enabled", None)
+            if value != {}:
+                out[key] = value
+    advanced: dict = {}
+    for group, (section, keys) in ADVANCED.items():
+        part = inside.get(section) or {}
+        got = {k: part[k] for k in part if k in keys or (section != "thresholds")}
+        if got:
+            advanced[group] = got
+    rest = {k: v for k, v in (inside.get("thresholds") or {}).items()
+            if not any(k in keys for _s, keys in ADVANCED.values()) and k != "fader_max_margin"}
+    if rest:
+        advanced.setdefault("warnings", {}).update(rest)
+    if advanced:
+        out["advanced"] = advanced
+    plugins: dict = {}
+    for name, on in (inside.get("plugins") or {}).items():
+        plugins.setdefault(name, {})["enabled"] = on
+    for name, (section, key) in SWITCHES.items():
+        part = dict(inside.get(section) or {})
+        if key in part:
+            plugins.setdefault(name, {})["enabled"] = part.pop(key)
+        if part:
+            plugins.setdefault(name, {}).update(part)
+    for name, section in SECTIONS.items():
+        if inside.get(section):
+            plugins.setdefault(name, {}).update(inside[section])
+    if inside.get("companion"):
+        plugins.setdefault("companion", {}).update(inside["companion"])
+    for (name, key), where in SPECIAL.items():
+        node = inside
+        for part in where:
+            node = node.get(part) if isinstance(node, dict) else None
+        if node is not None and node != {}:
+            plugins.setdefault(name, {})[key] = node
+    if plugins:
+        order = {n: i for i, n in enumerate(PLUGIN_ORDER)}
+        out["plugins"] = dict(sorted(plugins.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0])))
+    known = {"channel", "paths", "plugins", "advanced", "thresholds", "shields", "log", "pages", "faders",
+             "companion", "remote", "keybinds", "sticks", *CORE, *SECTIONS.values()}
+    for key, value in inside.items():                     # anything else stays, at the end
+        if key not in known:
+            out[key] = value
+    return out
+
+
+def _scalar(value) -> str:
+    text = yaml.safe_dump(value, default_flow_style=True, allow_unicode=True, width=10 ** 6).strip()
+    return text[:-4].rstrip() if text.endswith("\n...") else text
+
+
+def _emit(data: dict, path: tuple = (), indent: int = 0) -> list[str]:
+    """One line per setting, nested blocks for sections, the line of bridge/settings.py as a comment."""
+    from .settings import help_for
+
+    lines = []
+    for key, value in data.items():
+        here = path + (str(key),)
+        note = help_for(".".join(here))
+        head = " " * indent + f"{key}:"
+        if isinstance(value, dict) and value:
+            lines.append(head if not note else f"{head:<40} # {note}")
+            lines.extend(_emit(value, here, indent + 2))
+        else:
+            line = f"{head} {_scalar(value)}"
+            lines.append(line if not note else f"{line:<40} # {note}")
+    return lines
+
+
+def file_text(data: dict) -> str:
+    """The new layout as text, with a heading per part and a comment per setting."""
+    parts = [("Most important: your game channel and where the game is", ("channel", "paths")),
+             ("The core: always on", CORE),
+             ("Advanced: rarely changed; the defaults come from recordings of the game", ("advanced",)),
+             ("Plugins: one block each, with enabled and its own settings (bridge/plugins/<name>/README.md)",
+              ("plugins",))]
+    text = ["# Settings of SC Cockpit Relay. Anything missing here gets the default from bridge/config.py.\n"]
+    used = set()
+    for title, keys in parts:
+        block = {k: data[k] for k in keys if k in data}
+        used.update(block)
+        if block:
+            text.append(f"\n# --- {title}\n" + "\n".join(_emit(block)) + "\n")
+    rest = {k: v for k, v in data.items() if k not in used}
+    if rest:
+        text.append("\n# --- Not used by the bridge (left as it was)\n" + "\n".join(_emit(rest)) + "\n")
+    return "".join(text)
+
+
+def migrate(path: Path, write: bool = False, backups: Path | None = None) -> tuple[str, Path | None]:
+    """config.yaml in the new layout: (the new text, the backup made). Writes only with write=True, after
+    a dated backup, and only when the new file gives the bridge the very same settings."""
+    import datetime as dt
+
+    old_text = path.read_text(encoding="utf-8")
+    user = yaml.safe_load(old_text) or {}
+    new_text = file_text(to_file(user))
+    same = deep_merge(DEFAULTS, to_internal(user)[0]) == deep_merge(DEFAULTS, to_internal(yaml.safe_load(new_text))[0])
+    if not same:
+        raise ValueError("the new layout would not give the same settings; nothing was changed")
+    if not write:
+        return new_text, None
+    folder = backups or resolve("backups/config")
+    folder.mkdir(parents=True, exist_ok=True)
+    backup = folder / f"config-{dt.datetime.now():%Y%m%d-%H%M%S}.yaml"
+    backup.write_text(old_text, encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(new_text, encoding="utf-8")
+    os.replace(tmp, path)
+    return new_text, backup
+
+
+def _hide_secrets(line: str) -> str:
+    return re.sub(r"(passphrase:\s*)\S.*", r"\1<hidden>", line)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import difflib
+
+    ap = argparse.ArgumentParser(prog="python -m bridge.config",
+                                 description="config.yaml in the new layout: the core and the plugins apart")
+    ap.add_argument("--migrate", action="store_true", help="show how config.yaml looks in the new layout")
+    ap.add_argument("--write", action="store_true", help="with --migrate: save it (a dated backup comes first)")
+    ap.add_argument("--config", help="another file than config.yaml")
+    args = ap.parse_args(argv)
+    path = Path(args.config) if args.config else PROJECT_DIR / "config.yaml"
+    if not args.migrate:
+        ap.print_help()
+        return 0
+    if not path.exists():
+        print(f"{path} does not exist: nothing to move (config.example.yaml is already in the new layout).")
+        return 1
+    try:
+        new_text, backup = migrate(path, write=args.write)
+    except (ValueError, yaml.YAMLError, OSError) as err:
+        print(f"Not moved: {err}")
+        return 1
+    old = path.read_text(encoding="utf-8") if not args.write else backup.read_text(encoding="utf-8")
+    for line in difflib.unified_diff(old.splitlines(), new_text.splitlines(), str(path), "new layout",
+                                     lineterm="", n=1):
+        print(_hide_secrets(line))
+    for note in to_internal(yaml.safe_load(old) or {})[1]:
+        print(f"  {note}")
+    if args.write:
+        print(f"Saved. The old file is kept as {backup}.")
+    else:
+        print("Nothing was written. Save it with: python -m bridge.config --migrate --write")
+    return 0
 
 
 def per_channel(rel: str, channel: str | None) -> str:
@@ -243,3 +543,7 @@ def game_dir(cfg: dict) -> Path | None:
     On Windows wine_prefix is empty and game_root the full folder (C:/Program Files/...)."""
     prefix = resolve(cfg["paths"]["wine_prefix"] or "/")
     return find_ci(prefix, cfg["paths"]["game_root"], cfg["channel"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

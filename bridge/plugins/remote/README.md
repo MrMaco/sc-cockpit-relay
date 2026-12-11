@@ -4,7 +4,7 @@ The panel on other screens in your home network: a tablet or phone, a smart TV, 
 (a laptop, a Raspberry Pi next to the cockpit). The plugin opens a second, separate port (8768) that
 only offers the panel, for devices you pair once.
 
-- **Switch:** `remote: {enabled: true}` in `config.yaml`, or **Switch on** under **Other screens**
+- **Switch:** `plugins: {remote: {enabled: true}}` in `config.yaml`, or **Switch on** under **Other screens**
   (or **Plugins**) in the setup window (the bridge restarts to apply it). **Off by default**: it is
   the only part of the bridge that listens on more than 127.0.0.1.
 - **Needs:** nothing: it serves the core's [panel](../../../dash/README.md), with the blocks and paths
@@ -98,7 +98,7 @@ window first.
 
 ## Settings and files
 
-`remote:` in `config.yaml`: `enabled`, `host` (`0.0.0.0`) and `port` (8768). The paired devices are
+`plugins: {remote: {...}}` in `config.yaml`: `enabled`, `host` (`0.0.0.0`) and `port` (8768). The paired devices are
 in `cache/remote.json` (not in git).
 
 ## When it is off

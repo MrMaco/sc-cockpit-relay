@@ -57,17 +57,21 @@ restarts the bridge), or in `config.yaml`:
 
 ```yaml
 plugins:
-  companion: true
-  gamelog: true
-  blackbox: true
-  models: true
-  scan: true
-  panelwin: true
-# three keep the switch they had before they were plugins
-remote: {enabled: false}
-keybinds: {backup: true}
-sticks: {follow: true}
+  companion:
+    enabled: true
+    port: 8000          # its own settings sit under it
+  remote:
+    enabled: false
+  ...
 ```
+
+`config.yaml` is laid out in three parts, in the same order as the setup window: what matters most
+(`channel`, `paths`), the core (`telemetry`, `keys`, `joystick`, `game_actions`, `dash`, `api`,
+`identity`, and `advanced` for what you rarely change) and `plugins`, one block each with `enabled`
+and its own settings. Every line in `config.example.yaml` says what it is for. An older `config.yaml`
+(with `companion:`, `thresholds:`, `remote: {enabled: ...}` at the top) still works; `--check` says
+what moved, `python -m bridge.config --migrate` shows your file in the new layout and
+`python -m bridge.config --migrate --write` saves it, after a dated copy in `backups/config/`.
 
 A plugin that is off runs none of its code: no threads, no ports, no files, and its block is on no
 screen of the panel. No plugin needs another one: each works on the core alone. Each plugin's README
@@ -517,20 +521,20 @@ game. Plugin `panelwin`, on from the start (`plugins.panelwin`).
 
 The panel on a tablet, phone, smart TV or another computer in your home network, on a port of its own
 (8768) with a key per paired device; old tablets get simple screens of their own. Plugin `remote`,
-**off** from the start (`remote.enabled`): switch it on in the setup window under **Other screens**.
+**off** from the start (`plugins.remote.enabled`): switch it on in the setup window under **Other screens**.
 [Full description](bridge/plugins/remote/README.md).
 
 ### Key binding backups
 
 A copy of `actionmaps.xml` in `backups/keybinds/<CHANNEL>/` every time it changes, to undo a patch or
-a reset in the keybinds window. Plugin `keybinds`, on from the start (`keybinds.backup`).
+a reset in the keybinds window. Plugin `keybinds`, on from the start (`plugins.keybinds.enabled`).
 [Full description](bridge/plugins/keybinds/README.md).
 
 ### Stick mode buttons
 
 A button on your joystick that switches the game to missiles, mining or scanning also sets the
 bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from the start
-(`sticks.follow`); Linux only for now. [Full description](bridge/plugins/sticks/README.md).
+(`plugins.sticks.enabled`); Linux only for now. [Full description](bridge/plugins/sticks/README.md).
 
 ## Default profile from the game (Data.p4k)
 
@@ -653,7 +657,7 @@ have the same `js` numbers.
 | --- | --- |
 | `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
 | `bridge/plugins/` | the plugins, each a folder with its code and its README: `companion/`, `gamelog/`, `blackbox/`, `models/`, `scan/`, `panelwin/`, `remote/`, `keybinds/`, `sticks/` |
-| `config.example.yaml` | template for `config.yaml`: channel, ports, thresholds, page numbers, the plugins |
+| `config.example.yaml` | template for `config.yaml`, in its layout: what matters most, the core, advanced, the plugins (each line says what it is for) |
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
 | `bindings/razer.yaml` | the actions for `/key/<action>`: key combination or joystick button |

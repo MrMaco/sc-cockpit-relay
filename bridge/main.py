@@ -527,6 +527,11 @@ def check(cfg: dict) -> int:
 
     print(f"SC Cockpit Relay {__version__} — check")
     print(f"config: {cfg['_file'] or 'defaults (no config.yaml)'}; channel {cfg['channel']}")
+    moved = cfg.get("_moved") or []
+    if moved:
+        print("  -     older layout of config.yaml; it works, and python -m bridge.config --migrate shows the new one:")
+        for line in moved:
+            print(f"         - {line}")
 
     print("\nSchema and fields")
     try:

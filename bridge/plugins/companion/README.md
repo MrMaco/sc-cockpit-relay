@@ -6,15 +6,15 @@ border when you take a hit. What Companion's buttons set comes back: the work mo
 and the two touch strips, which the bridge puts on the virtual joystick's axes. The plugin also makes
 the import files for the fifteen Razer pages.
 
-- **Switch:** `plugins: {companion: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {companion: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/companion/`: `client.py` (HTTP to Companion), `module.py` (what the
   Companion module gets), `variables.py` (custom variables and their import file), `pages.py` (the
   Razer pages). The Companion module itself is in `companion-module/`.
-- **Settings:** `companion:` in `config.yaml` (host and port of Companion, 127.0.0.1:8000; `surface`,
-  the id of your Razer; how often the strips and inputs are read). The page numbers are under
-  `pages:`.
+- **Settings:** `plugins: {companion: {...}}` in `config.yaml`: host and port of Companion
+  (127.0.0.1:8000); `surface`, the id of your button device (optional); how often the strips and inputs
+  are read; the page numbers under `pages`, the strips under `faders`.
 
 Developed with Companion 5.1. On Windows, close Razer Synapse or the Loupedeck software first: they
 hold the Stream Controller.
@@ -36,7 +36,7 @@ hold the Stream Controller.
   companion/sc_variables.companionconfig`, then Import/Export → Import → only **Custom Variables** on
   → **Import Preserving Unselected** (it replaces your custom variables; `--merge <full export>`
   keeps your own). Pages made with `--companion-all` refer to the module, though.
-- **All pages at once:** put the id of your Razer in `config.yaml` under `companion.surface` (see
+- **All pages at once:** put the id of your Razer in `config.yaml` under `plugins.companion.surface` (see
   Surfaces in Companion) and run
   `python -m bridge --companion-all companion/sc_razer_all_pages.companionconfig`. The file holds
   fifteen pages (1 on foot, 2 SCM, 3 NAV, 4 turret, 5 salvage, 6 mining, 7 missiles, 8 refuel,
@@ -74,7 +74,7 @@ right strip does not jump: the new axis follows once you touch the strip again.
 The strips never reach their end positions. The bridge therefore remembers the highest and lowest
 position a strip ever sent (`cache/faders.json`) and scales to that, so all the way up really is full
 in the game. Sliding all the way up and down once is enough. Fixed values go in `config.yaml`
-(`faders: {left_max: 240}` and so on). In slider mode the Razer draws no text on the strips, only the
+(`plugins: {companion: {faders: {left_max: 240}}}` and so on). In slider mode the Razer draws no text on the strips, only the
 fill (in the colour of the top square). The value is therefore on a key: `LIM` top left on SPD · G
 (speed limiter), `PWR` on LASER (mining) and `RANGE` on MODULE (salvage); those keep showing the raw
 position.

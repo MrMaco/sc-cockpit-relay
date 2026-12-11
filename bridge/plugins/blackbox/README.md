@@ -5,7 +5,7 @@ telemetry: it keeps the last minute in memory (the black box), tells a bump, a c
 from the ship's own braking, and when you go down it shows a **death recap** on the panel with the
 most likely cause.
 
-- **Switch:** `plugins: {blackbox: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {blackbox: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing. It shows its recap and collision messages on the
   [panel](../../../dash/README.md); respawns and the game's "Incapacitated" notice come from the plugin

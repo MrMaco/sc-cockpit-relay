@@ -4,7 +4,7 @@ When the game (or you) changes `actionmaps.xml`, the file with your Star Citizen
 plugin puts a copy in `backups/keybinds/<CHANNEL>/`. So a patch or a reset in the game that wipes
 your bindings can be undone in the keybinds window.
 
-- **Switch:** `keybinds: {backup: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {keybinds: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/keybinds/`; reading, comparing and storing the bindings is

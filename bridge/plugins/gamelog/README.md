@@ -4,7 +4,7 @@ Star Citizen writes a log next to the game, `Game.log`, with things the telemetr
 Every two seconds this plugin reads what the game added to it and passes on what it finds: your gear
 and helmet, a respawn, the game's HUD notifications, and, while no telemetry comes, why not.
 
-- **Switch:** `plugins: {gamelog: false}` in `config.yaml`, or **Plugins** in the setup window (the
+- **Switch:** `plugins: {gamelog: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing. The death recap of the plugin [`blackbox`](../blackbox/README.md) uses its
   respawns and notifications. The [panel](../../../dash/README.md)'s gear block comes with this
