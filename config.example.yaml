@@ -45,6 +45,13 @@ api:                                     # the bridge's endpoints
 identity:                                # who you are in the game: only in memory, never in a file
   handle: ''                             # your handle, for when neither the telemetry nor Game.log says it
   show: false                            # true: the panel and Companion get it as sc_handle
+devices:                                 # your setup: the devices that count (chosen in the first setup)
+  chosen: false                          # true once you chose; until then the setup window asks once
+  count: []                              # belong to your setup: a notice when one is missing
+  ignore: []                             # connected sometimes, but not part of your setup: no notice
+setup:                                   # the setup window
+  port: 8767                             # its port: python -m bridge.setup
+  done: false                            # true after the first setup; false shows it again
 
 # --- Advanced: rarely changed; the defaults come from recordings of the game
 advanced:                                # rarely changed; the defaults come from recordings of the game

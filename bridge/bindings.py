@@ -709,7 +709,13 @@ def main(argv=None) -> int:
     if not path or not path.exists():
         print(f"actionmaps.xml not found ({path or 'game folder unknown'}).")
         return 2
-    spec = config.load_yaml(config.resolve(args.sticks))
+    sticks_file = config.resolve(args.sticks)
+    if sticks_file.exists():
+        spec = config.load_yaml(sticks_file)
+    else:                                   # your own layout; bindings/examples/ has one to start from
+        spec = {}
+        print(f"No {args.sticks}: the sticks stay as they are. To start from an example, copy one from "
+              "bindings/examples/ and adapt it to your sticks.")
     tree = ET.parse(path)
     from .scdata import defaults_index
 

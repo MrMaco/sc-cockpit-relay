@@ -145,8 +145,14 @@ DEFAULTS: dict = {
         "windows": "",            # several monitors: "DP-2=vehicle, HDMI-A-1=combat" (monitor=screen), setup window
         "with_game": "off",       # off, show (when Star Citizen starts) or show_hide (and hide when it stops)
     },
+    "devices": {                        # your setup (bridge/devices.py), chosen in the first setup
+        "chosen": False,
+        "count": [],
+        "ignore": [],
+    },
     "setup": {
-        "port": 8767,             # setup window: python -m bridge.setup (127.0.0.1 only)
+        "port": 8767,                   # setup window: python -m bridge.setup (127.0.0.1 only)
+        "done": False,                  # the first setup was gone through (/first)
     },
     "keybinds": {
         "backup": True,           # a backup of actionmaps.xml in backups/keybinds/ after every change

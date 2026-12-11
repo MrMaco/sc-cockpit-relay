@@ -84,8 +84,8 @@ def test_apply_makes_backup_and_refuses_while_game_runs(tmp_path, monkeypatch, c
     assert inputs(ET.parse(path).getroot())[("spaceship_movement", "v_afterburner")] == "js1_button1"
 
 
-def test_real_sticks_yaml_is_valid_against_the_sample_layout():
-    spec = config.load_yaml(ROOT / "bindings" / "sticks.yaml")
+def test_example_sticks_yaml_is_valid_against_the_sample_layout():
+    spec = config.load_yaml(ROOT / "bindings" / "examples" / "sticks-t16000m-extreme3d.yaml")
     assert set(spec["devices"]) == {"left", "right"}
     names = [n for side in ("left", "right") for lst in spec[side].values() for n in (lst or [])]
     assert len(names) == len(set(names)), "an action is in sticks.yaml twice"

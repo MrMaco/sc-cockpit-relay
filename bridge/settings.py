@@ -57,8 +57,12 @@ HELP: dict[str, str] = {
     "identity.handle": "your handle, for when neither the telemetry nor Game.log says it",
     "identity.show": "true: the panel and Companion get it as sc_handle",
     "devices": "your setup: the devices that count (chosen in the first setup)",
+    "devices.chosen": "true once you chose; until then the setup window asks once",
+    "devices.count": "belong to your setup: a notice when one is missing",
+    "devices.ignore": "connected sometimes, but not part of your setup: no notice",
     "setup": "the setup window",
     "setup.port": "its port: python -m bridge.setup",
+    "setup.done": "true after the first setup; false shows it again",
     # advanced
     "advanced": "rarely changed; the defaults come from recordings of the game",
     "advanced.hits_and_hull": "hits and hull",

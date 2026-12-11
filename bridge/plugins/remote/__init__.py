@@ -25,6 +25,7 @@ class Remote(Plugin):
     about = ("The panel on a tablet, phone, TV or another computer in your home network (port 8768), for "
              "devices you pair here.")
     default = False
+    outbound = True      # the panel for other devices in your home network
     switch = ("remote", "enabled")
 
     def __init__(self, host) -> None:

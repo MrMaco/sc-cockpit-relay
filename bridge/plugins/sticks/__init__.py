@@ -1,7 +1,7 @@
 """Plugin "sticks": follow the mode buttons on your joysticks.
 
 A stick button that switches the game to mining, salvage or guns (bindings/sticks.yaml) also sets the
-bridge's work mode (sc_op_mode), so the Razer page and the panel follow (bridge/stickwatch.py; read only,
+bridge's work mode (sc_op_mode), so Companion's page and the panel follow (bridge/stickwatch.py; read only,
 nothing is sent to the sticks). Not with --replay or --demo. It keeps its switch: sticks.follow in
 config.yaml.
 """
@@ -17,7 +17,7 @@ log = logging.getLogger("bridge.sticks")
 class Sticks(Plugin):
     name = "sticks"
     title = "Stick mode buttons"
-    about = "The mode buttons on your joysticks (bindings/sticks.yaml) set the work mode for the Razer and the panel."
+    about = "The mode buttons on your joysticks (your bindings/sticks.yaml) set the work mode for Companion and the panel."
     switch = ("sticks", "follow")
 
     def __init__(self, host) -> None:
@@ -53,7 +53,7 @@ class Sticks(Plugin):
 
         path = config.resolve(cfg["paths"].get("sticks", "bindings/sticks.yaml"))
         if not path.exists():
-            report.warn(f"{path.name} is missing: no mode buttons to follow")
+            report.ok(f"no {path.name} of your own: no mode buttons to follow (bindings/examples/ has one)")
             return
         n = len(stickwatch.watch_map(config.load_yaml(path)))
         report.ok(f"{path.name}: {n} mode button(s) to follow")

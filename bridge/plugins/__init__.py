@@ -72,6 +72,7 @@ class Plugin:
     title = ""           # for people: the log, --check, the setup window
     about = ""           # one sentence for the setup window
     default = True       # on when config.yaml does not say
+    outbound = False     # reaches outside this PC (another device, a service): off until you switch it on
     switch: tuple[str, str] | None = None     # another key that switches it (default: plugins.<name>)
     requires: tuple[str, ...] = ()            # other plugins it needs (made first; off when one is off)
     blocks: tuple[str, ...] = ()              # panel blocks that come with it (hidden while it is off)

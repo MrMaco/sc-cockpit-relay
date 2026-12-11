@@ -2,7 +2,7 @@
 
 Star Citizen 4.x does not report the operator mode (missiles, mining, scanning). When a button on
 one of your joysticks switches the game to such a mode, this plugin sees the press and sets the
-bridge's work mode (`sc_op_mode`) along with it, so the Razer page and the panel follow.
+bridge's work mode (`sc_op_mode`) along with it, so Companion's page and the panel follow.
 
 - **Switch:** `plugins: {sticks: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
@@ -14,12 +14,14 @@ bridge's work mode (`sc_op_mode`) along with it, so the Razer page and the panel
 
 The plugin reads your sticks through evdev, read-only: nothing is grabbed and nothing is sent to the
 sticks, so the game still gets every button. Which button carries which action comes from
-`bindings/sticks.yaml` (the same file `bindings.py` writes to the game). The actions it follows are
-`FOLLOW` in `bridge/stickwatch.py`: missile mode, mining mode and scan mode. In the author's setup
-missile mode is on the right stick (button6). Without a mode action in `sticks.yaml` the plugin has
-nothing to follow.
+your own `bindings/sticks.yaml` (the same file `bindings.py` writes to the game; not in git, and
+`bindings/examples/` has the author's layout to start from). The actions it follows are `FOLLOW` in
+`bridge/stickwatch.py`: missile mode, mining mode and scan mode. In the author's example missile mode is
+on the right stick (button6). Without `sticks.yaml`, or without a mode action in it, the plugin has
+nothing to follow and says nothing about your sticks. Which devices belong to your setup, and which
+give a notice when they are missing, is chosen in the setup window (Core › Your setup).
 
-Press such a button in SCM and the bridge sets `sc_op_mode` along with it and the Razer goes to
+Press such a button in SCM and the bridge sets `sc_op_mode` along with it and Companion goes to
 MISSILES; a second press goes back to SCM. On foot, in NAV or in a turret the bridge does nothing
 (scan mode also counts in NAV). From 5.0 the game reports the mode itself and the bridge takes that.
 Sticks that are plugged in later are found within 5 seconds (`sticks.rescan_s`). Not with `--replay`

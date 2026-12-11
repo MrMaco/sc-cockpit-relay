@@ -1,10 +1,11 @@
-"""Follow the mode buttons on the sticks, so the Razer shows the right page.
+"""Follow the mode buttons on the sticks, so Companion and the panel show the right page.
 
 Star Citizen gets the button press itself as usual. The bridge reads the same press through evdev,
-without taking over the stick (no grab), and sets sc_op_mode along. So the Razer goes to MISSILES,
+without taking over the stick (no grab), and sets sc_op_mode along. So Companion goes to MISSILES,
 for example, when you switch missile mode on with the stick, and back to SCM on a second press.
 
-Which buttons: everything in bindings/sticks.yaml that has a mode action (see FOLLOW).
+Which buttons: everything in your bindings/sticks.yaml that has a mode action (see FOLLOW); without that
+file nothing is watched (bindings/examples/ has one to start from).
 The game (LIVE 4.x) does not report the operator mode in the telemetry; hence this.
 
   python -m bridge.stickwatch    # test: shows which stick button you press (Ctrl+C stops)
@@ -136,7 +137,7 @@ class StickWatcher(threading.Thread):
             self.add(side, dev, codes)
         for side in missing:
             if side not in self.devices and side not in self._reported:
-                log.warning("Stick %s (%s) not found or not readable; the Razer does not follow its mode buttons",
+                log.warning("Stick %s (%s) not found or not readable; the work mode does not follow its mode buttons",
                             side, self.sides[side])
                 self._reported.add(side)
 
@@ -214,7 +215,11 @@ def main(argv=None) -> int:
 
     watcher = create(cfg, show)
     if watcher is None:
-        spec = config.load_yaml(config.resolve(cfg["paths"]["sticks"]))
+        path = config.resolve(cfg["paths"]["sticks"])
+        if not path.exists():
+            print(f"No {path.name}: copy one from bindings/examples/ and adapt it to your sticks.")
+            return 1
+        spec = config.load_yaml(path)
         watcher = StickWatcher(spec.get("devices") or {}, {}, show, 2.0)
     print("Press buttons on the sticks (Ctrl+C stops). Following:",
           ", ".join(f"{s} {i} = {op}" for (s, i), op in sorted(watcher.watch.items())) or "nothing", flush=True)

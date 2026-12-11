@@ -53,6 +53,7 @@ and `--check` read `Game.log` with). The core never imports them for itself.
 | code | `bridge/plugins/<name>/` | a package; `__init__.py` has `PLUGIN`, a subclass of `bridge.plugins.Plugin`; heavy imports in `__init__` of the object or the hooks, so listing plugins stays light |
 | name | `Plugin.name` | the key under `plugins:`, and the first part of its endpoints (`/<name>/…`, or `Plugin.prefixes`: `/panel/…`) |
 | for people | `Plugin.title`, `Plugin.about` | the log, `--check` and the setup window |
+| reaches outside this PC | `Plugin.outbound` | off by default; the first setup puts it under "Links to the outside" |
 | on or off | `plugins: {<name>: {enabled: true}}` | `Plugin.default` when the file does not say; `Plugin.switch` for one that keeps its own key inside (then also in `bridge/config.py`: `SWITCHES`) |
 | its settings | `plugins: {<name>: {<key>: ...}}` | inside they are the section `<name>` (`cfg["<name>"]`), unless `bridge/config.py` says otherwise (`SECTIONS`, `SPECIAL`); a line for each in `bridge/settings.py` (a test checks it) |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |

@@ -49,7 +49,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
-from . import __version__, config, keybinds, system
+from . import __version__, config, devices, keybinds, system
 from .plugins.remote.server import RemoteStore, home_network
 from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
@@ -59,10 +59,11 @@ KNOWN_CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
 CHANNEL_OK = re.compile(r"^[A-Z][A-Z0-9-]{1,23}$")
 ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
 IDLE_S = 600
-PAGE_FILES = {"setup.css", "setup.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
+PAGE_FILES = {"setup.css", "setup.js", "first.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
               "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
               "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
-PAGES = {"/": "setup.html", "/setup.html": "setup.html", "/keybinds": "keybinds.html", "/keybinds.html": "keybinds.html"}
+PAGES = {"/": "setup.html", "/setup.html": "setup.html", "/keybinds": "keybinds.html", "/keybinds.html": "keybinds.html",
+         "/first": "first.html", "/first.html": "first.html"}
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8",
          ".json": "application/json; charset=utf-8"}
@@ -126,6 +127,21 @@ def _quiet(line: str) -> bool:
     return not line.strip() or line.lstrip().startswith("#")
 
 
+def _end_of_section(lines: list[str], key: str) -> int:
+    """Where a new top-level section goes: a core section before the "# --- Advanced" heading of the new
+    layout (bridge/config.py: file_text), so it lands among the core; anything else at the end."""
+    from .config import CORE
+
+    if key in CORE:
+        for i, line in enumerate(lines):
+            if line.startswith("# --- Advanced") or line.startswith("# --- Plugins") or line.startswith("advanced:") \
+                    or line.startswith("plugins:"):
+                while i > 0 and not lines[i - 1].strip():
+                    i -= 1                      # before the blank line above the heading
+                return i
+    return len(lines)
+
+
 def set_lines(lines: list[str], keys: tuple[str, ...], lit: str) -> list[str]:
     """Set a key at any depth (plugins.companion.port), keeping every other line as it is. A key that is
     missing is added at the end of its block; a block written on one line ({...}) is not changed."""
@@ -156,7 +172,7 @@ def set_lines(lines: list[str], keys: tuple[str, ...], lit: str) -> list[str]:
             pad = want if want is not None else (_indent(out[parent]) + "  " if parent is not None else "")
             new = [f"{pad}{'  ' * d}{k}:" + (f" {lit}\n" if depth + d == len(keys) - 1 else "\n")
                    for d, k in enumerate(keys[depth:])]
-            at = lo if depth else len(out)       # right under the line that holds the block
+            at = lo if depth else _end_of_section(out, keys[0])     # right under the line that holds the block
             out[at:at] = new
             return out
         if last:
@@ -261,7 +277,7 @@ def now_from(values: dict) -> dict:
 
 
 # the part of the setup window each "where" of attention() is (dash/setup.html)
-GOTO = {"Core › Game and channel": "coreGame", "Core › Telemetry": "coreTelemetry",
+GOTO = {"Core › Game and channel": "coreGame", "Core › Your setup": "coreSetup", "Core › Telemetry": "coreTelemetry",
         "Core › Bridge service": "coreService", "Plugins › Bitfocus Companion": "plugin-companion",
         "Plugins › Ship models": "plugin-models", "Tools": "tools"}
 
@@ -272,8 +288,9 @@ def attention(st: dict, cfg: dict) -> list[dict]:
     out: list[dict] = []
 
     def add(level, title, text, where, action=None):
-        out.append({"level": level, "title": title, "text": text, "where": where, "action": action,
-                    "goto": GOTO.get(where, "")})
+        actions = action if isinstance(action, list) else [action] if action else []
+        out.append({"level": level, "title": title, "text": text, "where": where,
+                    "action": actions[0] if actions else None, "actions": actions, "goto": GOTO.get(where, "")})
 
     channel = st["config"]["channel"]
     ch = next((c for c in st["game"]["channels"] if c["name"] == channel), None)
@@ -313,6 +330,31 @@ def attention(st: dict, cfg: dict) -> list[dict]:
             why = explain(ch.get("gamelog") or {"state": "none", "closed": False}, channel) if ch.get("gamelog") else None
             add("caution", "The game runs, but no telemetry comes",
                 why or "Data comes once your character has spawned; until then this is normal.", "Core › Telemetry")
+    ds = st.get("devices") or {}
+    if ds.get("known") and not ds.get("chosen"):
+        n = sum(1 for r in ds["rows"] if r["connected"] and not r["bridge"])
+        if n:
+            add("info", "Choose what belongs to your setup", f"{n} {'device is' if n == 1 else 'devices are'} "
+                "connected. Only the ones you choose give a notice when they are missing.", "Core › Your setup")
+    shift = ds.get("shift") or {}
+    for r in ds.get("missing") or []:
+        stop = {"label": "It no longer counts", "post": "/api/devices", "body": {"op": "ignore", "name": r["name"]}}
+        if r["name"] in (shift.get("because") or []):
+            add("warning", f"Missing from your setup: {r['name']}", f"It counts in your setup. Without it the game "
+                f"gives {ds['bridge']} js{shift['next']} instead of js{shift['now']} at its next start, so buttons "
+                "through the virtual joystick land on other actions. Connect it before you start the game.",
+                "Core › Your setup", stop)
+        else:
+            add("caution", f"Missing from your setup: {r['name']}", "It counts in your setup, but is not connected.",
+                "Core › Your setup", stop)
+    if ds.get("chosen"):
+        for r in ds.get("new") or []:
+            more = (" A device more can also change the joystick numbers in the game."
+                    if ds.get("bridge_js") and not r.get("game_js") else "")
+            add("info", f"New device: {r['name']}", "It is not part of your setup yet. Does it count?" + more,
+                "Core › Your setup",
+                [{"label": "It counts", "post": "/api/devices", "body": {"op": "count", "name": r["name"]}},
+                 {"label": "Ignore it", "post": "/api/devices", "body": {"op": "ignore", "name": r["name"]}}])
     missing = [i["name"] for i in st.get("software") or [] if i.get("need") == "required" and not i.get("ok")]
     if missing:
         add("warning", "Required software is missing", ", ".join(missing) + ". Tools shows the command that "
@@ -643,6 +685,7 @@ class Setup:
         # (environment for systemctl --user, problem in words or None); tests give their own
         self.session = session or (lambda: (system.session_env(), system.session_problem()))
         self.proc = proc
+        self.input_devices = proc / "bus" / "input" / "devices"         # your setup's joysticks (bridge/devices.py)
         self.home = home or Path.home()
         self.python = python
         self.jobs = Jobs()
@@ -1076,7 +1119,7 @@ class Setup:
             hint="Log out and back in afterwards." if unread else None)
 
         comp = self.companion_path()
-        add("companion", "Bitfocus Companion", "drives the Razer Stream Controller", "recommended",
+        add("companion", "Bitfocus Companion", "drives your button board (Stream Deck, Razer Stream Controller …)", "recommended",
             comp or companion_up,
             ("running" if companion_up else "installed, not running") + (f" ({home_short(comp, self.home)})" if comp else "")
             if (comp or companion_up) else "not found",
@@ -1146,10 +1189,10 @@ class Setup:
         comp = next((p for p in (Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Companion" / "Companion.exe",
                                  Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "companion" / "Companion.exe")
                      if p.exists()), None)
-        add("companion", "Bitfocus Companion", "drives the Razer Stream Controller", "recommended", comp or companion_up,
+        add("companion", "Bitfocus Companion", "drives your button board (Stream Deck, Razer Stream Controller …)", "recommended", comp or companion_up,
             "running" if companion_up else ("installed, not running" if comp else "not found"),
             link="https://bitfocus.io/companion",
-            hint=None if (comp or companion_up) else "Close Razer Synapse / Loupedeck for the Stream Controller first.")
+            hint=None if (comp or companion_up) else "With a Razer Stream Controller: close Razer Synapse and Loupedeck first.")
         from .panel import win_browser
 
         b = win_browser()
@@ -1293,8 +1336,35 @@ class Setup:
         classes = known()
         order = {n: i for i, n in enumerate(PLUGIN_ORDER)}           # the same order as in config.yaml
         return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls),
+                 "outbound": bool(getattr(cls, "outbound", False)),
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
                 for name, cls in sorted(classes.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))]
+
+    def set_plugins(self, wanted: dict) -> dict:
+        """Several switches at once (the first setup): one restart of the bridge, not one per plugin."""
+        from .plugins import known, on as is_on, switch_of
+
+        classes = known()
+        if not isinstance(wanted, dict) or not wanted:
+            raise SetupError("Which plugins?")
+        unknown = [n for n in wanted if n not in classes]
+        if unknown:
+            raise SetupError(f"There is no plugin '{unknown[0]}'.")
+        cfg = self.cfg()
+        changed = [n for n, v in wanted.items() if bool(v) != is_on(cfg, classes[n])]
+        for name in changed:
+            edit_config(self.cfg_path, switch_of(classes[name]), bool(wanted[name]), self.project / "config.example.yaml")
+        if not changed:
+            return {"message": "Plugins: nothing changed."}
+        svc = self.service()
+        if svc.get("installed") and svc.get("state") in ("active", "activating"):
+            return {"message": f"Plugins: {len(changed)} switched. The bridge restarts to apply it.",
+                    "job": self.service_action("restart")}
+        return {"message": f"Plugins: {len(changed)} switched."}
+
+    def first_done(self) -> dict:
+        edit_config(self.cfg_path, ("setup", "done"), True, self.project / "config.example.yaml")
+        return {"message": "The first setup is done."}
 
     def set_plugin(self, name, on: bool) -> dict:
         from .plugins import known, switch_of
@@ -1374,6 +1444,54 @@ class Setup:
                 raise SetupError("No Star Citizen installation found: set it under Star Citizen installation.")
             ch = cfg["channel"] if cfg["channel"] in chans else next(iter(chans))
         return ch
+
+    # -------------------------------------------------- your setup (bridge/devices.py)
+    def game_joysticks(self, ch: str) -> dict[int, str]:
+        """{1: 'Thrustmaster T.16000M', …}: the joystick numbers in this channel's actionmaps.xml."""
+        try:
+            path = self.kb_store(ch).actionmaps
+            key = (str(path), path.stat().st_mtime) if path else None
+        except (OSError, AttributeError, keybinds.KeybindsError):
+            return {}
+        if key is None:
+            return {}
+        if getattr(self, "_game_js", (None,))[0] != key:
+            try:
+                found = devices.game_numbers(keybinds.read_profile(path).devices)
+            except keybinds.KeybindsError:
+                found = {}
+            self._game_js = (key, found)
+        return self._game_js[1]
+
+    def devices_state(self, cfg: dict) -> dict:
+        now = devices.connected(self.input_devices) if not system.IS_WINDOWS else None
+        return devices.state(cfg, now, self.game_joysticks(cfg["channel"]), cfg["joystick"].get("name", "SC Bridge"),
+                             bool(cfg["joystick"].get("enabled", True)))
+
+    def set_devices(self, body: dict) -> dict:
+        """op count / ignore / forget with a name, or op choose with whole count and ignore lists (first setup)."""
+        cfg = self.cfg()
+        op = str(body.get("op") or "")
+        if op == "choose":
+            count = [devices.tidy(str(n)) for n in body.get("count") or [] if str(n).strip()]
+            ignore = [devices.tidy(str(n)) for n in body.get("ignore") or [] if str(n).strip()]
+            message = f"Your setup: {len(count)} {'device counts' if len(count) == 1 else 'devices count'}."
+        else:
+            name = str(body.get("name") or "").strip()
+            if not name or len(name) > 120 or "\n" in name:
+                raise SetupError("Which device?")
+            try:
+                count, ignore = devices.choose(cfg, op, name)
+            except ValueError as err:
+                raise SetupError(str(err)) from None
+            message = {"count": f"{devices.tidy(name)} counts now.", "ignore": f"{devices.tidy(name)}: no notices.",
+                       "forget": f"{devices.tidy(name)} is forgotten."}[op]
+        example = self.project / "config.example.yaml"
+        edit_config(self.cfg_path, ("devices", "count"), count, example)
+        edit_config(self.cfg_path, ("devices", "ignore"), ignore, example)
+        if not cfg["devices"].get("chosen"):
+            edit_config(self.cfg_path, ("devices", "chosen"), True, example)
+        return {"message": message}
 
     def kb_store(self, ch: str) -> keybinds.Store:
         return keybinds.store_for(self.cfg(), ch, self.project)
@@ -1481,8 +1599,12 @@ class Setup:
         out = {
             "app": APP, "version": __version__, "project": home_short(self.project, self.home),
             "config": {"file": home_short(self.cfg_path, self.home), "exists": self.cfg_path.exists(),
-                       "channel": cfg["channel"], "newer_than_bridge": self._newer_than_bridge(bridge)},
+                       "channel": cfg["channel"], "newer_than_bridge": self._newer_than_bridge(bridge),
+                       "first_done": bool(cfg["setup"].get("done"))},
             "settings": self._settings(cfg),
+            "devices": self.devices_state(cfg),
+            "files": {"sticks": cfg["paths"].get("sticks", "bindings/sticks.yaml"),
+                      "sticks_exists": self.path(cfg["paths"].get("sticks", "bindings/sticks.yaml")).exists()},
             "game": {"prefix": home_short(prefix, self.home), "prefix_exists": prefix.is_dir(),
                      "root": home_short(root, self.home) if root else None, "channels": chans,
                      **game_processes(procs)},
@@ -1639,6 +1761,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, {"job": setup.service_action(path.rsplit("/", 1)[1])})
             if path == "/api/schema":
                 return self._json(200, {"job": setup.extract_schema(body.get("channel"))})
+            if path == "/api/devices":
+                return self._json(200, setup.set_devices(body))
             if path == "/api/setting":
                 return self._json(200, setup.set_setting(body.get("path"), body.get("value")))
             if path == "/api/gamedata":
@@ -1659,7 +1783,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/blackbox":
                 return self._json(200, setup.blackbox_save())
             if path == "/api/plugins":
+                if "set" in body:
+                    return self._json(200, setup.set_plugins(body.get("set")))
                 return self._json(200, setup.set_plugin(body.get("id"), body.get("on") is True))
+            if path == "/api/first":
+                return self._json(200, setup.first_done())
             if path == "/api/remote/enable":
                 return self._json(200, setup.set_remote(body.get("on") is True))
             if path == "/api/remote/pair":

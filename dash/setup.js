@@ -197,6 +197,7 @@ function render() {
   renderOverview();
   renderAttention();
   renderChannel();
+  renderDevices();
   renderService();
   renderInstall();
   renderCore();
@@ -205,6 +206,7 @@ function render() {
   renderBlackbox();
   renderPanel();
   renderModels();
+  renderSticks();
   renderRemote();
   renderSettings();
   renderSoftware();
@@ -297,18 +299,24 @@ function renderAttention() {
   $("#attention").replaceChildren(...list.map((a) => {
     const s = a.level === "info" ? "off" : a.level;
     const act = [];
-    if (a.action && a.action.post) {
-      act.push(key(a.action.label, () => post(a.action.post, a.action.body || {}), { class: "key go", "data-job": "" }));
-    } else if (a.action && a.action.copy) {
-      const code = el("code", { text: a.action.copy, tabindex: "0" });
-      act.push(el("div", { class: "fix" }, code, key(a.action.label, () => copy(a.action.copy, code))));
-    }
+    const acts = a.actions || (a.action ? [a.action] : []);
+    acts.forEach((x, i) => {
+      if (x.post) {
+        act.push(key(x.label, () => post(x.post, x.body || {}), { class: i === 0 ? "key go" : "key", "data-job": "" }));
+      } else if (x.copy) {
+        const code = el("code", { text: x.copy, tabindex: "0" });
+        act.push(el("div", { class: "fix" }, code, key(x.label, () => copy(x.copy, code))));
+      }
+    });
+    const keysBox = act.filter((n) => n.tagName === "BUTTON");
+    const fixes = act.filter((n) => n.tagName !== "BUTTON");
     return el("li", { data: { s } },
       el("i", { class: "dot", "aria-hidden": "true" }),
       el("div", { class: "what" }, el("b", { text: a.title }), el("span", { text: a.text })),
       a.goto ? el("button", { type: "button", class: "where-link", "data-goto": a.goto, text: a.where })
         : el("span", { class: "small", text: a.where }),
-      ...act);
+      keysBox.length ? el("span", { class: "keys" }, ...keysBox) : el("span"),
+      ...fixes);
   }));
 }
 
@@ -525,6 +533,47 @@ function softwareRow(i) {
   return row;
 }
 
+// ------------------------------------------------------------------ your setup (bridge/devices.py)
+function renderDevices() {
+  const ds = S.devices;
+  if (!ds) return;
+  const real = ds.rows.filter((r) => !r.bridge);
+  const counted = real.filter((r) => r.counts);
+  $("#sumSetup").textContent = !ds.chosen
+    ? (real.some((r) => r.connected) ? "not chosen yet: choose what counts" : "nothing chosen yet")
+    : [`${counted.length} ${counted.length === 1 ? "device counts" : "devices count"}`,
+      ds.known ? `${counted.filter((r) => r.connected).length} connected` : "",
+      ds.missing.length ? `${ds.missing.length} missing` : "",
+      ds.new.length ? `${ds.new.length} new` : ""].filter(Boolean).join(" · ");
+  light($("#dotSetup"), ds.shift ? "warning" : ds.missing.length ? "caution" : ds.chosen ? "on" : "off");
+  const sh = $("#setupShift");
+  sh.hidden = !ds.shift;
+  if (ds.shift) {
+    sh.textContent = `Without ${ds.shift.because.join(" and ")}, the game gives ${ds.bridge} js${ds.shift.next} ` +
+      `instead of js${ds.shift.now} at its next start: buttons through the virtual joystick would land on other actions.`;
+  }
+  $("#devUnknown").hidden = ds.known;
+  $("#devEmpty").hidden = !ds.known || ds.rows.length > 0;
+  $("#devTable").hidden = !ds.rows.length;
+  $("#devTable tbody").replaceChildren(...ds.rows.map((r) => {
+    const now = r.connected === true ? ["on", "connected"]
+      : r.connected === false ? (r.counts && !r.bridge ? ["warning", "missing"] : ["off", "not connected"])
+        : ["off", r.bridge ? "joystick off" : "unknown"];
+    const sw = r.bridge ? el("span", { class: "small", text: "always" })
+      : el("button", { type: "button", class: "sw", "aria-pressed": String(r.counts === true),
+        "aria-label": `${r.name}: ${r.counts ? "counts, stop counting" : "does not count, count it"}`,
+        text: r.counts === true ? "YES" : r.counts === false ? "NO" : "?",
+        onclick: () => post("/api/devices", { op: r.counts ? "ignore" : "count", name: r.name }) });
+    return el("tr", r.counts === null && !r.bridge ? { data: { undecided: "" } } : {},
+      el("td", { text: r.name }),
+      el("td", { class: "kind", text: r.kind }),
+      el("td", {}, el("span", { class: "now", data: { s: now[0] } }, el("i", { class: "dot", "aria-hidden": "true" }), now[1])),
+      el("td", { class: "mono", text: r.game_js ? `js${r.game_js}` : "—" }),
+      el("td", {}, sw));
+  }));
+}
+$("#kDevLook").addEventListener("click", () => refresh().then(() => toast("Looked again.")));
+
 // ------------------------------------------------------------------ the core's folds: one line each when closed
 function setting(path) {
   const all = S.settings || {};
@@ -670,6 +719,9 @@ function pluginState(p) {
       if (!r.listening) return ["caution", "restart the bridge"];
       return ["on", `${(r.devices || []).length} paired`];
     }
+    case "sticks":
+      if (!(S.files || {}).sticks_exists) return ["off", "no stick layout of your own"];
+      return b.up ? ["on", "following"] : ["off", "the bridge is stopped"];
     case "models": {
       const gd = (current() || {}).gamedata || {};
       return !gd.exists ? ["caution", "game files not read"] : gd.stale ? ["caution", "game files are old"]
@@ -729,6 +781,14 @@ function renderCompanion() {
   const c = S.companion;
   $("#companionLine").textContent = c.up ? `Companion answers on ${c.address}.`
     : `Nothing answers on ${c.address}. Start Companion, or check the address and port below.`;
+}
+
+function renderSticks() {
+  const f = S.files || {};
+  $("#sticksLine").textContent = f.sticks_exists
+    ? `Your stick layout: ${f.sticks}. The plugin follows the mode buttons in it; bindings.py --apply writes it into the game.`
+    : `No ${f.sticks} of your own, so there are no mode buttons to follow. bindings/examples/ has a layout to copy ` +
+      "and adapt to your sticks.";
 }
 
 function renderModels() {
@@ -1004,9 +1064,15 @@ async function copy(text, code) {
 }
 
 // ------------------------------------------------------------------ polling
+let firstLoad = true;
 async function refresh() {
   try {
     S = await api("/api/status");
+    if (firstLoad) {
+      firstLoad = false;
+      // a fresh install (no config.yaml yet): the first setup comes first
+      if (!S.config.exists && !S.config.first_done) { location.replace("/first"); return; }
+    }
     if (offline) {
       offline = false;
       $("#outdated").textContent = "The setup was updated while this window was open. " +

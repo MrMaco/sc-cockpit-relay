@@ -30,7 +30,7 @@ class Companion(Plugin):
     name = "companion"
     title = "Bitfocus Companion"
     about = ("The values to Companion and its module, the touch strips and the work mode back, and the "
-             "import files for the Razer pages.")
+             "import files for the pages of your button board.")
 
     def __init__(self, host) -> None:
         super().__init__(host)

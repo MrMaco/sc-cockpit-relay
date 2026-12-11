@@ -70,6 +70,28 @@
         </div>
       </details>
 
+      <details class="plate fold" id="coreSetup" open>
+        <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Your setup</b><small id="sumSetup"></small></span><i class="dot" id="dotSetup"></i></summary>
+        <div class="body">
+          <p class="intro">The joysticks, throttles, pedals and gamepads of this PC. Only what counts gives a notice
+            when it is missing, so you only get notices about your own setup.</p>
+          <p class="notice warn" id="setupShift" hidden></p>
+          <table class="table devs" id="devTable">
+            <thead><tr><th scope="col">Device</th><th scope="col">Kind</th><th scope="col">Now</th><th scope="col">In the game</th><th scope="col">Counts</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="small" id="devEmpty" hidden>No joysticks, throttles, pedals or gamepads found. Connect them and look again.</p>
+          <p class="small" id="devUnknown" hidden>This PC does not tell which devices are connected, so there are no
+            notices about missing ones. What counts is still kept.</p>
+          <p class="small">"In the game" is the number Star Citizen gave each joystick (js1, js2 …) in your key
+            bindings. A device missing before the bridge's joystick changes those numbers.</p>
+          <div class="keys">
+            <button type="button" class="key" id="kDevLook">Look again</button>
+            <a class="key" href="/first">Run the first setup again</a>
+          </div>
+        </div>
+      </details>
+
       <details class="plate fold" id="coreService" open>
         <summary><span class="chev" aria-hidden="true"></span><span class="sumtext"><b>Bridge service</b><small id="sumService"></small></span><i class="dot" id="dotService"></i></summary>
         <div class="body">
@@ -215,6 +237,7 @@
   </div>
 
   <div data-plugin="sticks">
+    <p class="small" id="sticksLine"></p>
     <div class="form" data-settings="plugins.sticks"></div>
   </div>
 

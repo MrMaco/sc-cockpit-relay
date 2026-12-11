@@ -12,8 +12,8 @@ from conftest import DATA, ROOT, needs_schema
 BTN = list(range(0x120, 0x12C))   # Extreme 3D Pro: 12 buttons, BTN_TRIGGER to BTN_BASE6
 
 
-def test_watch_map_from_real_sticks_yaml():
-    spec = config.load_yaml(ROOT / "bindings" / "sticks.yaml")
+def test_watch_map_from_the_example_sticks_yaml():
+    spec = config.load_yaml(ROOT / "bindings" / "examples" / "sticks-t16000m-extreme3d.yaml")
     watch = stickwatch.watch_map(spec)
     assert watch[("right", "button6")] == "missile"
     assert all(op in stickwatch.FOLLOW.values() for op in watch.values())

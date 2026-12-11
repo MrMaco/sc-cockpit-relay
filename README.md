@@ -187,6 +187,12 @@ active window again. How depends on the desktop:
 A window for the daily things, so you do not need the terminal. It is laid out like `config.yaml`:
 what matters most on top, then the core, then the plugins.
 
+The first time (no `config.yaml` yet) it starts with the **first setup** (`/first`), in four steps:
+the game (channel and folder, with the telemetry switch in `user.cfg`), your setup (which connected
+devices count), the parts (which plugins; links to the outside stay off until you switch them on)
+and done (start the bridge at login, show the panels with the game). Each step saves as you go on;
+**Run the first setup again** under Core › Your setup goes through it once more.
+
 - **Overview:** the bridge (since when, restart or stop), the game (channel, version, running), the
   telemetry (live or waiting) and what you are doing now (ship, seat, location with 5.0). Below it
   **Attention needed**: only what needs you, most urgent first, each with the button that fixes it
@@ -201,6 +207,13 @@ what matters most on top, then the core, then the plugins.
     folder, the installed channels, and a search of your home folder and mounted drives for other
     installations (pick one to use it). When the bridge still runs on the other channel, it offers a
     restart.
+  - **Your setup:** the joysticks, throttles, pedals and gamepads of this PC, and which of them count.
+    Only a device that counts gives a notice when it is missing, and a new one gets one question
+    (does it count?), so everyone gets notices about their own setup only (`devices:` in
+    `config.yaml`; nothing about one person's sticks is built in). It also shows the number Star
+    Citizen gave each joystick in your key bindings (js1, js2 …): when a device that came before the
+    bridge's virtual joystick is missing, the game gives that one a lower number at its next start and
+    buttons through it land on other actions, so the window says so before you start the game.
   - **Bridge service:** installed, starts at login, running, linked to the game; buttons to install,
     start, stop, restart or remove the service, and the last lines of its log.
   - **Telemetry**, **Keys** and **Panel on this PC:** their settings, each with one line that says
@@ -375,8 +388,10 @@ route per action (below).
 ### Sticks
 
 `bindings/sticks.yaml` says per stick which actions go on which button, hat or axis; an empty list
-frees a button. It holds the author's setup (Thrustmaster T.16000M left, Logitech Extreme 3D Pro
-right), so change it to yours. A stick from that file that has never been in your `actionmaps.xml`
+frees a button. It is your own file (not in git), and without it `bindings.py` leaves the sticks
+alone. To start from the author's layout (Thrustmaster T.16000M left, Logitech Extreme 3D Pro right),
+copy `bindings/examples/sticks-t16000m-extreme3d.yaml` to `bindings/sticks.yaml` and change it to
+your sticks. A stick from that file that has never been in your `actionmaps.xml`
 (nor in its backups) is skipped with a note, so `bindings.py` also works with other sticks without
 touching them. One that was there before but is missing now stops `bindings.py`: it is probably
 unplugged, and then the game numbers the joysticks differently.
@@ -673,7 +688,8 @@ have the same `js` numbers.
 | `fields.yaml` | field paths from the telemetry to variables |
 | `ships.yaml` | modes and modules per ship; ground vehicles by their seat name |
 | `bindings/razer.yaml` | the actions for `/key/<action>`: key combination or joystick button |
-| `bindings/sticks.yaml` | wanted stick bindings (the author's setup) |
+| `bindings/sticks.yaml` | your wanted stick bindings (your own file, not in git; without it `bindings.py` and the plugin `sticks` leave the sticks alone) |
+| `bindings/examples/` | example profiles to start from, such as the author's stick layout ([README](bindings/examples/README.md)) |
 | `dashboard.yaml` | screens and buttons of the panel |
 | `screens.yaml` | screens arranged in the panel itself (made by the bridge, not in git) |
 | `dash/` | the panel (its [README](dash/README.md)), the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |

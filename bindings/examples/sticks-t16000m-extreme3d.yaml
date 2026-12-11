@@ -1,4 +1,7 @@
-# Wanted bindings of the sticks (phase 3b). bindings.py turns this into actionmaps.xml.
+# An example: the author's stick layout (Thrustmaster T.16000M left, Logitech Extreme 3D Pro right).
+# Copy it to bindings/sticks.yaml and adapt it to your own sticks; bindings.py turns that file into
+# actionmaps.xml, and the plugin "sticks" follows its mode buttons. Without bindings/sticks.yaml
+# both leave your sticks alone.
 #
 # Per stick: which actions belong on a button, hat or axis. A list is the COMPLETE
 # content of that button: what is on it now and not in the list is removed for this stick.
@@ -10,7 +13,6 @@
 # If the default profile has been extracted (python -m bridge.scdata), bindings.py also counts the
 # game's default bindings: what the game puts on a listed button of the left
 # stick (js1) by default is removed as well. Menu and spectator actions stay.
-# This is the author's layout (Thrustmaster T.16000M left, Logitech Extreme 3D Pro right): adapt it to yours.
 #
 # Mode buttons (missile/mining/scan mode) may go on a stick here: the bridge watches along
 # (bridge/stickwatch.py) and puts the Razer on the matching page.

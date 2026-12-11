@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay: first setup</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body class="first">
+<main class="wizard">
+  <div class="whead">
+    <p class="small">SC Cockpit Relay</p>
+    <h1>First setup</h1>
+  </div>
+
+  <ol class="steps" id="steps">
+    <li data-step="1"><span class="num">1</span><span><b>Game</b><small id="st1">channel and folder</small></span></li>
+    <li data-step="2"><span class="num">2</span><span><b>Your setup</b><small id="st2">what counts</small></span></li>
+    <li data-step="3"><span class="num">3</span><span><b>Parts</b><small id="st3">which plugins</small></span></li>
+    <li data-step="4"><span class="num">4</span><span><b>Done</b><small id="st4">start the bridge</small></span></li>
+  </ol>
+
+  <!-- 1: the game -->
+  <section class="plate wstep" data-step="1" aria-labelledby="w1">
+    <h2 id="w1">Where is Star Citizen?</h2>
+    <p>This is what was found on this PC. Choose the channel you are going to play; you can switch later at
+      the top of the setup window.</p>
+    <table class="table" id="wChannels">
+      <thead><tr><th scope="col">Channel</th><th scope="col">Version</th><th scope="col">Game files</th><th scope="col">Choose</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="notice block" id="wNoGame" hidden>No Star Citizen found under <code id="wPrefix"></code>. Search this PC,
+      or install the game with the RSI Launcher first.</p>
+    <div class="keys"><button type="button" class="key" id="wSearch" data-job>Search this PC</button></div>
+    <ul class="found" id="found" hidden></ul>
+    <h3 class="sub" id="wForTitle">For the channel</h3>
+    <ul class="checks" id="wChecks"></ul>
+  </section>
+
+  <!-- 2: your setup -->
+  <section class="plate wstep" data-step="2" aria-labelledby="w2" hidden>
+    <h2 id="w2">What belongs to your setup?</h2>
+    <p>This is what is connected now. Switch on what always belongs to your setup: only that gives a notice
+      later, when it is missing or when something new comes along.</p>
+    <p class="small">You can change this any time under Core › Your setup.</p>
+    <table class="table devs" id="wDevices">
+      <thead><tr><th scope="col">Device</th><th scope="col">Kind</th><th scope="col">Counts</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="notice block plain" id="wNoDevices" hidden>No joysticks, throttles, pedals or gamepads found. That is fine: the panel,
+      Companion and the keyboard work without them. Connect one and look again if you have one.</p>
+    <p class="notice block plain" id="wUnknownDevices" hidden>This PC does not tell which devices are connected, so there is
+      nothing to choose here. Go on to the next step.</p>
+    <div class="keys"><button type="button" class="key" id="wLook">Look again</button></div>
+  </section>
+
+  <!-- 3: parts -->
+  <section class="plate wstep" data-step="3" aria-labelledby="w3" hidden>
+    <h2 id="w3">Which parts do you want?</h2>
+    <p>The core is always on: it reads the telemetry, presses keys and serves the panel. Choose the rest; you can
+      switch each part on or off later.</p>
+    <h3 class="sub">On this PC</h3>
+    <div class="wlist" id="wLocal"></div>
+    <h3 class="sub">Links to the outside</h3>
+    <p class="small">These send something to another device or service. They stay off until you switch them on.</p>
+    <div class="wlist" id="wOutside"></div>
+  </section>
+
+  <!-- 4: done -->
+  <section class="plate wstep" data-step="4" aria-labelledby="w4" hidden>
+    <h2 id="w4">Ready to start</h2>
+    <dl class="facts" id="wSummary"></dl>
+    <div class="wlist" id="wStart"></div>
+    <p class="notice block" id="wNoService" hidden></p>
+    <p class="notice block plain">Then start Star Citizen. Once your character is in the game, the telemetry comes and the
+      Telemetry light in the setup window turns green.</p>
+  </section>
+
+  <div class="wnav">
+    <button type="button" class="key" id="wBack">Back</button>
+    <span class="grow"></span>
+    <a class="key" href="/" id="wSkip">Skip, go to the setup window</a>
+    <button type="button" class="key go" id="wNext">Next</button>
+  </div>
+
+  <section class="plate output" id="output" aria-labelledby="outputTitle" hidden>
+    <div class="outhead">
+      <h2 id="outputTitle">Output</h2>
+      <span class="lamp" id="outLamp">RUNNING</span>
+      <button type="button" class="key" id="outClose">Close</button>
+    </div>
+    <pre id="outText" tabindex="0" aria-live="polite"></pre>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="first.js"></script>
+</body>
+</html>
