@@ -55,6 +55,8 @@ class Host:
     dash_off: Callable[[], set] = set            # GET /dash/<name> of plugins that are off
     endpoints: bool = True                       # the local endpoints run (not --no-api)
     config_file: str | None = None               # --config
+    identity: Callable[[], dict] = dict          # {'handle', 'source'} or {}: who you are, only in memory (bridge/privacy.py)
+    tell_identity: Callable[[str, str], None] = lambda handle, source: None   # a source says who you are
 
 
 @dataclass

@@ -238,6 +238,10 @@ class App:
         from .passphrase import Passphrase
 
         self.passphrase = Passphrase(cfg["telemetry"].get("passphrase") or "", lambda: config.game_dir(cfg))
+        # who you are: taken out of every frame before anything sees it, kept in memory (bridge/privacy.py)
+        from .privacy import Identity
+
+        self.identity = Identity(cfg)
         if not (self.replay or self.demo):
             from .gameactions import GameActions
 
@@ -273,7 +277,8 @@ class App:
             runner=self.runner, can_game=lambda: self.game_actions.can if self.game_actions else None,
             clock=self.clock, source=lambda: self.source, emit=self.emit,
             dashboard=self.dashboard, dash_routes=self.dash_routes, dash_off=lambda: self._dash_off,
-            endpoints=not args.no_api, config_file=getattr(args, "config", None)), known)
+            endpoints=not args.no_api, config_file=getattr(args, "config", None),
+            identity=self.identity.get, tell_identity=self.tell_identity), known)
         made = {p.name for p in self.plugins}
         off = [cls for name, cls in known.items() if name not in made]
         self.blocks_off = sorted({b for cls in off for b in cls.blocks})       # their panel blocks stay hidden
@@ -297,13 +302,20 @@ class App:
 
     def on_frame(self, frame: dict, now: float) -> None:
         with self.lock:
+            who = self.identity.take(frame)      # your handle out of the frame, before anything else sees it
             up = self.engine.process(frame, now)
             if self._on_frame:                   # the black box, the recap, collisions
                 plugins.call(self._on_frame, "frame", frame, now)
             self.publish(up.values)
             self.publish(up.once, once=True)
+            self.publish(who)
             if self.replay:
                 self._log_changes(up.values, now)
+
+    def tell_identity(self, handle: str, source: str) -> None:
+        """A plugin says who you are (gamelog: the login line of Game.log); kept in memory only."""
+        with self.lock:
+            self.publish(self.identity.tell(handle, source))
 
     def set_input(self, name: str, value: Any) -> Any:
         """An input from outside (a plugin: Companion's strips and work mode); returns what it became."""
@@ -381,6 +393,7 @@ class App:
                                  "count": self.game_actions.count if self.game_actions else 0},
                 "values": last,
                 "plugins": [p.name for p in self.plugins],
+                "identity": self.identity.status(),
             }
         for extra in plugins.call(self.plugins, "status"):      # e.g. companion_reachable
             if isinstance(extra, dict):
@@ -408,6 +421,8 @@ class App:
 
     def run(self) -> int:
         plugins.call(self.plugins, "start")
+        if self.identity.show and self.identity.get():           # a handle from config.yaml, shown on request
+            self.publish({"sc_handle": self.identity.get()["handle"]})
         if self.api:
             try:
                 self.api.start()

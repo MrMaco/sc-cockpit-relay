@@ -245,6 +245,13 @@ connects again. Only for a bridge on another computer, paste it into `config.yam
 `telemetry.passphrase` (in the game: select *Game Telemetry Passphrase* to copy it). The bridge never
 writes it in its log; `--check` and the setup window say where it found it.
 
+**Your handle (5.0).** The game puts your handle in every frame (`actor.state.player_name`), and
+`Game.log` has it in its login line. The bridge takes it out of each frame before anything else sees
+the frame (`bridge/privacy.py`): the black box, `capture.py` recordings, the log and the plugins never
+get it. It stays in memory, for links you switch on yourself. `identity.show: true` in `config.yaml`
+gives it to the panel and Companion as `sc_handle`; `identity.handle` is for when neither the
+telemetry nor `Game.log` says it.
+
 After the game has started, `Game.log` in the same folder says whether it really started its
 telemetry service. `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`
 means it runs; data comes once your character has spawned (`<Initializing Game Telemetry>`).

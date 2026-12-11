@@ -4,6 +4,7 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
 - your gear: the panel's gear block (gear_* values), and the helmet on or off for everyone (the
   telemetry does not say);
 - a respawn after going down, and HUD notifications: to the other plugins (the death recap);
+- who you are (the login line): to the core, which keeps it in memory only (bridge/privacy.py);
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
 
@@ -42,7 +43,8 @@ class GameLogPlugin(Plugin):
         if not (host.replay or host.demo):
             path = gamefiles.game_log(host.cfg)
             if path is not None:
-                self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification)
+                self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification,
+                                                identity=lambda handle: host.tell_identity(handle, "Game.log"))
         self._next = time.monotonic() + FIRST_S
         self._seen: tuple | None = None
         self._spawn_seen = 0.0

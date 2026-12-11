@@ -97,15 +97,17 @@ def user_cfg_warnings(cfg: dict) -> list[str]:
 
 # ------------------------------------------------------------------ Game.log
 NOTIFICATION = re.compile(r'^<([^>]+)>.*?<SHUDEvent_OnNotification> Added notification "([^:"]{2,60}):')
+LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.* - name (\S+) - state STATE_CURRENT")
 
 
 class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 
-    def __init__(self, path: Path, loadout=None, notify=None):
+    def __init__(self, path: Path, loadout=None, notify=None, identity=None):
         self.path = Path(path)
         self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
         self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
+        self.identity = identity          # identity(handle): the login line (kept in memory: bridge/privacy.py)
         self._head = None
         self._offset = 0
         self._rest = b""
@@ -132,6 +134,11 @@ class GameLog:
                 except ValueError:
                     when = 0.0
                 self.notify(when, m.group(2))
+            return
+        if self.identity is not None and "<AccountLoginCharacterStatus_Character>" in line:
+            m = LOGIN.search(line)
+            if m:
+                self.identity(m.group(1))
             return
         if self.build is None:
             m = BUILD.search(line)

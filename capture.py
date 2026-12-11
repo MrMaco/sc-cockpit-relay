@@ -17,6 +17,8 @@ import time
 import grpc
 from google.protobuf import descriptor_pb2, descriptor_pool, json_format, message_factory
 
+from bridge.privacy import scrub    # your handle (5.0) never goes into a recording
+
 SERVICE = "sc.game.telemetry.v1.GameTelemetryService"
 METHOD = f"/{SERVICE}/TelemetryStream"
 
@@ -60,6 +62,7 @@ def main():
     try:
         for msg in call:
             data = json_format.MessageToDict(msg, preserving_proto_field_name=True)
+            scrub(data)
             data["_t"] = round(time.time(), 3)  # receive timestamp
             count += 1
             if args.head:

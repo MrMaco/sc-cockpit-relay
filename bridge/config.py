@@ -160,6 +160,10 @@ DEFAULTS: dict = {
         "file": "logs/bridge.log",
         "level": "INFO",
     },
+    "identity": {               # who you are in the game: only in memory, never in a file (bridge/privacy.py)
+        "handle": "",           # your handle, for when neither the telemetry nor Game.log says it
+        "show": False,          # true: the panel and Companion get it as sc_handle
+    },
 }
 
 

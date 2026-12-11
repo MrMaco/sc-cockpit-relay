@@ -70,6 +70,7 @@ What a plugin gets from the bridge (`bridge.plugins.Host`):
 | `runner`, `can_game()` | the actions of `bindings/razer.yaml`, and whether the game runs one itself |
 | `plugin(name)`, `emit(hook, …)` | another plugin that is on (for one it `requires`); a hook on every plugin (Game.log tells the recap) |
 | `dash_routes()`, `dash_off()` | the plugins' `/dash/` paths, and the paths of plugins that are off |
+| `identity()`, `tell_identity(handle, source)` | who you are (`{'handle', 'source'}`), only in memory: never write it to a file or the log; `gamelog` tells it from the login line |
 
 What the bridge calls (all optional):
 
@@ -77,7 +78,7 @@ What the bridge calls (all optional):
 | --- | --- |
 | `start()` / `stop()` | the bridge runs / stops (before its endpoints close) |
 | `values(values, once)` / `panel(values, once)` | every value for everyone / for the panel only (the core's panel has them already) |
-| `frame(frame, now)` | every telemetry frame as it came, after the engine read it |
+| `frame(frame, now)` | every telemetry frame as it came, after the engine read it, without your handle (`bridge/privacy.py`) |
 | `tick(now)` | about ten times a second |
 | `notification(when, title, now)` / `respawned(now, location)` | sent by `gamelog` with `emit` |
 | `status()` | merged into `GET /status` (the tray and the setup window read it) |

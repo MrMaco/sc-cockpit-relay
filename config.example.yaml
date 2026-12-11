@@ -114,3 +114,4 @@ log:
 # faders: {left_max: null}                                    # fixed strip range instead of the learned one
 # setup: {port: 8767}                                         # setup window: python -m bridge.setup
 # keybinds: {backup: true}                                    # backup of actionmaps.xml after every change
+# identity: {handle: "", show: false}                          # who you are: in memory only (README: Your handle)

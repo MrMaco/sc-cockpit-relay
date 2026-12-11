@@ -43,6 +43,12 @@ A new loadout in the log after you went down means you respawned; the game's HUD
 ("Incapacitated" and the rest) are in the log too. The plugin passes both to the other plugins, so the
 death recap can say "You died ... Respawned at ..." (see [`blackbox`](../blackbox/README.md)).
 
+## Who you are
+
+The login line of `Game.log` has your handle. The plugin hands it to the bridge, which keeps it in
+memory only: it goes into no file and no log line, and the panel shows it only with
+`identity.show: true` (see *Your handle* in the [main README](../../../README.md)).
+
 ## Why the telemetry does not come
 
 While the bridge has no telemetry, the plugin looks in `Game.log` for the reason and says it once per
