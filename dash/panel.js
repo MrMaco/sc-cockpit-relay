@@ -28,6 +28,11 @@ const Panel = (() => {
     return Number.isFinite(n) ? n : null;
   }
   const fmt = (n, f = nf.f0) => (n === null ? "—" : f.format(n));
+  // a value as a percentage of its top (5.0 sends the top of health, hunger and thirst; 4.x does not: as it is)
+  function ofMax(v, top) {
+    const n = num(v), m = num(top);
+    return n === null || !m || m <= 0 || m === 100 ? n : Math.max(0, Math.min(100, n / m * 100));
+  }
   const is1 = (v) => String(v) === "1";
   const level = (n, warnBelow, dangerBelow) =>
     n === null ? "" : n < dangerBelow ? "warning" : n < warnBelow ? "caution" : "";
@@ -186,7 +191,7 @@ const Panel = (() => {
   }
 
   return {
-    $, $$, t, nf, numberFormats, pct, num, fmt, is1, level, annun, store, clock, distance, richText,
+    $, $$, t, nf, numberFormats, pct, num, ofMax, fmt, is1, level, annun, store, clock, distance, richText,
     setRo, setUnit, setTape, setCount, setLamp, setFact, setDot, setEmpty, setHidden, systems,
   };
 })();

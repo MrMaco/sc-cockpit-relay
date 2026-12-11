@@ -16,7 +16,7 @@
   }
 
   function update(V) {
-    const hunger = P.num(V.sc_hunger), thirst = P.num(V.sc_thirst);
+    const hunger = P.ofMax(V.sc_hunger, V.sc_hunger_max), thirst = P.ofMax(V.sc_thirst, V.sc_thirst_max);
     for (const el of roots) {
       P.setTape(el, "hunger", hunger, P.level(hunger, 30, 15));
       P.setTape(el, "thirst", thirst, P.level(thirst, 30, 15));

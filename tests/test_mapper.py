@@ -120,3 +120,38 @@ def test_field_that_became_a_group(tmp_path, caplog):
 def test_get_path():
     assert get_path({"a": {"b": 1}}, "a.b") == 1
     assert get_path({"a": {}}, "a.b") is MISSING
+
+
+def test_compass_ids_and_kbps():
+    m = fm({"dir": {"path": "h", "transform": "compass"},
+            "ids": {"path": "loc", "transform": "ids"},
+            "kb": {"path": "b", "transform": "kbps"}})
+    out = m.map({"h": 224.0, "loc": [{"id": "stanton", "display_name": "Stanton"}, {"display_name": "no id"},
+                                     {"id": "hurston"}], "b": 123456})
+    assert out == {"dir": "SW", "ids": "stanton › hurston", "kb": 123}
+    assert m.map({"h": 359.0})["dir"] == "N" and m.map({"h": 22.0})["dir"] == "N" and m.map({"h": 23.0})["dir"] == "NE"
+    assert m.map({}) == {"dir": "", "ids": "", "kb": 0}
+
+
+def test_weapon_counts_from_5_0():
+    m = fm({"w": {"path": "weapons.weapons", "transform": "weapon_list"}})
+    out = m.map({"weapons": {"weapons": [{"is_powered": True, "ready_to_fire": True, "contained_in_preset": True},
+                                         {"is_powered": True}, {"contained_in_preset": True}]}})
+    assert (out["sc_weapons_total"], out["sc_weapons_ready"], out["sc_weapons_powered"], out["sc_weapons_in_preset"]) == (3, 1, 2, 2)
+
+
+def test_every_5_0_field_is_in_the_5_0_schema(fields_spec):
+    """The new fields (step 5) point at real fields of the 5.0 PTU schema."""
+    from pathlib import Path
+
+    from bridge import schema
+    from conftest import ROOT
+
+    desc = ROOT / "sc-PTU.desc"
+    if not desc.exists():
+        import pytest
+        pytest.skip("no sc-PTU.desc here")
+    types = schema.load_types(Path(desc))
+    for name, e in fields_spec["variables"].items():
+        if e.get("status") == "5.0" and "path" in e:
+            assert e["path"] in types, (name, e["path"])

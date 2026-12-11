@@ -25,6 +25,7 @@ ANNUNCIATOR_LEVEL = {
     "ANNUNCIATOR_STATE_MAJOR_ON": 2,
 }
 
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 DEPLOY = {"RETRACTED": 0, "DEPLOYED": 1, "DEPLOYING": 2, "RETRACTING": 2}
 
 WEAPON_SLOTS = 8
@@ -179,6 +180,18 @@ class FieldMap:
             items = raw if isinstance(raw, list) else []
             return " › ".join(str(i.get("display_name") or i.get("id") or "") for i in items
                               if isinstance(i, dict) and (i.get("display_name") or i.get("id")))
+        if transform == "ids":
+            items = raw if isinstance(raw, list) else []
+            return " › ".join(str(i["id"]) for i in items if isinstance(i, dict) and i.get("id"))
+        if transform == "compass":
+            if missing:
+                return ""
+            v = float(raw)
+            if abs(v) >= SENTINEL_ABS:
+                return ""
+            return COMPASS[int((v % 360) / 45 + 0.5) % 8]
+        if transform == "kbps":
+            return 0 if missing else int(round(float(raw) / 1000))
         if transform.startswith("enum:"):
             table = self.enums.get(transform[5:], {})
             default = table.get("default", "")
@@ -215,6 +228,8 @@ class FieldMap:
         out: dict[str, Any] = {
             "sc_weapons_total": len(states),
             "sc_weapons_ready": sum(1 for s in states if s == 2),
+            "sc_weapons_powered": sum(1 for s in states if s > 0),
+            "sc_weapons_in_preset": sum(1 for w in weapons if isinstance(w, dict) and w.get("contained_in_preset")),
         }
         for i in range(WEAPON_SLOTS):
             if i < WEAPON_SLOTS - 1 or len(states) <= WEAPON_SLOTS:

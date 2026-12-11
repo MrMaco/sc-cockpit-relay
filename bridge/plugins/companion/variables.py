@@ -23,7 +23,8 @@ DEFAULT_BUILD = "5.1.3+10036-stable-93ea3fa61c"  # Companion version this was bu
 GROUPS = [
     ("scb-status", "SC · status and page", [
         "sc_connected", "sc_page", "sc_booting", "sc_seated", "sc_on_foot", "sc_in_turret", "sc_role",
-        "sc_seat_name", "sc_ship", "sc_vehicle_type", "sc_no_vehicle_data", "sc_can_*", "sc_module*", "sc_master_mode"]),
+        "sc_seat_name", "sc_ship", "sc_vehicle_type", "sc_no_vehicle_data", "sc_can_*", "sc_module*", "sc_master_mode",
+        "sc_manufacturer", "sc_last_event", "sc_game_state", "sc_game_mode"]),
     ("scb-systems", "SC · systems and warnings", [
         "sc_pwr_*", "sc_sys_*", "sc_caution_*", "sc_hit", "sc_hull_state", "sc_missile_warn", "sc_lamp_*",
         "sc_qdrv_lamp"]),
@@ -32,17 +33,23 @@ GROUPS = [
     ("scb-flight", "SC · flight", [
         "sc_speed", "sc_speed_kmh", "sc_ground", "sc_vspeed", "sc_radar_alt", "sc_altitude", "sc_atmo", "sc_g", "sc_h2_pct", "sc_boost_*",
         "sc_landed", "sc_gear", "sc_vtol", "sc_lights", "sc_doors_*", "sc_has_doors", "sc_coupled", "sc_gsafe",
-        "sc_esp", "sc_cruise", "sc_prox", "sc_at_limit", "sc_strip_*"]),
+        "sc_esp", "sc_cruise", "sc_prox", "sc_at_limit", "sc_strip_*", "sc_heading", "sc_transform", "sc_speed_limiter",
+        "sc_ifcs_*", "sc_stability", "sc_grav_comp", "sc_wind_comp", "sc_command", "sc_brake_boost", "sc_g_max"]),
+    ("scb-hud", "SC · HUD settings (from 5.0)", ["sc_hud_*", "sc_course_pred", "sc_light_amp", "sc_turret_light_amp",
+                                                 "sc_pips_*", "sc_precision_lines", "sc_staggered_fire",
+                                                 "sc_magnified_ui", "sc_convergence_fallback"]),
     ("scb-quantum", "SC · quantum", ["sc_qt_*", "sc_spooled"]),
     ("scb-scan", "SC · scan signatures (panel)", ["sc_scan_*"]),
     ("scb-weapons", "SC · weapons and countermeasures", ["sc_weapons_*", "sc_weapon_preset", "sc_wpn*",
                                                       "sc_gimbal_lock", "sc_cm_*"]),
     ("scb-foot", "SC · on foot", [
         "sc_health", "sc_o2", "sc_suit_temp", "sc_heart_rate", "sc_hunger", "sc_thirst", "sc_breathable",
-        "sc_helmet", "sc_flashlight", "sc_radiation", "sc_drugs", "sc_rad_level", "sc_drugs_level"]),
+        "sc_helmet", "sc_flashlight", "sc_radiation", "sc_drugs", "sc_rad_level", "sc_drugs_level", "sc_gravity",
+        "sc_pressure", "sc_ext_temp"]),
     ("scb-location", "SC · location, contract and performance (from 5.0)", [
         "sc_location", "sc_jurisdiction", "sc_armistice", "sc_crime_stat", "sc_contract_*", "sc_menu_open",
-        "sc_fps", "sc_ping", "sc_server_fps", "sc_vram_*", "sc_shard"]),
+        "sc_uec", "sc_fps", "sc_ping", "sc_server_*", "sc_vram_*", "sc_shard", "sc_universe_time", "sc_frame_ms",
+        "sc_gpu_ms", "sc_main_thread_ms", "sc_render_thread_ms", "sc_packet_loss", "sc_net_*", "sc_frames_lost"]),
     ("scb-companion", "SC · kept by Companion", list(COMPANION_VARIABLES)),
 ]
 OTHER = ("scb-other", "SC · other")
@@ -62,6 +69,7 @@ KIND = {
     "bool": "0/1", "present": "0/1 (present)", "text": "text", "number": "number",
     "pct01": "0-100", "pct_auto": "0-100", "g_clamp": "G (or !! on a collision)",
     "deploy": "0 in · 1 out · 2 moving · empty = none", "annunciator": "0 normal · 1 MINOR · 2 MAJOR",
+    "compass": "N/NE/E/SE/S/SW/W/NW", "kbps": "kbit/s", "ids": "ids", "names": "names",
 }
 
 

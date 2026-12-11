@@ -36,7 +36,7 @@
   }
 
   function foot(el, V, ctx) {
-    const health = P.num(V.sc_health);
+    const health = P.ofMax(V.sc_health, V.sc_health_max);       // 5.0 gives the top: not always 100
     P.setRo(el, "health", P.fmt(health), P.level(health, 50, 25));
     const o2 = P.num(V.sc_o2);
     P.setRo(el, "o2", P.fmt(o2), P.level(o2, 35, 15));

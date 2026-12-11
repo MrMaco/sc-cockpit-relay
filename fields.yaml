@@ -23,6 +23,9 @@
 #   weapon_list -> sc_weapons_total, sc_weapons_ready, sc_wpn1..8
 #   shield_faces-> sc_shield_front/back/left/right
 #   names       -> list of {display_name} -> names in a row, separated by " › "
+#   ids         -> list of {id} -> ids in a row, separated by " › " (the same places as names, for links)
+#   compass     -> heading in degrees -> N, NE, E, SE, S, SW, W, NW
+#   kbps        -> bits per second -> kbit/s, rounded
 #
 # Extra keys:
 #   round: N            -> number of decimals (default 1; 0 = whole number)
@@ -99,9 +102,47 @@ variables:
   sc_speed_limiter: {path: vehicle.state.flight.settings.ifcs_speed_limiter.active,    transform: bool, status: confirmed}
   sc_prox:          {path: vehicle.state.flight.settings.ifcs_proximity_assist.active, transform: bool, status: schema}
 
+  # IFCS, the rest (5.0 PTU schema): .enabled = your setting (or what this ship has), .active = working now
+  sc_coupled_set:   {path: vehicle.state.flight.settings.ifcs_coupled.enabled,          transform: bool, status: "5.0"}
+  sc_esp_set:       {path: vehicle.state.flight.settings.ifcs_esp.enabled,              transform: bool, status: "5.0"}
+  sc_cruise_set:    {path: vehicle.state.flight.settings.ifcs_cruise_mode.enabled,      transform: bool, status: "5.0"}
+  sc_speed_limiter_set: {path: vehicle.state.flight.settings.ifcs_speed_limiter.enabled, transform: bool, status: "5.0"}
+  sc_prox_set:      {path: vehicle.state.flight.settings.ifcs_proximity_assist.enabled, transform: bool, status: "5.0"}
+  sc_prox_landing:  {path: vehicle.state.flight.settings.ifcs_proximity_assist_landing.active,  transform: bool, status: "5.0"}
+  sc_prox_landing_set: {path: vehicle.state.flight.settings.ifcs_proximity_assist_landing.enabled, transform: bool, status: "5.0"}
+  sc_ifcs_core:     {path: vehicle.state.flight.settings.ifcs_core.active,               transform: bool, status: "5.0"}
+  sc_ifcs_core_set: {path: vehicle.state.flight.settings.ifcs_core.enabled,              transform: bool, status: "5.0"}
+  sc_stability:     {path: vehicle.state.flight.settings.ifcs_stability.active,          transform: bool, status: "5.0"}
+  sc_stability_set: {path: vehicle.state.flight.settings.ifcs_stability.enabled,         transform: bool, status: "5.0"}
+  sc_grav_comp:     {path: vehicle.state.flight.settings.ifcs_gravity_compensation.active,  transform: bool, status: "5.0"}
+  sc_grav_comp_set: {path: vehicle.state.flight.settings.ifcs_gravity_compensation.enabled, transform: bool, status: "5.0"}
+  sc_wind_comp:     {path: vehicle.state.flight.settings.ifcs_wind_compensation.active,  transform: bool, status: "5.0"}
+  sc_wind_comp_set: {path: vehicle.state.flight.settings.ifcs_wind_compensation.enabled, transform: bool, status: "5.0"}
+  sc_command:       {path: vehicle.state.flight.settings.ifcs_command_behaviour.active,  transform: bool, status: "5.0"}
+  sc_command_set:   {path: vehicle.state.flight.settings.ifcs_command_behaviour.enabled, transform: bool, status: "5.0"}
+  sc_gsafe_by_boost: {path: vehicle.state.flight.settings.ifcs_g_safe_disabled_by_boost, transform: bool, status: "5.0"}  # boost switches G-safe off
+  sc_brake_boost:   {path: vehicle.state.flight.settings.ifcs_spacebreak_enables_boost,  transform: bool, status: "5.0"}  # space brake allows boost
+
+  # --- HUD settings (5.0 PTU schema) ---
+  sc_hud_adv_nav:   {path: vehicle.state.flight.settings.advanced_hud_enabled_nav,  transform: bool, status: "5.0"}
+  sc_hud_adv_scm:   {path: vehicle.state.flight.settings.advanced_hud_enabled_scm,  transform: bool, status: "5.0"}
+  sc_hud_labels:    {path: vehicle.state.flight.settings.advanced_hud_labels,       transform: bool, status: "5.0"}
+  sc_course_pred:   {path: vehicle.state.flight.settings.course_prediction,         transform: bool, status: "5.0"}
+  sc_light_amp:     {path: vehicle.state.flight.settings.flight_light_amplification, transform: bool, status: "5.0"}  # night vision in the cockpit
+  sc_turret_light_amp: {path: turret.light_amplification,                          transform: bool, status: "5.0"}
+
   # --- Weapons and countermeasures ---
   sc_gimbal_lock:   {path: weapons.settings.gimbals_locked, transform: bool, status: confirmed}
   sc_weapon_preset: {path: weapons.preset_name,             transform: text, status: schema}
+  sc_weapon_preset_index: {path: weapons.preset_index,      transform: number, round: 0, status: "5.0"}  # which preset, from 0
+  # the weapons HUD (5.0 PTU schema): your settings for the pips, lines and fire
+  sc_pips_fading:   {path: weapons.settings.use_fading_pips,  transform: bool, status: "5.0"}
+  sc_pips_lag:      {path: weapons.settings.use_lag_pips,     transform: bool, status: "5.0"}
+  sc_pips_single:   {path: weapons.settings.use_single_pips,  transform: bool, status: "5.0"}
+  sc_precision_lines: {path: weapons.settings.precision_lines, transform: bool, status: "5.0"}
+  sc_staggered_fire: {path: weapons.settings.staggered_fire,  transform: bool, status: "5.0"}
+  sc_magnified_ui:  {path: weapons.settings.magnified_ui,     transform: bool, status: "5.0"}
+  sc_convergence_fallback: {path: weapons.settings.fallback_convergence_distance, transform: bool, status: "5.0"}
   sc_weapons:       {path: weapons.weapons, transform: weapon_list, status: confirmed}       # -> sc_wpn1..8, ready/total
   sc_cm_decoy:      {path: weapons.countermeasures, select: {type: COUNTERMEASURE_TYPE_DECOY}, field: amount, status: confirmed}  # holding: ~6-7 per second (24 in 3.6 s)
   sc_cm_noise:      {path: weapons.countermeasures, select: {type: COUNTERMEASURE_TYPE_NOISE}, field: amount, status: confirmed}  # counts down one by one
@@ -116,6 +157,15 @@ variables:
   sc_breathable:    {path: actor.environment.breathable_atmosphere, transform: bool, status: confirmed}
   sc_radiation:     {path: actor.environment.ambient_radiation_rate, transform: number, round: 3, status: schema}  # radiation around you, REM/s (suits clear ~80-250 REM/s)
   sc_drugs:         {path: actor.vitals.intoxication_level,        transform: number, round: 0, status: schema}  # drug level in your blood, % (as in the game)
+  # the top of each vital (5.0 PTU schema): health is not always out of 100
+  sc_health_max:    {path: actor.vitals.health.max,           transform: number, round: 0, status: "5.0"}
+  sc_o2_max:        {path: actor.vitals.oxygen.max,           transform: pct01, status: "5.0"}
+  sc_suit_temp_max: {path: actor.vitals.body_temperature.max, transform: number, status: "5.0"}
+  sc_hunger_max:    {path: actor.vitals.hunger.max,           transform: number, round: 0, status: "5.0"}
+  sc_thirst_max:    {path: actor.vitals.thirst.max,           transform: number, round: 0, status: "5.0"}
+  sc_gravity:       {path: actor.vitals.gravity,              transform: number, round: 2, status: "5.0"}  # G on your body (unit not seen yet)
+  sc_pressure:      {path: actor.vitals.pressure,             transform: number, round: 2, status: "5.0"}  # air pressure around you (unit not seen yet)
+  sc_ext_temp:      {path: actor.environment.external_temperature, transform: number, round: 1, status: "5.0"}  # outside, °C
 
   # --- Derived on LIVE (no field of its own) ---
   # Master mode on LIVE: qdrv lamp NOMINAL + shield generators without power = NAV, otherwise SCM.
@@ -153,6 +203,9 @@ variables:
 
   # --- Also new in 5.0 (5.0 PTU schema): location, contract, quantum destination, performance ---
   sc_location:      {path: actor.state.location.hierarchy,                  transform: names,  status: "5.0"}  # order not seen yet
+  sc_location_ids:  {path: actor.state.location.hierarchy,                  transform: ids,    status: "5.0"}  # the same places as ids (for links, not for people)
+  sc_jurisdiction_id: {path: actor.state.location.jurisdiction.id,          transform: text,   status: "5.0"}
+  sc_uec:           {path: actor.state.uec_balance,                         transform: number, round: 0, status: "5.0"}  # your aUEC
   sc_jurisdiction:  {path: actor.state.location.jurisdiction.display_name,  transform: text,   status: "5.0"}
   sc_armistice:     {path: actor.state.location.armistice_zone,             transform: bool,   status: "5.0"}
   sc_crime_stat:    {path: actor.state.crime_stat,                          transform: number, round: 0, status: "5.0"}
@@ -162,15 +215,38 @@ variables:
   sc_contract_done: {path: actor.state.tracked_contract.details.objectives_completed, transform: number, round: 0, status: "5.0"}
   sc_contract_total: {path: actor.state.tracked_contract.details.objectives_total,    transform: number, round: 0, status: "5.0"}
   sc_contract_ends: {path: actor.state.tracked_contract.details.ends_at_unix_ms,      transform: number, round: 0, status: "5.0"}  # ms since 1970, 0 = no end time
+  sc_contract_id:   {path: actor.state.tracked_contract.details.contract_id,  transform: text,   status: "5.0"}  # another id = another contract
+  sc_contract_rev:  {path: actor.state.tracked_contract.revision,             transform: number, round: 0, status: "5.0"}  # goes up when the contract changes
   sc_qt_dest:       {path: vehicle.state.quantum_travel.destination.display_name, transform: text, status: "5.0"}
   sc_qt_dist:       {path: vehicle.state.quantum_travel.remaining_distance_m,    transform: number, round: 0, status: "5.0"}
+  sc_qt_dest_id:    {path: vehicle.state.quantum_travel.destination.id,          transform: text,   status: "5.0"}
+
+  # --- The ship (5.0 PTU schema) ---
+  sc_heading:       {path: vehicle.state.flight.instruments.heading, transform: number, round: 0, status: "5.0"}  # degrees (unit not seen yet)
+  sc_heading_dir:   {path: vehicle.state.flight.instruments.heading, transform: compass, status: "5.0"}             # N, NE, E …
+  sc_manufacturer:  {path: vehicle.state.manufacturer,               transform: text,   status: "5.0"}  # the maker as the game names it
+  sc_transform:     {path: vehicle.state.flight.state.transformation, transform: deploy, status: "5.0"}  # a ship that changes shape (Nox, Arrastra …)
   sc_menu_open:     {path: game.menu_open,                 transform: bool,   status: "5.0"}
+  sc_game_state:    {path: game.state,                     transform: "enum:game_state", status: "5.0"}  # menu / loading / in_game
+  sc_game_mode:     {path: game.game_mode,                 transform: text,   status: "5.0"}  # the game mode as the game names it
   sc_fps:           {path: game.debug.fps,                 transform: number, round: 0, status: "5.0"}
   sc_ping:          {path: game.debug.network.ping_ms,     transform: number, round: 0, status: "5.0"}
   sc_server_fps:    {path: game.debug.server.fps,          transform: number, round: 0, status: "5.0"}
   sc_vram_used:     {path: game.debug.vram.used_mb,        transform: number, round: 0, status: "5.0"}
   sc_vram_budget:   {path: game.debug.vram.budget_mb,      transform: number, round: 0, status: "5.0"}
   sc_shard:         {path: game.debug.shard_name,          transform: text,   status: "5.0"}
+  sc_shard_id:      {path: game.debug.shard_id,            transform: text,   status: "5.0"}
+  sc_universe_time: {path: game.debug.universe_time_unix_ms, transform: number, round: 0, status: "5.0"}  # ms since 1970, the server's clock
+  sc_frame_ms:      {path: game.debug.frame_time_ms,       transform: number, round: 1, status: "5.0"}
+  sc_gpu_ms:        {path: game.debug.gpu_ms,              transform: number, round: 1, status: "5.0"}
+  sc_main_thread_ms: {path: game.debug.main_thread_ms,     transform: number, round: 1, status: "5.0"}
+  sc_render_thread_ms: {path: game.debug.render_thread_ms, transform: number, round: 1, status: "5.0"}
+  sc_packet_loss:   {path: game.debug.network.packet_loss_percent, transform: number, round: 1, status: "5.0"}
+  sc_net_in:        {path: game.debug.network.bits_per_second_in,  transform: kbps, status: "5.0"}   # kbit/s
+  sc_net_out:       {path: game.debug.network.bits_per_second_out, transform: kbps, status: "5.0"}
+  sc_server_hitches: {path: game.debug.server.hitch_count,         transform: number, round: 0, status: "5.0"}
+  sc_server_frame_max: {path: game.debug.server.max_frame_time_ms, transform: number, round: 1, status: "5.0"}
+  sc_server_frame_min: {path: game.debug.server.min_frame_time_ms, transform: number, round: 1, status: "5.0"}
 
 enums:
   seated:       {ACTOR_LOCOMOTION_STATE_SEATED: 1, default: 0}
@@ -180,6 +256,7 @@ enums:
   door_open:    {DOOR_OPEN_STATE_OPENED: 1, default: 0}
   door_lock:    {DOOR_LOCK_STATE_LOCKED: 1, default: 0}
   master_mode:  {VEHICLE_MASTER_MODE_NAVIGATION: NAV, VEHICLE_MASTER_MODE_SCM: SCM, VEHICLE_MASTER_MODE_STEALTH: STEALTH, default: ""}
+  game_state:   {GAME_STATE_FRONT_END: menu, GAME_STATE_LOADING: loading, GAME_STATE_IN_GAME: in_game, default: ""}
   qt_state:     {QUANTUM_TRAVEL_STATE_OFF: OFF, QUANTUM_TRAVEL_STATE_IDLE: IDLE, QUANTUM_TRAVEL_STATE_ALIGNING: ALIGNING, QUANTUM_TRAVEL_STATE_TRAVELING: TRAVELING, QUANTUM_TRAVEL_STATE_COOLDOWN: COOLDOWN, default: ""}
   operator_mode:
     ACTOR_OPERATOR_MODE_MISSILE: missile

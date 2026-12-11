@@ -245,3 +245,19 @@ def test_ship_maker_from_the_full_name(tmp_path):
     assert vehicle_maker("ABCD_Unknown", names) == "" and vehicle_maker("", names) == ""
     assert Ships({}, names=lambda: names).variables("MISC_Fury", True)["sc_ship_maker"] == "mirai"
     assert Ships({}, names=lambda: names).variables("MISC_Fury", False)["sc_ship_maker"] == ""
+
+
+def test_last_event_and_lost_frames(full_engine):
+    f = ship_frame()
+    seat = dict(f, events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"}]}, header={"sequence": 10})
+    out, once, t = run(full_engine, [seat])
+    assert out["sc_last_event"] == "enter_seat" and once["sc_last_event"] == "enter_seat" and out["sc_frames_lost"] == 0
+    out, once, t = run(full_engine, [dict(f, header={"sequence": 11}), dict(f, header={"sequence": 15})], start=t)
+    assert out["sc_last_event"] == "enter_seat" and "sc_last_event" not in once and out["sc_frames_lost"] == 3
+    leave = dict(foot_frame(), events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"}]}, header={"sequence": 16})
+    out, once, _ = run(full_engine, [leave], start=t)
+    assert out["sc_last_event"] == "leave_seat" and once["sc_last_event"] == "leave_seat"
+    full_engine.set_link(False, t)
+    full_engine.set_link(True, t + 1)
+    out, _, _ = run(full_engine, [dict(f, header={"sequence": 3})], start=t + 2)
+    assert out["sc_frames_lost"] == 0                     # a new link counts again

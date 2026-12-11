@@ -50,6 +50,11 @@ OP_MODE_PAGES = {"missile": "missile", "salvage": "salvage", "mining": "mining",
 STICK_MODES = {"missile": ("SCM", "STEALTH"), "mining": ("SCM", "STEALTH"), "salvage": ("SCM", "STEALTH"),
                "scan": ("SCM", "STEALTH", "NAV")}
 
+# The game's events (5.0, events.events[].type) -> sc_last_event.
+EVENTS = {"GAME_EVENT_TYPE_ACTOR_ENTER_SEAT": "enter_seat", "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT": "leave_seat",
+          "GAME_EVENT_TYPE_ACTOR_SPAWN": "spawn", "GAME_EVENT_TYPE_ACTOR_DEAD": "dead",
+          "GAME_EVENT_TYPE_ACTOR_DOWNED": "downed", "GAME_EVENT_TYPE_ACTOR_RESPAWN": "respawn"}
+
 SYS_LAMPS = {"pwr": "sc_sys_power", "thr": "sc_sys_engines", "wpn": "sc_sys_weapons", "shld": "sc_sys_shields"}
 
 # Variables Companion keeps itself; the bridge reads them or only resets them.
@@ -81,6 +86,8 @@ ENGINE_VARIABLES = {
     "sc_caution_level": "0/1/2 · most severe warning (amber/red)",
     "sc_caution_flashing": "0/1 · the most severe warning is flashing",
     "sc_booting": "0/1 · just boarded, no alarm yet",
+    "sc_last_event": "enter_seat/leave_seat/spawn/dead/downed/respawn or empty · the game's last event (5.0); sent again when it repeats",
+    "sc_frames_lost": "number · telemetry frames that did not arrive since the link came (5.0: header.sequence)",
     "sc_has_shields": "0/1 · shield data available (from 5.0)",
     "sc_has_hull": "0/1 · hull data available (from 5.0)",
     "sc_cm_decoy_max": "count · highest number of decoys since boarding",
@@ -171,6 +178,9 @@ class Engine:
         self._prev_caution: set[str] = set()
         self._caution: list[tuple[int, str, str, bool]] = []
         self._seated_since: float | None = None
+        self._last_event = ""               # the game's last event (5.0): enter_seat, leave_seat, spawn …
+        self._seq: int | None = None        # header.sequence of the last frame, to count frames that got lost
+        self._lost = 0
         self._cm_max = {"decoy": 0, "noise": 0}
         self._speeds: deque = deque(maxlen=64)
         self._page: int | None = None
@@ -266,6 +276,7 @@ class Engine:
     def set_link(self, up: bool, now: float) -> None:
         if up and not self.link_up:
             self.connected_at = None  # the first frame sets the time
+            self._seq, self._lost = None, 0
         self.link_up = up
 
     # ------------------------------------------------------------------ frames
@@ -313,9 +324,22 @@ class Engine:
 
         # Boarding / another ship: counters and start values again.
         events = get_path(frame, "events.events")
-        enter_event = isinstance(events, list) and any(
-            isinstance(e, dict) and e.get("type") == "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT" for e in events
-        )
+        kinds = [EVENTS.get(str(e.get("type")), "") for e in events if isinstance(e, dict)] if isinstance(events, list) else []
+        kinds = [k for k in kinds if k]
+        enter_event = "enter_seat" in kinds
+        if kinds:
+            self._last_event = kinds[-1]
+            up.once["sc_last_event"] = kinds[-1]           # also when the same event comes again
+            if "leave_seat" in kinds and not seated:
+                self._seated_since = None
+        v["sc_last_event"] = self._last_event
+        seq = get_path(frame, "header.sequence")
+        if isinstance(seq, (int, str)) and str(seq).isdigit():
+            seq = int(seq)
+            if self._seq is not None and seq > self._seq + 1:
+                self._lost += seq - self._seq - 1
+            self._seq = seq
+        v["sc_frames_lost"] = self._lost
         ship_changed = ship_name != self._prev_ship
         if (seated and not self._prev_seated) or (ship_changed and ship_name) or enter_event:
             self._seated_since = now

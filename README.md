@@ -594,7 +594,18 @@ channel goes in that channel's cache, whatever `config.yaml` says).
 From 5.0 the telemetry adds, among other things: shields (per face) and hull, master mode and
 quantum state from the game, quantum destination, distance and ETA, your location and
 jurisdiction, armistice and CrimeStat, the tracked contract, and FPS, ping, server FPS and VRAM (those
-last ones only with Game Telemetry Debug Info on). Every call carries the passphrase (see *Turn on the
+last ones only with Game Telemetry Debug Info on). The bridge also passes on, as variables for Companion
+and the panel: the heading (`sc_heading`, `sc_heading_dir` N/NE/…), the ship's maker and whether it is
+changing shape (`sc_manufacturer`, `sc_transform`), every IFCS assist both as your setting (`_set`) and
+whether it works now (`sc_coupled_set`, `sc_stability`, `sc_grav_comp`, `sc_prox_landing` …), the HUD and
+weapon HUD settings (`sc_hud_*`, `sc_pips_*`, `sc_precision_lines` …) and the weapon preset number, the top
+of each vital (health, hunger and thirst become a percentage of it on the panel), gravity, air pressure
+and the outside temperature, your aUEC (`sc_uec`), the contract's id and revision, the ids of your
+location and quantum destination, the game's state and mode (`sc_game_state` menu/loading/in_game,
+`sc_game_mode`), more of the debug info (frame, GPU and thread times, packet loss, network in and out,
+server hitches and frame times, shard id, the server's clock), the game's last event (`sc_last_event`:
+enter_seat, leave_seat, spawn, dead, downed, respawn) and how many frames got lost on the way
+(`sc_frames_lost`, from the frame numbers). `python -m bridge --list-variables` lists them all. Every call carries the passphrase (see *Turn on the
 game's telemetry*), read from the game's profile; 4.x has none and gets nothing extra. Buttons can go
 through the game itself (see [Three ways into the game](#three-ways-into-the-game)).
 
