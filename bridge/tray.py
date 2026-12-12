@@ -10,6 +10,7 @@ telemetry, ship or on foot, Companion, channel) and has:
     Show or hide panel      the panel window on the second monitor (bridge/panel.py)
     Open panel in browser   http://127.0.0.1:8766/dash/
     Keybinds…               your Star Citizen key bindings and their backups (python -m bridge.setup --page keybinds)
+    Missions…               what missions pay and the blueprints you have (python -m bridge.setup --page missions)
     Settings…               the setup window (python -m bridge.setup)
     Restart bridge          systemctl --user restart sc-bridge (Start bridge when it is not running)
     Close this icon
@@ -215,6 +216,7 @@ class Tray:
         m.addAction(self.t("tray.toggle"), self.toggle_panel)
         m.addAction(self.t("tray.browser"), self.open_browser)
         m.addAction(self.t("tray.keybinds"), self.open_keybinds)
+        m.addAction(self.t("tray.missions"), self.open_missions)
         m.addAction(self.t("tray.settings"), self.open_settings)
         m.addSeparator()
         if self.state["running"]:
@@ -257,6 +259,10 @@ class Tray:
     def open_keybinds(self) -> None:
         if not start([python_for_project(), "-m", "bridge.setup", "--page", "keybinds"]):
             self.icon.showMessage("SC Cockpit Relay", self.t("tray.failed", what=self.t("tray.keybinds")))
+
+    def open_missions(self) -> None:
+        if not start([python_for_project(), "-m", "bridge.setup", "--page", "missions"]):
+            self.icon.showMessage("SC Cockpit Relay", self.t("tray.failed", what=self.t("tray.missions")))
 
     def service(self, what: str) -> None:
         ok = restart_bridge() if system.IS_WINDOWS else \

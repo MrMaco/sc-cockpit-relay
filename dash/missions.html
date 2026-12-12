@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay missions</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="missions.css">
+</head>
+<body class="mspage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="ms.title">missions</span></h1>
+  <div class="selector chans" id="chans" role="group" aria-label="Channel" data-i18n-attr="aria-label:kb.channel"></div>
+  <p class="ann" id="annOwned" data-s="off"><i></i><span data-i18n="ms.yours">Your blueprints</span><small id="annOwnedText">…</small></p>
+  <p class="where" id="made"></p>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<div class="notice msnotice" id="notice" hidden>
+  <span id="noticeText"></span>
+  <button type="button" class="key go" id="readGame" hidden data-i18n="ms.read_game">Read the game files</button>
+</div>
+
+<main class="msmain" id="main" hidden>
+  <section class="plate list" aria-label="List">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" id="tabBp" aria-selected="true" data-i18n="ms.tab.blueprints">Blueprints</button>
+      <button type="button" role="tab" class="tab" id="tabMs" aria-selected="false" data-i18n="ms.tab.missions">Missions</button>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Blueprint, item or mission" autocomplete="off"
+             data-i18n-attr="placeholder:ms.search;aria-label:ms.search">
+      <select id="have" aria-label="Which" data-i18n-attr="aria-label:ms.which">
+        <option value="missing" data-i18n="ms.have.missing">Not yet mine</option>
+        <option value="all" data-i18n="ms.have.all">All</option>
+        <option value="owned" data-i18n="ms.have.owned">Mine</option>
+      </select>
+      <select id="kind" aria-label="Kind" data-i18n-attr="aria-label:ms.kind"></select>
+      <select id="mtab" aria-label="Mission type" data-i18n-attr="aria-label:ms.mission_type" hidden></select>
+      <div class="chips" id="systems" role="group" aria-label="Star system" data-i18n-attr="aria-label:ms.system"></div>
+      <label class="check" id="fromMissionsWrap"><input type="checkbox" id="fromMissions" checked> <span data-i18n="ms.from_missions">Only from missions</span></label>
+      <label class="check" id="withBpWrap" hidden><input type="checkbox" id="withBp" checked> <span data-i18n="ms.with_bp">Only with blueprints</span></label>
+    </div>
+    <p class="small" id="count"></p>
+    <ul class="rows" id="rows" role="listbox" aria-label="Results" data-i18n-attr="aria-label:ms.results"></ul>
+    <button type="button" class="key more" id="more" hidden data-i18n="ms.more">Show more</button>
+  </section>
+
+  <section class="plate detail" id="detail" aria-live="polite">
+    <p class="empty-note" data-i18n="ms.pick">Pick a blueprint or a mission on the left.</p>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="missions.js"></script>
+</body>
+</html>

@@ -87,7 +87,7 @@ Programs that run next to the bridge, also while it is stopped:
 
 | Tool | What |
 | --- | --- |
-| `python -m bridge.setup` | the [setup window](#setup-window), with the keybinds window (`--page keybinds`) |
+| `python -m bridge.setup` | the [setup window](#setup-window), with the keybinds window (`--page keybinds`) and the [missions window](#missions-window) (`--page missions`) |
 | `python -m bridge.tray` | the [tray icon](#tray-icon) next to the clock |
 | `python -m bridge.panel` | the panel windows on your monitors (see [Panel windows on this PC](bridge/plugins/panelwin/README.md)) |
 | `python -m bridge.schema` | the telemetry schema from your `StarCitizen.exe` |
@@ -244,6 +244,40 @@ click: lines in `config.yaml` (the channel, the game folder, a plugin's switch, 
 a setting you change; only those lines, each checked before it is kept), `user.cfg` of a channel (with a backup), the bridge service and the schema files.
 `python -m bridge.setup --report` prints the same checks in the terminal, also with what needs you first. After
 `bash systemd/install.sh` it is in the application menu as **SC Cockpit Relay setup**.
+
+## Missions window
+
+```sh
+.venv/bin/python -m bridge.setup --page missions
+```
+
+What Star Citizen's missions pay, above all blueprints, and which blueprints you already have. Open it
+with **Missions** at the top of the setup window, from the tray icon or with the command above.
+
+- **Blueprints:** every blueprint that makes an item, with a lamp: green is yours, a green ring one
+  everyone starts with. Search on a name ("corbel", "deltamax"), pick a kind (armor, FPS weapon, ship
+  component …) and star systems, and show only the ones that are not yours yet. Pick one to see the
+  missions that give it: who gives them, where, from what standing, and your chance per mission.
+- **Missions:** the same the other way round: per mission (the mobiGlas tab, the giver, where, the
+  standing it needs) what it pays: reputation, items, a fixed amount of aUEC when it has one (most
+  pay an amount the game works out), and per blueprint reward the blueprints it draws from, with how
+  many of them are not yours yet. Missions that pay the same in several places or difficulties are
+  one line. Searching here also finds a mission by a blueprint it gives.
+
+The missions come from your own game files (`missions.json`, see
+[Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;
+without them the window offers **Read the game files**. Which blueprints you have comes from
+`Game.log` and the logs in `logbackups/`: the game writes *Received Blueprint* there for every
+blueprint you get, right after *Contract Complete* of the contract that gave it. The window reads only
+those two lines (a backed-up log it read before is not read again, the current log every time it
+changed) and keeps per blueprint when you first got it and from which contract in
+`cache/blueprints.json` (`blueprints-PTU.json` for PTU); nothing else from the log, not your handle
+and not who you played with. A blueprint you got before your oldest log, or on another PC, you tick
+yourself (**I have it**); **I don't have it** overrules the log, **Let the log decide** takes your
+tick away. While the window is open it looks for new blueprints every 20 seconds.
+
+Organisation sites such as scorg.org can read the same lines from your logs, so their list and this
+one agree when you import your logs there now and then.
 
 ## Turn on the game's telemetry
 
@@ -595,7 +629,9 @@ where they spawn (plugin [`scan`](bridge/plugins/scan/README.md)), `power.json`:
 power plant makes and its systems take (the panel's power pips), and `vehicles.json`: every vehicle's
 name and where its 3D model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`,
 with what its landing and VTOL animations move (`bridge/scanim.py`), for the panel's
-[ship model](bridge/plugins/models/README.md). Run it again after a patch.
+[ship model](bridge/plugins/models/README.md), and `missions.json`: every contract with what it pays
+(blueprints with their chance, items, aUEC, reputation) and every blueprint with the item it makes,
+for the [missions window](#missions-window) (`bridge/missions.py`). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 
@@ -718,7 +754,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
+| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `missions`, `blueprints`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
 | `bridge/plugins/` | the plugins, each a folder with its code and its README: `companion/`, `gamelog/`, `blackbox/`, `models/`, `scan/`, `panelwin/`, `remote/`, `keybinds/`, `sticks/` |
 | `config.example.yaml` | template for `config.yaml`, in its layout: what matters most, the core, advanced, the plugins (each line says what it is for) |
 | `fields.yaml` | field paths from the telemetry to variables |
@@ -728,7 +764,7 @@ have the same `js` numbers.
 | `bindings/examples/` | example profiles to start from, such as the author's stick layout ([README](bindings/examples/README.md)) |
 | `dashboard.yaml` | screens and buttons of the panel |
 | `screens.yaml` | screens arranged in the panel itself (made by the bridge, not in git) |
-| `dash/` | the panel (its [README](dash/README.md)), the pairing page, the setup window, the keybinds window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
+| `dash/` | the panel (its [README](dash/README.md)), the pairing page, the setup window, the keybinds window, the missions window and the tablet screens for old tablets (HTML, CSS, JavaScript, fonts, texts; `compat.js` sends browsers that are too old to `lite.html`); every block is a module: `mod-<name>.js` and its `.css`, the registry `modules.js`, the shared kit `panel.js` |
 | `companion-module/` | the Companion module (`sc-cockpit-relay-1.0.0.tgz` to import; source in `src/`) |
 | `models/` | your own vehicle models for the wireframe, before the game's own (see `models/README.md`; the models stay out of git) |
 | `docs/` | `plugins.md`: how the core and the plugins work together and how to make a plugin; `modules.md`: the panel's blocks as modules |
@@ -747,7 +783,8 @@ have the same `js` numbers.
 
 Made on your machine and not in git: `config.yaml`, `sc.desc` / `sc-<CHANNEL>.desc`,
 `bindings/razer_routes*.yaml`, the `*.companionconfig` exports, the models in `models/`,
-`screens.yaml`, `power.yaml`, `cache/` (including `cache/remote.json` with the paired devices),
+`screens.yaml`, `power.yaml`, `cache/` (including `cache/remote.json` with the paired devices and
+`cache/blueprints.json` with the blueprints you have),
 `backups/` and `logs/`.
 
 ## Credits

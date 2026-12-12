@@ -688,3 +688,42 @@ def test_the_window_changes_one_setting_and_checks_it(server, env):
     st = env["setup"].status()
     landing = next(it for g in st["settings"]["advanced"] for it in g["settings"] if it["path"] == "thresholds.landing_speed")
     assert landing["changed"] and landing["file"] == "advanced.warnings.landing_speed" and landing["unit"] == "m/s"
+
+
+# ------------------------------------------------------------------ the missions window
+def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
+    from bridge import missions
+
+    code, _, body = call(server, "/missions")
+    assert code == 200 and server.token.encode() in body and b"missions.js" in body
+    assert call(server, "/missions.js")[0] == 200 and call(server, "/missions.css")[0] == 200
+    state = json.loads(call(server, "/api/missions")[2])
+    assert state["exists"] is False and state["channel"] == "LIVE" and "LIVE" in state["channels"]
+
+    data = {"version": missions.VERSION, "build": "LIVE", "made": 1797000000, "defaults": [],
+            "contracts": [{"id": "c1", "title": "Intercept Vanduul Fleet", "raw": "Intercept Vanduul Fleet",
+                           "blueprints": [{"pool": "P", "chance": 1.0}], "items": [], "auec": None, "rep": []}],
+            "pools": {"P": [["BP_CRAFT_helmet", 1.0], ["BP_CRAFT_core", 1.0]]},
+            "blueprints": {"BP_CRAFT_helmet": {"name": "Corbel Helmet Raider Camo"},
+                           "BP_CRAFT_core": {"name": "Corbel Core Raider Camo"}}}
+    missions.write(data, env["project"] / "cache" / "sc")
+    live = env["root"] / "LIVE"
+    (live / "Game.log").write_text(
+        '<2026-11-22T15:54:46.179Z> [Notice] <SHUDEvent_OnNotification> Added notification "Received Blueprint: '
+        'Corbel Helmet Raider Camo: " [26] to queue.\n', encoding="utf-8")
+    state = json.loads(call(server, "/api/missions")[2])
+    assert state["exists"] is True and state["scan"] == {"read": 1, "new": 1}
+    assert set(state["owned"]) == {"BP_CRAFT_helmet"} and state["owned"]["BP_CRAFT_helmet"]["how"] == "log"
+    assert state["contracts"][0]["id"] == "c1" and state["ticks"] == {} and state["made"]
+
+    tok = {"X-Setup-Token": server.token}
+    assert call(server, "/api/missions/tick", {"blueprint": "BP_CRAFT_core", "have": True})[0] == 403
+    code, _, body = call(server, "/api/missions/tick", {"blueprint": "BP_CRAFT_core", "have": True}, tok)
+    assert code == 200 and json.loads(body)["owned"]["how"] == "tick"
+    code, _, body = call(server, "/api/missions/tick", {"blueprint": "BP_nope", "have": True}, tok)
+    assert code == 400 and "not in the game data" in json.loads(body)["error"]
+    assert call(server, "/api/missions/tick", {"blueprint": "BP_CRAFT_core", "have": "yes"}, tok)[0] == 400
+    owned = json.loads(call(server, "/api/missions/owned")[2])
+    assert set(owned["owned"]) == {"BP_CRAFT_helmet", "BP_CRAFT_core"} and "contracts" not in owned
+    stored = json.loads((env["project"] / "cache" / "blueprints.json").read_text())
+    assert stored["ticks"] == {"BP_CRAFT_core": True} and list(stored["got"]) == ["Corbel Helmet Raider Camo"]

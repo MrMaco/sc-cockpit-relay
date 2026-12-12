@@ -1,0 +1,111 @@
+/* SC Cockpit Relay missions: the same overhead plate as the setup (setup.css), laid out like a parts
+   catalogue. Left what you look for (blueprints or missions) with a lamp per line: green is yours;
+   right the one you picked: who gives it, where, with what standing and what chance. */
+
+body.mspage { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.strip .chans { gap: 6px; }
+.strip .chan { min-width: 0; padding: 5px 12px 4px; }
+.strip .chan b { font-size: 1rem; }
+.strip .where { margin-left: auto; }
+.strip .back { text-decoration: none; }
+.msnotice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: var(--gap) var(--gap) 0; }
+
+.msmain {
+  flex: 1; min-height: 0; display: grid; gap: var(--gap); padding: var(--gap); width: 100%; margin: 0;
+  grid-template-columns: minmax(300px, 480px) minmax(0, 1fr); max-width: none; align-items: stretch;
+}
+.msmain[hidden] { display: none; }
+.msmain .plate { min-height: 0; overflow: hidden; }
+
+/* ---------------------------------------------------------------- the list */
+.tabs { display: flex; gap: 4px; border-bottom: 1.5px solid var(--line); }
+.tab {
+  padding: 6px 14px; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1.5px;
+  cursor: pointer; color: var(--faint); font-weight: 700;
+}
+.tab[aria-selected="true"] { color: var(--engrave); border-bottom-color: var(--on); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.toolbar input[type="search"], .toolbar select {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5);
+}
+.toolbar input[type="search"] { flex: 1 1 100%; min-width: 0; }
+.toolbar select { max-width: 100%; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
+.check input { accent-color: var(--on); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  padding: 4px 11px; border-radius: 999px; border: 1px solid #3a4247; background: none; cursor: pointer;
+  color: var(--faint); font: .82rem var(--mono); letter-spacing: .04em;
+}
+.chip[aria-pressed="true"] { color: var(--engrave); border-color: var(--on); background: var(--well);
+  box-shadow: inset 0 -2px 0 var(--on); }
+#count { padding-bottom: 2px; }
+
+.rows { list-style: none; margin: 0 -6px; padding: 0; overflow: auto; flex: 1; min-height: 0;
+  border-top: 1px solid #3a4247; }
+.rows li { border-bottom: 1px solid #343b40; }
+.rows li.empty-note { border: 0; padding: 24px 8px; color: var(--faint); }
+.row {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+  width: 100%; padding: 8px 10px; text-align: left; background: none; border: 0; cursor: pointer;
+}
+.row:hover { background: #262c30; }
+.rows li[aria-selected="true"] .row { background: var(--well); box-shadow: inset 3px 0 0 var(--on); }
+.row .name { display: flex; flex-direction: column; min-width: 0; }
+.row .name b, .row .name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .name small, .row .side small { color: var(--faint); font-size: .78rem; }
+.row .side { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.row .side b { font: 700 .82rem var(--mono); color: var(--engrave); white-space: nowrap; }
+.more { align-self: center; }
+
+/* a lamp per line: yours (green), everyone's from the start (ring), not yet (dark), no blueprints (none) */
+.bplamp { display: inline-block; width: 11px; height: 11px; border-radius: 50%; flex: none;
+  background: #14181a; box-shadow: inset 0 0 0 1px #4a5358; }
+.bplamp[data-s="on"] { background: var(--on); box-shadow: 0 0 6px var(--on); }
+.bplamp[data-s="start"] { background: none; box-shadow: inset 0 0 0 2px var(--on); }
+.bplamp[data-s="none"] { visibility: hidden; }
+.event { color: var(--caution); }
+
+/* ---------------------------------------------------------------- the detail */
+.detail { overflow: auto; }
+.detail > .empty-note { color: var(--faint); margin: 0; }
+.dhead { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 8px; border-bottom: 1.5px solid var(--line); }
+.dhead .bplamp { margin-top: 7px; width: 14px; height: 14px; }
+.dhead h2 { border: 0; padding: 0; font-size: 1.25rem; }
+.dhead p { margin: 2px 0 0; }
+.detail h3 { margin: 6px 0 0; font-size: .95rem; color: var(--engrave); }
+.own { margin: 0; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.facts dt { color: var(--faint); }
+.facts dd { margin: 0; }
+.pay { margin: 0; padding-left: 18px; }
+.pay li { margin: 2px 0; }
+.link { padding: 0; background: none; border: 0; color: var(--engrave); text-align: left; cursor: pointer;
+  text-decoration: underline; text-decoration-color: #4a5358; text-underline-offset: 3px; font-weight: 700; }
+.link:hover { text-decoration-color: var(--on); }
+
+.tablewrap { overflow: auto; border-top: 1px solid #3a4247; }
+.mtable { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.mtable th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 8px 8px 6px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mtable td { padding: 7px 8px; border-bottom: 1px solid #343b40; vertical-align: top; }
+.mtable td small { display: block; color: var(--faint); font-size: .78rem; }
+.mtable .num, .bplist .num { text-align: right; font: .85rem var(--mono); white-space: nowrap; }
+
+.bplist { list-style: none; margin: 0; padding: 0; }
+.bplist li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px;
+  padding: 5px 2px; border-bottom: 1px solid #343b40; }
+.bplist li small { color: var(--faint); font-size: .78rem; }
+
+@media (max-width: 860px) {
+  body.mspage { height: auto; overflow: auto; }
+  .mspage .strip { position: static; }
+  .msmain { grid-template-columns: minmax(0, 1fr); }
+  .msmain .plate { overflow: visible; }
+  .rows { max-height: 60vh; }
+  .strip .where { margin-left: 0; width: 100%; }
+  .bplist li { grid-template-columns: 14px minmax(0, 1fr) auto; }
+  .bplist li small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

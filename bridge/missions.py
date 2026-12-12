@@ -1,0 +1,432 @@
+"""Missions and what they pay, above all blueprints, from the game's own data.
+
+In the game database (Data/Game2.dcb) the contracts of a mission giver are a ContractGenerator record:
+  ContractGenerator → generators (handlers: Career, List, Legacy, …) → their contracts (contracts,
+  introContracts, legacyContracts, …, and the subContracts in those) → each contract's results:
+    BlueprintRewards              a chance and a BlueprintPoolRecord: blueprints, each with a weight
+    ContractResult_Item           an item and how many
+    ContractResult_ItemsWeighting items, one group of them chosen by weight
+    ContractResult_Reward         a fixed amount of aUEC (most contracts pay an amount the game works out)
+    ContractResult_LegacyReputation  reputation with a faction (an SReputationRewardAmount)
+  Only results for a completed contract count (the first of missionResults).
+Per contract also: its title (Title in its paramOverrides, else in its handler's), the standing you need
+with the faction (minStanding … maxStanding), where it is offered (MissionLocality), the faction (the
+handler's factionReputation, else the one its reputation goes to), whether it only runs during an event
+(required_active_scenarios) and its template (the kind of mission: ShipAmbush, Delivery …).
+A blueprint (CraftingBlueprintRecord) makes an item (CraftingProcess_Creation.entityClass); its name,
+kind and size are that item's (SAttachableComponentParams.AttachDef). Everyone starts with the blueprints
+of CraftingGlobalParams.defaultBlueprintSelection.
+
+python -m bridge.scdata writes this to cache/sc/missions.json (not in git); the setup window's missions
+page shows it, with the blueprints you have (bridge/blueprints.py).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger("bridge.missions")
+
+FILE = "missions.json"
+VERSION = 1
+CONTRACT_TYPES = ("CareerContract", "Contract", "ContractLegacy")
+DIFFICULTIES = ("VeryEasy", "Easy", "Medium", "Hard", "VeryHard", "Super", "Extreme", "Intro")
+PLACEHOLDER = re.compile(r"~\w+\(([^)|]*)(?:\|[^)]*)?\)")
+EMPTY_TEXT = re.compile(r"^(<=.*=>|@?LOC_\w+|)$", re.I)
+NO_REF = "00000000000000000000000000000000"
+SYSTEMS = ("Stanton", "Pyro", "Nyx", "Castra", "Terra", "Magnus")
+# AttachDef.Type -> what it is, for the page's filter
+KINDS = {
+    "WeaponPersonal": "FPS weapon", "WeaponAttachment": "FPS attachment", "Grenade": "FPS weapon",
+    "Char_Armor_Helmet": "Armor", "Char_Armor_Torso": "Armor", "Char_Armor_Arms": "Armor",
+    "Char_Armor_Legs": "Armor", "Char_Armor_Backpack": "Armor", "Char_Armor_Undersuit": "Undersuit",
+    "Char_Clothing_Torso_0": "Clothing", "Char_Clothing_Torso_1": "Clothing", "Char_Clothing_Torso_2": "Clothing",
+    "Char_Clothing_Legs": "Clothing", "Char_Clothing_Feet": "Clothing", "Char_Clothing_Hat": "Clothing",
+    "Char_Clothing_Hands": "Clothing", "Char_Clothing_Backpack": "Clothing",
+    "WeaponGun": "Ship weapon", "Turret": "Ship weapon", "MissileLauncher": "Ship weapon", "Missile": "Ship weapon",
+    "PowerPlant": "Ship component", "Cooler": "Ship component", "Shield": "Ship component",
+    "QuantumDrive": "Ship component", "Radar": "Ship component", "LifeSupportGenerator": "Ship component",
+    "FuelNozzle": "Ship component", "QuantumInterdictionGenerator": "Ship component",
+    "WeaponMining": "Mining", "MiningModifier": "Mining", "Container": "Mining", "SalvageModifier": "Salvage",
+    "SalvageHead": "Salvage", "TractorBeam": "Tool", "FPS_Consumable": "Consumable", "Food": "Consumable",
+    "Drink": "Consumable", "Gadget": "Tool", "Paints": "Paint",
+}
+
+
+def _is_ref(v: Any) -> str | None:
+    rid = v.get("_ref") if isinstance(v, dict) else None
+    return rid if rid and rid != NO_REF else None
+
+
+def _components(rec: dict) -> dict[str, int]:
+    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
+
+
+def words(name: str) -> str:
+    """ShipAmbush → Ship Ambush; Eckhart_KillNPC → Eckhart Kill NPC."""
+    s = re.sub(r"[_\s]+", " ", str(name or "")).strip()
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)
+    return re.sub(r"\s+", " ", s)
+
+
+def text_of(key: Any, labels: dict[str, str]) -> str:
+    """A text key (@Name) in global.ini; '' for none or a placeholder."""
+    if not isinstance(key, str) or not key.strip():
+        return ""
+    k = key.strip()
+    s = labels.get(k.lstrip("@").lower(), "" if k.startswith("@") else k).strip()
+    return "" if EMPTY_TEXT.match(s) else s
+
+
+def title_pattern(title: str) -> re.Pattern:
+    """A contract title as the game writes it in Game.log, its ~mission(Location) parts filled in."""
+    parts = PLACEHOLDER.split(title)
+    out = []
+    for i, p in enumerate(parts):
+        out.append(re.escape(p.strip()) if i % 2 == 0 else ".+?")
+    return re.compile(r"\s*".join(x for x in out if x) + r"$", re.I)
+
+
+def show_title(title: str) -> str:
+    """~mission(Location) → [Location], as the page shows it."""
+    return PLACEHOLDER.sub(lambda m: f"[{words(m.group(1)) or '…'}]", title).strip()
+
+
+class Reader:
+    """Reads contracts and blueprints from a DataCore, remembering what it looked up."""
+
+    def __init__(self, dc, labels: dict[str, str]):
+        self.dc, self.labels = dc, labels
+        self.items: dict[str, dict | None] = {}
+        self.blueprints: dict[str, dict] = {}       # record name -> info
+        self.bp_names: dict[str, str] = {}          # record id -> record name
+        self.pools: dict[str, list] = {}            # pool name -> [[blueprint, weight], …]
+        self.pool_names: dict[str, str] = {}        # record id -> pool name
+        self.memo: dict[tuple, Any] = {}
+
+    def text(self, key) -> str:
+        return text_of(key, self.labels)
+
+    def _name(self, ref) -> str:
+        """A record's name without its type: MissionLocality.Nyx → Nyx."""
+        rid = _is_ref(ref)
+        if not rid:
+            return ""
+        key = ("name", rid)
+        if key not in self.memo:
+            rec = self.dc.find(rid, depth=0) or {}
+            self.memo[key] = str(rec.get("_record") or "").split(".", 1)[-1]
+        return self.memo[key]
+
+    def record(self, ref, depth: int = 1) -> dict:
+        rid = _is_ref(ref)
+        if not rid:
+            return {}
+        key = ("rec", rid, depth)
+        if key not in self.memo:
+            self.memo[key] = self.dc.find(rid, depth=depth) or {}
+        return self.memo[key]
+
+    # ------------------------------------------------------------ items and blueprints
+    def item(self, ref) -> dict | None:
+        """An item's name, kind, size and grade: {name, cls, type, kind, size, grade}."""
+        rid = _is_ref(ref)
+        if not rid:
+            return None
+        if rid not in self.items:
+            self.items[rid] = self._item(rid)
+        return self.items[rid]
+
+    def _item(self, rid: str) -> dict | None:
+        rec = self.dc.find(rid, depth=0)
+        if rec is None:
+            return None
+        cls = str(rec.get("_record") or "").split(".", 1)[-1]
+        out = {"cls": cls, "name": "", "type": "", "kind": "", "size": None, "grade": None}
+        si, ptrs = self.dc.struct_index, _components(rec)
+        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
+            a = self.dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
+            d = a.get("AttachDef") or {}
+            out["type"] = str(d.get("Type") or "")
+            out["name"] = self.text((d.get("Localization") or {}).get("Name"))
+            for k in ("size", "grade"):
+                v = d.get(k.capitalize())
+                out[k] = v if isinstance(v, int) and not isinstance(v, bool) else None
+        if not out["name"]:
+            out["name"] = (self.labels.get(f"item_name_{cls.lower()}") or self.labels.get(f"item_name{cls.lower()}")
+                           or words(cls))
+        out["kind"] = KINDS.get(out["type"]) or (words(out["type"]) if out["type"] else "Other")
+        return out
+
+    def blueprint(self, ref) -> str | None:
+        """The record name of a blueprint (kept in self.blueprints); None if it makes no item."""
+        rid = _is_ref(ref)
+        if not rid:
+            return None
+        if rid not in self.bp_names:
+            self.bp_names[rid] = self.add_blueprint(self.dc.find(rid, depth=3) or {})
+        return self.bp_names[rid] or None
+
+    def add_blueprint(self, rec: dict) -> str:
+        """A CraftingBlueprintRecord into self.blueprints: its record name, '' when it makes no item."""
+        name = str(rec.get("_record") or "").split(".", 1)[-1]
+        if not name or name in self.blueprints:
+            return name
+        proc = ((rec.get("blueprint") or {}).get("processSpecificData") or {})
+        item = self.item(proc.get("entityClass")) if proc.get("_type") == "CraftingProcess_Creation" else None
+        if item is None:
+            return ""
+        self.blueprints[name] = {**item, "missions": 0}
+        return name
+
+    def pool(self, ref) -> str | None:
+        rid = _is_ref(ref)
+        if not rid:
+            return None
+        if rid not in self.pool_names:
+            rec = self.dc.find(rid, depth=2) or {}
+            name = str(rec.get("_record") or "").split(".", 1)[-1] or rid
+            entries = []
+            for r in rec.get("blueprintRewards") or []:
+                bp = self.blueprint((r or {}).get("blueprintRecord"))
+                if bp:
+                    entries.append([bp, float(r.get("weight") or 1.0)])
+            self.pool_names[rid] = name
+            self.pools[name] = entries
+        return self.pool_names[rid]
+
+    # ------------------------------------------------------------ contracts
+    def faction(self, ref) -> str:
+        rec = self.record(ref, depth=0)
+        return self.text(rec.get("displayName")) or words(self._name(ref).replace("FactionReputation_", ""))
+
+    def standing(self, ref) -> dict | None:
+        rec = self.record(ref, depth=0)
+        if not rec:
+            return None
+        return {"name": self.text(rec.get("displayName")) or words(self._name(ref).replace("ReputationStanding_", "")),
+                "rep": rec.get("minReputation")}
+
+    def places(self, ref) -> tuple[list[str], list[str]]:
+        """Where a MissionLocality (or a single place) is: (place names, star systems).
+        A locality around a star is that whole system; else its planets (and moons, when few)."""
+        key = ("places", _is_ref(ref))
+        if key in self.memo:
+            return self.memo[key]
+        rec = self.record(ref, depth=1)
+        objs = rec.get("availableLocations") if rec.get("_type") == "MissionLocality" else [ref]
+        systems, stars, planets, moons, other = [], [], [], [], []
+        for o in objs or []:
+            r = self.record(o, depth=0)
+            rn = str(r.get("_record") or "").split(".", 1)[-1]
+            if not rn or re.search(r"_L\d+$", rn):
+                continue
+            system = next((s_ for s_ in SYSTEMS if rn.lower().startswith(s_.lower())), "")
+            if system and system not in systems:
+                systems.append(system)
+            icon = str(r.get("navIcon") or "")
+            n = self.text(r.get("name")) or words(rn)
+            group = (stars if icon == "Star" or rn.endswith("Star") or "SolarSystem" in rn else
+                     planets if icon == "Planet" else moons if icon == "Moon" else other)
+            if group is stars:
+                n = system or n
+            if n and n not in group:
+                group.append(n)
+        names = (stars or (planets + moons if len(planets + moons) <= 4 else planets) or other[:3]
+                 or [words(str(rec.get("_record") or "").split(".", 1)[-1])] if rec else [])
+        self.memo[key] = (names, systems)
+        return self.memo[key]
+
+    def where(self, prereqs: list) -> tuple[list[str], list[str]]:
+        names, systems = [], []
+        for p in prereqs or []:
+            if not isinstance(p, dict):
+                continue
+            if p.get("_type") == "ContractPrerequisite_Locality":
+                n, s_ = self.places(p.get("localityAvailable"))
+            elif p.get("_type") == "ContractPrerequisite_Location":
+                n, s_ = self.places(p.get("locationAvailable"))
+            else:
+                continue
+            names += [x for x in n if x not in names]
+            systems += [x for x in s_ if x not in systems]
+        return names, systems
+
+    def mission_type(self, template_ref) -> tuple[str, str]:
+        """(the mobiGlas tab, e.g. Mercenary; the kind of mission, e.g. Ship Ambush) of a ContractTemplate."""
+        key = ("type", _is_ref(template_ref))
+        if key not in self.memo:
+            t = self.record(template_ref, depth=2)
+            mt = self.record(((t.get("contractDisplayInfo") or {}).get("type")), depth=0)
+            tab = self.text(mt.get("LocalisedTypeName")) or words(str(mt.get("_record") or "").split(".", 1)[-1])
+            kind = words(str(t.get("_record") or "").split(".", 1)[-1])
+            kind = re.sub(r"\b(Generic|Override|Non Training|Career)\b", "", kind).replace("Ato B", "A to B")
+            self.memo[key] = (tab, re.sub(r"\s+", " ", kind).strip())
+        return self.memo[key]
+
+    def rewards(self, results: list) -> dict:
+        out: dict[str, Any] = {"blueprints": [], "items": [], "auec": None, "rep": [], "rep_faction": ""}
+        for x in results or []:
+            if not isinstance(x, dict):
+                continue
+            done = x.get("missionResults")
+            if isinstance(done, list) and done and not done[0]:
+                continue                          # paid when it fails or is abandoned, not when completed
+            t = x.get("_type")
+            if t == "BlueprintRewards":
+                p = self.pool(x.get("blueprintPool"))
+                if p and self.pools.get(p):
+                    out["blueprints"].append({"pool": p, "chance": float(x.get("chance") if x.get("chance")
+                                                                            is not None else 1.0)})
+            elif t == "ContractResult_Item":
+                it = self.item(x.get("entityClass"))
+                if it:
+                    out["items"].append({"name": it["name"], "kind": it["kind"], "amount": int(x.get("amount") or 1)})
+            elif t == "ContractResult_ItemsWeighting":
+                for group in x.get("itemAwardStructure") or []:
+                    names = []
+                    for a in (group or {}).get("awards") or []:
+                        it = self.item((a or {}).get("entityClass"))
+                        if it:
+                            names.append(f"{int(a.get('amountToAward') or 1)}× {it['name']}")
+                    if names:
+                        out["items"].append({"name": " / ".join(names), "kind": "one of", "amount": 1})
+            elif t == "ContractResult_Reward":
+                r = x.get("contractReward") or {}
+                if str(r.get("currencyType") or "UEC").upper() == "UEC" and r.get("reward"):
+                    out["auec"] = (out["auec"] or 0) + int(r["reward"])
+            elif t == "ContractResult_LegacyReputation":
+                amounts = x.get("contractResultReputationAmounts") or {}
+                amount = self.record(amounts.get("reward"), depth=0).get("reputationAmount")
+                fac = self.faction(amounts.get("factionReputation")) if _is_ref(amounts.get("factionReputation")) else ""
+                if isinstance(amount, (int, float)) and amount:
+                    out["rep"].append({"faction": fac, "amount": int(amount)})
+                out["rep_faction"] = out["rep_faction"] or fac
+        return out
+
+
+def _title(params: dict | None) -> str:
+    for p in (params or {}).get("stringParamOverrides") or []:
+        if isinstance(p, dict) and p.get("param") == "Title":
+            return str(p.get("value") or "")
+    return ""
+
+
+def _difficulty(debug: str) -> str:
+    tokens = [t.lower() for t in re.split(r"[_\W]+", debug or "") if t]
+    for d in sorted(DIFFICULTIES, key=len, reverse=True):
+        if d.lower() in tokens:
+            return words(d)
+    return ""
+
+
+def _contracts(obj, inherited: dict):
+    """The contracts in a handler: its lists of contracts and the subContracts in those."""
+    if isinstance(obj, dict):
+        if obj.get("_type") in CONTRACT_TYPES:
+            yield obj, inherited
+            for sub in obj.get("subContracts") or []:
+                yield from _contracts(sub, inherited)
+            return
+        for k, v in obj.items():
+            if isinstance(v, (list, dict)) and k not in ("defaultAvailability", "contractParams"):
+                yield from _contracts(v, inherited)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _contracts(v, inherited)
+
+
+def _released(o: dict) -> bool:
+    return not (o.get("notForRelease") or o.get("workInProgress"))
+
+
+def extract(dc, labels: dict[str, str], build: str = "") -> dict:
+    """Every released contract with what it pays, and every blueprint."""
+    rd = Reader(dc, labels)
+    contracts = []
+    seen = set()
+    for g in dc.records_of("ContractGenerator"):
+        rec = dc.record(g, depth=14)
+        giver = dc.record_name(g).split(".", 1)[-1]
+        for h in rec.get("generators") or []:
+            if not isinstance(h, dict) or not _released(h):
+                continue
+            avail = (h.get("defaultAvailability") or {})
+            where, systems = rd.where(avail.get("prerequisites"))
+            base = {"faction": rd.faction(h.get("factionReputation")) if _is_ref(h.get("factionReputation")) else "",
+                    "where": where, "systems": systems,
+                    "title": _title(h.get("contractParams")),
+                    "event": bool(h.get("required_active_scenarios")),
+                    "once": bool(avail.get("onceOnly")),
+                    "series": str(h.get("debugName") or giver)}
+            for c, inh in _contracts(h, base):
+                if not _released(c):
+                    continue
+                cid = str(c.get("id") or "") or f"{giver}/{c.get('debugName')}"
+                if cid in seen:
+                    continue
+                seen.add(cid)
+                results = (c.get("contractResults") or {}).get("contractResults") or []
+                pay = rd.rewards(results)
+                raw = rd.text(_title(c.get("paramOverrides")) or inh["title"])
+                debug = str(c.get("debugName") or "")
+                more, more_sys = rd.where(c.get("additionalPrerequisites"))
+                tab, kind = rd.mission_type(c.get("template")) if _is_ref(c.get("template")) else ("", "")
+                entry = {
+                    "id": cid, "title": show_title(raw) if raw else words(debug), "raw": raw,
+                    "tab": tab, "type": kind or words(inh["series"]),
+                    "faction": inh["faction"] or pay["rep_faction"], "series": inh["series"],
+                    "where": inh["where"] + [w for w in more if w not in inh["where"]],
+                    "systems": inh["systems"] + [w for w in more_sys if w not in inh["systems"]],
+                    "difficulty": _difficulty(debug),
+                    "min": rd.standing(c.get("minStanding")), "max": rd.standing(c.get("maxStanding")),
+                    "event": inh["event"] or bool(c.get("required_active_scenarios")), "once": inh["once"],
+                    "blueprints": pay["blueprints"], "items": pay["items"], "auec": pay["auec"], "rep": pay["rep"],
+                }
+                contracts.append(entry)
+    # every blueprint that makes an item, also those no mission gives
+    for i in dc.records_of("CraftingBlueprintRecord"):
+        rd.add_blueprint(dc.record(i, depth=3))
+    for c in contracts:
+        for b in c["blueprints"]:
+            for name, _w in rd.pools.get(b["pool"], []):
+                rd.blueprints[name]["missions"] += 1
+    defaults = []
+    for i in dc.records_of("CraftingGlobalParams"):
+        sel = (dc.record(i, depth=3).get("defaultBlueprintSelection") or {})
+        for r in sel.get("blueprintRecords") or []:
+            n = rd.blueprint(r)
+            if n and n not in defaults:
+                defaults.append(n)
+    used = {b["pool"] for c in contracts for b in c["blueprints"]}
+    return {"version": VERSION, "build": build, "made": int(time.time()),
+            "contracts": contracts, "pools": {k: v for k, v in rd.pools.items() if k in used},
+            "blueprints": rd.blueprints, "defaults": defaults}
+
+
+def write(data: dict, out_dir: Path) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / FILE
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def load(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("version") == VERSION else None
+
+
+def summary(data: dict) -> str:
+    with_bp = [c for c in data["contracts"] if c["blueprints"]]
+    reach = {n for p in data["pools"].values() for n, _w in p}
+    return (f"{len(data['contracts'])} contracts, {len(with_bp)} of them with blueprints "
+            f"({len(reach)} different, of {len(data['blueprints'])} blueprints in the game)")

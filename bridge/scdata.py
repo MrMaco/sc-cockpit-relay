@@ -15,6 +15,8 @@ What it makes (in cache/sc/, not in git):
                        (bridge/scgeom.py, bridge/models.py)
   power.json           every vehicle's power: segments of the power plant, and per system (weapons,
                        engines, shields, coolers ...) how many it takes (bridge/shippower.py)
+  missions.json        every contract with what it pays (blueprints with their chance, items, aUEC,
+                       reputation) and every blueprint with the item it makes (bridge/missions.py)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -370,7 +372,7 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> list[str]:
     """From the game database: signatures.json and vehicles.json; a line per file for the summary.
     A part that fails says so and never stops the rest."""
-    from . import datacore, scanim, scgeom, shippower, signatures
+    from . import datacore, missions, scanim, scgeom, shippower, signatures
 
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
@@ -409,6 +411,12 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
         notes.append(f"power of {len(power['vehicles'])} vehicles (pips) → {out_dir / shippower.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"power pips: the game database could not be read ({err})")
+    try:
+        found = missions.extract(dc, labels, build)
+        missions.write(found, out_dir)
+        notes.append(f"{missions.summary(found)} → {out_dir / missions.FILE}")
+    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError, AttributeError) as err:
+        notes.append(f"missions: the game database could not be read ({err})")
     return notes
 
 

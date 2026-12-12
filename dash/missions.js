@@ -1,0 +1,487 @@
+// SC Cockpit Relay missions: what Star Citizen's missions pay, above all blueprints, and the blueprints you
+// have. Served by the setup (bridge/setup.py, /missions). The missions come from your own game files
+// (python -m bridge.scdata → cache/sc/missions.json, bridge/missions.py); the blueprints you have from
+// Game.log and logbackups/ and what you tick here (bridge/blueprints.py, cache/blueprints.json).
+"use strict";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const TOKEN = document.querySelector('meta[name="setup-token"]').content;
+const t = (key, p) => I18N.t(key, p);
+const PAGE = 150;
+const OWNED_EVERY_MS = 20000;
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k === "data") Object.assign(n.dataset, v);
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid);
+  return n;
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Setup-Token": TOKEN },
+    body: JSON.stringify(body),
+  };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+  return data;
+}
+
+let toastTimer = null;
+function toast(msg, bad = false) {
+  const n = $("#toast");
+  n.textContent = msg;
+  n.classList.toggle("bad", bad);
+  n.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => n.classList.remove("show"), bad ? 7000 : 4000);
+}
+
+const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/["“”„']/g, "").toLowerCase();
+const pct = (p) => {
+  const v = p * 100;
+  return `${v >= 10 || v === 0 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2)} %`;
+};
+const day = (iso) => {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString(I18N.locale, { day: "numeric", month: "short", year: "numeric" });
+};
+
+// ------------------------------------------------------------------ state
+const S = {
+  channel: new URLSearchParams(location.search).get("channel") || "",
+  view: "bp",                 // bp: blueprints, ms: missions
+  sel: null,                  // {kind: "bp" | "ms", id}
+  shown: PAGE,
+  systems: new Set(),
+  data: null,                 // the answer of /api/missions
+  owned: {},
+  groups: [],                 // missions with the same title, giver and pay, as one row
+  byBp: new Map(),            // blueprint -> [{group, chance}]
+};
+
+// ------------------------------------------------------------------ the data, made ready once
+function prepare(d) {
+  const groups = new Map();
+  for (const c of d.contracts) {
+    const pools = c.blueprints.map((b) => `${b.pool}:${b.chance}`).sort().join(",");
+    const items = c.items.map((i) => `${i.amount}×${i.name}`).join(",");
+    const key = [c.faction, c.title, c.tab, c.type, pools, items, c.auec || ""].join("|");
+    let g = groups.get(key);
+    if (!g) {
+      g = { id: String(groups.size), title: c.title, faction: c.faction, tab: c.tab || t("ms.other"), type: c.type,
+            pools: c.blueprints, items: c.items, auec: c.auec, rep: c.rep, contracts: [], where: [], systems: new Set(),
+            difficulties: [], event: false, min: null, max: null };
+      groups.set(key, g);
+    }
+    g.contracts.push(c);
+    for (const w of c.where) if (!g.where.includes(w)) g.where.push(w);
+    for (const s of c.systems) g.systems.add(s);
+    if (c.difficulty && !g.difficulties.includes(c.difficulty)) g.difficulties.push(c.difficulty);
+    g.event = g.event || c.event;
+    if (c.min && (!g.min || (c.min.rep ?? 0) < (g.min.rep ?? 0))) g.min = c.min;
+    if (c.max && (!g.max || (c.max.rep ?? 0) > (g.max.rep ?? 0))) g.max = c.max;
+  }
+  S.groups = [...groups.values()];
+  S.byBp = new Map();
+  for (const g of S.groups) {
+    const miss = new Map();                       // blueprint -> chance of not getting it from this mission
+    g.bps = [];
+    for (const p of g.pools) {
+      const entries = d.pools[p.pool] || [];
+      const total = entries.reduce((a, [, w]) => a + w, 0) || 1;
+      for (const [bp, w] of entries) {
+        miss.set(bp, (miss.get(bp) ?? 1) * (1 - p.chance * w / total));
+        if (!g.bps.includes(bp)) g.bps.push(bp);
+      }
+    }
+    for (const [bp, m] of miss) {
+      if (!S.byBp.has(bp)) S.byBp.set(bp, []);
+      S.byBp.get(bp).push({ group: g, chance: 1 - m });
+    }
+    g.text = fold([g.title, g.faction, g.tab, g.type, g.where.join(" "), g.items.map((i) => i.name).join(" "),
+      g.bps.map((b) => (d.blueprints[b] || {}).name).join(" ")].join(" "));
+  }
+  for (const [rec, b] of Object.entries(d.blueprints)) b.text = fold(`${b.name} ${b.kind} ${b.type} ${rec}`);
+}
+
+const has = (bp) => !!S.owned[bp];
+const kindName = (k) => (t(`ms.k.${k}`) === `ms.k.${k}` ? k : t(`ms.k.${k}`));
+const missingIn = (g) => g.bps.filter((b) => !has(b)).length;
+const inSystems = (g) => !S.systems.size || [...g.systems].some((s) => S.systems.has(s)) || !g.systems.size;
+
+// ------------------------------------------------------------------ loading
+async function load() {
+  const d = await api(`/api/missions?channel=${encodeURIComponent(S.channel)}`);
+  const first = !S.data;
+  if (first) {
+    const q = new URLSearchParams(location.search).get("lang");
+    await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
+  }
+  S.channel = d.channel;
+  renderChannels(d.channels || []);
+  if (!d.exists) {
+    S.data = null;
+    $("#main").hidden = true;
+    showNotice(t("ms.no_data", { channel: d.channel }), true);
+    renderOwnedLamp();
+    return;
+  }
+  $("#notice").hidden = true;
+  $("#main").hidden = false;
+  S.data = d;
+  S.owned = d.owned || {};
+  prepare(d);
+  $("#made").textContent = t("ms.made", { date: d.made || "?", build: d.build || d.channel });
+  fillFilters();
+  renderOwnedLamp();
+  renderList();
+  if (S.sel) renderDetail();
+  if (d.scan && d.scan.new && !first) toast(t("ms.found_new", { n: d.scan.new }));
+  if (d.unknown && d.unknown.length) console.info("Blueprints in your logs that this game version does not have:", d.unknown);
+}
+
+async function refreshOwned() {
+  if (!S.data || document.hidden) return;
+  try {
+    const d = await api(`/api/missions/owned?channel=${encodeURIComponent(S.channel)}`);
+    const before = new Set(Object.keys(S.owned));
+    S.owned = d.owned || {};
+    const fresh = Object.keys(S.owned).filter((b) => !before.has(b));
+    if (fresh.length) {
+      const names = fresh.map((b) => (S.data.blueprints[b] || {}).name || b);
+      toast(t("ms.new_bp", { names: names.join(", ") }));
+      renderOwnedLamp();
+      renderList();
+      renderDetail();
+    }
+  } catch { /* the setup stopped: nothing more to do */ }
+}
+
+function showNotice(text, canRead) {
+  $("#noticeText").textContent = text;
+  $("#readGame").hidden = !canRead;
+  $("#notice").hidden = false;
+}
+
+async function readGame() {
+  const btn = $("#readGame");
+  btn.disabled = true;
+  try {
+    await api("/api/gamedata", { channel: S.channel });
+    showNotice(t("ms.reading"), false);
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const { job } = await api("/api/job");
+      if (job && !job.running) {
+        if (job.rc !== 0) throw new Error(t("ms.read_failed"));
+        break;
+      }
+    }
+    await load();
+  } catch (err) {
+    showNotice(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ------------------------------------------------------------------ strip and filters
+function renderChannels(chans) {
+  const box = $("#chans");
+  box.replaceChildren(...chans.map((ch) => el("button", {
+    type: "button", class: "chan", "aria-pressed": String(ch === S.channel),
+    onclick: () => { if (ch !== S.channel) { S.channel = ch; S.sel = null; load().catch((e) => toast(e.message, true)); } },
+  }, el("b", { text: ch }))));
+  box.hidden = chans.length < 2;
+}
+
+function renderOwnedLamp() {
+  const lamp = $("#annOwned");
+  if (!S.data) { lamp.dataset.s = "off"; $("#annOwnedText").textContent = "—"; return; }
+  const all = Object.keys(S.data.blueprints).length;
+  const mine = Object.keys(S.owned).filter((b) => b in S.data.blueprints).length;
+  lamp.dataset.s = mine ? "on" : "off";
+  $("#annOwnedText").textContent = t("ms.owned_of", { n: mine, all });
+}
+
+function fillFilters() {
+  const kinds = [...new Set(Object.values(S.data.blueprints).map((b) => b.kind))].sort();
+  const kindSel = $("#kind");
+  const keepKind = kindSel.value;
+  kindSel.replaceChildren(el("option", { value: "", text: t("ms.all_kinds") }),
+    ...kinds.map((k) => el("option", { value: k, text: kindName(k) })));
+  kindSel.value = kinds.includes(keepKind) ? keepKind : "";
+  const tabs = [...new Set(S.groups.map((g) => g.tab))].sort();
+  const tabSel = $("#mtab");
+  const keepTab = tabSel.value;
+  tabSel.replaceChildren(el("option", { value: "", text: t("ms.all_types") }),
+    ...tabs.map((x) => el("option", { value: x, text: x })));
+  tabSel.value = tabs.includes(keepTab) ? keepTab : "";
+  const systems = [...new Set(S.groups.flatMap((g) => [...g.systems]))].sort();
+  for (const s of [...S.systems]) if (!systems.includes(s)) S.systems.delete(s);
+  $("#systems").replaceChildren(...systems.map((s) => el("button", {
+    type: "button", class: "chip", "aria-pressed": String(S.systems.has(s)), text: s,
+    onclick: (e) => {
+      if (S.systems.has(s)) S.systems.delete(s); else S.systems.add(s);
+      e.currentTarget.setAttribute("aria-pressed", String(S.systems.has(s)));
+      S.shown = PAGE;
+      renderList();
+    },
+  })));
+}
+
+function setView(v) {
+  S.view = v;
+  S.shown = PAGE;
+  $("#tabBp").setAttribute("aria-selected", String(v === "bp"));
+  $("#tabMs").setAttribute("aria-selected", String(v === "ms"));
+  $("#kind").hidden = v !== "bp";
+  $("#fromMissionsWrap").hidden = v !== "bp";
+  $("#mtab").hidden = v !== "ms";
+  $("#withBpWrap").hidden = v !== "ms";
+  renderList();
+}
+
+// ------------------------------------------------------------------ the list
+function bpRows() {
+  const q = fold($("#search").value.trim());
+  const have = $("#have").value;
+  const kind = $("#kind").value;
+  const fromMissions = $("#fromMissions").checked;
+  const rows = [];
+  for (const [rec, b] of Object.entries(S.data.blueprints)) {
+    if (kind && b.kind !== kind) continue;
+    if (have === "missing" && has(rec)) continue;
+    if (have === "owned" && !has(rec)) continue;
+    const from = (S.byBp.get(rec) || []).filter((x) => inSystems(x.group));
+    if ((fromMissions || S.systems.size) && !from.length) continue;
+    if (q && !q.split(/\s+/).every((w) => b.text.includes(w))) continue;
+    const best = from.reduce((a, x) => Math.max(a, x.chance), 0);
+    rows.push({ rec, b, n: from.length, best });
+  }
+  rows.sort((a, z) => a.b.name.localeCompare(z.b.name, I18N.locale));
+  return rows;
+}
+
+function msRows() {
+  const q = fold($("#search").value.trim());
+  const have = $("#have").value;
+  const tab = $("#mtab").value;
+  const withBp = $("#withBp").checked;
+  const rows = [];
+  for (const g of S.groups) {
+    if (withBp && !g.bps.length) continue;
+    if (tab && g.tab !== tab) continue;
+    if (!inSystems(g)) continue;
+    const miss = missingIn(g);
+    if (have === "missing" && g.bps.length && !miss) continue;
+    if (have === "missing" && !g.bps.length && withBp) continue;
+    if (have === "owned" && (!g.bps.length || miss === g.bps.length)) continue;
+    if (q && !q.split(/\s+/).every((w) => g.text.includes(w))) continue;
+    rows.push({ g, miss });
+  }
+  rows.sort((a, z) => (z.miss - a.miss) || a.g.title.localeCompare(z.g.title, I18N.locale));
+  return rows;
+}
+
+function lamp(rec) {
+  const o = S.owned[rec];
+  const s = !o ? "off" : o.how === "start" ? "start" : "on";
+  return el("i", { class: "bplamp", "data-s": s, "aria-hidden": "true" });
+}
+
+function renderList() {
+  if (!S.data) return;
+  const box = $("#rows");
+  const rows = S.view === "bp" ? bpRows() : msRows();
+  const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : msRow(r));
+  box.replaceChildren(...items);
+  if (!rows.length) box.append(el("li", { class: "empty-note", text: t("ms.nothing") }));
+  $("#count").textContent = t(S.view === "bp" ? "ms.count_bp" : "ms.count_ms", { n: rows.length });
+  $("#more").hidden = rows.length <= S.shown;
+}
+
+function bpRow({ rec, b, n, best }) {
+  const sel = S.sel && S.sel.kind === "bp" && S.sel.id === rec;
+  const meta = [kindName(b.kind), b.size !== null && b.size !== undefined ? `S${b.size}` : ""].filter(Boolean).join(" · ");
+  return el("li", { role: "option", "aria-selected": String(!!sel) },
+    el("button", { type: "button", class: "row", onclick: () => select("bp", rec) },
+      lamp(rec),
+      el("span", { class: "name" }, el("b", { text: b.name }), el("small", { text: meta })),
+      el("span", { class: "side" },
+        el("b", { text: n ? t("ms.n_missions", { n }) : t("ms.no_mission") }),
+        n ? el("small", { text: t("ms.best", { p: pct(best) }) }) : null)));
+}
+
+function msRow({ g, miss }) {
+  const sel = S.sel && S.sel.kind === "ms" && S.sel.id === g.id;
+  const sub = [g.faction, g.tab, g.where.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
+  return el("li", { role: "option", "aria-selected": String(!!sel) },
+    el("button", { type: "button", class: "row", onclick: () => select("ms", g.id) },
+      el("i", { class: "bplamp", "data-s": !g.bps.length ? "none" : miss ? "off" : "on", "aria-hidden": "true" }),
+      el("span", { class: "name" }, el("b", { text: g.title }), el("small", { text: sub })),
+      el("span", { class: "side" },
+        g.bps.length ? el("b", { text: t("ms.new_of", { n: miss, all: g.bps.length }) }) : el("b", { text: "—" }),
+        g.event ? el("small", { class: "event", text: t("ms.event") }) : g.min ? el("small", { text: g.min.name }) : null)));
+}
+
+function select(kind, id) {
+  S.sel = { kind, id };
+  for (const li of $("#rows").children) li.setAttribute("aria-selected", "false");
+  renderList();
+  renderDetail();
+  if (window.matchMedia("(max-width: 860px)").matches) $("#detail").scrollIntoView({ behavior: "smooth" });
+}
+
+// ------------------------------------------------------------------ the detail
+function renderDetail() {
+  const box = $("#detail");
+  if (!S.sel || !S.data) return;
+  if (S.sel.kind === "bp") {
+    const b = S.data.blueprints[S.sel.id];
+    if (b) box.replaceChildren(...bpDetail(S.sel.id, b));
+  } else {
+    const g = S.groups.find((x) => x.id === S.sel.id);
+    if (g) box.replaceChildren(...msDetail(g));
+  }
+}
+
+function ownedLine(rec) {
+  const o = S.owned[rec];
+  if (!o) return t("ms.not_yet");
+  if (o.how === "start") return t("ms.how.start");
+  if (o.how === "tick") return t("ms.how.tick");
+  return o.from ? t("ms.how.log_from", { date: day(o.t), from: o.from }) : t("ms.how.log", { date: day(o.t) });
+}
+
+function tickKeys(rec) {
+  const o = S.owned[rec];
+  const keys = [];
+  if (!o) keys.push(el("button", { type: "button", class: "key go", text: t("ms.i_have"), onclick: () => tick(rec, true) }));
+  else keys.push(el("button", { type: "button", class: "key", text: t("ms.i_have_not"), onclick: () => tick(rec, false) }));
+  if (S.data.ticks && rec in S.data.ticks) {
+    keys.push(el("button", { type: "button", class: "key", text: t("ms.log_decides"), onclick: () => tick(rec, null) }));
+  }
+  return el("div", { class: "keys" }, ...keys);
+}
+
+async function tick(rec, have) {
+  try {
+    const r = await api("/api/missions/tick", { channel: S.channel, blueprint: rec, have });
+    if (r.owned) S.owned[rec] = r.owned; else delete S.owned[rec];
+    S.data.ticks = S.data.ticks || {};
+    if (have === null) delete S.data.ticks[rec]; else S.data.ticks[rec] = have;
+    renderOwnedLamp();
+    renderList();
+    renderDetail();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function standing(g) {
+  if (!g.min && !g.max) return "";
+  if (g.min && (g.min.rep ?? 0) > 0) return t("ms.rep_from", { name: g.min.name });
+  return t("ms.rep_any");
+}
+
+function bpDetail(rec, b) {
+  const from = (S.byBp.get(rec) || []).filter((x) => inSystems(x.group))
+    .sort((a, z) => (z.chance - a.chance) || ((a.group.min || {}).rep ?? 0) - ((z.group.min || {}).rep ?? 0));
+  const meta = [kindName(b.kind),
+    b.size !== null && b.size !== undefined ? t("ms.size", { s: b.size }) : "",
+    b.grade !== null && b.grade !== undefined ? t("ms.grade", { g: b.grade }) : ""].filter(Boolean).join(" · ");
+  const out = [
+    el("div", { class: "dhead" },
+      lamp(rec),
+      el("div", {}, el("h2", { text: b.name }), el("p", { class: "small", text: meta }))),
+    el("p", { class: "own" }, ownedLine(rec)),
+    tickKeys(rec),
+    el("h3", { text: from.length ? t("ms.given_by", { n: from.length }) : t("ms.given_by_none") }),
+  ];
+  if (!from.length) {
+    out.push(el("p", { class: "small", text: S.systems.size ? t("ms.none_here") : t("ms.none_at_all") }));
+    return out;
+  }
+  out.push(el("div", { class: "tablewrap" }, el("table", { class: "mtable" },
+    el("thead", {}, el("tr", {},
+      el("th", { text: t("ms.col.mission") }), el("th", { text: t("ms.col.where") }),
+      el("th", { text: t("ms.col.rep") }), el("th", { class: "num", text: t("ms.col.chance") }))),
+    el("tbody", {}, ...from.map(({ group: g, chance }) => el("tr", {},
+      el("td", {}, el("button", { type: "button", class: "link", text: g.title, onclick: () => select("ms", g.id) }),
+        el("small", { text: [g.faction, g.tab, g.difficulties.join("/")].filter(Boolean).join(" · ") }),
+        g.event ? el("small", { class: "event", text: t("ms.event_long") }) : null),
+      el("td", { text: g.where.join(", ") || "—" }),
+      el("td", { text: standing(g) || "—" }),
+      el("td", { class: "num", text: pct(chance) })))))));
+  return out;
+}
+
+function msDetail(g) {
+  const facts = [
+    [t("ms.f.giver"), g.faction || "—"],
+    [t("ms.f.type"), [g.tab, g.type].filter(Boolean).join(" · ")],
+    [t("ms.f.where"), g.where.join(", ") || t("ms.anywhere")],
+    [t("ms.f.rep"), standing(g) || "—"],
+    g.difficulties.length ? [t("ms.f.difficulty"), g.difficulties.join(", ")] : null,
+  ].filter(Boolean);
+  const pay = [];
+  if (g.auec) pay.push(el("li", { text: t("ms.pay.auec", { n: g.auec }) }));
+  else pay.push(el("li", { class: "small", text: t("ms.pay.auec_game") }));
+  for (const r of g.rep || []) pay.push(el("li", { text: t("ms.pay.rep", { n: r.amount, faction: r.faction || g.faction }) }));
+  for (const i of g.items) pay.push(el("li", { text: i.kind === "one of" ? t("ms.pay.one_of", { items: i.name }) : `${i.amount}× ${i.name}` }));
+  const out = [
+    el("div", { class: "dhead" }, el("div", {}, el("h2", { text: g.title }),
+      g.event ? el("p", { class: "small event", text: t("ms.event_long") }) : null)),
+    el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])),
+    el("h3", { text: t("ms.pays") }),
+    el("ul", { class: "pay" }, ...pay),
+  ];
+  if (g.contracts.length > 1) out.push(el("p", { class: "small", text: t("ms.variants", { n: g.contracts.length }) }));
+  for (const p of g.pools) {
+    const entries = S.data.pools[p.pool] || [];
+    const total = entries.reduce((a, [, w]) => a + w, 0) || 1;
+    const miss = entries.filter(([b]) => !has(b)).length;
+    out.push(el("h3", { text: entries.length > 1 ? t("ms.pool", { p: pct(p.chance), n: entries.length }) : t("ms.pool_one", { p: pct(p.chance) }) }));
+    out.push(el("p", { class: "small", text: t("ms.pool_left", { n: miss, all: entries.length }) }));
+    out.push(el("ul", { class: "bplist" }, ...entries
+      .slice().sort((a, z) => (has(a[0]) - has(z[0])) || ((S.data.blueprints[a[0]] || {}).name || "").localeCompare((S.data.blueprints[z[0]] || {}).name || ""))
+      .map(([bp, w]) => {
+        const b = S.data.blueprints[bp] || { name: bp, kind: "" };
+        return el("li", {},
+          lamp(bp),
+          el("button", { type: "button", class: "link", text: b.name, onclick: () => select("bp", bp) }),
+          el("small", { text: kindName(b.kind) }),
+          el("span", { class: "num", text: pct(p.chance * w / total) }));
+      })));
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ start
+function wire() {
+  $("#tabBp").addEventListener("click", () => setView("bp"));
+  $("#tabMs").addEventListener("click", () => setView("ms"));
+  let typing = null;
+  $("#search").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { S.shown = PAGE; renderList(); }, 120); });
+  for (const id of ["#have", "#kind", "#mtab", "#fromMissions", "#withBp"]) {
+    $(id).addEventListener("change", () => { S.shown = PAGE; renderList(); });
+  }
+  $("#more").addEventListener("click", () => { S.shown += PAGE; renderList(); });
+  $("#readGame").addEventListener("click", readGame);
+}
+
+wire();
+load().catch((err) => showNotice(err.message, false));
+setInterval(refreshOwned, OWNED_EVERY_MS);
