@@ -452,3 +452,80 @@ def test_a_part_that_cannot_be_read_leaves_the_hull(with_parts, monkeypatch):
     monkeypatch.setattr(scgeom, "node_names", lambda cga: (_ for _ in ()).throw(scgeom.GeometryError("odd")))
     m = game.load("Ship")
     assert m["parts"] == [] and len(m["tris"]) == 12
+
+
+def test_vehicles_json_is_read_by_place_not_whole(tmp_path):
+    """GameModels keeps only where each vehicle is in vehicles.json, and reads one when it is needed."""
+    data = {"version": scgeom.VERSION, "build": "x", "p4k_size": 5,
+            "vehicles": {"GAMA_Hyun": {"geometry": "g/hyun.cga", "name": "Gatac Hyūn", "parts": [["a", [1.5, [2]], {"k": "}"}]]},
+                         "RSI_Aurora": {"geometry": "g/aurora.cga", "name": 'Aurora "MR"'}},
+            "files": {"g/hyun.cga": {"cga": ["x", 1, 2, 3], "meshes": []}, "g/aurora.cga": {"cga": [], "meshes": [["m", 1]]}}}
+    for spaced in (False, True):
+        path = tmp_path / f"v{spaced}.json"
+        path.write_text(json.dumps(data, indent=2 if spaced else None, ensure_ascii=False), encoding="utf-8")
+        g = scgeom.GameModels(path, lambda: None)
+        assert g._read("vehicles", "GAMA_Hyun") == data["vehicles"]["GAMA_Hyun"]
+        assert g._read("vehicles", "RSI_Aurora") == data["vehicles"]["RSI_Aurora"]
+        assert g._read("files", "g/aurora.cga") == data["files"]["g/aurora.cga"]
+        assert g.find("GAMA_Hyun_Pirate")[0] == "GAMA_Hyun"                # the longest class it starts with
+        assert g._index()["p4k_size"] == 5 and "parts" not in g._index()
+
+
+class FakeDC:
+    """Just enough of bridge.datacore.DataCore for the landing system and the state machine."""
+
+    def __init__(self, instances, records=None):
+        self.instances = instances                       # (struct, inst) -> dict
+        self.struct_index = {s: s for s, _ in instances}
+        self.records = records or {}
+
+    def instance(self, sidx, inst, depth=6):
+        return self.instances[(sidx, inst)]
+
+    def find(self, ref, depth=4):
+        return self.records.get(ref)
+
+
+def test_leg_turns_only_where_a_leg_turns():
+    gear = lambda bone, x, off=0.0: {"bone": bone, "spring": {"rotationalOffset": {"x": x, "y": 0, "z": 0},
+                                                             "offset": {"x": off, "y": 0, "z": 0}}}
+    dc = FakeDC({}, {"ls": {"gears": [gear("hardpoint_landing_gear_front_left", -73.2), gear("hardpoint_lg_other", 0, 2.5)]}})
+    assert scgeom.leg_turns(dc, "ls") == {"hardpoint_landing_gear_front_left": [-73.2, 0.0, 0.0]}   # the offset is not a turn
+    down = scgeom.apply(scgeom.turn_matrix([-73.2, 0, 0]), [(0, 0, -1)])[0]
+    assert [round(v, 3) for v in down] == [0.0, -0.957, -0.289]            # along the hull towards its tail
+    assert [round(v, 6) for v in scgeom.turn_matrix([0, 0, 0])] == [round(v, 6) for v in IDENTITY]
+
+
+def test_landing_also_follows_the_states_after_the_gear():
+    P = lambda s, i: {"_ptr": s, "_inst": i}
+    st, sq, tk = "SInteractionState", "SReplicatedSequencerDefSequenceParams", "SSequencerSkeletonAnimationTaskParams"
+    machine = {"StateTypes": [
+        {"StateModifiers": [{"_type": "LandingGearStateModifier", "deploying": P(st, 1), "deployed": P(st, 2),
+                             "retracting": P(st, 3), "retracted": P(st, 4)}]},
+        {"StateModifiers": [{"_type": "AggregateStateModifier", "aggregateStateParams": [
+            {"aggregateStates": [P(st, 2), P(st, 10)], "state": P(st, 11)},      # gear out + bay closed: opening
+            {"aggregateStates": [P(st, 3)], "state": P(st, 13)}]}]}]}          # gear in: closing
+    dc = FakeDC({
+        ("SInteractionStateMachineParams", 0): machine,
+        (st, 11): {"StateName": "Cargobay_LandingOverride_Opening", "EnterStatePlaySequence": P(sq, 1),
+                   "Interactions": [{"NextState": P(st, 12)}]},
+        (st, 12): {"StateName": "Cargobay_LandingOverride_Open", "EnterStatePlaySequence": P(sq, 2)},
+        (st, 13): {"StateName": "Cargobay_Closing", "EnterStatePlaySequence": P(sq, 3)},
+        (sq, 1): {"taskEntries": [{"task": P(tk, 1), "dependentTasks": [P(tk, 4)]}]},
+        (sq, 2): {"taskEntries": [{"task": P(tk, 2)}]},
+        (sq, 3): {"taskEntries": [{"task": P(tk, 3)}]},
+        (tk, 1): {"animationName": "cargo_deploy"}, (tk, 2): {"animationName": "cargo_deploy"},
+        (tk, 3): {"animationName": "cargo_retract"}, (tk, 4): {"animationName": "ramp_open"},
+    })
+    assert scgeom.landing_also(dc, {"SInteractionStateMachineParams": 0}) == ["cargo_deploy", "ramp_open"]
+    assert scgeom.landing_also(dc, {}) == []
+
+
+def test_a_turned_leg_is_drawn_turned():
+    parts = [["legs", -1, "hardpoint_leg", "leg.cga"]]
+    hull = {"hardpoint_leg": RIGHT_10}
+    made = {"leg.cga": ([(0, 0, -1)], [(0, 0, 0)])}
+    plain = scgeom.GameModels._place(parts, hull, made, {})
+    turned = scgeom.GameModels._place(parts, hull, made, {}, {"hardpoint_leg": scgeom.turn_matrix([-90, 0, 0])})
+    assert [round(v, 3) for v in plain[0][1][0]] == [10.0, 0.0, -1.0]
+    assert [round(v, 3) for v in turned[0][1][0]] == [10.0, -1.0, 0.0]

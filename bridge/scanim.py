@@ -289,15 +289,17 @@ def add_poses(vehicles: dict[str, dict], read: Callable[[str], bytes | None]) ->
     from .scgeom import GeometryError, node_names
 
     names_of: dict[str, dict] = {}
-    hulls: dict[tuple[str, str], dict] = {}
+    hulls: dict[tuple, dict] = {}
     parts_done: dict[tuple[str, str], dict] = {}
 
-    def skeleton(adb_path: str, geometry: str, only: tuple[str, ...]) -> dict:
+    def skeleton(adb_path: str, geometry: str, only: tuple[str, ...], also: tuple[str, ...] = ()) -> dict:
         try:
             if adb_path.lower() not in names_of:
                 adb = read("Animations/Mannequin/ADB/" + adb_path)
                 names_of[adb_path.lower()] = deploy_names(adb) if adb else {}
             anims = names_of[adb_path.lower()]
+            if also:                # what the vehicle plays by itself on landing (scgeom.landing_also)
+                anims = {**anims, "gear": [*anims.get("gear", []), *((n, False) for n in also)]}
             if not any(anims.get(p) for p in only):
                 return {}
             chrparams = read(geometry[:-4] + ".chrparams")
@@ -313,9 +315,10 @@ def add_poses(vehicles: dict[str, dict], read: Callable[[str], bytes | None]) ->
         if not adb_path:
             continue
         if geometry.lower().endswith(".cga"):
-            key = (geometry.lower(), adb_path.lower())
+            also = tuple(v.get("landing_also") or ())
+            key = (geometry.lower(), adb_path.lower(), also)
             if key not in hulls:
-                hulls[key] = skeleton(adb_path, geometry, POSES)
+                hulls[key] = skeleton(adb_path, geometry, POSES, also)
             if hulls[key]:
                 v["poses"] = hulls[key]
         own: dict[str, dict] = {}

@@ -155,3 +155,9 @@ def test_every_5_0_field_is_in_the_5_0_schema(fields_spec):
     for name, e in fields_spec["variables"].items():
         if e.get("status") == "5.0" and "path" in e:
             assert e["path"] in types, (name, e["path"])
+
+
+def test_degrees_wrap_at_360():
+    m = fm({"h": {"path": "h", "transform": "degrees"}})
+    assert [m.map({"h": v})["h"] for v in (359.6, 359.4, 0.2, 181.5, -10.0)] == [0, 359, 0, 182, 350]
+    assert m.map({})["h"] == 0

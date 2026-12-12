@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mmap
 import logging
 import math
 import re
@@ -48,6 +49,7 @@ MIN_TRIANGLES = 8000           # the lightest LOD with at least this many triang
 PART_TRIANGLES = 400           # the same for a part (a thruster, a gun, a landing leg)
 FILE = "vehicles.json"
 VERSION = 2
+MODEL_VERSION = 2       # how a model is put together (bumped: the cached models are made again); 2: leg turns
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
 
 
@@ -450,6 +452,37 @@ def landing_gear(dc, ref, skin_of: Callable[[str], list[str]] | None = None) -> 
     return out
 
 
+def leg_turns(dc, ref) -> dict[str, list[float]]:
+    """How each landing leg turns on its bone: {bone: [x, y, z]} in degrees, from the landing system's
+    spring.rotationalOffset, for the legs where that is not nothing: only the Gatac ships that stand on
+    their tail (Syulen -90° about x, Hyūn -73.2°), whose legs would otherwise lie along the ground. (The
+    spring's offset is where the spring pushes, not where the leg is drawn: left out.)"""
+    rec = dc.find(ref, depth=4) if ref else None
+    out: dict[str, list[float]] = {}
+    for g in (rec or {}).get("gears") or []:
+        if not isinstance(g, dict) or not g.get("bone"):
+            continue
+        rot = (g.get("spring") or {}).get("rotationalOffset") or {}
+        turn = [round(float(rot.get(k) or 0), 4) for k in "xyz"]
+        if any(turn):
+            out[str(g["bone"])] = turn
+    return out
+
+
+def turn_matrix(turn) -> tuple[float, ...]:
+    """A 3 × 4 matrix from [x, y, z] (leg_turns): the turn in degrees about x, then y, then z (as the
+    game's Ang3); a fourth to sixth number would be an offset."""
+    x, y, z, *off = [float(v) for v in turn] + [0.0] * (6 - len(turn))
+    cx, sx = math.cos(math.radians(x)), math.sin(math.radians(x))
+    cy, sy = math.cos(math.radians(y)), math.sin(math.radians(y))
+    cz, sz = math.cos(math.radians(z)), math.sin(math.radians(z))
+    rx = (1, 0, 0, 0, 0, cx, -sx, 0, 0, sx, cx, 0)
+    ry = (cy, 0, sy, 0, 0, 1, 0, 0, -sy, 0, cy, 0)
+    rz = (cz, -sz, 0, 0, sz, cz, 0, 0, 0, 0, 1, 0)
+    m = compose(rz, compose(ry, rx))
+    return (*m[0:3], off[0], *m[4:7], off[1], *m[8:11], off[2])
+
+
 def cdf_skins(cdf: bytes) -> list[str]:
     """The skinned meshes a character file (.cdf, CryXmlB) puts on its bones."""
     from .scdata import cryxml_to_element
@@ -492,9 +525,19 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
         box = v.get("maxBoundingBoxSize") or {}
         name = names.get(str(v.get("vehicleName") or "").lstrip("@").lower(), "")
         found = parts(items, loadout_entries(dc, ptrs)) + landing_gear(dc, v.get("landingSystem"), skin_of)
+        try:
+            turns = leg_turns(dc, v.get("landingSystem"))
+        except (KeyError, ValueError, TypeError) as err:
+            log.debug("%s: %s", rec["_record"], err)
+            turns = {}
         adb = ""
         if anim is not None and "SAnimationControllerParams" in ptrs:
             adb = str(dc.instance(anim, ptrs["SAnimationControllerParams"], depth=1).get("AnimationDatabase") or "")
+        try:
+            also = landing_also(dc, ptrs) if adb else []
+        except (KeyError, ValueError, IndexError, TypeError, AttributeError) as err:
+            log.debug("%s: %s", rec["_record"], err)
+            also = []
         out[rec["_record"].split(".", 1)[-1]] = {
             "geometry": path.replace("\\", "/"),
             "name": " ".join(name.replace("\\n", " ").split()),
@@ -502,8 +545,65 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
             "kind": str(v.get("movementClass") or ""),
             "parts": found,
             **({"animations": adb.replace("\\", "/")} if adb else {}),
+            **({"landing_also": also} if also else {}),
+            **({"leg_turns": turns} if turns else {}),
         }
     return out
+
+
+def landing_also(dc, ptrs: dict) -> list[str]:
+    """The animations a vehicle plays by itself once its landing gear is out, besides the gear's own: its
+    interaction state machine (SInteractionStateMachineParams) has states that follow the gear's state
+    (an AggregateStateModifier over the LandingGearStateModifier's deploying or deployed state), and
+    each state plays a sequence (SEntityComponentSequencerParams) of animation tasks. The Gatac Hyūn
+    opens its cargo bay that way when it lands (Cargobay_LandingOverride_Open: cargo_deploy). A state
+    that closes or retracts something is left out; from such a state the states that follow by
+    themselves count too (two steps at most)."""
+    machine_at = ptrs.get("SInteractionStateMachineParams")
+    if machine_at is None:
+        return []
+    S = dc.struct_index
+
+    def get(ptr, depth: int = 3) -> dict | None:
+        if not isinstance(ptr, dict) or "_ptr" not in ptr or ptr["_ptr"] not in S:
+            return None
+        return dc.instance(S[ptr["_ptr"]], ptr["_inst"], depth)
+
+    machine = dc.instance(S["SInteractionStateMachineParams"], machine_at, depth=6)
+    gear: set[int] = set()
+    mods = [m for st in machine.get("StateTypes") or [] for m in st.get("StateModifiers") or [] if isinstance(m, dict)]
+    for m in mods:
+        if m.get("_type") == "LandingGearStateModifier":
+            gear |= {m[k]["_inst"] for k in ("deploying", "deployed") if isinstance(m.get(k), dict)}
+    todo = []
+    for m in mods:
+        if m.get("_type") == "AggregateStateModifier":
+            for agg in m.get("aggregateStateParams") or []:
+                states = {p["_inst"] for p in agg.get("aggregateStates") or [] if isinstance(p, dict)}
+                if states & gear and isinstance(agg.get("state"), dict):
+                    todo.append((agg["state"], 0))
+    names: list[str] = []
+    seen: set[int] = set()
+    while todo:
+        ptr, step = todo.pop(0)
+        if ptr["_inst"] in seen:
+            continue
+        seen.add(ptr["_inst"])
+        state = get(ptr) or {}
+        if any(w in str(state.get("StateName") or "").lower() for w in ("clos", "retract")):
+            continue
+        sequence = get(state.get("EnterStatePlaySequence"), 4) or {}
+        for entry in sequence.get("taskEntries") or []:
+            tasks = [entry.get("task"), *(entry.get("dependentTasks") or [])] if isinstance(entry, dict) else []
+            for t in tasks:
+                task = t if isinstance(t, dict) and "animationName" in t else get(t, 1)
+                name = str((task or {}).get("animationName") or "")
+                if name and name not in names and not any(w in name.lower() for w in ("close", "retract")):
+                    names.append(name)
+        if step < 2:
+            todo += [(tr["NextState"], step + 1) for tr in state.get("Interactions") or []
+                     if isinstance(tr, dict) and isinstance(tr.get("NextState"), dict)]
+    return names
 
 
 def _norm(name: str) -> str:
@@ -554,14 +654,62 @@ def write(data: dict, out_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------- reading them back while the bridge runs
+_TOKEN = re.compile(rb'"(?:[^"\\]|\\.)*"|[{}\[\]:]')       # strings, ':' and brackets (not numbers or commas)
+
+
+def _places(buf, deep=("vehicles", "files")) -> tuple[dict, dict]:
+    """Where the members of the root JSON object are in buf (bytes or mmap): ({key: (start, end)},
+    {deep key: {member: (start, end)}}). Reads no value, so it builds nothing big."""
+    root: dict = {}
+    sections: dict = {}
+    stack: list[int] = []
+    open_member: dict[int, list] = {}        # depth -> [key, start, where it goes]
+    last = None                              # the last string: a key when a ':' follows
+    section = None
+    for m in _TOKEN.finditer(buf):
+        c = buf[m.start()]
+        depth = len(stack)
+        if c == 0x22:                                          # "
+            last = m.span()
+            continue
+        if c == 0x3A:                                          # :
+            if last and (depth == 1 or (depth == 2 and section is not None)):
+                key = json.loads(bytes(buf[last[0]:last[1]]).decode("utf-8"))
+                prev = open_member.get(depth)
+                if prev:
+                    prev[2][prev[0]] = (prev[1], buf.rfind(b",", prev[1], last[0]))
+                open_member[depth] = [key, m.end(), root if depth == 1 else sections[section]]
+            last = None
+            continue
+        last = None
+        if c in (0x7B, 0x5B):                                  # { [
+            if depth == 1 and c == 0x7B and open_member.get(1) and open_member[1][0] in deep:
+                section = open_member[1][0]
+                sections[section] = {}
+            stack.append(c)
+            continue
+        if c == 0x7D and depth in open_member:                 # } closes the object of these members
+            key, start, where = open_member.pop(depth)
+            where[key] = (start, m.start())
+            if depth == 2:
+                section = None
+        if not stack:
+            raise ValueError("not one JSON object")
+        stack.pop()
+    return root, sections
+
+
 class GameModels:
     """The game's own model of a vehicle, through vehicles.json. p4k: where Data.p4k is now (the
-    game folder from config.yaml); its size must still be the one vehicles.json was made from."""
+    game folder from config.yaml); its size must still be the one vehicles.json was made from.
+
+    vehicles.json is some 12 MB, well over 100 MB as Python objects: so only where each vehicle and each
+    file list is in it stays in memory, and find() reads the one it needs from the file."""
 
     def __init__(self, index_file: Path, p4k: Callable[[], Path | None]):
         self.index_file = Path(index_file)
         self._p4k = p4k
-        self._data: dict | None = None
+        self._data: dict | None = None          # version, build, p4k_size, and where vehicles and files are
         self._lower: dict[str, str] = {}
         self._stamp = None
         self._said: set[str] = set()
@@ -580,17 +728,35 @@ class GameModels:
         if stamp != self._stamp:
             self._stamp, self._data, self._lower = stamp, None, {}
             try:
-                data = json.loads(self.index_file.read_text(encoding="utf-8"))
-            except (OSError, ValueError) as err:
+                with open(self.index_file, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+                    top, sections = _places(buf)
+                    data = {k: json.loads(bytes(buf[a:b])) for k, (a, b) in top.items() if k not in sections}
+                data.update(vehicles=sections.get("vehicles"), files=sections.get("files"))
+            except (OSError, ValueError, IndexError) as err:
                 self._say(f"{self.index_file.name}: {err}")
                 return None
-            if (isinstance(data, dict) and data.get("version") == VERSION
+            if (data.get("version") == VERSION
                     and isinstance(data.get("vehicles"), dict) and isinstance(data.get("files"), dict)):
                 self._data = data
                 self._lower = {k.lower(): k for k in data["vehicles"]}
             else:
                 self._say(f"{self.index_file.name}: made by another version; run python -m bridge.scdata again")
         return self._data
+
+    def _read(self, kind: str, key) -> dict | None:
+        """One vehicle (kind 'vehicles') or one file list ('files') from vehicles.json."""
+        data = self._index()
+        where = (data or {}).get(kind, {}).get(key) if key is not None else None
+        if where is None:
+            return None
+        start, end = where
+        try:
+            with open(self.index_file, "rb") as f:
+                f.seek(start)
+                return json.loads(f.read(end - start).decode("utf-8"))
+        except (OSError, ValueError) as err:
+            self._say(f"{self.index_file.name}: {err}")
+            return None
 
     def find(self, ship_class: str) -> tuple[str, dict, dict] | None:
         """(class in the game database, vehicle, its files) for the class or the longest that it starts with."""
@@ -604,8 +770,8 @@ class GameModels:
             key = self._lower[max(starts, key=len)] if starts else None
         if key is None:
             return None
-        vehicle = data["vehicles"][key]
-        files = data["files"].get(vehicle.get("geometry"))
+        vehicle = self._read("vehicles", key)
+        files = self._read("files", vehicle.get("geometry")) if vehicle else None
         return (key, vehicle, files) if files else None
 
     def p4k(self) -> Path | None:
@@ -625,9 +791,9 @@ class GameModels:
         if found is None or self.p4k() is None:
             return None
         _cls, vehicle, files = found
-        made = ";".join(f"{f[0]}@{f[1]}:{f[3]}" for f in [files["cga"], *files["meshes"]])
-        parts = json.dumps([vehicle.get("parts") or [], vehicle.get("poses") or {}, vehicle.get("part_poses") or {}],
-                           separators=(",", ":"))
+        made = f"m{MODEL_VERSION};" + ";".join(f"{f[0]}@{f[1]}:{f[3]}" for f in [files["cga"], *files["meshes"]])
+        parts = json.dumps([vehicle.get("parts") or [], vehicle.get("poses") or {}, vehicle.get("part_poses") or {},
+                            vehicle.get("leg_turns") or {}], separators=(",", ":"))
         return f"{made};parts:{hashlib.sha1(parts.encode()).hexdigest()[:12]}"
 
     def load(self, ship_class: str) -> dict:
@@ -655,6 +821,7 @@ class GameModels:
             log.info("%s: the parts could not be placed (%s); the hull alone is drawn", cls, err)
             shapes = None
         made = {}
+        turns = {port.lower(): turn_matrix(t) for port, t in (vehicle.get("leg_turns") or {}).items()}
         for state, pose, part_pose in states(vehicle.get("poses"), vehicle.get("part_poses")):
             try:
                 worlds = posed(cga, pose)
@@ -669,7 +836,7 @@ class GameModels:
                     hull = nodes(cga)
                 except GeometryError:
                     hull = {}
-            placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose)) if shapes else []
+            placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose), turns) if shapes else []
             if state == "landed":
                 turn = stance(verts, placed)
                 if turn is not None:
@@ -708,7 +875,7 @@ class GameModels:
         shapes = sorted({p[3] for p in parts if p[3] in known})
         if not parts or not shapes:
             return {}, {}, {}, {}
-        files = {g: known[g] for g in shapes}
+        files = {g: self._read("files", g) for g in shapes}
         with_nodes = [g for g in shapes if files[g]["cga"]]
         node_files = dict(zip(with_nodes, read_entries(path, [_entry(files[g]["cga"]) for g in with_nodes])))
         # per shape the lightest mesh with enough triangles: read in rounds, lightest first
@@ -739,14 +906,18 @@ class GameModels:
         return made, maps, node_files, meshes
 
     @staticmethod
-    def _place(parts: list, hull: dict, made: dict, maps: dict) -> list[tuple[str, list, list]]:
-        """The parts on the hull's ports (and on each other's), in ship space."""
+    def _place(parts: list, hull: dict, made: dict, maps: dict, turns: dict | None = None) -> list[tuple[str, list, list]]:
+        """The parts on the hull's ports (and on each other's), in ship space. turns: per port (lower
+        case) a 3 × 4 matrix the part turns by on it (a landing leg's spring.rotationalOffset)."""
+        turns = turns or {}
         where: list[tuple[float, ...] | None] = []
         out = []
         for group, parent, port, g in parts:
             if parent < 0 or parent >= len(where):
                 m = hull.get(port.lower())
                 place = m                              # a port the vehicle does not have: left out
+                if place is not None and port.lower() in turns:
+                    place = compose(place, turns[port.lower()])   # a landing leg's own turn on its bone
             elif where[parent] is None:
                 place = None
             else:

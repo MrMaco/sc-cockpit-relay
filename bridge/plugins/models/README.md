@@ -62,6 +62,14 @@ key, never the model's own pose, because some models are kept landed and others 
 into `vehicles.json`, and the panel gets the ship three times on the same scale: in flight, landed
 (gear out or moving) and in VTOL, when something moves for those.
 
+Two things come from the ship's records in the game's DataCore and not from its animations. Some
+legs sit turned on their mount point (the landing system's `rotationalOffset`: -73° for the Hyūn's
+four legs, -90° for the Syulen's three), so they are drawn turned the same way and stand on their
+pads instead of sticking out of the hull. And some parts move because the gear goes out without
+being in the gear animations: the Hyūn's cargo grid slides out on its rails when it lands (its
+cargo bay state follows the landing gear and plays `cargo_deploy`), so that animation is added to
+its landed pose.
+
 A ship whose legs put it on its tail is drawn standing up; any other is drawn level, also when its
 legs would tilt it a few degrees (that is within what the legs in their default pose can say). Legs
 drawn as a skinned mesh (`.skin`, many small ships) stay in the pose they are made in; only node

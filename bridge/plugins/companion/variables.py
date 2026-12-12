@@ -69,7 +69,7 @@ KIND = {
     "bool": "0/1", "present": "0/1 (present)", "text": "text", "number": "number",
     "pct01": "0-100", "pct_auto": "0-100", "g_clamp": "G (or !! on a collision)",
     "deploy": "0 in · 1 out · 2 moving · empty = none", "annunciator": "0 normal · 1 MINOR · 2 MAJOR",
-    "compass": "N/NE/E/SE/S/SW/W/NW", "kbps": "kbit/s", "ids": "ids", "names": "names",
+    "compass": "N/NE/E/SE/S/SW/W/NW", "degrees": "0..359 degrees", "kbps": "kbit/s", "ids": "ids", "names": "names",
 }
 
 

@@ -183,6 +183,11 @@ class FieldMap:
         if transform == "ids":
             items = raw if isinstance(raw, list) else []
             return " › ".join(str(i["id"]) for i in items if isinstance(i, dict) and i.get("id"))
+        if transform == "degrees":                  # a heading: 0..359, so 359.9 is 0 and not 360
+            if missing:
+                return 0
+            v = float(raw)
+            return 0 if abs(v) >= SENTINEL_ABS else int(round(v)) % 360
         if transform == "compass":
             if missing:
                 return ""
