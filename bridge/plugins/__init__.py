@@ -108,6 +108,11 @@ class Plugin:
     def respawned(self, now: float, location: str) -> None:
         """A new loadout in Game.log after going down."""
 
+    def mission_note(self, when: float, kind: str, text: str, mission: str, now: float) -> None:
+        """A contract in Game.log (kind: Contract Accepted, Complete, Failed, Withdrawn, Abandoned; text: its
+        title), a blueprint you got (Received Blueprint; text: its name), "Mission Ended" (text: its state) or
+        "Log Start" (a new Game.log); mission: the game's mission id, "" when there is none."""
+
     def status(self) -> dict:
         """Merged into GET /status."""
         return {}

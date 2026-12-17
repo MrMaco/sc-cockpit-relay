@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, config, gamefiles, plugins
-from .engine import COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
+from .engine import BRIDGE_VARIABLES, COMPANION_VARIABLES, ENGINE_VARIABLES, Engine
 from .mapper import FieldMap
 from .ships import Ships, load_vehicle_names
 
@@ -497,7 +497,7 @@ def list_variables(cfg: dict) -> int:
     engine = build_engine(cfg, load_schema(cfg))
     print("# Set by the bridge (create them in Companion under Variables → Custom Variables)")
     for name in engine.variable_names():
-        desc = ENGINE_VARIABLES.get(name)
+        desc = ENGINE_VARIABLES.get(name) or BRIDGE_VARIABLES.get(name)
         if desc is None:
             entry = engine.fm.entries.get(name)
             desc = f"fields.yaml: {entry['path']}" if entry else "fields.yaml"

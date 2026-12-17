@@ -124,6 +124,19 @@ BRIDGE_VARIABLES = {
     "sc_scan_text": "text · what it probably is, short: IRON ×4, ROC ×3 (? = nothing fits)",
     "sc_scan_count": "number · how many rocks or panels that signature is",
     "sc_scan_kind": "ship/roc/hand/salvage/plant · the kind of the best match",
+    # plugin missions: the contract you took (Game.log) or track (5.0) against the blueprints you have
+    "sc_mission": "text · the contract: the one you track (5.0), else the last one you accepted that is still open",
+    "sc_mission_giver": "text · who gives it (the game data)",
+    "sc_mission_known": "0/1 · the game data has its title (0: an event, a newer patch: run scdata again)",
+    "sc_mission_bp_new": "number · blueprints it can give that are not yours yet",
+    "sc_mission_bp_all": "number · blueprints it can give",
+    "sc_mission_bp_chance": "0-100 · the chance that completing it gives you a blueprint that is not yours yet",
+    "sc_mission_bp_names": "text · the first of those new blueprints (+N for the rest)",
+    "sc_missions_open": "number · contracts you accepted that are still open (this game session)",
+    "sc_missions_bp_new": "number · new blueprints your open contracts together can give",
+    "sc_bp_last": "text · the last blueprint you got (this game session)",
+    "sc_bp_owned": "number · blueprints you have (the missions window's list and this session's log)",
+    "sc_bp_session": "number · blueprints you got this game session",
 }
 
 # Mapper output the engine replaces or only uses internally.

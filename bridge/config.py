@@ -130,6 +130,7 @@ DEFAULTS: dict = {
         "models": True,           # the ship's own shape on the panel (the wireframe block)
         "panelwin": True,         # the panel windows on this PC: with the game, /panel/toggle
         "scan": True,             # the panel's scan block (scan signatures)
+        "missions": True,         # what the contract you took can still give you in blueprints
         "discord": False,         # your status in Discord (a link to the outside: off until you switch it on)
         "rsi": False,             # your org and rank from your public RSI page (asks a website)
         "webhook": False,         # chosen moments to an address of yours (sends to the internet)
@@ -252,8 +253,8 @@ OLD = {                                          # older places, and where they 
     "log": "advanced.log",
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
-PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "keybinds", "sticks", "remote",
-                "discord", "rsi", "webhook")
+PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "missions", "keybinds", "sticks",
+                "remote", "discord", "rsi", "webhook")
 OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
 
 

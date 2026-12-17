@@ -107,8 +107,9 @@ class Store:
         tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.path)
 
-    def scan(self, channel_dir: Path | None) -> dict:
-        """Read the logs that are new or changed; {"read": files read, "new": blueprints found for the first time}."""
+    def scan(self, channel_dir: Path | None, save: bool = True) -> dict:
+        """Read the logs that are new or changed; {"read": files read, "new": blueprints found for the first time}.
+        save=False: keep what it found in memory only (the bridge; the missions window is the one that writes)."""
         read = new = 0
         if channel_dir is None:
             return {"read": 0, "new": 0}
@@ -138,7 +139,7 @@ class Store:
                     elif src and not old.get("from"):
                         old["from"] = src
                 files[key] = stamp
-            if read:
+            if read and save:
                 self.save()
         return {"read": read, "new": new}
 

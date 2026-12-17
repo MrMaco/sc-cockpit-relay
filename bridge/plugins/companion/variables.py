@@ -40,6 +40,7 @@ GROUPS = [
                                                  "sc_magnified_ui", "sc_convergence_fallback"]),
     ("scb-quantum", "SC · quantum", ["sc_qt_*", "sc_spooled"]),
     ("scb-scan", "SC · scan signatures (panel)", ["sc_scan_*"]),
+    ("scb-missions", "SC · missions and blueprints", ["sc_mission*", "sc_bp_*"]),
     ("scb-weapons", "SC · weapons and countermeasures", ["sc_weapons_*", "sc_weapon_preset", "sc_wpn*",
                                                       "sc_gimbal_lock", "sc_cm_*"]),
     ("scb-foot", "SC · on foot", [

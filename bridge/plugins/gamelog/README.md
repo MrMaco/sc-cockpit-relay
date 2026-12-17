@@ -43,6 +43,14 @@ A new loadout in the log after you went down means you respawned; the game's HUD
 ("Incapacitated" and the rest) are in the log too. The plugin passes both to the other plugins, so the
 death recap can say "You died ... Respawned at ..." (see [`blackbox`](../blackbox/README.md)).
 
+## Contracts and blueprints
+
+The log also has a notification for every contract you accept, complete, fail or lose, and for every
+blueprint you get ("Received Blueprint: …", right after the contract that gave it). The plugin passes
+those, with the contract's title, to the other plugins; the plugin
+[`missions`](../missions/README.md) shows what the contract you took can still give you. Only these
+notifications go on, so nothing of other players (a party invite, a shared contract's sender) does.
+
 ## Who you are
 
 The login line of `Game.log` has your handle. The plugin hands it to the bridge, which keeps it in

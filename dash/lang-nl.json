@@ -646,5 +646,12 @@
   "ms.k.Tool": "Gereedschap",
   "ms.k.Clothing": "Kleding",
   "ms.k.Consumable": "Verbruiksartikel",
-  "ms.k.Other": "Overig"
+  "ms.k.Other": "Overig",
+  "contract.bp": "Blueprints",
+  "contract.bp_new": "{n} nieuw van {all}",
+  "contract.bp_chance": "{p} % kans op een nieuwe",
+  "contract.bp_all_yours": "alle {all} van jou",
+  "contract.bp_none": "geen",
+  "contract.bp_unknown": "niet in de spelgegevens",
+  "contract.bp_got": "Nieuwe blueprint: {name}"
 }

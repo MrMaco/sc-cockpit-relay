@@ -30,6 +30,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox.enabled` (on) | the recap card's values | `plugins/blackbox/` |
 | [`models`](../bridge/plugins/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models.enabled` (on) | block `model`, `/dash/model` | `plugins/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
 | [`scan`](../bridge/plugins/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
+| [`missions`](../bridge/plugins/missions/README.md) | what the contract you took can still give you in blueprints | `plugins.missions.enabled` (on) | the blueprint line of the contract block | `plugins/missions/`; `missions.py` (`scdata` writes the file), `blueprints.py` (also the missions window) |
 | [`remote`](../bridge/plugins/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/remote/` |
 | [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
@@ -88,6 +89,7 @@ What the bridge calls (all optional):
 | `frame(frame, now)` | every telemetry frame as it came, after the engine read it, without your handle (`bridge/privacy.py`) |
 | `tick(now)` | about ten times a second |
 | `notification(when, title, now)` / `respawned(now, location)` | sent by `gamelog` with `emit` |
+| `mission_note(when, kind, text, mission, now)` | sent by `gamelog` with `emit`: a contract accepted or ended, a blueprint received, a new `Game.log` |
 | `status()` | merged into `GET /status` (the tray and the setup window read it) |
 | `get(path, request)` / `post(path, request)` | `GET` / `POST /<prefix>/…` on the local endpoints (127.0.0.1) |
 | `dash_get(name, query)` | `GET /dash/<name>` for its `dash_paths` |

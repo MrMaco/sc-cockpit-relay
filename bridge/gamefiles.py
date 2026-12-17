@@ -18,6 +18,7 @@ import datetime as dt
 
 import json
 import re
+import time
 from pathlib import Path
 
 from . import config
@@ -97,17 +98,28 @@ def user_cfg_warnings(cfg: dict) -> list[str]:
 
 # ------------------------------------------------------------------ Game.log
 NOTIFICATION = re.compile(r'^<([^>]+)>.*?<SHUDEvent_OnNotification> Added notification "([^:"]{2,60}):')
+# the whole notification of a contract or a blueprint: its kind, its text (a contract's title can have
+# colons: "Claim #15719: Origin 890 Jump Salvage Rights") and the mission it belongs to
+NOTE = re.compile(r'Added notification "([^:"]{2,60}): (.*?): " \[\d+\] to queue\..*?MissionId: \[([0-9a-fA-F-]*)\]')
+NOTE_KINDS = ("Contract Accepted", "Contract Complete", "Contract Failed", "Contract Withdrawn", "Contract Abandoned",
+              "Received Blueprint")
+MISSION_ENDED = re.compile(r"<MissionEnded> Received MissionEnded push message for: mission_id ([0-9a-fA-F-]+)"
+                           r" - mission_state (\w+)")
+NO_MISSION = re.compile(r"^[0-]*$")
 LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.* - name (\S+) - state STATE_CURRENT")
 
 
 class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 
-    def __init__(self, path: Path, loadout=None, notify=None, identity=None):
+    def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None):
         self.path = Path(path)
         self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
         self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
         self.identity = identity          # identity(handle): the login line (kept in memory: bridge/privacy.py)
+        # notes(epoch, kind, text, mission): contracts and blueprints (NOTE_KINDS), "Mission Ended" (text: its
+        # state) and "Log Start" when a new Game.log begins; only these, so no other player's name passes
+        self.notes = notes
         self._head = None
         self._offset = 0
         self._rest = b""
@@ -122,18 +134,31 @@ class GameLog:
         self.spawned = False
         self.closed = False
 
+    @staticmethod
+    def _when(line: str) -> float:
+        try:
+            return dt.datetime.fromisoformat(line[1:line.index(">")].replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return 0.0
+
     def _line(self, line: str) -> None:
         if self.loadout is not None and "<AttachmentReceived>" in line:
             self.loadout.feed(line)
             return
-        if self.notify is not None and "<SHUDEvent_OnNotification>" in line:
+        if "<SHUDEvent_OnNotification>" in line and (self.notify is not None or self.notes is not None):
             m = NOTIFICATION.search(line)
+            if m and self.notify is not None:
+                self.notify(self._when(line), m.group(2))
+            if m and self.notes is not None and m.group(2) in NOTE_KINDS:
+                n = NOTE.search(line)
+                if n:
+                    mission = "" if NO_MISSION.match(n.group(3)) else n.group(3).lower()
+                    self.notes(self._when(line), n.group(1), n.group(2).strip(), mission)
+            return
+        if self.notes is not None and "<MissionEnded>" in line:
+            m = MISSION_ENDED.search(line)
             if m:
-                try:
-                    when = dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp()
-                except ValueError:
-                    when = 0.0
-                self.notify(when, m.group(2))
+                self.notes(self._when(line), "Mission Ended", m.group(2), m.group(1).lower())
             return
         if self.identity is not None and "<AccountLoginCharacterStatus_Character>" in line:
             m = LOGIN.search(line)
@@ -161,6 +186,8 @@ class GameLog:
                 if head != self._head or size < self._offset:      # a new game start: a new file
                     self._head, self._offset, self._rest = head, 0, b""
                     self._clear()
+                    if self.notes is not None:
+                        self.notes(time.time(), "Log Start", "", "")
                 f.seek(self._offset)
                 chunk = f.read(max(0, min(size - self._offset, max_bytes)))
         except OSError:

@@ -13,6 +13,8 @@ Per contract also: its title (Title in its paramOverrides, else in its handler's
 with the faction (minStanding … maxStanding), where it is offered (MissionLocality), the faction (the
 handler's factionReputation, else the one its reputation goes to), whether it only runs during an event
 (required_active_scenarios) and its template (the kind of mission: ShipAmbush, Delivery …).
+The steps inside a contract (SubContract) can have titles of their own; those are kept as "alt", so a title
+in Game.log finds the contract too (Titles).
 A blueprint (CraftingBlueprintRecord) makes an item (CraftingProcess_Creation.entityClass); its name,
 kind and size are that item's (SAttachableComponentParams.AttachDef). Everyone starts with the blueprints
 of CraftingGlobalParams.defaultBlueprintSelection.
@@ -94,6 +96,43 @@ def title_pattern(title: str) -> re.Pattern:
 def show_title(title: str) -> str:
     """~mission(Location) → [Location], as the page shows it."""
     return PLACEHOLDER.sub(lambda m: f"[{words(m.group(1)) or '…'}]", title).strip()
+
+
+def _key(title: str) -> str:
+    return re.sub(r"\s+", " ", str(title or "")).strip().lower()
+
+
+class Titles:
+    """Which contracts a title from Game.log belongs to ("Contract Accepted: Claim #15719: Origin 890 Jump
+    Salvage Rights"): the same title, else the title with its ~mission(…) parts filled in that keeps the most
+    of its own words (one that is hardly more than a ~mission(Title) would fit anything and does not count)."""
+
+    MIN_LETTERS = 6
+
+    def __init__(self, contracts: list[dict]):
+        self.exact: dict[str, list[int]] = {}
+        self.patterns: list[tuple[re.Pattern, int, int]] = []
+        for i, c in enumerate(contracts):
+            for raw in [str(c.get("raw") or "")] + [str(a) for a in c.get("alt") or []]:
+                if not raw:
+                    continue
+                if PLACEHOLDER.search(raw):
+                    letters = len(re.sub(r"\W", "", PLACEHOLDER.sub("", raw)))
+                    if letters >= self.MIN_LETTERS:
+                        self.patterns.append((title_pattern(raw), letters, i))
+                else:
+                    self.exact.setdefault(_key(raw), []).append(i)
+
+    def find(self, title: str) -> list[int]:
+        """The contracts (indexes) the title can be; [] for none."""
+        k = _key(title)
+        if k in self.exact:
+            return list(self.exact[k])
+        hits = [(n, i) for p, n, i in self.patterns if p.match(" ".join(str(title).split()))]
+        if not hits:
+            return []
+        best = max(n for n, _ in hits)
+        return [i for n, i in hits if n == best]
 
 
 class Reader:
@@ -256,17 +295,38 @@ class Reader:
             systems += [x for x in s_ if x not in systems]
         return names, systems
 
-    def mission_type(self, template_ref) -> tuple[str, str]:
-        """(the mobiGlas tab, e.g. Mercenary; the kind of mission, e.g. Ship Ambush) of a ContractTemplate."""
+    def tab(self, mission_type_ref) -> str:
+        """The mobiGlas tab of a MissionType record: Mercenary, Delivery …"""
+        mt = self.record(mission_type_ref, depth=0)
+        return self.text(mt.get("LocalisedTypeName")) or words(str(mt.get("_record") or "").split(".", 1)[-1])
+
+    def mission_type(self, template_ref) -> tuple[str, str, str]:
+        """(the mobiGlas tab, e.g. Mercenary; the kind of mission, e.g. Ship Ambush; the template's own title)
+        of a ContractTemplate."""
         key = ("type", _is_ref(template_ref))
         if key not in self.memo:
             t = self.record(template_ref, depth=2)
-            mt = self.record(((t.get("contractDisplayInfo") or {}).get("type")), depth=0)
-            tab = self.text(mt.get("LocalisedTypeName")) or words(str(mt.get("_record") or "").split(".", 1)[-1])
+            info = t.get("contractDisplayInfo") or {}
             kind = words(str(t.get("_record") or "").split(".", 1)[-1])
             kind = re.sub(r"\b(Generic|Override|Non Training|Career)\b", "", kind).replace("Ato B", "A to B")
-            self.memo[key] = (tab, re.sub(r"\s+", " ", kind).strip())
+            shown = next((x for x in info.get("displayString") or [] if self.text(x)), "")
+            self.memo[key] = (self.tab(info.get("type")), re.sub(r"\s+", " ", kind).strip(), shown)
         return self.memo[key]
+
+    def broker(self, ref) -> dict:
+        """What an older contract (ContractLegacy) keeps in its MissionBrokerEntry: title, giver, tab, where,
+        a fixed reward."""
+        e = self.record(ref, depth=2)
+        if not e:
+            return {}
+        out = {"title": e.get("title") or e.get("titleHUD") or "", "giver": self.text(e.get("missionGiver")),
+               "tab": self.tab(e.get("type")) if _is_ref(e.get("type")) else "", "once": bool(e.get("onceOnly"))}
+        where, systems = self.places(e.get("localityAvailable")) if _is_ref(e.get("localityAvailable")) else ([], [])
+        out["where"], out["systems"] = where, systems
+        reward = e.get("missionReward") or {}
+        if isinstance(reward, dict) and str(reward.get("currencyType") or "UEC").upper() == "UEC" and reward.get("reward"):
+            out["auec"] = int(reward["reward"])
+        return out
 
     def rewards(self, results: list) -> dict:
         out: dict[str, Any] = {"blueprints": [], "items": [], "auec": None, "rep": [], "rep_faction": ""}
@@ -311,7 +371,7 @@ class Reader:
 
 def _title(params: dict | None) -> str:
     for p in (params or {}).get("stringParamOverrides") or []:
-        if isinstance(p, dict) and p.get("param") == "Title":
+        if isinstance(p, dict) and str(p.get("param") or "").lower() == "title":
             return str(p.get("value") or "")
     return ""
 
@@ -372,20 +432,29 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                 seen.add(cid)
                 results = (c.get("contractResults") or {}).get("contractResults") or []
                 pay = rd.rewards(results)
-                raw = rd.text(_title(c.get("paramOverrides")) or inh["title"])
                 debug = str(c.get("debugName") or "")
                 more, more_sys = rd.where(c.get("additionalPrerequisites"))
-                tab, kind = rd.mission_type(c.get("template")) if _is_ref(c.get("template")) else ("", "")
+                tab, kind, shown = rd.mission_type(c.get("template")) if _is_ref(c.get("template")) else ("", "", "")
+                old = rd.broker(c.get("missionBrokerEntry")) if _is_ref(c.get("missionBrokerEntry")) else {}
+                raw = (rd.text(_title(c.get("paramOverrides"))) or rd.text(inh["title"]) or rd.text(old.get("title"))
+                       or rd.text(shown))
+                # the steps inside it can show titles of their own when you accept it
+                alt = [t for t in (rd.text(_title(sub)) for sub in c.get("subContracts") or []
+                                   if isinstance(sub, dict) and sub.get("_type") not in CONTRACT_TYPES) if t and t != raw]
+                where = inh["where"] + [w for w in more + old.get("where", []) if w not in inh["where"]]
+                systems = inh["systems"] + [w for w in more_sys + old.get("systems", []) if w not in inh["systems"]]
                 entry = {
                     "id": cid, "title": show_title(raw) if raw else words(debug), "raw": raw,
-                    "tab": tab, "type": kind or words(inh["series"]),
-                    "faction": inh["faction"] or pay["rep_faction"], "series": inh["series"],
-                    "where": inh["where"] + [w for w in more if w not in inh["where"]],
-                    "systems": inh["systems"] + [w for w in more_sys if w not in inh["systems"]],
+                    **({"alt": list(dict.fromkeys(alt))} if alt else {}),
+                    "tab": tab or old.get("tab", ""), "type": kind or words(inh["series"]),
+                    "faction": inh["faction"] or pay["rep_faction"] or old.get("giver", ""), "series": inh["series"],
+                    "where": list(dict.fromkeys(where)), "systems": list(dict.fromkeys(systems)),
                     "difficulty": _difficulty(debug),
                     "min": rd.standing(c.get("minStanding")), "max": rd.standing(c.get("maxStanding")),
-                    "event": inh["event"] or bool(c.get("required_active_scenarios")), "once": inh["once"],
-                    "blueprints": pay["blueprints"], "items": pay["items"], "auec": pay["auec"], "rep": pay["rep"],
+                    "event": inh["event"] or bool(c.get("required_active_scenarios")),
+                    "once": inh["once"] or old.get("once", False),
+                    "blueprints": pay["blueprints"], "items": pay["items"],
+                    "auec": pay["auec"] if pay["auec"] is not None else old.get("auec"), "rep": pay["rep"],
                 }
                 contracts.append(entry)
     # every blueprint that makes an item, also those no mission gives

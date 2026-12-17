@@ -646,5 +646,12 @@
   "ms.k.Tool": "Tool",
   "ms.k.Clothing": "Clothing",
   "ms.k.Consumable": "Consumable",
-  "ms.k.Other": "Other"
+  "ms.k.Other": "Other",
+  "contract.bp": "Blueprints",
+  "contract.bp_new": "{n} new of {all}",
+  "contract.bp_chance": "{p} % chance of a new one",
+  "contract.bp_all_yours": "all {all} yours",
+  "contract.bp_none": "none",
+  "contract.bp_unknown": "not in the game data",
+  "contract.bp_got": "New blueprint: {name}"
 }

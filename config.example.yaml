@@ -120,6 +120,8 @@ plugins:                                 # one block each: enabled, and its own 
     folder: models                       # your own vehicle models
   scan:
     enabled: true                        # on or off; the bridge restarts to apply it
+  missions:
+    enabled: true                        # on or off; the bridge restarts to apply it
   keybinds:
     enabled: true                        # on or off; the bridge restarts to apply it
   sticks:

@@ -276,6 +276,10 @@ and not who you played with. A blueprint you got before your oldest log, or on a
 yourself (**I have it**); **I don't have it** overrules the log, **Let the log decide** takes your
 tick away. While the window is open it looks for new blueprints every 20 seconds.
 
+While you play, the plugin [`missions`](bridge/plugins/missions/README.md) uses the same data: when you
+accept a contract, the panel's contract block and Companion show how many of the blueprints it can give
+are not yours yet and your chance of one, and a new blueprint lights up there as it comes in.
+
 Organisation sites such as scorg.org can read the same lines from your logs, so their list and this
 one agree when you import your logs there now and then.
 
@@ -574,6 +578,13 @@ stands on its tail. Plugin `models`, on from the start
 Type the number your scanner shows on the panel and see which rock or wreck it is, how many and how
 rare, from your own game files. Plugin `scan`, on from the start (`plugins.scan`).
 [Full description](bridge/plugins/scan/README.md).
+
+### Missions and blueprints
+
+When you accept a contract, the panel's contract block and Companion show how many of the blueprints it
+can give are not yours yet and your chance of one, from the game data and the blueprints of the
+[missions window](#missions-window). Plugin `missions`, on from the start (`plugins.missions`).
+[Full description](bridge/plugins/missions/README.md).
 
 ### Panel windows on this PC
 

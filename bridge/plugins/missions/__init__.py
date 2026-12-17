@@ -1,0 +1,269 @@
+"""Plugin "missions": what the contract you took can still give you in blueprints.
+
+When you accept a contract, Game.log says so with its title ("Contract Accepted: Claim #15719: Origin 890
+Jump Salvage Rights"; the plugin gamelog passes it on as mission_note). This plugin looks the title up in
+the game data (cache/sc/missions.json, bridge/missions.py: the same title, or the one with its ~mission(…)
+parts filled in) and works out, against the blueprints you have (cache/blueprints.json, which the
+missions window keeps, plus what this game session's log says you got), how many of the blueprints that
+contract can give are not yours yet, and the chance that completing it gives you one of those. With 5.0
+telemetry the contract you track in the mobiGlas comes first.
+
+To the panel (the contract block) and Companion:
+  sc_mission, sc_mission_giver                the contract, and who gives it
+  sc_mission_known                            0/1: the game data has its title
+  sc_mission_bp_new, sc_mission_bp_all        blueprints it can give that are not yours yet / in all
+  sc_mission_bp_chance                        0-100: the chance that completing it gives you a new one
+  sc_mission_bp_names                         the first of those new ones (+N for the rest)
+  sc_missions_open, sc_missions_bp_new        your open contracts, and the new blueprints they can give
+  sc_bp_last, sc_bp_owned, sc_bp_session      the last blueprint you got, how many you have, this session
+
+It only reads: the missions window is the one that writes cache/blueprints.json. Logs that file does not
+know yet are read once, in memory, when the bridge starts.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from pathlib import Path
+
+from .. import Plugin
+
+log = logging.getLogger("bridge.missions")
+FILE = "missions.json"
+EVERY_S = 1.0                    # look for changes this often (cheap: only after a note or a changed file)
+FILE_EVERY_S = 10.0              # look whether missions.json or cache/blueprints.json changed
+NAMES = 2                        # sc_mission_bp_names: this many names, then "+N"
+ENDS = ("Contract Complete", "Contract Failed", "Contract Withdrawn", "Contract Abandoned")
+VARIABLES = ("sc_mission", "sc_mission_giver", "sc_mission_known", "sc_mission_bp_new", "sc_mission_bp_all", "sc_mission_bp_chance",
+             "sc_mission_bp_names", "sc_missions_open", "sc_missions_bp_new", "sc_bp_last", "sc_bp_owned",
+             "sc_bp_session")
+
+
+def data_file(cfg: dict) -> Path:
+    from ... import config
+
+    own = config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / FILE
+    return own if own.exists() else config.resolve("cache/sc") / FILE
+
+
+def mtime(p: Path | None) -> float:
+    try:
+        return p.stat().st_mtime if p is not None else 0.0
+    except OSError:
+        return 0.0
+
+
+class Reward:
+    """The game data and the blueprints you have, and what a contract gives against them."""
+
+    def __init__(self, data: dict):
+        from ... import missions
+
+        self.data = data
+        self.contracts = data.get("contracts") or []
+        self.pools = data.get("pools") or {}
+        self.blueprints = data.get("blueprints") or {}
+        self.titles = missions.Titles(self.contracts)
+        self.by_name: dict[str, list[str]] = {}
+        from ...blueprints import norm
+
+        for rec, b in self.blueprints.items():
+            self.by_name.setdefault(norm(b.get("name")), []).append(rec)
+
+    def records(self, name: str) -> list[str]:
+        from ...blueprints import norm
+
+        return self.by_name.get(norm(name), [])
+
+    def find(self, title: str) -> list[int]:
+        return self.titles.find(title) if title else []
+
+    def giver(self, found: list[int]) -> str:
+        givers = [self.contracts[i].get("faction") or "" for i in found]
+        return max(set(givers), key=givers.count) if givers else ""
+
+    def gives(self, found: list[int], owned: set[str]) -> dict:
+        """What contracts that fit one title give: every blueprint, the new ones, and the best chance (0-1)
+        that completing it gives a new one (the title can fit several contracts: then the best of them)."""
+        every: list[str] = []
+        best = 0.0
+        for i in found:
+            none = 1.0
+            for b in self.contracts[i].get("blueprints") or []:
+                entries = self.pools.get(b.get("pool"), [])
+                total = sum(w for _, w in entries) or 1.0
+                missing = sum(w for rec, w in entries if rec not in owned)
+                none *= 1.0 - float(b.get("chance", 1.0)) * missing / total
+                every += [rec for rec, _ in entries if rec not in every]
+            best = max(best, 1.0 - none)
+        new = [rec for rec in every if rec not in owned]
+        return {"all": every, "new": new, "chance": best}
+
+    def names(self, recs: list[str]) -> str:
+        shown = [str((self.blueprints.get(r) or {}).get("name") or r) for r in recs[:NAMES]]
+        rest = len(recs) - len(shown)
+        return ", ".join(shown) + (f" +{rest}" if rest > 0 else "")
+
+
+class Missions(Plugin):
+    name = "missions"
+    title = "Missions and blueprints"
+    about = ("What the contract you took can still give you in blueprints, against the blueprints you have, "
+             "for the panel's contract block and Companion.")
+
+    def __init__(self, host) -> None:
+        super().__init__(host)
+        self.reward: Reward | None = None
+        self.data_path: Path | None = None
+        self.data_t = 0.0
+        self.store = None                    # bridge/blueprints.py Store, read only
+        self.store_t = -1.0
+        self.loading = False
+        self.open: dict[str, dict] = {}      # mission id (or title) -> {"title", "t"}, in the order you took them
+        self.got: list[str] = []             # blueprint names this game session's log says you got
+        self.last_bp = ""
+        self.dirty = True
+        self._next = 0.0
+        self._next_files = 0.0
+        self._sent: dict = {}
+        self.state = "waiting for the game data"
+
+    # ------------------------------------------------------------ what the log says (plugin gamelog)
+    def mission_note(self, when: float, kind: str, text: str, mission: str, now: float) -> None:
+        if kind == "Log Start":                       # a new game start: what was open is not known any more
+            self.open.clear()
+            self.got.clear()
+        elif kind == "Contract Accepted" and text:
+            key = mission or text.lower()
+            self.open.pop(key, None)
+            self.open[key] = {"title": text, "t": when}
+        elif kind in ENDS or kind == "Mission Ended":
+            key = mission if mission in self.open else next(
+                (k for k, o in self.open.items() if o["title"].lower() == (text or "").lower()), None)
+            if key is not None:
+                self.open.pop(key, None)
+        elif kind == "Received Blueprint" and text:
+            if text not in self.got:
+                self.got.append(text)
+            self.last_bp = text
+        else:
+            return
+        self.dirty = True
+
+    # ------------------------------------------------------------ the files
+    def _load(self) -> None:
+        """missions.json and the blueprints you have; in a thread: reading the older logs can take seconds."""
+        from ... import blueprints, config, gamefiles, missions
+
+        try:
+            path = data_file(self.host.cfg)
+            data = missions.load(path) if path.exists() else None
+            reward = Reward(data) if data else None
+            store = blueprints.Store(blueprints.store_path(config.PROJECT_DIR, self.host.cfg.get("channel")))
+            store_t = mtime(store.path)
+            game = gamefiles.game_log(self.host.cfg)
+            if not (self.host.replay or self.host.demo) and game is not None:
+                found = store.scan(game.parent, save=False)
+                if found["read"]:
+                    log.info("Missions: %d logs read for the blueprints you have (%d not in the missions window "
+                             "yet)", found["read"], found["new"])
+            self.reward, self.data_path, self.data_t = reward, path, mtime(path)
+            self.store, self.store_t = store, store_t
+            self.state = "ready" if reward else "no game data yet: python -m bridge.scdata"
+        except Exception as err:  # noqa: BLE001  (a broken file must not stop the bridge)
+            self.state = f"could not read the game data ({err})"
+            log.warning("Missions: %s", self.state)
+        finally:
+            self.loading = False
+            self.dirty = True
+
+    def _check_files(self, now: float) -> None:
+        if now < self._next_files or self.loading:
+            return
+        self._next_files = now + FILE_EVERY_S
+        from ... import blueprints, config
+
+        path = data_file(self.host.cfg)
+        store = blueprints.store_path(config.PROJECT_DIR, self.host.cfg.get("channel"))
+        if self.store is None or path != self.data_path or mtime(path) != self.data_t or mtime(store) != self.store_t:
+            self.loading = True
+            threading.Thread(target=self._load, name="missions", daemon=True).start()
+
+    # ------------------------------------------------------------ what goes out
+    def owned(self) -> set[str]:
+        r = self.reward
+        if r is None:
+            return set()
+        own = set(self.store.owned(r.data)) if self.store is not None else set(r.data.get("defaults") or [])
+        ticked_off = {rec for rec, have in ((self.store.data.get("ticks") if self.store else None) or {}).items()
+                      if have is False}
+        for name in self.got:
+            own |= {rec for rec in r.records(name) if rec not in ticked_off}
+        return own
+
+    def current(self) -> str:
+        """The contract the values are about: the one you track (5.0 telemetry), else the last one you took."""
+        with self.host.lock:
+            tracked = str(self.host.engine.last.get("sc_contract_title") or "").strip()
+        if tracked:
+            return tracked
+        return next(reversed(self.open.values()))["title"] if self.open else ""
+
+    def compute(self) -> dict:
+        r = self.reward
+        out = {k: "" if k in ("sc_mission", "sc_mission_giver", "sc_mission_bp_names", "sc_bp_last") else 0
+               for k in VARIABLES}
+        out["sc_missions_open"] = len(self.open)
+        out["sc_bp_last"] = self.last_bp
+        out["sc_bp_session"] = len(self.got)
+        title = self.current()
+        out["sc_mission"] = title
+        if r is None:
+            return out
+        own = self.owned()
+        out["sc_bp_owned"] = len([b for b in own if b in r.blueprints])
+        if title:
+            found = r.find(title)
+            g = r.gives(found, own)
+            out.update(sc_mission_giver=r.giver(found), sc_mission_known=int(bool(found)), sc_mission_bp_all=len(g["all"]),
+                       sc_mission_bp_new=len(g["new"]), sc_mission_bp_chance=int(round(g["chance"] * 100)),
+                       sc_mission_bp_names=r.names(g["new"]))
+        new: set[str] = set()
+        for o in self.open.values():
+            new |= set(r.gives(r.find(o["title"]), own)["new"])
+        out["sc_missions_bp_new"] = len(new)
+        return out
+
+    def tick(self, now: float) -> None:
+        self._check_files(now)
+        if now < self._next:
+            return
+        self._next = now + EVERY_S
+        with self.host.lock:
+            tracked = str(self.host.engine.last.get("sc_contract_title") or "")
+        if tracked != self._sent.get("_tracked"):
+            self.dirty = True
+        if not self.dirty:
+            return
+        self.dirty = False
+        v = self.compute()
+        changed = {k: x for k, x in v.items() if self._sent.get(k, object()) != x}
+        self._sent.update(v, _tracked=tracked)
+        if changed:
+            self.host.publish(changed)
+
+    def status(self) -> dict:
+        return {"missions": {"state": self.state, "open": len(self.open), "session": len(self.got),
+                             "owned": self._sent.get("sc_bp_owned", 0)}}
+
+    @classmethod
+    def check(cls, cfg: dict, report) -> None:
+        path = data_file(cfg)
+        if path.exists():
+            report.ok(f"game data: {path} ({time.strftime('%Y-%m-%d', time.localtime(path.stat().st_mtime))})")
+        else:
+            report.warn("no missions.json yet: python -m bridge.scdata (or Read the game files in the setup window)")
+
+
+PLUGIN = Missions

@@ -840,6 +840,10 @@ function renderLinks() {
     : !b.up ? "The bridge is stopped. Send a test works anyway."
       : d.error ? `Discord: ${d.error}.` : d.connected ? `Connected to Discord (${d.place}).` : "Not connected to Discord now.";
   $("#kDiscordTest").disabled = !app;
+  const m = links.missions || {};
+  $("#missionsLine").textContent = !b.up ? "The bridge is stopped." : !m.state ? ""
+    : m.state !== "ready" ? `Game data: ${m.state}.`
+      : `Open contracts this session: ${m.open || 0}. Blueprints you have: ${m.owned || 0}, ${m.session || 0} new this session.`;
   const r = links.rsi || {};
   $("#rsiLine").textContent = !b.up ? "The bridge is stopped." : r.state ? `Your page: ${r.state}.` : "";
   const w = links.webhook || {};

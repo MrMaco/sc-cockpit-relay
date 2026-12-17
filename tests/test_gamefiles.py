@@ -81,3 +81,34 @@ def test_game_log_reads_on_and_starts_over_for_a_new_game(tmp_path):
 
 def test_game_log_missing(tmp_path):
     assert gamefiles.GameLog(tmp_path / "Game.log").poll()["state"] == "none"
+
+
+def test_game_log_tells_contracts_and_blueprints_only(tmp_path):
+    """notes(): contracts with their whole title (colons in it too) and mission id, blueprints, a mission that
+    ended, a new log; no other notification, so nothing of other players."""
+    log = tmp_path / "Game.log"
+    n = lambda t, text, mission="bd80c31a-8153-4f01-a670-e24bfd022165": (
+        f'<2026-11-22T{t}.851Z> [Notice] <SHUDEvent_OnNotification> Added notification "{text}: " [25] to queue. '
+        f"New queue size: 1, MissionId: [{mission}], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]")
+    log.write_text("\n".join([
+        "<2026-11-22T15:00:00.000Z> Log started",
+        n("15:01:00", "Contract Accepted:  Claim #15719: Origin 890 Jump Salvage Rights"),
+        n("15:02:00", "Party Invite: Some_Pilot"),
+        n("15:03:00", "Incapacitated"),
+        n("15:54:44", "Contract Complete: Claim #15719: Origin 890 Jump Salvage Rights"),
+        n("15:54:46", "Received Blueprint: Corbel Helmet Raider Camo", "00000000-0000-0000-0000-000000000000"),
+        "<2026-11-22T16:00:00.000Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id "
+        "915C6411-7A62-4AAE-9E67-93CF76C593DF - mission_state MISSION_STATE_ABANDONED [Team_GameServices][Missions]",
+    ]) + "\n", encoding="utf-8")
+    notes, titles = [], []
+    g = gamefiles.GameLog(log, notify=lambda when, title: titles.append(title),
+                          notes=lambda when, kind, text, mission: notes.append((kind, text, mission)))
+    g.poll()
+    assert notes == [
+        ("Log Start", "", ""),
+        ("Contract Accepted", "Claim #15719: Origin 890 Jump Salvage Rights", "bd80c31a-8153-4f01-a670-e24bfd022165"),
+        ("Contract Complete", "Claim #15719: Origin 890 Jump Salvage Rights", "bd80c31a-8153-4f01-a670-e24bfd022165"),
+        ("Received Blueprint", "Corbel Helmet Raider Camo", ""),
+        ("Mission Ended", "MISSION_STATE_ABANDONED", "915c6411-7a62-4aae-9e67-93cf76c593df"),
+    ]
+    assert "Party Invite" in titles and "Incapacitated" in titles            # the death recap gets them all

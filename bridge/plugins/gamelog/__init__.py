@@ -4,6 +4,8 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
 - your gear: the panel's gear block (gear_* values), and the helmet on or off for everyone (the
   telemetry does not say);
 - a respawn after going down, and HUD notifications: to the other plugins (the death recap);
+- contracts you accept, complete or lose and blueprints you get (with the contract's title): to the other
+  plugins as mission_note (plugin missions); only those notifications, so no other player's name passes;
 - who you are (the login line): to the core, which keeps it in memory only (bridge/privacy.py);
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
@@ -44,7 +46,8 @@ class GameLogPlugin(Plugin):
             path = gamefiles.game_log(host.cfg)
             if path is not None:
                 self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification,
-                                                identity=lambda handle: host.tell_identity(handle, "Game.log"))
+                                                identity=lambda handle: host.tell_identity(handle, "Game.log"),
+                                                notes=self.on_note)
         self._next = time.monotonic() + FIRST_S
         self._seen: tuple | None = None
         self._spawn_seen = 0.0
@@ -67,6 +70,10 @@ class GameLogPlugin(Plugin):
     def on_notification(self, when: float, title: str) -> None:
         """A HUD notification from Game.log: to the plugins (the death recap)."""
         self.host.emit("notification", when, title, self.host.clock())
+
+    def on_note(self, when: float, kind: str, text: str, mission: str) -> None:
+        """A contract accepted, completed, failed or ended, or a blueprint received: to the plugins (missions)."""
+        self.host.emit("mission_note", when, kind, text, mission, self.host.clock())
 
     def check_respawn(self) -> None:
         """A new loadout in Game.log after going down: you respawned."""
