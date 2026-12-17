@@ -102,3 +102,33 @@ def test_only_changes_go_out(plugin):
     step(plugin)
     sent = plugin.out[-1][0]
     assert sent["sc_mission"] == "Deliver Boxes" and "sc_bp_owned" not in sent
+
+
+def test_the_panel_searches_blueprints_and_missions(plugin):
+    """GET /dash/missions: blueprints you miss with your best chance first, missions with the most new ones."""
+    import json as _json
+
+    from bridge.plugins.missions import search
+
+    code, a = plugin.dash_get("missions", "")
+    assert code == 200 and a["ready"] and a["show"] == "blueprints"
+    assert [r["name"] for r in a["results"]] == ['Skarnov “Raider Camo” Rifle', "Arclight", "Corbel Core"]
+    rifle = a["results"][0]
+    assert rifle["best"] == 1.0 and rifle["missions"][0]["title"] == "Intercept Vanduul Fleet"
+    assert a["results"][1]["best"] == 0.25                  # 0.5 × 2 / 4
+    a = plugin.dash_get("missions", "q=corbel&list=all")[1]
+    assert [(r["name"], r["owned"]) for r in a["results"]] == [("Corbel Core", False), ("Corbel Helmet", True)]
+    a = plugin.dash_get("missions", "q=raider+camo")[1]        # quotes and case do not matter
+    assert [r["name"] for r in a["results"]] == ['Skarnov “Raider Camo” Rifle']
+    a = plugin.dash_get("missions", "show=missions")[1]
+    assert [(r["title"], r["new"], r["all"]) for r in a["results"]] == [
+        ("Claim #[Claim Number]: [Ship] Salvage Rights", 2, 3), ("Intercept Vanduul Fleet", 1, 1)]
+    assert a["results"][0]["names"] == "Corbel Core, Arclight"
+    a = plugin.dash_get("missions", "show=missions&q=arclight")[1]          # a mission by a blueprint it gives
+    assert [r["title"] for r in a["results"]] == ["Claim #[Claim Number]: [Ship] Salvage Rights"]
+    assert plugin.dash_get("missions", "rows=1")[1]["total"] == 3
+    assert plugin.dash_get("missions", "kind=armor")[1]["total"] == 0     # no kinds in this data
+    assert search.fold("Hyūn “X”") == "hyun x"
+    _json.dumps(plugin.dash_get("missions", "detail=full")[1])
+    plugin.reward = None
+    assert plugin.dash_get("missions", "")[1]["ready"] is False

@@ -59,7 +59,15 @@ language: auto
 #   facts     quantum, destination, caution, speed limiter / radiation and drugs with a light
 #   contract  the active contract
 #   scan      scan signatures: type the number your scanner shows, it says which rock and how many
-#             (values from your own game files: python -m bridge.scdata)
+#             (values from your own game files: python -m bridge.scdata); scan_input has only the number
+#             and the keys, scan_result only what it is, so they can go in different places
+#   missions  search the blueprints or the missions of the game data (plugin missions). Options:
+#             - {block: missions, show: missions, list: all, kind: armor, system: here, rows: 8,
+#                detail: full, filters: hidden, keyboard: on}
+#             show blueprints/missions, list missing/all/owned, kind any/armor/fps/ship_weapon/component/
+#             mining/other, system any/here/stanton/pyro/nyx, rows 5/3/8/12/20, detail short/full,
+#             filters shown/hidden (the switches in the block), keyboard auto/on/off (keys on the screen);
+#             the switches in the block change it on one device, the edit mode for the screen
 #   switches  the buttons from "views" below
 screens:
   all:
@@ -99,16 +107,19 @@ screens:
     title: Scanning
     widths: [1.4, 1]
     columns:
-      - [scan]
+      - [scan]                    # the number and what it is in one block
       - [readouts, fuel]
-    foot:
-      - [scan]
-      - [readouts, body]
+    foot:                         # on foot the two halves apart: the keys left, what it is right
+      - [scan_input]
+      - [scan_result, readouts, body]
   alerts:
     title: Warnings and mission
     columns:
-      - [contract, facts]
-      - [lamps]
+      - [contract, missions]      # missions: search blueprints and missions (options: see below)
+      - [facts, lamps]
+    foot:
+      - [contract, missions]
+      - [facts]
   model:
     title: Ship model
     widths: [1.6, 1]

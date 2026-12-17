@@ -578,14 +578,16 @@ stands on its tail. Plugin `models`, on from the start
 ### Scan signatures
 
 Type the number your scanner shows on the panel and see which rock or wreck it is, how many and how
-rare, from your own game files. Plugin `scan`, on from the start (`plugins.scan`).
+rare, from your own game files. The keys and the answer are also two blocks of their own (`scan_input`,
+`scan_result`). Plugin `scan`, on from the start (`plugins.scan`).
 [Full description](bridge/plugins/scan/README.md).
 
 ### Missions and blueprints
 
 When you accept a contract, the panel's contract block and Companion show how many of the blueprints it
 can give are not yours yet and your chance of one, from the game data and the blueprints of the
-[missions window](#missions-window). Plugin `missions`, on from the start (`plugins.missions`).
+[missions window](#missions-window); the panel's block `missions` searches blueprints and missions,
+with options for what it shows. Plugin `missions`, on from the start (`plugins.missions`).
 [Full description](bridge/plugins/missions/README.md).
 
 ### Panel windows on this PC

@@ -181,7 +181,7 @@ def test_scan_answers_and_tells_everyone(cfg, monkeypatch):
         {"ready": True, "q": q, "mode": last.get("sc_op_mode")},
         {"sc_scan_value": 17080, "sc_scan_text": "4 × Iron"} if q.get("set") else {}))
     p = plugins.known()["scan"](host(cfg, published))
-    assert p.blocks == ("scan",) and plugins.routes([p]).keys() == {"scan"}
+    assert p.blocks == ("scan", "scan_input", "scan_result") and plugins.routes([p]).keys() == {"scan"}
     code, answer = plugins.routes([p])["scan"]("value=17080")
     assert code == 200 and answer["q"] == {"value": ["17080"]} and published == []
     plugins.routes([p])["scan"]("value=17080&set=1")
@@ -274,7 +274,7 @@ def test_blocks_of_plugins_that_are_off_leave_the_panel(cfg, tmp_path):
     known = plugins.known()
     cfg = cfgmod.deep_merge(cfg, {"plugins": {"scan": False, "gamelog": False}})
     off = sorted({b for cls in known.values() if not plugins.on(cfg, cls) for b in cls.blocks})
-    assert off == ["gear", "scan"]                           # the gear block: only Game.log fills it
+    assert off == ["gear", "scan", "scan_input", "scan_result"]   # the gear block: only Game.log fills it
 
 
 def test_game_log_tells_the_recap_and_the_panel(cfg):

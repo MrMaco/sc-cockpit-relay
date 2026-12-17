@@ -1,50 +1,52 @@
-// SC Cockpit Relay panel, module "scan": type the number your scanner shows after a ping; the bridge
-// says what it is (GET scan, from the game's own data: python -m bridge.scdata). OK also sends it to
-// Companion (sc_scan_text for a Razer key). A keyboard types into it once you click it.
+// SC Cockpit Relay panel, module "scan" (plugin scan): type the number your scanner shows after a ping;
+// the bridge says what it is (GET scan, from the game's own data: python -m bridge.scdata). OK also sends it
+// to Companion (sc_scan_text for a Razer key). A keyboard types into it once you click it.
+// Three blocks share one lookup: "scan" has both, "scan_input" only the number, place and keys
+// (mod-scan_input.js), "scan_result" only what it is (mod-scan_result.js). Type in one, every one follows.
 "use strict";
 
 (() => {
   const P = Panel;
-  const MARKUP = { foot: `
+  const TOP = `
     <div class="sid-top">
       <output class="sid-value" data-scan-value tabindex="0" aria-live="polite">—</output>
       <label class="sid-place"><span data-i18n="scan.place">Place</span><select data-scan-loc></select></label>
-    </div>
-    <div class="sid-body">
+    </div>`;
+  const PAD = `
       <div class="sid-pad" role="group" aria-label="Number keys" data-i18n-attr="aria-label:scan.keys">
         <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
         <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
         <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
         <button type="button" data-k="back" aria-label="Delete" data-i18n-attr="aria-label:scan.back">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">OK</button>
-      </div>
-      <ol class="sid-results" data-scan-results></ol>
-    </div>
-    <p class="sid-note" data-scan-note data-i18n="scan.hint">Type the number your scanner shows after a ping.</p>
-  `, vehicle: `
-    <div class="sid-top">
-      <output class="sid-value" data-scan-value tabindex="0" aria-live="polite">—</output>
-      <label class="sid-place"><span data-i18n="scan.place">Place</span><select data-scan-loc></select></label>
-    </div>
-    <div class="sid-body">
-      <div class="sid-pad" role="group" aria-label="Number keys" data-i18n-attr="aria-label:scan.keys">
-        <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
-        <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
-        <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
-        <button type="button" data-k="back" aria-label="Delete" data-i18n-attr="aria-label:scan.back">⌫</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="ok">OK</button>
-      </div>
-      <ol class="sid-results" data-scan-results></ol>
-    </div>
-    <p class="sid-note" data-scan-note data-i18n="scan.hint">Type the number your scanner shows after a ping.</p>
-  ` };
+      </div>`;
+  const RESULTS = `
+      <ol class="sid-results" data-scan-results></ol>`;
+  const NOTE = `
+    <p class="sid-note" data-scan-note data-i18n="scan.hint">Type the number your scanner shows after a ping.</p>`;
+  const MARKUP = {                    // the same in both views (foot, vehicle)
+    scan: `${TOP}<div class="sid-body">${PAD}${RESULTS}</div>${NOTE}`,
+    scan_input: `${TOP}<div class="sid-body">${PAD}</div>`,
+    scan_result: `<p class="sid-value sid-echo" data-scan-value aria-hidden="true">—</p><div class="sid-body">${RESULTS}</div>${NOTE}`,
+  };
   const SCAN_MAX = 7;
   const scan = { digits: "", done: false, timer: 0, answer: null, places: null, asked: "" };
   const roots = [];
   let cx = null;
 
-  function mount(el, ctx) {
-    el.innerHTML = MARKUP[ctx.view(el)] || "";
+  function mount(el, ctx, kind = "scan") {
+    el.innerHTML = MARKUP[kind] || "";
+    el.classList.add("sid-" + kind.replace("scan_", ""));
     I18N.apply(el);
     roots.push(el);
+    if (!cx) {
+      cx = ctx;
+      ask(false);          // the places to choose from, and whether the signatures are there
+    }
+    if (!P.$(".sid-pad", el)) {        // only what it is: nothing to type in
+      renderValue();
+      renderResults();
+      return;
+    }
     P.$(".sid-pad", el).addEventListener("click", (e) => {
       const b = e.target.closest("button[data-k]");
       if (b) key(b.dataset.k);
@@ -54,7 +56,7 @@
       P.store.set("scanLoc", sel.value);
       for (const r of roots) {
         const other = P.$("[data-scan-loc]", r);
-        if (other !== sel) other.value = sel.value;
+        if (other && other !== sel) other.value = sel.value;
       }
       ask(false);
     });
@@ -67,10 +69,8 @@
       e.stopPropagation();
       key(k);
     });
-    if (!cx) {
-      cx = ctx;
-      ask(false);          // the places to choose from, and whether the signatures are there
-    }
+    fillPlaces();
+    renderValue();
   }
 
   function query(set) {
@@ -130,6 +130,7 @@
     const t = cx.t;
     for (const el of roots) {
       const sel = P.$("[data-scan-loc]", el);
+      if (!sel) continue;
       const keep = P.store.get("scanLoc", "");
       sel.replaceChildren();
       if (a.location_from_game) {
@@ -167,6 +168,7 @@
     const t = cx.t;
     for (const el of roots) {
       const box = P.$("[data-scan-results]", el);
+      if (!box) continue;
       box.replaceChildren();
       for (const [i, r] of ((a && a.results) || []).entries()) {
         const li = document.createElement("li");
@@ -199,7 +201,10 @@
     else if (a && a.value && !(a.results || []).length) note = t("scan.none", { value: P.nf.f0.format(a.value) });
     else if (a && a.value) note = a.build ? t("scan.source", { build: a.build }) : "";
     else note = t("scan.hint");
-    for (const el of roots) P.$("[data-scan-note]", el).textContent = note;
+    for (const el of roots) {
+      const n = P.$("[data-scan-note]", el);
+      if (n) n.textContent = note;
+    }
   }
 
   function relabel() {
@@ -207,5 +212,7 @@
     renderResults();
   }
 
-  PanelModules.register({ name: "scan", mount, update() {}, relabel });
+  // the two blocks of their own share this lookup (mod-scan_input.js, mod-scan_result.js)
+  window.ScanBlocks = { mount, relabel };
+  PanelModules.register({ name: "scan", mount: (el, ctx) => mount(el, ctx, "scan"), update() {}, relabel });
 })();

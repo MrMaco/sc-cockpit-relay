@@ -125,7 +125,7 @@ ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
 BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
-          "facts", "contract", "scan", "switches")
+          "facts", "contract", "scan", "scan_input", "scan_result", "missions", "switches")
 DEFAULT_SCREENS: dict[str, dict] = {
     "all": {"title": "All in one", "widths": [1.05, 0.9, 1.5],
             "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],
@@ -137,17 +137,29 @@ DEFAULT_SCREENS: dict[str, dict] = {
     "ship": {"title": "Components and weapons", "columns": [["pips", "systems", "fuel"], ["arms", "lamps"]],
              "foot": [["gear"], ["readouts", "body", "facts"]]},
     "buttons": {"title": "Buttons", "columns": [["switches"]]},
-    "alerts": {"title": "Warnings and mission", "columns": [["contract", "facts"], ["lamps"]]},
+    "alerts": {"title": "Warnings and mission", "columns": [["contract", "missions"], ["facts", "lamps"]],
+               "foot": [["contract", "missions"], ["facts"]]},
     "model": {"title": "Ship model", "widths": [1.6, 1],
               "columns": [["model"], ["shields", "readouts", "fuel"]],
               "foot": [["gear"], ["readouts", "body", "facts"]]},
 }
 
 
-# Options a block can have where a screen puts it: - {block: pips, orient: vertical}
+# Options a block can have where a screen puts it: - {block: pips, orient: vertical}. A plugin's blocks
+# bring theirs (Plugin.block_options); the first value is the default.
 BLOCK_OPTIONS: dict[str, dict[str, tuple[str, ...]]] = {
     "pips": {"orient": ("horizontal", "vertical")},
 }
+
+
+def block_options() -> dict[str, dict[str, tuple[str, ...]]]:
+    """The core's block options and those the plugins declare for their blocks."""
+    from .plugins import known
+
+    out = dict(BLOCK_OPTIONS)
+    for cls in known().values():
+        out.update(getattr(cls, "block_options", {}) or {})
+    return out
 
 
 def _columns(value: Any, where: str, problems: list[str],
@@ -170,7 +182,7 @@ def _columns(value: Any, where: str, problems: list[str],
                 problems.append(f"{where}: unknown block '{name}' (known: {', '.join(BLOCKS)})")
                 continue
             names.append(name)
-            allowed = BLOCK_OPTIONS.get(name, {})
+            allowed = block_options().get(name, {})
             for key, val in opts.items():
                 if key in allowed and str(val) in allowed[key]:
                     if options is not None:
@@ -320,7 +332,7 @@ def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | Non
             "problems": problems, "settings": data.get("settings") or {},
             # for the panel's edit mode: removed screens, what a block can be set to, the file's version
             "hidden_screens": hidden, "block_options": {k: {o: list(v) for o, v in opts.items()}
-                                                        for k, opts in BLOCK_OPTIONS.items()},
+                                                        for k, opts in block_options().items()},
             "screens_version": screenmod.version_of(screens_path)}
 
 

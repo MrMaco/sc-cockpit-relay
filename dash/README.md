@@ -92,8 +92,9 @@ defined under `screens:` in `dashboard.yaml`:
 | Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/models/README.md)), next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
-`arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan` and `switches` (the
-list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan`, `gear`, `model`)
+`arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan`, `scan_input`, `scan_result`,
+`missions` and `switches` (the
+list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and its halves, `missions`, `gear`, `model`)
 is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
 middle: the ship's own model seen from above (the game's or your own, from the plugin
 [`models`](../bridge/plugins/models/README.md)), else the outline of a ship. Until Star Citizen 5.0
@@ -239,7 +240,7 @@ All on the bridge's local port (127.0.0.1:8766):
 | `GET /dash/state?since=<n>` | the values that changed since `n`, for a browser without EventSource |
 | `GET /dash/layout` | `dashboard.yaml` with `screens.yaml` over it, and the blocks of plugins that are off |
 | `GET /dash/whoami` | this PC: buttons allowed |
-| `GET /dash/<path>` | a path a plugin adds: `/dash/scan` (plugin `scan`), `/dash/model?ship=<class>` (plugin `models`); while that plugin is off it says so |
+| `GET /dash/<path>` | a path a plugin adds: `/dash/scan` (plugin `scan`), `/dash/missions` (plugin `missions`), `/dash/model?ship=<class>` (plugin `models`); while that plugin is off it says so |
 | `POST /dash/screens` | a screen arranged in the panel |
 
 Buttons are only accepted from the panel's own page: other websites get 403, and the page may not be

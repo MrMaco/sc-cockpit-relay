@@ -1,0 +1,55 @@
+/* SC Cockpit Relay panel, module "missions" (dash/mod-missions.js, plugin missions): search blueprints or
+   missions. Loads after dash.css (the shell and the shared kit) and before the themes. */
+
+.msearch { background: var(--well); border-radius: 4px; padding: 12px 14px; display: grid; gap: 10px; }
+.ms-top { display: flex; gap: 8px; align-items: stretch; }
+.ms-q {
+  flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; color: var(--engrave); background: var(--panel);
+  border: 1px solid var(--rim); border-radius: 4px; padding: 8px 10px;
+}
+.ms-q:focus { outline: 2px solid var(--on); outline-offset: 0; }
+.ms-kbd { width: 46px; background: var(--panel); color: var(--faint); border: 1px solid var(--rim); border-radius: 4px; cursor: pointer; }
+.ms-kbd svg { width: 22px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ms-kbd[aria-pressed="true"] { color: var(--on); border-color: var(--on); }
+.ms-osk { display: grid; gap: 5px; }
+.ms-oskrow { display: flex; gap: 5px; justify-content: center; }
+.ms-key {
+  flex: 1 1 0; max-width: 54px; min-height: 38px; font: 700 1rem var(--mono); background: var(--panel); color: var(--engrave);
+  border: 1px solid var(--rim); border-radius: 4px; box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo); cursor: pointer;
+}
+.ms-key.wide { flex: 4 1 0; max-width: 260px; font-family: var(--sans); }
+.ms-key.word { flex: 2 1 0; max-width: 130px; font-family: var(--sans); font-size: .9rem; }
+.ms-key:active { transform: translateY(2px); }
+.ms-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ms-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-chip {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--rim); background: none; color: var(--faint);
+  font: inherit; font-size: .85rem; cursor: pointer;
+}
+.ms-chip[aria-pressed="true"] { color: var(--engrave); border-color: var(--on); box-shadow: inset 0 -2px 0 var(--on); }
+.ms-sel { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: .85rem; }
+.ms-sel select {
+  font: inherit; color: var(--engrave); background: var(--panel); border: 1px solid var(--rim); border-radius: 3px;
+  padding: 4px 6px; max-width: 11rem;
+}
+.ms-reset { background: none; border: 0; color: var(--faint); text-decoration: underline; cursor: pointer; font: inherit; font-size: .85rem; }
+.ms-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ms-hit {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline;
+  padding: 6px 10px; border-left: 3px solid var(--line); cursor: pointer;
+}
+.ms-hit:first-child { border-left-color: var(--on); }
+.ms-hit.owned { opacity: .7; }
+.ms-hit b { font-size: 1.05rem; overflow-wrap: anywhere; }
+.ms-hit small { grid-column: 2 / -1; color: var(--faint); font-size: .85rem; }
+.ms-hit .ms-where { color: var(--engrave); opacity: .85; }
+.ms-p { font: 700 1rem var(--mono); white-space: nowrap; justify-self: end; }
+.ms-lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); align-self: center; }
+.ms-lamp[data-s="on"] { background: var(--on); box-shadow: 0 0 6px var(--on); }
+.ms-note { margin: 0; color: var(--faint); font-size: .85rem; }
+.ms-note:empty { display: none; }
+
+[data-nogap] .ms-top > * + * { margin-left: 8px; }
+[data-nogap] .ms-oskrow > * + * { margin-left: 5px; }
+[data-nogap] .ms-chips > * { margin: 0 4px 4px 0; }
+[data-nogap] .ms-filters > * { margin: 0 10px 6px 0; }

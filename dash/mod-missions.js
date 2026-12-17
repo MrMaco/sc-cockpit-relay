@@ -1,0 +1,288 @@
+// SC Cockpit Relay panel, module "missions" (plugin missions): search the blueprints or the missions of the
+// game data, against the blueprints you have (GET missions: bridge/plugins/missions/search.py). Without
+// words it shows the blueprints you miss that you have the best chance of, or the missions with the most
+// blueprints that are not yours yet.
+//
+// What a screen sets on the block (dashboard.yaml: - {block: missions, show: missions, rows: 8}, or the
+// panel's edit mode): show (blueprints / missions), list (missing / all / owned), kind (any / armor / fps /
+// ship_weapon / component / mining / other), system (any / here / stanton / pyro / nyx), rows (5 / 3 / 8 /
+// 12 / 20), detail (short / full), filters (shown / hidden) and keyboard (auto / on / off). The switches in
+// the block change show, list, kind and system on this device only; "screen" takes the screen's again.
+"use strict";
+
+(() => {
+  const P = Panel;
+  const DEFAULTS = { show: "blueprints", list: "missing", kind: "any", system: "any", rows: "5", detail: "short",
+                     filters: "shown", keyboard: "auto" };
+  const KINDS = ["any", "armor", "fps", "ship_weapon", "component", "mining", "other"];
+  const SYSTEMS = ["any", "here", "stanton", "pyro", "nyx"];
+  const OSK = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+  const MARKUP = `
+    <div class="ms-top">
+      <input type="search" class="ms-q" data-ms-q autocomplete="off" spellcheck="false" maxlength="60"
+             placeholder="Blueprint or mission" data-i18n-attr="placeholder:missions.search;aria-label:missions.search">
+      <button type="button" class="ms-kbd" data-ms-kbd aria-pressed="false" data-i18n-attr="aria-label:missions.keyboard;title:missions.keyboard"><svg viewBox="0 0 20 14" aria-hidden="true"><rect x="1" y="1" width="18" height="12" rx="2"/><path d="M4.5 4.5h1M8 4.5h1M11.5 4.5h1M15 4.5h1M4.5 7.5h1M8 7.5h1M11.5 7.5h1M15 7.5h1M6 10.5h8"/></svg></button>
+    </div>
+    <div class="ms-osk" data-ms-osk hidden></div>
+    <div class="ms-filters" data-ms-filters>
+      <div class="ms-chips" data-ms-group="show"></div>
+      <div class="ms-chips" data-ms-group="list"></div>
+      <label class="ms-sel"><span data-i18n="missions.kind">Kind</span><select data-ms-sel="kind"></select></label>
+      <label class="ms-sel"><span data-i18n="missions.system">System</span><select data-ms-sel="system"></select></label>
+      <button type="button" class="ms-reset" data-ms-reset data-i18n="missions.screen" hidden>screen</button>
+    </div>
+    <ol class="ms-results" data-ms-results></ol>
+    <p class="ms-note" data-ms-note></p>`;
+  const roots = [];
+  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {} };
+  let cx = null;
+
+  // ------------------------------------------------------------------ options: this device, else the screen
+  function opt(el, k) {
+    const mine = ["show", "list", "kind", "system"].indexOf(k) >= 0 ? P.store.get("missions." + k, "") : "";
+    return mine || el.dataset[k] || DEFAULTS[k];
+  }
+  function own(k, v) {
+    P.store.set("missions." + k, v);
+    ask();
+  }
+  function shown() {                   // the block on the screen now (one per view: the visible one)
+    return roots.filter((el) => el.offsetParent !== null)[0] || roots[0];
+  }
+
+  // ------------------------------------------------------------------ asking the bridge
+  function query(el) {
+    const q = new URLSearchParams();
+    if (state.q.trim()) q.set("q", state.q.trim());
+    for (const k of ["show", "list", "kind", "system", "rows"]) {
+      const v = opt(el, k);
+      if (v !== DEFAULTS[k] || k === "rows") q.set(k, v);
+    }
+    if (opt(el, "detail") === "full") q.set("rows", String(Math.max(Number(opt(el, "rows")) || 5, 3)));
+    return q.toString();
+  }
+
+  async function ask() {
+    const el = shown();
+    if (!el) return;
+    const q = query(el);
+    state.asked = q;
+    try {
+      const r = await fetch(`missions?${q}`);
+      const answer = r.ok ? await r.json() : { ready: false, off: r.status === 404 };
+      if (state.asked !== q) return;              // a newer question is on its way
+      state.answer = answer;
+    } catch (_err) {
+      state.answer = null;
+    }
+    render();
+  }
+
+  function later() {
+    clearTimeout(state.timer);
+    state.timer = setTimeout(ask, 250);
+  }
+
+  // ------------------------------------------------------------------ the parts of the block
+  function chips(box, k, values, el) {
+    const now = opt(el, k);
+    if (box.dataset.sig !== values.join(",") + "|" + I18N.lang) {
+      box.dataset.sig = values.join(",") + "|" + I18N.lang;
+      box.replaceChildren();
+      for (const v of values) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ms-chip";
+        b.dataset.v = v;
+        b.textContent = cx.t(`missions.${k}.${v}`);
+        b.addEventListener("click", () => own(k, v));
+        box.append(b);
+      }
+    }
+    for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.v === now));
+  }
+
+  function select(sel, k, values, el) {
+    if (sel.dataset.sig !== I18N.lang) {
+      sel.dataset.sig = I18N.lang;
+      sel.replaceChildren(...values.map((v) => new Option(cx.t(`missions.${k}.${v}`), v)));
+    }
+    sel.value = opt(el, k);
+  }
+
+  function keyboard(el) {
+    const box = P.$("[data-ms-osk]", el);
+    if (box.children.length) return box;
+    for (const row of OSK) {
+      const line = document.createElement("div");
+      line.className = "ms-oskrow";
+      for (const ch of row) line.append(key(ch, () => type(state.q + ch.toLowerCase())));
+      box.append(line);
+    }
+    const last = document.createElement("div");
+    last.className = "ms-oskrow";
+    last.append(key(cx.t("missions.space"), () => type(state.q + " "), "wide"),
+      key("⌫", () => type(state.q.slice(0, -1)), "", cx.t("missions.back")),
+      key(cx.t("missions.clear"), () => type(""), "word"));
+    box.append(last);
+    return box;
+  }
+
+  function key(label, fn, cls = "", aria = "") {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ms-key" + (cls ? " " + cls : "");
+    b.textContent = label;
+    if (aria) b.setAttribute("aria-label", aria);
+    b.addEventListener("click", fn);
+    return b;
+  }
+
+  function type(text) {
+    state.q = text.slice(0, 60);
+    for (const el of roots) {
+      const input = P.$("[data-ms-q]", el);
+      if (input.value !== state.q) input.value = state.q;
+    }
+    later();
+  }
+
+  function mount(el, ctx) {
+    el.innerHTML = MARKUP;
+    I18N.apply(el);
+    roots.push(el);
+    cx = ctx;
+    const input = P.$("[data-ms-q]", el);
+    input.value = state.q;
+    input.addEventListener("input", () => type(input.value));
+    // typed keys stay in the search (elsewhere the digits pick a screen)
+    input.addEventListener("keydown", (e) => e.stopPropagation());
+    P.$("[data-ms-kbd]", el).addEventListener("click", (e) => {
+      const box = keyboard(el);
+      box.hidden = !box.hidden;
+      e.currentTarget.setAttribute("aria-pressed", String(!box.hidden));
+    });
+    for (const sel of P.$$("[data-ms-sel]", el)) sel.addEventListener("change", () => own(sel.dataset.msSel, sel.value));
+    P.$("[data-ms-reset]", el).addEventListener("click", () => {
+      for (const k of ["show", "list", "kind", "system"]) P.store.set("missions." + k, "");
+      ask();
+    });
+    P.$("[data-ms-results]", el).addEventListener("click", (e) => {
+      const li = e.target.closest("li[data-id]");
+      if (!li) return;
+      state.open[li.dataset.id] = !state.open[li.dataset.id];
+      render();
+    });
+    if (roots.length === 1) setTimeout(ask, 0);
+  }
+
+  // ------------------------------------------------------------------ drawing
+  function pct(p) {
+    const v = (Number(p) || 0) * 100;
+    return v >= 10 || v === 0 ? P.pct(Math.round(v)) : `${P.nf.f1.format(v)} %`;
+  }
+
+  function line(m) {
+    return [m.title, m.giver, m.where, m.rep ? cx.t("missions.from_rep", { name: m.rep }) : ""].filter(Boolean).join(" · ");
+  }
+
+  function hitBlueprint(r, full) {
+    const li = document.createElement("li");
+    li.className = "ms-hit" + (r.owned ? " owned" : "");
+    li.dataset.id = r.id;
+    const lamp = document.createElement("i");
+    lamp.className = "ms-lamp";
+    lamp.dataset.s = r.owned ? "on" : "off";
+    const name = document.createElement("b");
+    name.textContent = r.name;
+    const p = document.createElement("span");
+    p.className = "ms-p";
+    p.textContent = pct(r.best);
+    const meta = document.createElement("small");
+    meta.textContent = [cx.t(`ms.k.${r.kind}`) === `ms.k.${r.kind}` ? r.kind : cx.t(`ms.k.${r.kind}`),
+      r.size !== null && r.size !== undefined ? `S${r.size}` : "", cx.t("missions.n_missions", { n: r.count })].filter(Boolean).join(" · ");
+    li.append(lamp, name, p, meta);
+    const list = full || state.open[r.id] ? r.missions : r.missions.slice(0, 1);
+    for (const m of list) {
+      const s = document.createElement("small");
+      s.className = "ms-where";
+      s.textContent = `${pct(m.chance)} · ${line(m)}`;
+      li.append(s);
+    }
+    return li;
+  }
+
+  function hitMission(r, full) {
+    const li = document.createElement("li");
+    li.className = "ms-hit" + (r.new ? "" : " owned");
+    li.dataset.id = r.giver + "|" + r.title;
+    const lamp = document.createElement("i");
+    lamp.className = "ms-lamp";
+    lamp.dataset.s = r.new ? "off" : "on";
+    const name = document.createElement("b");
+    name.textContent = r.title;
+    const p = document.createElement("span");
+    p.className = "ms-p";
+    p.textContent = cx.t("missions.new_of", { n: r.new, all: r.all });
+    const meta = document.createElement("small");
+    meta.textContent = [r.giver, r.tab, r.where, r.rep ? cx.t("missions.from_rep", { name: r.rep }) : ""].filter(Boolean).join(" · ");
+    li.append(lamp, name, p, meta);
+    if (r.new) {
+      const c = document.createElement("small");
+      c.className = "ms-where";
+      c.textContent = cx.t("missions.chance", { p: pct(r.chance) }) +
+        (full || state.open[li.dataset.id] ? ` · ${r.names}` : "");
+      li.append(c);
+    }
+    return li;
+  }
+
+  function render() {
+    if (!cx) return;
+    const a = state.answer;
+    for (const el of roots) {
+      const filters = opt(el, "filters") !== "hidden";
+      P.$("[data-ms-filters]", el).hidden = !filters;
+      if (filters) {
+        chips(P.$('[data-ms-group="show"]', el), "show", ["blueprints", "missions"], el);
+        chips(P.$('[data-ms-group="list"]', el), "list", ["missing", "all", "owned"], el);
+        select(P.$('[data-ms-sel="kind"]', el), "kind", KINDS, el);
+        select(P.$('[data-ms-sel="system"]', el), "system", SYSTEMS, el);
+        P.$('[data-ms-sel="kind"]', el).parentElement.hidden = opt(el, "show") !== "blueprints";
+        P.$("[data-ms-reset]", el).hidden = !["show", "list", "kind", "system"].some((k) => P.store.get("missions." + k, ""));
+      }
+      const kbd = opt(el, "keyboard");
+      const kbdBtn = P.$("[data-ms-kbd]", el);
+      kbdBtn.hidden = kbd === "off";
+      if (kbd === "on" && !el.dataset.oskShown) {
+        el.dataset.oskShown = "1";
+        keyboard(el).hidden = false;
+        kbdBtn.setAttribute("aria-pressed", "true");
+      }
+      const full = opt(el, "detail") === "full";
+      const box = P.$("[data-ms-results]", el);
+      box.replaceChildren();
+      const results = (a && a.results) || [];
+      for (const r of results) box.append(a.show === "missions" ? hitMission(r, full) : hitBlueprint(r, full));
+      let note = "";
+      if (!a) note = cx.t("missions.no_bridge");
+      else if (a.off) note = cx.t("missions.off");
+      else if (a.ready === false) note = cx.t("missions.not_ready");
+      else if (!results.length) note = cx.t(state.q.trim() ? "missions.nothing" : "missions.all_yours");
+      else if (a.total > results.length) note = cx.t("missions.more", { n: results.length, all: a.total });
+      if (a && a.system && a.system !== "any" && opt(el, "system") === "here") note = [note, cx.t(`missions.system.${a.system}`)].filter(Boolean).join(" · ");
+      P.$("[data-ms-note]", el).textContent = note;
+    }
+  }
+
+  function update(V) {
+    // a new blueprint, another place (system: here) or another screen with other options: ask again
+    const el = shown();
+    const opts = el ? ["show", "list", "kind", "system", "rows", "detail"].map((k) => opt(el, k)).join(",") : "";
+    const sig = `${V.sc_bp_owned || ""}|${V.sc_location || ""}|${opts}`;
+    if (state.owned !== null && sig !== state.owned) later();
+    state.owned = sig;
+  }
+
+  PanelModules.register({ name: "missions", mount, update, relabel: render, layout: () => ask() });
+})();

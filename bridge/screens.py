@@ -102,7 +102,7 @@ def _layout(value: Any, where: str, problems: list[str]) -> dict | None:
                 return None
             seen.add(name)
             if isinstance(entry, dict):
-                allowed = dashmod.BLOCK_OPTIONS.get(name, {})
+                allowed = dashmod.block_options().get(name, {})
                 opts = {k: v for k, v in entry.items() if k != "block"}
                 for key, val in opts.items():
                     if key not in allowed or str(val) not in allowed[key]:

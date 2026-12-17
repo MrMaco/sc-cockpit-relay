@@ -12,7 +12,8 @@ and the chance that completing it gives you one of those.
   telemetry the contract you track in the mobiGlas counts first.
 - **Code:** all of it is in `bridge/plugins/missions/`: `data.py` (its part of `python -m bridge.scdata`:
   `missions.json`), `owned.py` (the blueprints you have), `window.py` (the missions window's side in the
-  setup window; the page itself is `dash/missions.*`) and `__init__.py` (the plugin while you play).
+  setup window; the page itself is `dash/missions.*`), `search.py` (the panel's search block, which is
+  `dash/mod-missions.js`) and `__init__.py` (the plugin while you play).
 
 ## How it works
 
@@ -31,6 +32,37 @@ never opened the window) are read once, in memory, when the bridge starts.
 The chance is the game data's: per blueprint reward a chance, and one blueprint drawn from its pool by
 weight. Whether the game draws again when you already have the one it drew, the data does not say; the
 plugin assumes it does not.
+
+## Searching on the panel
+
+The block **missions** (on the screen *Warnings and mission*, or put it on a screen of your own in the
+panel's edit mode) searches the game data against the blueprints you have, here and on the panel on
+other screens:
+
+- **Blueprints:** type a name ("corbel") and see which missions give it, with your chance, the giver,
+  where and from what standing; with nothing typed, the blueprints you miss that you have the best
+  chance of. Tap one for more missions.
+- **Missions:** the missions with the most blueprints that are not yours yet, or the ones that fit
+  what you type (a title, a giver, a place, or a blueprint it gives), with the chance of a new one.
+
+A keyboard button opens keys on the screen (for a panel without a keyboard). The switches in the block
+(what it searches, which ones, the kind, the star system) change it on that device only; *as the screen
+says* takes the screen's again. What the screen sets comes from `dashboard.yaml` or the edit mode:
+
+| Option | Values (the first is the default) |
+| --- | --- |
+| `show` | `blueprints`, `missions` |
+| `list` | `missing` (not yours yet), `all`, `owned` |
+| `kind` | `any`, `armor` (with undersuits and clothing), `fps` (weapons and attachments), `ship_weapon`, `component`, `mining` (with salvage), `other` |
+| `system` | `any`, `here` (where you are; 5.0), `stanton`, `pyro`, `nyx` |
+| `rows` | `5`, `3`, `8`, `12`, `20` |
+| `detail` | `short` (the best mission per blueprint), `full` (three, and the names per mission) |
+| `filters` | `shown`, `hidden` (only the search box) |
+| `keyboard` | `auto` (a button), `on` (the keys open), `off` |
+
+For example `- {block: missions, show: missions, system: here, rows: 8, filters: hidden}` in
+`dashboard.yaml`. The block asks `GET /dash/missions` (`search.py`), which takes the same names:
+`?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&rows=5`.
 
 ## What it gives
 
@@ -58,5 +90,5 @@ not have (an event, a contract of a newer patch: run `scdata` again).
 ## When it is off
 
 None of it runs: `python -m bridge.scdata` makes no `missions.json`, the setup window has no Missions
-page (nor button), the tray no Missions item, Companion no `sc_mission` variables, and the contract
-block no blueprint line. `cache/blueprints.json` stays as it is, for when you switch it on again.
+page (nor button), the tray no Missions item, Companion no `sc_mission` variables, the panel no missions
+block (it leaves the screens) and the contract block no blueprint line. `cache/blueprints.json` stays as it is, for when you switch it on again.

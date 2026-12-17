@@ -439,7 +439,7 @@ def test_scan_route(cfg, monkeypatch):
     try:
         status, _, body = request(b, "GET", "/dash/scan?value=1")
         assert status == 404 and b"off" in body
-        assert made.dashboard.layout()["blocks_off"] == ["scan"]     # and its block is on no screen
+        assert made.dashboard.layout()["blocks_off"] == ["scan", "scan_input", "scan_result"]    # on no screen
     finally:
         b.stop()
         made.dashboard.close()

@@ -29,7 +29,7 @@ class Scan(Plugin):
     title = "Scan signatures"
     about = ("The panel's scan block: type the number your scanner shows and see which rock or wreck it is, "
              "from your own game files.")
-    blocks = ("scan",)
+    blocks = ("scan", "scan_input", "scan_result")      # both, only the input, only what it is
     dash_paths = ("scan",)
 
     def __init__(self, host) -> None:

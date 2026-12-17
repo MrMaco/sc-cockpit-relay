@@ -8,7 +8,8 @@ says what it is.
 - **Switch:** `plugins: {scan: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
 - **Needs:** nothing; its block is on the [panel](../../../dash/README.md), here and on other screens.
-- **Code:** `bridge/plugins/scan/`; the block on the panel is `dash/mod-scan.js`. The signatures
+- **Code:** `bridge/plugins/scan/`; the blocks on the panel are `dash/mod-scan.js` (with the lookup they share),
+  `dash/mod-scan_input.js` and `dash/mod-scan_result.js`. The signatures
   themselves are read by the core's `bridge/datacore.py` and `bridge/signatures.py`, which
   `python -m bridge.scdata` uses anyway.
 
@@ -29,6 +30,20 @@ type, Backspace and Enter.
   place you chose the list shows which gems spawn there and how often. A salvage panel is 2,000.
 - **Group size:** ship rocks come in groups of a known size; a count outside it is marked
   *unusual group size* (12,680 = 4 × quantainium, which comes in groups of 1 or 2).
+
+### Three blocks
+
+The lookup comes in three blocks, so you can put the keys and the answer where you want them:
+
+| Block | What |
+| --- | --- |
+| `scan` | both: the number, the place, the keys and what it is |
+| `scan_input` | only the number, the place and the keys |
+| `scan_result` | only what it is, with the number small on top |
+
+They share one lookup: type in `scan_input` (or `scan`) and every `scan_result` on the screen, or on
+another screen, follows. The screen *Scanning* has `scan` in a vehicle and the two halves apart on foot;
+in the panel's edit mode you put any of them on any screen.
 
 ## Where the numbers come from
 

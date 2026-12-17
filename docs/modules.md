@@ -57,7 +57,10 @@ class and label), empty; the module fills it. Shared pieces stay shared: the sma
 | `gear` | foot | gear slots from the game log, the helmet and where it is | `gear_*`, `sc_helmet`, `sc_breathable` | | `mod-gear.css` |
 | `facts` | foot, vehicle | radiation and drugs / quantum, destination, arrival, caution, speed limiter | `sc_rad_*`, `sc_drugs*` / `sc_qt_*`, `sc_caution_*`, `sc_speed_limiter` | | the kit (`.facts`) |
 | `contract` | foot, vehicle | the tracked contract (5.0) | `sc_contract_*` | | `mod-contract.css` |
-| `scan` | foot, vehicle | scan signature lookup | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
+| `scan` | foot, vehicle | scan signature lookup: the number and what it is (plugin `scan`) | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
+| `scan_input` | foot, vehicle | only the number, the place and the keys of that lookup (shares `mod-scan.js`) | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
+| `scan_result` | foot, vehicle | only what the number is (shares `mod-scan.js`) | `GET scan` | | `mod-scan.css` |
+| `missions` | foot, vehicle | search blueprints or missions, with eight options (plugin `missions`) | `GET missions`, `sc_bp_owned`, `sc_location` | | `mod-missions.css` |
 | `switches` | foot, vehicle | the buttons from dashboard.yaml | the layout, button states | `/key/<action>` | `mod-switches.css` |
 | `shields` | vehicle | the four shield faces, the hull in the middle (the ship from above) | `sc_shield_*`, `sc_hull_pct`, `sc_pwr_shields` | | `mod-shields.css` |
 | `fuel` | vehicle | hydrogen (fuel), quantum fuel, boost | `sc_h2_pct`, `sc_qt_fuel_pct`, `sc_boost_*` | | the kit (`.tape`) |
@@ -120,7 +123,8 @@ and two widths, against the same screenshots from before.
    tells every panel to load the layout again. Devices that may press buttons may arrange; a TV and a
    view-only device may not. Keeping a layout on one device only was not chosen (for now).
 5. **Block options.** *Started:* `pips` has `orient` (horizontal / vertical), also set in the edit mode
-   under the block's name. A module can declare options, for example which systems `pips` shows or a
+   under the block's name; a plugin declares the options of its blocks (`Plugin.block_options`: `missions`
+   has eight, from what it searches to the keys on the screen). A module can declare options, for example which systems `pips` shows or a
    compact size. The screen stores them with the block: `- {block: pips, systems: [weapons, engines,
    shields]}`. A plain name stays valid.
 

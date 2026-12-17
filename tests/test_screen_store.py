@@ -78,7 +78,8 @@ def test_save_changes_a_screen_of_dashboard_yaml_and_back(store, files):
     first = layout["screens"][0]
     assert first["id"] == "all" and first["origin"] == "changed" and first["columns"] == [["shields"], ["readouts"]]
     assert layout["screens"][1]["origin"] == "base" and layout["screens_version"] == store.version()
-    assert layout["block_options"] == {"pips": {"orient": ["horizontal", "vertical"]}}
+    assert layout["block_options"]["pips"] == {"orient": ["horizontal", "vertical"]}
+    assert layout["block_options"]["missions"]["show"] == ["blueprints", "missions"]     # a plugin's block
     store.change({"op": "reset", "id": "all", "version": store.version()})
     assert dash.load_layout(board, {}, None, own)["screens"][0]["origin"] == "base"
     assert len(list(backups.glob("screens-*.yaml"))) == 1               # the file before the reset

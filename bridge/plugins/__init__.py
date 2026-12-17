@@ -87,6 +87,8 @@ class Plugin:
     switch: tuple[str, str] | None = None     # another key that switches it (default: plugins.<name>)
     requires: tuple[str, ...] = ()            # other plugins it needs (made first; off when one is off)
     blocks: tuple[str, ...] = ()              # panel blocks that come with it (hidden while it is off)
+    block_options: dict[str, dict[str, tuple[str, ...]]] = {}   # what a screen can set on them:
+    #                                           {block: {option: (default, other values …)}} (dashboard.yaml, the edit mode)
     dash_paths: tuple[str, ...] = ()          # GET /dash/<path> it answers (also on the home-network panel)
     prefixes: tuple[str, ...] = ()            # its endpoints /<prefix>/... (default: its name)
     variables: dict[str, str] = {}            # the values it publishes: name -> what it is (Companion, --list-variables)

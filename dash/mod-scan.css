@@ -33,3 +33,7 @@
 .sid-hit.best .sid-count { font-size: 1.5rem; color: var(--on); }
 .sid-hit small { grid-column: 1 / -1; color: var(--faint); }
 .sid-note { margin: 0; color: var(--faint); font-size: .85rem; }
+/* the blocks of their own (scan_input, scan_result): the same parts, each alone */
+.sid-input .sid-pad { flex: 1 1 230px; max-width: 360px; }
+.sid-result .sid-echo { margin: 0; font-size: 1.1rem; color: var(--faint); min-width: 0; }
+.sid-result .sid-results { flex-basis: 100%; }

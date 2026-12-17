@@ -5,6 +5,7 @@ All of it is this plugin, and none of it runs while it is off:
               what it pays, every blueprint
   owned.py    the blueprints you have: Game.log, logbackups/ and your own ticks (cache/blueprints.json)
   window.py   the missions window, a page of the setup window (/missions, dash/missions.*; page_api)
+  search.py   the panel's missions block: search blueprints or missions (GET /dash/missions)
   here        while you play: what the contract you took can still give you (the panel, Companion)
 
 When you accept a contract, Game.log says so with its title ("Contract Accepted: Claim #15719: Origin 890
@@ -131,6 +132,19 @@ class Missions(Plugin):
     variables = VARIABLES
     pages = {"missions": "Missions"}
     page_files = ("missions.js", "missions.css")
+    blocks = ("missions",)                       # the panel's search block (dash/mod-missions.js)
+    dash_paths = ("missions",)                   # GET /dash/missions: search.py
+    # what a screen can set on the block (dashboard.yaml or the panel's edit mode); the first is the default
+    block_options = {"missions": {
+        "show": ("blueprints", "missions"),                     # what it searches
+        "list": ("missing", "all", "owned"),                    # not yours yet, all, yours
+        "kind": ("any", "armor", "fps", "ship_weapon", "component", "mining", "other"),
+        "system": ("any", "here", "stanton", "pyro", "nyx"),    # here: where you are (5.0)
+        "rows": ("5", "3", "8", "12", "20"),                    # how many results
+        "detail": ("short", "full"),                            # full: more missions per blueprint, the names
+        "filters": ("shown", "hidden"),                         # the switches in the block (per device)
+        "keyboard": ("auto", "on", "off"),                      # the keys on the screen for typing
+    }}
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -147,6 +161,7 @@ class Missions(Plugin):
         self._next = 0.0
         self._next_files = 0.0
         self._sent: dict = {}
+        self._index: tuple = (None, None)       # (the Reward it is for, search.Index)
         self.state = "waiting for the game data"
 
     # ------------------------------------------------------------ what the log says (plugin gamelog)
@@ -273,6 +288,35 @@ class Missions(Plugin):
         self._sent.update(v, _tracked=tracked)
         if changed:
             self.host.publish(changed)
+
+    # ------------------------------------------------------------ the panel's search block
+    def dash_get(self, name: str, query: str):
+        """GET /dash/missions: search blueprints or missions (search.py), here and on the home-network panel."""
+        from urllib.parse import parse_qs
+
+        from . import search
+
+        r = self.reward
+        if r is None:
+            return 200, {"ready": False, "state": self.state}
+        if self._index[0] is not r:
+            self._index = (r, search.Index(r))
+        q = {k: v[-1] for k, v in parse_qs(query).items()}
+        system = q.get("system", "any")
+        if system == "here":
+            with self.host.lock:
+                where = str(self.host.engine.last.get("sc_location") or "").lower()
+            system = next((s_ for s_ in search.SYSTEMS if s_ in where), "any")
+        try:
+            rows = int(q.get("rows") or 5)
+        except ValueError:
+            rows = 5
+        out = search.search(self._index[1], self.owned(), q.get("q", "")[:80],
+                            q.get("show") if q.get("show") in search.SHOWS else "blueprints",
+                            q.get("list") if q.get("list") in search.LISTS else "missing",
+                            q.get("kind", "any"), system, rows)
+        out["system"] = system
+        return 200, out
 
     def status(self) -> dict:
         return {"missions": {"state": self.state, "open": len(self.open), "session": len(self.got),
