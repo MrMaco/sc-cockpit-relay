@@ -855,6 +855,8 @@
   "fl.import.last": "Last import: {date} ({name})",
   "fl.import.done.one": "Imported {n} ship ({name})",
   "fl.import.done.other": "Imported {n} ships ({name})",
+  "fl.import.unknown.one": "{n} ship not recognised: the CSV has no ship codes and gives your own name instead of the ship. The JSON file has both.",
+  "fl.import.unknown.other": "{n} ships not recognised: the CSV has no ship codes and gives your own name instead of the ship. The JSON file has both.",
   "fl.import.too_big": "That file is larger than 4 MB: pick the export file itself.",
   "fl.no_names": "Without the game data no ship is matched to the game's names: read the game files in the setup window.",
   "fl.add.title": "Add a ship by hand",

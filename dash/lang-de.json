@@ -855,6 +855,8 @@
   "fl.import.last": "Letzter Import: {date} ({name})",
   "fl.import.done.one": "{n} Schiff importiert ({name})",
   "fl.import.done.other": "{n} Schiffe importiert ({name})",
+  "fl.import.unknown.one": "{n} Schiff nicht erkannt: die CSV hat keine Schiffscodes und gibt deinen eigenen Namen statt des Schiffs. Die JSON-Datei hat beides.",
+  "fl.import.unknown.other": "{n} Schiffe nicht erkannt: die CSV hat keine Schiffscodes und gibt deinen eigenen Namen statt des Schiffs. Die JSON-Datei hat beides.",
   "fl.import.too_big": "Diese Datei ist größer als 4 MB: wähle die Exportdatei selbst.",
   "fl.no_names": "Ohne die Spieldaten wird kein Schiff den Namen des Spiels zugeordnet: lies die Spieldateien im Einrichtungsfenster.",
   "fl.add.title": "Ein Schiff von Hand hinzufügen",

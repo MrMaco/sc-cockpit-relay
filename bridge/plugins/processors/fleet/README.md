@@ -28,9 +28,11 @@ game or the class the telemetry sent (HangarXPLOR's `ANVL_C8R_Pisces` is what th
 names know only the Rescue), or else when exactly one of the game's vehicle names, or the class without
 its maker (`C8R Pisces`), is the same as its name. Ships that match neither just do not get the lamp.
 
-An import without ship codes (HangarXPLOR's CSV) is looked up when it comes in: the name in the game's
-names, or a game name inside it (*Dragonfly Star Kitten Edition*), else, when the name is not in the
-pledge either, the ship the pledge names: then the name was yours and is kept as your name for it.
+An import without ship codes (HangarXPLOR's CSV) is looked up when it comes in: first in the import
+before from the same source (the same pledge with the same name or your name for the ship, or else the
+only ship of that pledge), then the name in the game's names or a game name inside it (*Dragonfly Star
+Kitten Edition*). The pledge's name is no help: an upgraded pledge keeps the name of the ship it was
+bought for. The page says how many ships stayed unknown.
 
 Under the strip the page compares your fleet with the game: *The game lists 30 vehicles for you* comes
 from `Game.log` (the line `Retrieved 30 entitlements out of 30 vehicules`). When the game lists more

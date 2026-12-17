@@ -56,7 +56,7 @@ def test_hangarxplor_reads_its_csv_and_not_other_files():
         {"name": "Night Owl", "code": "", "kind": "pledged", "custom": "", "pledge": "Package - Syulen Starter"},
     ]
     unknown = CSV + '"Gatac Manufacture","undefined",false,false,3,"Standalone Ship - Gatac Hyūn","$1","May 2, 2025"\n'
-    assert read("fleet.ship", "shiplist.csv", unknown)[-1]["name"] == "Gatac Hyūn"   # HangarXPLOR has no name
+    assert read("fleet.ship", "shiplist.csv", unknown)[-1]["name"] == "Unknown Gatac Manufacture ship"
     assert read("fleet.ship", "x.json", '[{"ship": "Hornet"}]') is None          # not its JSON
     assert read("fleet.ship", "x.json", "[not json") is None
     assert read("fleet.ship", "x.csv", "Name, Price\nHornet, 1\n") is None      # not its CSV
@@ -108,21 +108,31 @@ def test_a_ship_matches_the_game_by_code_or_one_same_name(names):
 
 
 def test_ships_without_a_code_are_found_and_names_of_yours_kept(names):
-    """The CSV holds your name for a ship where you gave one, and no code: the game's names find the ship,
-    from the name, a game name inside it, or the pledge."""
-    def rec(name, pledge, code=""):
-        return {"name": name, "code": code, "kind": "pledged", "custom": "", "pledge": pledge}
-    got = store.resolve([rec("Menrva Solis", "Standalone Ship - Mercury Star Runner"),
-                         rec("Dragonfly Star Kitten Edition", "Standalone Ship - Dragonfly Star Kitten Edition"),
-                         rec("Hyūn", "Standalone Ship - Hyūn"),
-                         rec("Big Bertha", "Package - Starter Pack"),
+    """The CSV holds your name for a ship where you gave one, and no code: the game's names find the ship
+    by its name or a game name inside it; a name of yours takes its ship from the import before. The
+    pledge's name is no help: an upgraded pledge keeps the name of the ship it was bought for."""
+    def rec(name, pledge, code="", custom=""):
+        return {"name": name, "code": code, "kind": "pledged", "custom": custom, "pledge": pledge}
+    p72 = "Standalone Ship - Kruger P-72 Archimedes Emerald - LTI - Warbond"
+    got = store.resolve([rec("Menrva Solis", p72),
+                         rec("Dragonfly Star Kitten Edition", "IAE 2955 Referral Bonus - Dragonfly Star Kitten Edition"),
+                         rec("Hyūn", "Package - Citizen Starter Pack"),
                          rec("Syulen", "Package - Syulen Starter", "GAMA_Syulen")], names)
     assert [(r["name"], r["code"], r["custom"]) for r in got] == [
-        ("Mercury Star Runner", "crus_star_runner", "Menrva Solis"),   # yours: the pledge says which ship
-        ("Dragonfly Star Kitten Edition", "drak_dragonfly_pink", ""),  # a game name inside it: not yours
+        ("Menrva Solis", "", ""),                                     # the CSV cannot say which ship
+        ("Dragonfly Star Kitten Edition", "drak_dragonfly_pink", ""),  # a game name inside it
         ("Hyūn", "gama_hyun", ""),
-        ("Big Bertha", "", ""),                                       # nothing says which ship: as it is
         ("Syulen", "GAMA_Syulen", ""),                                # a code: left alone
+    ]
+    before = [rec("Mercury Star Runner", p72, "CRUS_Star_Runner", "Menrva Solis"),
+              rec("Hyūn", "Package - Citizen Starter Pack", "GAMA_Hyun"),
+              rec("Galaxy", "Package - Starter Pack Warbond", "RSI_Galaxy"), rec("Talon", "Package - Starter Pack Warbond", "ESPR_Talon")]
+    got = store.remember([rec("Menrva Solis", p72), rec("Unknown Gatac ship", "Package - Citizen Starter Pack"),
+                          rec("Something", "Package - Starter Pack Warbond")], before)
+    assert [(r["name"], r["code"], r["custom"]) for r in got] == [
+        ("Mercury Star Runner", "CRUS_Star_Runner", "Menrva Solis"),   # your name: the ship from before
+        ("Hyūn", "GAMA_Hyun", ""),                                    # the only ship of that pledge
+        ("Something", "", ""),                                        # two ships in that pledge: unsure
     ]
     assert names.within("Package - Mercury Star Runner Starter Pack") == "crus_star_runner"
     assert names.within("Package - Drake Dragonfly Star Kitten") == "drak_dragonfly_pink"   # the longest

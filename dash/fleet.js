@@ -188,7 +188,8 @@ async function importFile(f) {
     const d = await api("/api/fleet/import", { name: f.name, text: await f.text() });
     show(d);
     const src = d.sources.find((s) => s.id === d.source);
-    toast(t("fl.import.done", { n: d.added, name: src ? src.title : d.source }));
+    const done = t("fl.import.done", { n: d.added, name: src ? src.title : d.source });
+    toast(d.unknown > 0 ? `${done}. ${t("fl.import.unknown", { n: d.unknown })}` : done, d.unknown > 0);
   } catch (err) {
     toast(err.message, true);
   }

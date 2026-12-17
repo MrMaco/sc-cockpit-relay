@@ -64,23 +64,40 @@ def contains(text, part) -> bool:
     return bool(p) and any(t[i:i + len(p)] == p for i in range(len(t) - len(p) + 1))
 
 
+def remember(records: list[dict], before: list[dict]) -> list[dict]:
+    """Ships without a code from an import (HangarXPLOR's CSV: your name for a ship instead of the ship, and
+    "undefined" for one it does not know) take the ship, code and your name from the same source's import
+    before, when that one had them: the same pledge with the same name or your name for it, or else the only
+    ship of that pledge. The pledge's own name says nothing about the ship: an upgraded pledge keeps the
+    name of the ship it was bought for (a Mercury Star Runner in "Standalone Ship - Kruger P-72")."""
+    left = [b for b in before if b.get("code")]
+    out = []
+    for r in records:
+        r = dict(r)
+        if not r.get("code") and left:
+            same = [b for b in left if b.get("pledge") == r.get("pledge")]
+            called = norm(r.get("name"))
+            hit = next((b for b in same if called and called in {norm(b.get("name")), norm(b.get("custom"))}), None)
+            if hit is None and len(same) == 1 and same[0]["kind"] == r.get("kind", "pledged"):
+                hit = same[0]
+            if hit is not None:
+                r.update(name=hit["name"], code=hit["code"], custom=hit.get("custom") or r.get("custom") or "")
+                left.remove(hit)
+        out.append(r)
+    return out
+
+
 def resolve(records: list[dict], names: "Names") -> list[dict]:
-    """Ships from an import without a ship code (HangarXPLOR's CSV, a ship it does not know): the game's
-    class from the name, else from a game name inside it (Dragonfly Star Kitten Edition) or, when the name
-    is not in the pledge either, from the pledge; then the name was one of yours (Menrva Solis, in
-    "Standalone Ship - Mercury Star Runner") and becomes 'custom', with the game's name as the name."""
+    """Ships from an import without a ship code: the game's class from the name, or from a game name inside
+    it (Dragonfly Star Kitten Edition). A name the game does not know stays as it is (it may be yours: the
+    CSV cannot tell, and the pledge does not either, see remember)."""
     out = []
     for r in records:
         r = dict(r)
         if not r.get("code") and names.classes:
-            name, pledge = r.get("name") or "", r.get("pledge") or ""
-            own = names.match("", name) or names.within(name)
+            own = names.match("", r.get("name") or "") or names.within(r.get("name") or "")
             if own:
                 r["code"] = own
-            elif pledge and not contains(pledge, name) and not r.get("custom"):
-                found = names.within(pledge)
-                if found:
-                    r.update(code=found, custom=name, name=names.full(found))
         out.append(r)
     return out
 

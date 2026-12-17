@@ -983,9 +983,15 @@ def test_fleet_page_knows_a_ship_by_the_code_the_game_sends(server, env):
     got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.json", "text": json.dumps(ships)}, tok)[2])
     pisces, = got["ships"]
     assert pisces["flown"] and [a["key"] for a in got["ask"]] == ["crus_star_runner"]
+    ships.append({"ship_code": "CRUS_Star_Runner", "name": "Mercury Star Runner", "ship_name": "Menrva Solis",
+                  "entity_type": "ship", "pledge_name": "Standalone Ship - Kruger P-72 Archimedes"})
+    got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.json", "text": json.dumps(ships)}, tok)[2])
+    assert got["ask"] == [] and got["unknown"] == 0
     csv = ('Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date\n'
-           '"Crusader Industries","Menrva Solis",true,false,1,"Standalone Ship - Mercury Star Runner","$1","May 1, 2025"\n'
-           '"Anvil Aerospace","C8R Pisces",false,false,2,"Package - C8R Pisces","$1","May 1, 2025"\n')
+           '"Crusader Industries","Menrva Solis",true,false,1,"Standalone Ship - Kruger P-72 Archimedes","$1","May 1, 2025"\n'
+           '"Anvil Aerospace","C8R Pisces",false,false,2,"Package - C8R Pisces","$1","May 1, 2025"\n'
+           '"Drake Interplanetary","Big Bertha",false,false,3,"Standalone Ship - Cutter","$1","May 1, 2025"\n')
     got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.csv", "text": csv}, tok)[2])
-    msr = next(s for s in got["ships"] if s["custom"] == "Menrva Solis")
-    assert msr["name"] == "Mercury Star Runner" and msr["flown"] and got["ask"] == []   # the Pisces by its name
+    msr = next(s for s in got["ships"] if s["custom"] == "Menrva Solis")             # from the JSON import before
+    assert msr["name"] == "Mercury Star Runner" and msr["flown"] and got["ask"] == []  # the Pisces by its name
+    assert got["unknown"] == 1                                                        # Big Bertha: which ship?

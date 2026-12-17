@@ -64,28 +64,28 @@ def nickname(ship_name: str, name: str, code: str) -> str:
 
 
 EMPTY = {"", "undefined", "null", "nan", "none"}      # what JavaScript writes for a name it does not have
-PLEDGE_KINDS = re.compile(r"^(?:standalone ships?|package|upgrade|add-ons?|combo|bundle|gift)\s*[-:–]\s*", re.I)
 
 
 def from_csv(text: str) -> list[dict] | None:
     """shiplist.csv: Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date. Ship is your name for the ship
     if you gave it one, else HangarXPLOR's ("undefined" for a ship it does not know); there is no ship code,
-    so the file cannot say which it is. Name is then that text as it is (a ship without one: its pledge,
-    without "Standalone Ship - " and the like); the plugin fleet finds the ship in the game's names, from
-    the name or else from the pledge, and keeps a name of yours as yours (fleet/store.py: resolve)."""
+    so the file cannot say which it is. Name is then that text as it is ("Unknown <maker> ship" for
+    "undefined"); the plugin fleet looks it up in the game's names and in the import before
+    (fleet/store.py: resolve, remember). The JSON file has the ship and your name apart."""
     rows = list(csv.reader(io.StringIO(text), skipinitialspace=True))
     if not rows or [c.strip().lower() for c in rows[0][:2]] != ["manufacturer", "ship"] or "pledge" not in \
             [c.strip().lower() for c in rows[0]]:
         return None
     head = [c.strip().lower() for c in rows[0]]
-    ship, pledge = head.index("ship"), head.index("pledge")
+    maker, ship, pledge = head.index("manufacturer"), head.index("ship"), head.index("pledge")
     out = []
     for r in rows[1:]:
         if len(r) <= max(ship, pledge):
             continue
         name, bought = _text(r[ship]), _text(r[pledge])
         if name.lower() in EMPTY:
-            name = _text(PLEDGE_KINDS.sub("", bought))
+            made = _text(r[maker])
+            name = f"Unknown {made} ship" if made and made.lower() not in EMPTY else "Unknown ship"
         if name:
             out.append({"name": name, "code": "", "kind": "pledged", "custom": "", "pledge": bought})
     return out

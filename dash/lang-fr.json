@@ -855,6 +855,8 @@
   "fl.import.last": "Dernier import : {date} ({name})",
   "fl.import.done.one": "{n} vaisseau importé ({name})",
   "fl.import.done.other": "{n} vaisseaux importés ({name})",
+  "fl.import.unknown.one": "{n} vaisseau non reconnu : le CSV n'a pas de codes de vaisseau et donne ton propre nom au lieu du vaisseau. Le fichier JSON a les deux.",
+  "fl.import.unknown.other": "{n} vaisseaux non reconnus : le CSV n'a pas de codes de vaisseau et donne ton propre nom au lieu du vaisseau. Le fichier JSON a les deux.",
   "fl.import.too_big": "Ce fichier dépasse 4 Mo : choisis le fichier d'export lui-même.",
   "fl.no_names": "Sans les données du jeu, aucun vaisseau n'est relié aux noms du jeu : lis les fichiers du jeu dans la fenêtre de réglages.",
   "fl.add.title": "Ajouter un vaisseau à la main",

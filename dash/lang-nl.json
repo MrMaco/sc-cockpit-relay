@@ -855,6 +855,8 @@
   "fl.import.last": "Laatste import: {date} ({name})",
   "fl.import.done.one": "{n} schip geïmporteerd ({name})",
   "fl.import.done.other": "{n} schepen geïmporteerd ({name})",
+  "fl.import.unknown.one": "{n} schip niet herkend: de CSV heeft geen scheepscodes en geeft je eigen naam in plaats van het schip. Het JSON-bestand heeft allebei.",
+  "fl.import.unknown.other": "{n} schepen niet herkend: de CSV heeft geen scheepscodes en geeft je eigen naam in plaats van het schip. Het JSON-bestand heeft allebei.",
   "fl.import.too_big": "Dat bestand is groter dan 4 MB: kies het exportbestand zelf.",
   "fl.no_names": "Zonder de speldata wordt geen schip aan de namen van het spel gekoppeld: lees de spelbestanden in het instelvenster.",
   "fl.add.title": "Een schip met de hand toevoegen",

@@ -123,9 +123,11 @@ class Window:
         source, records = plugins.import_file("fleet.ship", name, text, self.setup.cfg())
         if not records:
             raise ValueError("That file has no ships.")
-        records = store.resolve(records, self.names())          # names of your own, ships without a code
+        before = [s for s in self.store().snapshot()["ships"] if s["source"] == source]
+        records = store.resolve(store.remember(records, before), self.names())    # ships without a code
+        unknown = sum(1 for r in records if not r.get("code"))
         added = self.store().replace(source, records)
-        return {"source": source, "added": added, **self.state()}
+        return {"source": source, "added": added, "unknown": unknown, **self.state()}
 
     def change_ship(self, body: dict) -> dict:
         """op add (name, kind), kind (id, kind), remove (id; only ships you added)."""
