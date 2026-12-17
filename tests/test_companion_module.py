@@ -8,8 +8,8 @@ import pytest
 
 from bridge import dash
 from bridge.api import BridgeAPI
-from bridge.plugins.companion.client import CompanionClient
-from bridge.plugins.companion.module import LABEL, ModuleClients, plain, variables, version  # noqa: F401
+from bridge.plugins.links.companion.client import CompanionClient
+from bridge.plugins.links.companion.module import LABEL, ModuleClients, plain, variables, version  # noqa: F401
 from bridge.demo import PERIOD, frame_at
 from bridge.engine import COMPANION_VARIABLES
 from bridge.joystick import FaderRouter
@@ -81,7 +81,7 @@ def module_api(cfg):
 
     from bridge.main import build_engine
     from bridge.plugins import Host
-    from bridge.plugins.companion import Companion
+    from bridge.plugins.links.companion import Companion
 
     cfg["api"]["port"] = 0
     runner, _, _ = make_runner()
@@ -156,7 +156,7 @@ def test_no_module_support_gives_404(cfg):
 
 
 def test_connection_state_in_companion():
-    from bridge.plugins.companion.module import connection_state
+    from bridge.plugins.links.companion.module import connection_state
 
     assert connection_state(None)[0] is False
     assert "not added" in connection_state([{"label": "obs", "moduleId": "obs-studio"}])[1]

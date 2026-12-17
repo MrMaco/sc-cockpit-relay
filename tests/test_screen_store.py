@@ -7,7 +7,7 @@ import pytest
 
 from bridge import dash, screens
 from bridge.api import BridgeAPI
-from bridge.plugins.remote.server import RemoteServer, RemoteStore
+from bridge.plugins.links.remote.server import RemoteServer, RemoteStore
 from bridge.screens import ScreenError, ScreenStore, check_screen
 
 from test_input import make_runner

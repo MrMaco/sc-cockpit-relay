@@ -9,9 +9,9 @@ import pytest
 from bridge import config, settings
 from bridge.plugins import Host, known
 from bridge.plugins import share
-from bridge.plugins.discord import ipc
-from bridge.plugins.rsi import parse
-from bridge.plugins.webhook import body, is_discord
+from bridge.plugins.links.discord import ipc
+from bridge.plugins.sources.rsi import parse
+from bridge.plugins.links.webhook import body, is_discord
 from test_setup import call, env, server  # noqa: F401  (fixtures)
 
 SEATED = {"sc_seated": 1, "sc_ship_label": "Gatac Hyūn", "sc_master_mode": "SCM", "sc_landed": 1,

@@ -3,24 +3,24 @@
 The cockpit panel: a web page with the live values, warning lamps and buttons, served by the bridge at
 **http://127.0.0.1:8766/dash/**. It is part of the core: it is always there while the bridge runs, and
 only on this PC (127.0.0.1). It is made to sit on a second monitor (see the plugin
-[`panelwin`](../bridge/plugins/panelwin/README.md)), on a tablet, phone or TV (see the plugin
-[`remote`](../bridge/plugins/remote/README.md)) or in any browser on this PC. Without the game you can
+[`panelwin`](../bridge/plugins/tools/panelwin/README.md)), on a tablet, phone or TV (see the plugin
+[`remote`](../bridge/plugins/links/remote/README.md)) or in any browser on this PC. Without the game you can
 look at it with `python -m bridge --demo --dry-run`.
 
 - **Code:** this folder is the page (HTML, CSS, JavaScript, fonts, texts; every block a module:
   `mod-<name>.js` and its `.css`); `bridge/dash.py` serves it (the value hub, the streams, the layout
   of `dashboard.yaml`) and `bridge/screens.py` keeps the screens you arrange.
 - **Plugins add to it:** a block and an answer at `/dash/<name>`. While such a plugin is off its block
-  is on no screen: the scan block ([`scan`](../bridge/plugins/scan/README.md)), the gear block
-  ([`gamelog`](../bridge/plugins/gamelog/README.md)) and the wireframe of the ship
-  ([`models`](../bridge/plugins/models/README.md)). The death recap card shows what the plugin
-  [`blackbox`](../bridge/plugins/blackbox/README.md) sends.
+  is on no screen: the scan block ([`scan`](../bridge/plugins/processors/scan/README.md)), the gear block
+  ([`gamelog`](../bridge/plugins/sources/gamelog/README.md)) and the wireframe of the ship
+  ([`models`](../bridge/plugins/processors/models/README.md)). The death recap card shows what the plugin
+  [`blackbox`](../bridge/plugins/processors/blackbox/README.md) sends.
 
 ## What the panel shows
 
 - **On foot:** the mission tracker on top, health, oxygen (with a light for breathable air), body
   temperature, heart rate, nutrition and hydration, radiation and drugs (each with a light), the
-  **gear slots** (from the plugin [`gamelog`](../bridge/plugins/gamelog/README.md#gear-on-foot)), and buttons for
+  **gear slots** (from the plugin [`gamelog`](../bridge/plugins/sources/gamelog/README.md#gear-on-foot)), and buttons for
   the suit, the mobiGlas and 16 **emotes** (wave, salute, point, cheer, dance, sit …). From 5.0 the
   game runs the emotes itself; before that they need the routes from `bindings.py --apply`.
 - **Mission tracker (from 5.0):** the tracked contract with its giver, the current objective in large
@@ -61,7 +61,7 @@ look at it with `python -m bridge --demo --dry-run`.
   second tap within 3 seconds.
 - **Death recap:** when you go down or die, a card opens over the panel with the most likely cause,
   where it happened, a few numbers and the last moments (from the plugin
-  [`blackbox`](../bridge/plugins/blackbox/README.md)). **RECAP** in the top bar opens it again for
+  [`blackbox`](../bridge/plugins/processors/blackbox/README.md)). **RECAP** in the top bar opens it again for
   30 minutes.
 - **From 5.0** the top strip also shows your location, jurisdiction, armistice zone and CrimeStat,
   and the panel shows the tracked contract, the quantum destination with ETA, shields per face and
@@ -87,9 +87,9 @@ defined under `screens:` in `dashboard.yaml`:
 | Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
 | Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
-| Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/scan/README.md)) next to the gauges and fuel |
+| Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/processors/scan/README.md)) next to the gauges and fuel |
 | Warnings and mission | the contract, quantum and caution, and the lamps |
-| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/models/README.md)), next to the shields and numbers (on foot: the gear) |
+| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)), next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
 `arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan`, `scan_input`, `scan_result`,
@@ -97,7 +97,7 @@ You can change these or add your own from the blocks `readouts`, `body`, `gear`,
 list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and its halves, `missions`, `gear`, `model`)
 is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
 middle: the ship's own model seen from above (the game's or your own, from the plugin
-[`models`](../bridge/plugins/models/README.md)), else the outline of a ship. Until Star Citizen 5.0
+[`models`](../bridge/plugins/processors/models/README.md)), else the outline of a ship. Until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of pips, one per system: lit when it has power, dark when
 not, amber or red for a caution or fault. The game reports power per system as on or off, not how
 many pips each system gets; `pips` keeps an estimate of those (see [Power pips](#power-pips)). Once a

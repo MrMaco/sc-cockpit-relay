@@ -3,6 +3,7 @@ import threading
 
 from bridge import plugins
 from bridge.api import BridgeAPI
+from bridge.plugins.catalogue import Bus
 from bridge.dash import Dashboard
 from bridge.main import build_engine
 
@@ -37,12 +38,15 @@ def make(cfg, *names, off=(), published=None, runner=None):
         for p in made:
             p.panel(values, once)
 
+    bus = Bus(cfg)
     host = plugins.Host(
         cfg=cfg, engine=build_engine(cfg, None), lock=threading.RLock(), publish=publish,
         set_input=lambda n, v: v, dry_run=True, replay=True, runner=runner, to_panel=to_panel,
-        dashboard=dashboard, dash_routes=routes, dash_off=dash_off)
+        dashboard=dashboard, dash_routes=routes, dash_off=dash_off, offer=bus.offer, ask=bus.ask)
     made.extend(plugins.create(host, {n: known[n] for n in names}))
+    bus.attach(made)
     made.dashboard = dashboard
+    made.bus = bus
     return made, runner
 
 

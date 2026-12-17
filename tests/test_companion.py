@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from bridge.plugins.companion.client import CompanionClient, InputPoller, parse_value
+from bridge.plugins.links.companion.client import CompanionClient, InputPoller, parse_value
 
 
 class FakeCompanion:

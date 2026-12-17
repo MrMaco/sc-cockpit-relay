@@ -304,6 +304,12 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .body { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; min-width: 0; }
 
 .pcard { flex-direction: row; align-items: flex-start; gap: 12px; }
+#pluginCards { display: flex; flex-direction: column; gap: 18px; }
+.pgroup { display: flex; flex-direction: column; gap: 10px; }
+.pkind { margin: 0; padding: 0 4px; font-size: 1.05rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.pkind small { color: var(--faint); font-weight: 400; font-size: .85rem; }
+.sumtext small.pdata { font-family: var(--mono); font-size: .78rem; }
+.sumtext small.pmissing { color: var(--caution); }
 .pcard > .pfold { flex: 1; min-width: 0; }
 .pcard[data-off] { opacity: .72; }
 .pstate { display: flex; align-items: center; gap: 6px; flex: none; color: var(--faint); font-size: .85rem; white-space: nowrap; }

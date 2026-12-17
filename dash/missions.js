@@ -1,5 +1,5 @@
 // SC Cockpit Relay missions: what Star Citizen's missions pay, above all blueprints, and the blueprints you
-// have. A page of the plugin missions (bridge/plugins/missions/), served by the setup (bridge/setup.py,
+// have. A page of the plugin missions (bridge/plugins/processors/missions/), served by the setup (bridge/setup.py,
 // /missions) only while that plugin is on; its API is the plugin's window.py. The missions come from your
 // own game files (python -m bridge.scdata → cache/sc/missions.json, data.py); the blueprints you have from
 // Game.log and logbackups/ and what you tick here (cache/blueprints.json, owned.py).
@@ -258,7 +258,7 @@ function setView(v) {
   renderList();
 }
 
-// ------------------------------------------------------------------ reputation (bridge/plugins/missions/rep.py)
+// ------------------------------------------------------------------ reputation (bridge/plugins/processors/missions/rep.py)
 const REP_ORDER = { can: 0, need: 1, unknown: 2, past: 3 };
 function repOf(c) {
   const st = ((S.data.reputation || {}).status || {})[c.id];

@@ -692,7 +692,7 @@ def test_the_window_changes_one_setting_and_checks_it(server, env):
 
 # ------------------------------------------------------------------ the missions window
 def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
-    from bridge.plugins.missions import data as missions
+    from bridge.plugins.processors.missions import data as missions
 
     code, _, body = call(server, "/missions")
     assert code == 200 and server.token.encode() in body and b"missions.js" in body
@@ -731,7 +731,7 @@ def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
 
 def test_missions_window_keeps_your_reputation(server, env):
     """POST /api/missions/rep: the standing you have with a faction; each contract says if you can take it."""
-    from bridge.plugins.missions import data as missions
+    from bridge.plugins.processors.missions import data as missions
 
     key = "FactionReputation_Eckhart|FactionReputationScope"
     ladder = [["Neutral", 0], ["Jr. Contractor", 800], ["Contractor", 2200], ["Sr. Contractor", 5800]]
@@ -784,3 +784,18 @@ def test_a_plugin_that_is_off_has_no_page(server, env):
     assert not (env["project"] / "cache" / "blueprints.json").exists()
     mine = next(p for p in st.plugins(st.cfg()) if p["id"] == "missions")
     assert mine["on"] is False and mine["pages"] == [{"id": "missions", "title": "Missions"}]
+
+
+def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
+    """The setup window groups the plugins by their folder and says what a plugin that is on still needs."""
+    st = env["setup"]
+    got = st.plugins(st.cfg())
+    kinds = [p["kind"] for p in got]
+    assert kinds == sorted(kinds, key=["source", "processor", "link", "tool"].index)      # grouped, in this order
+    by = {p["id"]: p for p in got}
+    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.respawn"]
+    assert by["missions"]["wants"] == ["log.mission"] and by["missions"]["missing"] == []
+    st.set_plugin("gamelog", False)
+    by = {p["id"]: p for p in st.plugins(st.cfg())}
+    assert by["missions"]["missing"] == [{"kind": "log.mission", "could": ["The game's log"]}]
+    assert {"kind": "log.respawn", "could": ["The game's log"]} in by["blackbox"]["missing"]

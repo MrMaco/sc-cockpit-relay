@@ -33,7 +33,7 @@ logs/
 backups/
 
 # Scratch
-tools/
+/tools/
 _to_delete/
 *.backup-*
 diagnose.txt

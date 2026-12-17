@@ -4,11 +4,14 @@ The core of the bridge reads the telemetry, presses keys (keyboard, virtual joys
 local endpoints /key/<action>) and serves the panel on this PC (bridge/dash.py); everything else is a
 plugin. A plugin can add to the panel: a block (Plugin.blocks) and an answer at /dash/<name>
 (Plugin.dash_paths). A plugin is a package
-bridge/plugins/<name>/ whose __init__.py has PLUGIN, a subclass of Plugin. It is on or off with plugins:
+bridge/plugins/<kind folder>/<name>/ whose __init__.py has PLUGIN, a subclass of Plugin; the folder says its
+kind (KINDS: sources read something outside the relay, processors work things out, links send things out,
+tools stand on their own). It is on or off with plugins:
 in config.yaml (the setup window switches it); a plugin that is off is not created at all, and neither
 is one that needs another (Plugin.requires) that is off. The bridge (bridge/main.py) makes the plugins
 and calls their hooks; a plugin uses the bridge only through its Host, and another plugin through
-host.plugin(name) or host.emit(hook, ...). An error in a plugin is logged and goes no further.
+host.plugin(name), and the data of another plugin through the data kinds it offers and wants (catalogue.py:
+Plugin.offers, Plugin.wants, self.offer(), on_data()). An error in a plugin is logged and goes no further.
 
     plugins:
       companion: true
@@ -50,13 +53,15 @@ class Host:
     clock: Callable[[], float] = time.time       # the bridge's time (a replay's own)
     source: Callable[[], Any] = lambda: None     # where the frames come from (the demo's loop time)
     plugin: Callable[[str], Any] = lambda name: None    # another plugin that is on, or None (set by create)
-    emit: Callable[..., None] = lambda hook, *args: None  # call a hook on every plugin (Game.log -> the recap)
+    emit: Callable[..., None] = lambda hook, *args: None  # call a hook on every plugin that has it
     dashboard: Any = None                        # the panel (bridge/dash.py: Dashboard): hub, layout(), screens
     dash_routes: Callable[[], dict] = dict       # GET /dash/<name> the plugins answer: name -> fn(query)
     dash_off: Callable[[], set] = set            # GET /dash/<name> of plugins that are off
     endpoints: bool = True                       # the local endpoints run (not --no-api)
     config_file: str | None = None               # --config
     identity: Callable[[], dict] = dict          # {'handle', 'source'} or {}: who you are, only in memory (bridge/privacy.py)
+    offer: Callable[[str, str, Any], None] = lambda source, kind, records: None   # catalogue.Bus.offer
+    ask: Callable[[str], list] = lambda kind: []                                   # catalogue.Bus.ask
     tell_identity: Callable[[str, str], None] = lambda handle, source: None   # a source says who you are
 
 
@@ -80,6 +85,7 @@ class Report:
 
 class Plugin:
     name = ""            # the key under plugins: in config.yaml, and its endpoints: /<name>/...
+    kind = ""            # source, processor, link or tool: set from its folder (KINDS)
     title = ""           # for people: the log, --check, the setup window
     about = ""           # one sentence for the setup window
     default = True       # on when config.yaml does not say
@@ -92,6 +98,8 @@ class Plugin:
     dash_paths: tuple[str, ...] = ()          # GET /dash/<path> it answers (also on the home-network panel)
     prefixes: tuple[str, ...] = ()            # its endpoints /<prefix>/... (default: its name)
     variables: dict[str, str] = {}            # the values it publishes: name -> what it is (Companion, --list-variables)
+    offers: dict[str, int] = {}               # the data kinds it hands on (catalogue.py): kind -> version
+    wants: dict[str, int] = {}                # the data kinds it takes (on_data): kind -> version
     pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
     #                                           dash/<name>.html; also the tray menu and --page)
     page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
@@ -119,16 +127,17 @@ class Plugin:
     def tick(self, now: float) -> None:
         """About ten times a second (now: time.monotonic())."""
 
-    def notification(self, when: float, title: str, now: float) -> None:
-        """A HUD notification in Game.log (when: its time; now: the bridge's clock)."""
+    def on_data(self, kind: str, records: list[dict], source: str) -> None:
+        """Records of a data kind it wants (Plugin.wants), from the plugin source, with only the fields the
+        catalogue lists; [] when the source has none any more and no other source has any."""
 
-    def respawned(self, now: float, location: str) -> None:
-        """A new loadout in Game.log after going down."""
+    def offer(self, kind: str, records) -> None:
+        """Hand records of a kind it offers (Plugin.offers) to the plugins that want it."""
+        self.host.offer(self.name, kind, records)
 
-    def mission_note(self, when: float, kind: str, text: str, mission: str, now: float) -> None:
-        """A contract in Game.log (kind: Contract Accepted, Complete, Failed, Withdrawn, Abandoned; text: its
-        title), a blueprint you got (Received Blueprint; text: its name), "Mission Ended" (text: its state) or
-        "Log Start" (a new Game.log); mission: the game's mission id, "" when there is none."""
+    def ask(self, kind: str) -> list[dict]:
+        """The records of a kind that count now (the first source in data_order that has any)."""
+        return self.host.ask(kind)
 
     def status(self) -> dict:
         """Merged into GET /status."""
@@ -175,22 +184,37 @@ class Plugin:
         return None
 
 
+KINDS = {"sources": "source", "processors": "processor", "links": "link", "tools": "tool"}
+"""The folders of bridge/plugins/ and the kind of plugin each holds (a new kind is a new folder here)."""
+
+
 def known() -> dict[str, type[Plugin]]:
-    """Every plugin in bridge/plugins/, by name; one that cannot load is left out with a warning."""
+    """Every plugin in bridge/plugins/<kind folder>/, by name, with its kind set from the folder; one that
+    cannot load is left out with a warning, and so is a second plugin of a name already found."""
     found: dict[str, type[Plugin]] = {}
-    for info in sorted(pkgutil.iter_modules(__path__), key=lambda m: m.name):
-        if not info.ispkg:
-            continue
+    for folder, kind in KINDS.items():
         try:
-            mod = importlib.import_module(f"{__name__}.{info.name}")
-        except Exception as err:  # a plugin must not keep the bridge from starting
-            log.warning("Plugin %s cannot be loaded: %s", info.name, err)
+            pkg = importlib.import_module(f"{__name__}.{folder}")
+        except Exception as err:
+            log.warning("Plugin folder %s cannot be loaded: %s", folder, err)
             continue
-        cls = getattr(mod, "PLUGIN", None)
-        if isinstance(cls, type) and issubclass(cls, Plugin) and cls.name == info.name:
-            found[cls.name] = cls
-        else:
-            log.warning("Plugin %s has no PLUGIN named %r", info.name, info.name)
+        for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda m: m.name):
+            if not info.ispkg:
+                continue
+            try:
+                mod = importlib.import_module(f"{pkg.__name__}.{info.name}")
+            except Exception as err:  # a plugin must not keep the bridge from starting
+                log.warning("Plugin %s cannot be loaded: %s", info.name, err)
+                continue
+            cls = getattr(mod, "PLUGIN", None)
+            if not (isinstance(cls, type) and issubclass(cls, Plugin) and cls.name == info.name):
+                log.warning("Plugin %s has no PLUGIN named %r", info.name, info.name)
+            elif cls.name in found:
+                log.warning("Plugin %s is in %s and in %s; the second is left out", info.name,
+                            found[cls.name].kind, kind)
+            else:
+                cls.kind = kind
+                found[cls.name] = cls
     return found
 
 

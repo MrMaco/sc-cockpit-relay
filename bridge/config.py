@@ -135,13 +135,13 @@ DEFAULTS: dict = {
         "rsi": False,             # your org and rank from your public RSI page (asks a website)
         "webhook": False,         # chosen moments to an address of yours (sends to the internet)
     },
-    "discord": {                  # bridge/plugins/discord: what goes out is share: (bridge/plugins/share.py)
+    "discord": {                  # bridge/plugins/links/discord: what goes out is share: (bridge/plugins/share.py)
         "app_id": "",             # the Application ID of your own Discord app (its name is what friends see)
         "share": ["ship", "doing", "playtime"],
         "every_s": 15,            # at most one change this often (not below 15)
         "image": "",              # optional: the name of an image you uploaded to your Discord app
     },
-    "webhook": {                  # bridge/plugins/webhook
+    "webhook": {                  # bridge/plugins/links/webhook
         "url": "",                # a secret, like a password: never in the log
         "events": ["dead", "downed", "contract_done"],
         "share": ["ship"],
@@ -444,7 +444,7 @@ def file_text(data: dict) -> str:
     parts = [("Most important: your game channel and where the game is", ("channel", "paths")),
              ("The core: always on", CORE),
              ("Advanced: rarely changed; the defaults come from recordings of the game", ("advanced",)),
-             ("Plugins: one block each, with enabled and its own settings (bridge/plugins/<name>/README.md)",
+             ("Plugins: one block each, with enabled and its own settings (bridge/plugins/<kind>/<name>/README.md)",
               ("plugins",))]
     text = ["# Settings of SC Cockpit Relay. Anything missing here gets the default from bridge/config.py.\n"]
     used = set()

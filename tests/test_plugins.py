@@ -100,11 +100,12 @@ def test_the_core_does_not_import_a_plugin():
     """The core uses the plugins only through the base (bridge.plugins); simulate.py is the test bench of the
     Companion pages, and the setup window manages the pairing store and tries the links (also while the
     bridge is stopped); settings.py lists what the links may send."""
-    allowed = {"simulate.py": "plugins.companion", "setup.py": "plugins.", "settings.py": "plugins."}
+    allowed = {"simulate.py": "plugins.links.companion", "setup.py": "plugins.", "settings.py": "plugins."}
     for f in sorted((ROOT / "bridge").glob("*.py")):
         tree = ast.parse(f.read_text())
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("plugins."):
+            if (isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("plugins.")
+                    and node.module != "plugins.catalogue"):          # the data kinds: part of the base
                 assert node.module.startswith(allowed.get(f.name, "-")), f"{f.name} imports {node.module}"
 
 
@@ -284,7 +285,7 @@ def test_game_log_tells_the_recap_and_the_panel(cfg):
     emitted, panel, published = [], [], []
     made, _ = make(cfg, "gamelog")
     p = made[0]
-    p.host.emit = lambda hook, *args: emitted.append((hook, args))
+    p.host.offer = lambda source, kind, records: emitted.append((kind, records))
     p.host.to_panel = lambda values, once=False: panel.append(values)
     p.host.publish = lambda values, once=False: published.append(values)
     p.loadout.feed = lambda line: None
@@ -292,9 +293,9 @@ def test_game_log_tells_the_recap_and_the_panel(cfg):
     p.loadout.spawn_t = time.time()
     p.check_gear()
     assert panel[-1]["gear_helmet"] == "Pembroke" and published                  # helmet from the log
-    assert emitted and emitted[0][0] == "respawned"
+    assert emitted and emitted[0][0] == "log.respawn"
     p.on_notification(1.0, "Incapacitated")
-    assert emitted[-1][0] == "notification" and emitted[-1][1][:2] == (1.0, "Incapacitated")
+    assert emitted[-1] == ("log.notification", [{"time": 1.0, "title": "Incapacitated"}])
 
 
 def test_the_stick_buttons_set_the_work_mode(cfg):
@@ -353,11 +354,27 @@ def _anchors(md: Path) -> set[str]:
     return out
 
 
+def test_every_plugin_has_the_kind_of_its_folder():
+    """bridge/plugins/<folder>/<name>/: the folder says what a plugin is (sources read, processors work out,
+    links send, tools stand alone); nothing else lives as a plugin package in bridge/plugins/."""
+    found = plugins.known()
+    for name, cls in found.items():
+        assert cls.kind in plugins.KINDS.values(), name
+        folder = next(f for f, k in plugins.KINDS.items() if k == cls.kind)
+        assert (ROOT / "bridge" / "plugins" / folder / name / "__init__.py").is_file(), name
+    loose = [p.name for p in (ROOT / "bridge" / "plugins").iterdir()
+             if p.is_dir() and p.name not in plugins.KINDS and not p.name.startswith("__")]
+    assert loose == [], f"plugin folders outside a kind folder: {loose}"
+    assert found["gamelog"].kind == "source" and found["missions"].kind == "processor"
+    assert found["discord"].kind == "link" and found["keybinds"].kind == "tool"
+
+
 def test_every_plugin_is_described_and_linked():
     readme = ROOT / "README.md"
     main = readme.read_text(encoding="utf-8")
+    folder = {kind: f for f, kind in plugins.KINDS.items()}
     for name, cls in plugins.known().items():
-        own = ROOT / "bridge" / "plugins" / name / "README.md"
+        own = ROOT / "bridge" / "plugins" / folder[cls.kind] / name / "README.md"
         assert own.is_file(), f"{name} has no README.md"
         text = own.read_text(encoding="utf-8")
         assert text.startswith(f"# {cls.title} (plugin `{name}`)"), name
@@ -366,13 +383,13 @@ def test_every_plugin_is_described_and_linked():
         assert "## When it is off" in text, name
         for needed in getattr(cls, "requires", ()):
             assert f"plugin [`{needed}`]" in text or f"plugin `{needed}`" in text, f"{name} needs {needed}"
-        assert f"](bridge/plugins/{name}/README.md)" in main, f"README.md does not link {name}"
+        assert f"](bridge/plugins/{folder[cls.kind]}/{name}/README.md)" in main, f"README.md does not link {name}"
         assert f"### {cls.title}" in main, f"README.md has no section for {name}"
 
 
 def test_the_links_in_the_descriptions_lead_somewhere():
     files = [ROOT / "README.md", ROOT / "docs" / "plugins.md", ROOT / "dash" / "README.md",
-             *sorted((ROOT / "bridge" / "plugins").glob("*/README.md"))]
+             *sorted((ROOT / "bridge" / "plugins").glob("*/*/README.md"))]
     assert "](dash/README.md)" in files[0].read_text(encoding="utf-8")       # the core's panel, described apart
     for md in files:
         for target, anchor in _links(md):

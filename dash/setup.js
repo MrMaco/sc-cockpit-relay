@@ -781,13 +781,25 @@ function pluginState(p) {
   }
 }
 
+const PLUGIN_KINDS = {
+  source: ["Sources", "read the game's log, a web page or a device, and hand it on"],
+  processor: ["Processors", "work out what the panel, Companion and the links show"],
+  link: ["Links", "send things out of this PC, only what you switch on"],
+  tool: ["Tools", "stand on their own"],
+};
+
 function pluginCard(p) {
   const body = document.querySelector(`#pluginBodies [data-plugin="${p.id}"]`)
     || document.querySelector(`#pluginCards [data-plugin="${p.id}"]`);
   const state = el("span", { class: "pstate" }, el("i", { class: "dot", "aria-hidden": "true" }), el("span"));
   const sw = el("button", { type: "button", class: "sw", "data-switch": p.id,
     onclick: () => { const q = (S.plugins || []).find((x) => x.id === p.id); if (q) post("/api/plugins", { id: q.id, on: !q.on }); } });
-  const head = [el("span", { class: "sumtext" }, el("b", { text: p.title }), el("small", { text: p.about })), state];
+  // the data kinds it hands on and takes (bridge/plugins/catalogue.py), and a want nothing that is on answers
+  const data = [(p.offers || []).length ? `offers ${p.offers.join(", ")}` : "",
+                (p.wants || []).length ? `wants ${p.wants.join(", ")}` : ""].filter(Boolean).join(" · ");
+  const head = [el("span", { class: "sumtext" }, el("b", { text: p.title }), el("small", { text: p.about }),
+    data ? el("small", { class: "pdata", text: data }) : null,
+    el("small", { class: "pmissing", "data-missing": p.id })), state];
   let main;
   if (body) {
     main = el("details", { class: "pfold" },
@@ -814,11 +826,23 @@ function renderPlugins() {
       return a;
     }));
   }
-  const sig = list.map((p) => p.id).join(",");
+  const sig = list.map((p) => `${p.kind}:${p.id}`).join(",");
   if (sig !== cardSig) {
     const open = new Set([...document.querySelectorAll("#pluginCards details[open]")].map((d) => d.closest(".pcard").id));
     cardSig = sig;
-    $("#pluginCards").replaceChildren(...list.map(pluginCard));
+    // one group per kind, as the folders of bridge/plugins/ (sources, processors, links, tools)
+    const groups = [];
+    for (const p of list) {
+      let g = groups.find((x) => x.kind === p.kind);
+      if (!g) groups.push(g = { kind: p.kind, items: [] });
+      g.items.push(p);
+    }
+    $("#pluginCards").replaceChildren(...groups.map((g) => {
+      const [name, what] = PLUGIN_KINDS[g.kind] || [g.kind || "Other", ""];
+      return el("div", { class: "pgroup", "data-kind": g.kind },
+        el("h3", { class: "pkind" }, el("span", { text: name }), what ? el("small", { text: what }) : null),
+        ...g.items.map(pluginCard));
+    }));
     for (const id of open) { const d = document.querySelector(`#${id} details`); if (d) d.open = true; }
   }
   const on = list.filter((p) => p.on).length;
@@ -831,6 +855,16 @@ function renderPlugins() {
     const st = card.querySelector(".pstate");
     light(st, s);
     st.querySelector("span").textContent = words;
+    const miss = card.querySelector(`[data-missing="${p.id}"]`);
+    const lost = p.on ? (p.missing || []) : [];
+    miss.hidden = !lost.length;
+    const byFix = new Map();                  // the kinds that the same switch would answer, in one line
+    for (const m of lost) {
+      const fix = m.could.join(" or ");
+      byFix.set(fix, (byFix.get(fix) || []).concat(m.kind));
+    }
+    miss.textContent = [...byFix].map(([fix, kinds]) => fix ? `Wants ${kinds.join(", ")}: switch on ${fix}.`
+      : `Wants ${kinds.join(", ")}, which no plugin offers.`).join(" ");
     const sw = card.querySelector("[data-switch]");
     sw.textContent = p.on ? "ON" : "OFF";
     sw.setAttribute("aria-pressed", String(p.on));

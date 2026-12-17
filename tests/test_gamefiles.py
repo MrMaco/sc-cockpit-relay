@@ -112,3 +112,27 @@ def test_game_log_tells_contracts_and_blueprints_only(tmp_path):
         ("Mission Ended", "MISSION_STATE_ABANDONED", "915c6411-7a62-4aae-9e67-93cf76c593df"),
     ]
     assert "Party Invite" in titles and "Incapacitated" in titles            # the death recap gets them all
+
+
+def test_the_old_logs_and_their_notes(tmp_path):
+    """gamefiles reads the history too (the missions window): the logs oldest first, and per log only the
+    notifications of the kinds asked, with only their own text."""
+    import os
+
+    back = tmp_path / "logbackups"
+    back.mkdir()
+    old = back / "Game Build(1) 01 Nov 26.log"
+    old.write_text('<2026-11-01T10:00:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification '
+                   '"Contract Complete: Deliver Boxes: " [3] to queue. New queue size: 1, MissionId: [m1], '
+                   'ObjectiveId: [] player SomeoneElse\n', encoding="utf-8")
+    os.utime(old, (1, 1))
+    (back / "notes.txt").write_text("not a log")
+    game = tmp_path / "Game.log"
+    game.write_text('<2026-11-02T10:00:00.123Z> [Notice] <SHUDEvent_OnNotification> Added notification '
+                    '"Received Blueprint: Corbel Core: " [4] to queue.\n'
+                    '<2026-11-02T10:00:01.000Z> [Notice] <SHUDEvent_OnNotification> Added notification '
+                    '"Party Invite: from SomeoneElse: " [5] to queue.\n', encoding="utf-8")
+    assert gamefiles.old_logs(tmp_path) == [old, game]
+    assert gamefiles.notes_in(old) == [("2026-11-01T10:00:00Z", "Contract Complete", "Deliver Boxes")]
+    assert gamefiles.notes_in(game) == [("2026-11-02T10:00:00Z", "Received Blueprint", "Corbel Core")]
+    assert gamefiles.notes_in(game, ("Contract Complete",)) == []

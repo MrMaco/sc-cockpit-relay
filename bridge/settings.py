@@ -154,7 +154,7 @@ PLUGIN_SETTINGS: dict[str, list[tuple[str, ...]]] = {
     "discord": [("discord", "app_id"), ("discord", "share"), ("discord", "every_s"), ("discord", "image")],
     "webhook": [("webhook", "url"), ("webhook", "events"), ("webhook", "share")],
 }
-SECRET = {("webhook", "url")}             # shown as set or not, never again as text (bridge/plugins/webhook)
+SECRET = {("webhook", "url")}             # shown as set or not, never again as text (bridge/plugins/links/webhook)
 
 
 def multi_choices(path: tuple) -> list[dict] | None:
@@ -164,7 +164,7 @@ def multi_choices(path: tuple) -> list[dict] | None:
 
         return [{"id": k, "label": label, "example": ex} for k, (label, ex, _) in ITEMS.items()]
     if path == ("webhook", "events"):
-        from .plugins.webhook import EVENTS
+        from .plugins.links.webhook import EVENTS
 
         return [{"id": k, "label": text, "example": k} for k, text in EVENTS.items()]
     return None

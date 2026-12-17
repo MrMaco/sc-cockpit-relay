@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from bridge.plugins.missions import owned as blueprints
-from bridge.plugins.missions import Reward
+from bridge.plugins.processors.missions import owned as blueprints
+from bridge.plugins.processors.missions import Reward
 
 DATA = {
     "contracts": [
@@ -108,7 +108,7 @@ def test_the_panel_searches_blueprints_and_missions(plugin):
     """GET /dash/missions: blueprints you miss with your best chance first, missions with the most new ones."""
     import json as _json
 
-    from bridge.plugins.missions import search
+    from bridge.plugins.processors.missions import search
 
     code, a = plugin.dash_get("missions", "")
     assert code == 200 and a["ready"] and a["show"] == "blueprints"
@@ -136,7 +136,7 @@ def test_the_panel_searches_blueprints_and_missions(plugin):
 
 def test_the_panel_search_knows_your_reputation(plugin, tmp_path):
     """can=now: only missions your standing lets you take; every mission line says can / need and how much."""
-    from bridge.plugins.missions import rep
+    from bridge.plugins.processors.missions import rep
 
     key = "Fac|Scope"
     ladder = [["Neutral", 0], ["Contractor", 2200]]

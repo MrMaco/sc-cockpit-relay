@@ -1,5 +1,5 @@
 // SC Cockpit Relay panel, module "missions" (plugin missions): search the blueprints or the missions of the
-// game data, against the blueprints you have (GET missions: bridge/plugins/missions/search.py). Without
+// game data, against the blueprints you have (GET missions: bridge/plugins/processors/missions/search.py). Without
 // words it shows the blueprints you miss that you have the best chance of, or the missions with the most
 // blueprints that are not yours yet.
 //

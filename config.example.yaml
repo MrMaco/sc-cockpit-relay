@@ -143,3 +143,6 @@ plugins:                                 # one block each: enabled, and its own 
     url: ''                              # the address; a secret like a password, never in the log
     events: [dead, downed, contract_done]  # which moments: dead, downed, respawn, spawn, enter_seat, leave_seat, contract_done, qt_arrived
     share: [ship]                        # what goes with it: ship, doing, playtime, location, org; never your handle
+
+# data_order:                           # when two plugins offer the same data, which one counts first
+#   org.main: [rsi, scbridge]           # (bridge/plugins/catalogue.py); without it: the order of the plugins

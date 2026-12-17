@@ -8,7 +8,7 @@ import zlib
 import pytest
 
 from bridge import models, scanim, scdata, scgeom
-from bridge.plugins.models import model_reply
+from bridge.plugins.processors.models import model_reply
 from test_scdata import make_p4k, to_cryxml
 from test_scgeom import CORNERS, CUBE, cgam, ivo
 

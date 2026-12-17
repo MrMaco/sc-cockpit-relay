@@ -41,18 +41,26 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 | Plugin | What it does | On from the start | Its block on the panel |
 | --- | --- | --- | --- |
-| [Bitfocus Companion](bridge/plugins/companion/README.md) (`companion`) | the values to Companion and the Razer Stream Controller, the touch strips and work mode back, the fifteen Razer pages | yes | |
-| [The game's log](bridge/plugins/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | gear |
-| [Black box and recap](bridge/plugins/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | the recap card |
-| [Ship models](bridge/plugins/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
-| [Scan signatures](bridge/plugins/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
-| [Panel windows on this PC](bridge/plugins/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
-| [Panel on other screens](bridge/plugins/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
-| [Key binding backups](bridge/plugins/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
-| [Stick mode buttons](bridge/plugins/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
-| [Discord status](bridge/plugins/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
-| [RSI org](bridge/plugins/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
-| [Webhook](bridge/plugins/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
+| [Bitfocus Companion](bridge/plugins/links/companion/README.md) (`companion`) | the values to Companion and the Razer Stream Controller, the touch strips and work mode back, the fifteen Razer pages | yes | |
+| [The game's log](bridge/plugins/sources/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | gear |
+| [Black box and recap](bridge/plugins/processors/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | the recap card |
+| [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
+| [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
+| [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
+| [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
+| [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
+| [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
+| [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
+| [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
+| [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
+
+The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
+something outside the relay (`gamelog`, `rsi`, `sticks`), **processors** work out what you see
+(`missions`, `blackbox`, `scan`, `models`), **links** send things out of this PC (`companion`,
+`discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
+each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
+data from a plugin that is off says so in the setup window and in `--check`
+([offers and wants](docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)).
 
 The panel on other screens and the three links to the outside (Discord, RSI org, webhook) start off:
 they are the parts of the bridge that reach beyond this PC. Each sends only what you switch on under its
@@ -89,7 +97,7 @@ Programs that run next to the bridge, also while it is stopped:
 | --- | --- |
 | `python -m bridge.setup` | the [setup window](#setup-window), with the keybinds window (`--page keybinds`) and the [missions window](#missions-window) (`--page missions`) |
 | `python -m bridge.tray` | the [tray icon](#tray-icon) next to the clock |
-| `python -m bridge.panel` | the panel windows on your monitors (see [Panel windows on this PC](bridge/plugins/panelwin/README.md)) |
+| `python -m bridge.panel` | the panel windows on your monitors (see [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md)) |
 | `python -m bridge.schema` | the telemetry schema from your `StarCitizen.exe` |
 | `python -m bridge.scdata` | the default key profile, the game's texts, scan signatures, power data and ship models from `Data.p4k` |
 | `bindings.py` | your stick bindings and the routes for the actions in `actionmaps.xml` |
@@ -228,9 +236,9 @@ and done (start the bridge at login, show the panels with the game). Each step s
   switch. A card opens on the plugin's own settings and buttons: Companion's address and pages, the
   black box's latest saves with **Save the last minute**, the panel windows (show or hide, which
   screen each monitor shows, whether they come with the game; plugin
-  [`panelwin`](bridge/plugins/panelwin/README.md)), the ship models (**Read the game files**), and the
+  [`panelwin`](bridge/plugins/tools/panelwin/README.md)), the ship models (**Read the game files**), and the
   panel on other screens (pair devices and say per device whether it may press buttons; plugin
-  [`remote`](bridge/plugins/remote/README.md)). A switch writes `plugins.<name>.enabled` and restarts
+  [`remote`](bridge/plugins/links/remote/README.md)). A switch writes `plugins.<name>.enabled` and restarts
   the bridge.
 - **Tools:** everything the project uses (Python and its packages, `/dev/uinput`, joystick access,
   Companion, a browser, kscreen-doctor, kwriteconfig6, systemd and some optional tools), with the
@@ -253,7 +261,7 @@ a setting you change; only those lines, each checked before it is kept), `user.c
 
 What Star Citizen's missions pay, above all blueprints, and which blueprints you already have. Open it
 with **Missions** at the top of the setup window, from the tray icon or with the command above. It is
-part of the plugin [`missions`](bridge/plugins/missions/README.md) (on by default); while that is off,
+part of the plugin [`missions`](bridge/plugins/processors/missions/README.md) (on by default); while that is off,
 the window is not there.
 
 - **Blueprints:** every blueprint that makes an item, with a lamp: green is yours, a green ring one
@@ -288,7 +296,7 @@ and not who you played with. A blueprint you got before your oldest log, or on a
 yourself (**I have it**); **I don't have it** overrules the log, **Let the log decide** takes your
 tick away. While the window is open it looks for new blueprints every 20 seconds.
 
-While you play, the plugin [`missions`](bridge/plugins/missions/README.md) uses the same data: when you
+While you play, the plugin [`missions`](bridge/plugins/processors/missions/README.md) uses the same data: when you
 accept a contract, the panel's contract block and Companion show how many of the blueprints it can give
 are not yours yet and your chance of one, and a new blueprint lights up there as it comes in. The
 panel's missions block shows the same standing marks and can show only the missions you can take.
@@ -343,7 +351,7 @@ means it runs; data comes once your character has spawned (`<Initializing Game T
 then nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do
 this (up to at least build 13340069 of 2 December; the PTU patch notes of December still call the
 telemetry disabled). The setup window and `--check` read `Game.log` for you, and while the bridge
-waits the plugin [`gamelog`](bridge/plugins/gamelog/README.md) says so in its log and on the panel;
+waits the plugin [`gamelog`](bridge/plugins/sources/gamelog/README.md) says so in its log and on the panel;
 the bridge connects by itself as soon as a build starts the service again.
 
 Then extract the telemetry schema from your own `StarCitizen.exe` (the game may be closed):
@@ -367,7 +375,7 @@ patch. The setup window shows the same under the channel; the old schema stays a
 2. `.venv/bin/python -m bridge --check`: checks the schema, `user.cfg`, `/dev/uinput` and
    `bindings/razer.yaml`, and every plugin with its state (Companion and its variables, the panel,
    `Game.log`, the scan signatures …).
-3. With a Razer: set up Companion (see [Bitfocus Companion](bridge/plugins/companion/README.md#set-up-companion)).
+3. With a Razer: set up Companion (see [Bitfocus Companion](bridge/plugins/links/companion/README.md#set-up-companion)).
    `python -m bridge --list-variables` lists every variable with its source.
 4. `.venv/bin/python -m bridge --demo --dry-run`: fake data, log only. Without `--dry-run` the fake
    values really go to Companion, so you can build pages without the game.
@@ -394,7 +402,7 @@ Record your own telemetry with `python capture.py --seconds 120` (read-only; wri
 | `--verbose` | more detail |
 | `--config FILE` | another config file |
 
-The plugin [`companion`](bridge/plugins/companion/README.md#options-of-python--m-bridge) adds
+The plugin [`companion`](bridge/plugins/links/companion/README.md#options-of-python--m-bridge) adds
 `--companion-all`, `--companion-page` and `--companion-vars` for Companion's import files. The log is
 in `logs/bridge.log`.
 
@@ -480,7 +488,7 @@ as it is use that key instead, from the end of the list.
 The axes of js3 are at the top of `razer.yaml` (`axes:`): X = speed limiter (abs), Y = mining laser
 power (the game inverts that axis by default; `bindings.py` turns that off for js3), RX = salvage beam
 spacing. The game has no axis for the tractor beam range (Z). The Razer's touch strips drive them
-through the plugin [`companion`](bridge/plugins/companion/README.md#the-touch-strips).
+through the plugin [`companion`](bridge/plugins/links/companion/README.md#the-touch-strips).
 
 The chosen routes go to `bindings/razer_routes.yaml` (made by `--apply`, do not edit by hand); the
 bridge lays them over `razer.yaml`. Restart the bridge after an `--apply`. An action without
@@ -507,14 +515,14 @@ bridge --list-variables` lists them all). Some it has to work out itself:
   names the type with each new vehicle:
   `Ship: GRIN_ROC_DS (vehicle type: ground; from the seat name, the game sends no vehicle data)`.
 - **The work mode** (`sc_op_mode`: none, missile, salvage, mining, refuel or scan): set by the Razer's
-  work selector and the stick mode buttons (plugin [`sticks`](bridge/plugins/sticks/README.md)). On a
+  work selector and the stick mode buttons (plugin [`sticks`](bridge/plugins/sources/sticks/README.md)). On a
   master mode change or when you leave the seat, the bridge sets it back to `none`. From 5.0 the
   bridge takes the mode straight from the game.
 - **The master mode on LIVE 4.x:** `sc_master_mode` is NAV when the qdrv lamp is on and the shields
   have no power; `sc_qt_phase` recognises the jump itself and estimates the spooling.
 - **The helmet:** the game does not report it. Where there is no air the oxygen gives it away (with a
   helmet the suit supplies oxygen, without one it drops); indoors the bridge keeps track through the
-  HELMET key, and the plugin [`gamelog`](bridge/plugins/gamelog/README.md) reads it from `Game.log`.
+  HELMET key, and the plugin [`gamelog`](bridge/plugins/sources/gamelog/README.md) reads it from `Game.log`.
   `sc_helmet` combines them.
 - **The flashlight:** the game has only a toggle and does not report whether it is on. The bridge
   counts the FLASHLIGHT presses from the Razer and the panel (`sc_flashlight`); it starts at off.
@@ -547,8 +555,8 @@ The cockpit panel at **http://127.0.0.1:8766/dash/** is part of the core: on foo
 and the mission; in a vehicle the gauges, fuel, shields and hull, components and weapons, the warning
 lamps and the power pips; buttons for everything. Seven screens to start with, which you rearrange in
 the panel itself, a theme for every ship maker and four languages. It only listens on this PC; the
-plugins put it on your monitors ([`panelwin`](bridge/plugins/panelwin/README.md)) and on other screens
-([`remote`](bridge/plugins/remote/README.md)), and add blocks to it (the gear, the ship model, the
+plugins put it on your monitors ([`panelwin`](bridge/plugins/tools/panelwin/README.md)) and on other screens
+([`remote`](bridge/plugins/links/remote/README.md)), and add blocks to it (the gear, the ship model, the
 scan block). [Full description](dash/README.md).
 
 ## Plugins
@@ -561,21 +569,21 @@ Every value to Companion through its own module (`companion-module/`), so a Raze
 shows status, colours, fill levels and a flashing border on a hit; the touch strips and the work mode
 come back. Fifteen Razer pages to import, which switch by themselves with what you do in the game.
 Plugin `companion`, on from the start (`plugins.companion`).
-[Full description](bridge/plugins/companion/README.md).
+[Full description](bridge/plugins/links/companion/README.md).
 
 ### The game's log
 
 Reads `Game.log` every two seconds: the gear you wear and carry for the panel, the helmet on or off,
 respawns and the game's notifications for the death recap, and, while no telemetry comes, why not.
 Plugin `gamelog`, on from the start (`plugins.gamelog`).
-[Full description](bridge/plugins/gamelog/README.md).
+[Full description](bridge/plugins/sources/gamelog/README.md).
 
 ### Black box and recap
 
 When you go down or die, a card on the panel with the most likely cause and the last moments. Bumps,
 collisions and crashes are told apart from the ship's own braking, and the black box saves the
 minute around each one to `logs/blackbox/` for a replay. Plugin `blackbox`, on from the start
-(`plugins.blackbox`). [Full description](bridge/plugins/blackbox/README.md).
+(`plugins.blackbox`). [Full description](bridge/plugins/processors/blackbox/README.md).
 
 ### Ship models
 
@@ -584,14 +592,14 @@ STL or OBJ of your own: the shield ring, the landing gear and thrusters, NAV, qu
 the same ship seen from above in the shields block. With the game's model it takes the game's own
 poses: wings that fold up when you land, legs that unfold, VTOL thrusters that turn, a Gatac ship that
 stands on its tail. Plugin `models`, on from the start
-(`plugins.models`). [Full description](bridge/plugins/models/README.md).
+(`plugins.models`). [Full description](bridge/plugins/processors/models/README.md).
 
 ### Scan signatures
 
 Type the number your scanner shows on the panel and see which rock or wreck it is, how many and how
 rare, from your own game files. The keys and the answer are also two blocks of their own (`scan_input`,
 `scan_result`). Plugin `scan`, on from the start (`plugins.scan`).
-[Full description](bridge/plugins/scan/README.md).
+[Full description](bridge/plugins/processors/scan/README.md).
 
 ### Missions and blueprints
 
@@ -599,51 +607,51 @@ When you accept a contract, the panel's contract block and Companion show how ma
 can give are not yours yet and your chance of one, from the game data and the blueprints of the
 [missions window](#missions-window); the panel's block `missions` searches blueprints and missions,
 with options for what it shows. Plugin `missions`, on from the start (`plugins.missions`).
-[Full description](bridge/plugins/missions/README.md).
+[Full description](bridge/plugins/processors/missions/README.md).
 
 ### Panel windows on this PC
 
 Shows the panel windows on your monitors when Star Citizen starts (and hides them when it stops, if
 you like), and `POST /panel/toggle` for a Companion button. The windows never take the focus from the
 game. Plugin `panelwin`, on from the start (`plugins.panelwin`).
-[Full description](bridge/plugins/panelwin/README.md).
+[Full description](bridge/plugins/tools/panelwin/README.md).
 
 ### Panel on other screens
 
 The panel on a tablet, phone, smart TV or another computer in your home network, on a port of its own
 (8768) with a key per paired device; old tablets get simple screens of their own. Plugin `remote`,
 **off** from the start (`plugins.remote.enabled`): switch it on in the setup window, on the card **Panel on other screens**.
-[Full description](bridge/plugins/remote/README.md).
+[Full description](bridge/plugins/links/remote/README.md).
 
 ### Discord status
 
 Your ship and what you do as your Discord status, with the time you have been playing; only what you
 choose goes out, never your handle, and at most once every 15 seconds. Plugin `discord`, **off** from the
-start; it needs a Discord app of your own (its Application ID). [Full description](bridge/plugins/discord/README.md).
+start; it needs a Discord app of your own (its Application ID). [Full description](bridge/plugins/links/discord/README.md).
 
 ### RSI org
 
 Your org and rank from your public citizen page, read once per session and kept in memory only, for the
 panel, Companion and the other links. Plugin `rsi`, **off** from the start.
-[Full description](bridge/plugins/rsi/README.md).
+[Full description](bridge/plugins/sources/rsi/README.md).
 
 ### Webhook
 
 Chosen moments (died, went down, contract done, quantum jump done …) to an address of yours: your org's
 site or a Discord channel. The address is a secret and never goes to the log. Plugin `webhook`, **off**
-from the start. [Full description](bridge/plugins/webhook/README.md).
+from the start. [Full description](bridge/plugins/links/webhook/README.md).
 
 ### Key binding backups
 
 A copy of `actionmaps.xml` in `backups/keybinds/<CHANNEL>/` every time it changes, to undo a patch or
 a reset in the keybinds window. Plugin `keybinds`, on from the start (`plugins.keybinds.enabled`).
-[Full description](bridge/plugins/keybinds/README.md).
+[Full description](bridge/plugins/tools/keybinds/README.md).
 
 ### Stick mode buttons
 
 A button on your joystick that switches the game to missiles, mining or scanning also sets the
 bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from the start
-(`plugins.sticks.enabled`); Linux only for now. [Full description](bridge/plugins/sticks/README.md).
+(`plugins.sticks.enabled`); Linux only for now. [Full description](bridge/plugins/sources/sticks/README.md).
 
 ## Default profile from the game (Data.p4k)
 
@@ -651,13 +659,13 @@ bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from 
 (read-only, the game may be running) and puts them in `cache/sc/`: `defaultProfile.xml`,
 `global.ini` and `actions.tsv` (per action the English name and the default keys), and from the game
 database (`Data/Game2.dcb`) `signatures.json`: the scan signature of every rock and salvage piece and
-where they spawn (plugin [`scan`](bridge/plugins/scan/README.md)), `power.json`: what each ship's
+where they spawn (plugin [`scan`](bridge/plugins/processors/scan/README.md)), `power.json`: what each ship's
 power plant makes and its systems take (the panel's power pips), and `vehicles.json`: every vehicle's
 name and where its 3D model and the parts on it (thrusters, guns, landing gear) are in `Data.p4k`,
 with what its landing and VTOL animations move (`bridge/scanim.py`), for the panel's
-[ship model](bridge/plugins/models/README.md), and `missions.json`: every contract with what it pays
+[ship model](bridge/plugins/processors/models/README.md), and `missions.json`: every contract with what it pays
 (blueprints with their chance, items, aUEC, reputation) and every blueprint with the item it makes,
-for the [missions window](#missions-window) (made by the plugin [`missions`](bridge/plugins/missions/README.md) while it is on). Run it again after a patch.
+for the [missions window](#missions-window) (made by the plugin [`missions`](bridge/plugins/processors/missions/README.md) while it is on). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 

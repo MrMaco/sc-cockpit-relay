@@ -5,7 +5,7 @@ import struct
 import pytest
 
 from bridge import models, scdata, scgeom
-from bridge.plugins.models import model_reply
+from bridge.plugins.processors.models import model_reply
 from test_scdata import make_p4k
 
 IDENTITY = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)

@@ -17,7 +17,7 @@ What it changes, and nothing else:
 - config.yaml: `channel`, `paths.wine_prefix`, the plugin switches and the panel windows' settings (only
   those lines; comments stay). In a file in the new layout at the new place (`plugins.<name>.enabled`),
   in an older one where the setting already was (bridge/config.py: place_in_file);
-- cache/remote.json: pairing codes, screens that ask, paired devices (bridge/plugins/remote/);
+- cache/remote.json: pairing codes, screens that ask, paired devices (bridge/plugins/links/remote/);
 - what the pages of plugins write through their own code (Plugin.page_api), only while the plugin is on:
   the plugin missions cache/blueprints.json, the blueprints Game.log says you got and your ticks;
 - user.cfg of a channel: the two telemetry lines (with a backup first);
@@ -54,7 +54,7 @@ from urllib.parse import parse_qs, urlsplit
 import yaml
 
 from . import __version__, config, devices, keybinds, system
-from .plugins.remote.server import RemoteStore, home_network
+from .plugins.links.remote.server import RemoteStore, home_network
 from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
 APP = "sc-cockpit-relay-setup"
@@ -1306,7 +1306,7 @@ class Setup:
             raise SetupError(text[-1] if text else f"bridge.panel stopped with code {res.returncode}")
         return {"message": text[-1] if text else "Done."}
 
-    # -------------------------------------------------- black box (bridge/plugins/blackbox/)
+    # -------------------------------------------------- black box (bridge/plugins/processors/blackbox/)
     def blackbox_files(self) -> list[dict]:
         folder = self.path("logs/blackbox")
         try:
@@ -1331,20 +1331,30 @@ class Setup:
             raise SetupError("The black box is empty: no telemetry came in during the last minute.")
         return {"message": f"Saved: logs/blackbox/{saved}"}
 
-    # -------------------------------------------------- other screens (bridge/plugins/remote/)
+    # -------------------------------------------------- other screens (bridge/plugins/links/remote/)
     # -------------------------------------------------- plugins (bridge/plugins/, docs/plugins.md)
     def plugins(self, cfg: dict) -> list[dict]:
-        from .plugins import known, needs, on
+        """Every plugin with its kind (its folder), the data kinds it offers and wants, and the wants nothing
+        that is on can answer (missing: with the plugins that could); by kind, then as in config.yaml."""
+        from .plugins import KINDS, catalogue, known, needs, on
 
         from .config import PLUGIN_ORDER
 
         classes = known()
         order = {n: i for i, n in enumerate(PLUGIN_ORDER)}           # the same order as in config.yaml
+        kinds = {k: i for i, k in enumerate(KINDS.values())}
+        lost: dict[str, list] = {}
+        for m in catalogue.missing(classes, cfg, on):
+            lost.setdefault(m["plugin"], []).append(
+                {"kind": m["kind"], "could": [classes[c].title for c in m["could"]]})
         return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls),
+                 "kind": cls.kind, "offers": sorted(cls.offers), "wants": sorted(cls.wants),
+                 "missing": lost.get(name, []),
                  "outbound": bool(getattr(cls, "outbound", False)),
                  "pages": [{"id": page, "title": title} for page, title in cls.pages.items()],
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
-                for name, cls in sorted(classes.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))]
+                for name, cls in sorted(classes.items(), key=lambda kv: (kinds.get(kv[1].kind, len(kinds)),
+                                                                        order.get(kv[0], len(order)), kv[0]))]
 
     def set_plugins(self, wanted: dict) -> dict:
         """Several switches at once (the first setup): one restart of the bridge, not one per plugin."""
@@ -1406,7 +1416,7 @@ class Setup:
     # -------------------------------------------------- the links to the outside: a try from the window
     def discord_test(self) -> dict:
         """A test status in Discord for ten seconds (the plugin discord need not be on, nor the bridge)."""
-        from .plugins.discord.ipc import Client, DiscordError
+        from .plugins.links.discord.ipc import Client, DiscordError
 
         client = Client(self.cfg()["discord"].get("app_id", ""))
         try:
@@ -1421,7 +1431,7 @@ class Setup:
 
     def webhook_test(self) -> dict:
         """One test message to the webhook's address (never shown or logged)."""
-        from .plugins.webhook import body, send
+        from .plugins.links.webhook import body, send
 
         url = str(self.cfg()["webhook"].get("url") or "")
         if not url:

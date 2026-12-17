@@ -1,7 +1,7 @@
-"""bridge/plugins/missions/rep.py: the reputation you set, what completed contracts add, and what you can take."""
+"""bridge/plugins/processors/missions/rep.py: the reputation you set, what completed contracts add, and what you can take."""
 import json
 
-from bridge.plugins.missions import rep
+from bridge.plugins.processors.missions import rep
 
 LADDER = [["Neutral", 0], ["Jr. Contractor", 800], ["Contractor", 2200], ["Sr. Contractor", 5800],
           ["Veteran Contractor", 15000]]

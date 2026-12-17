@@ -9,7 +9,7 @@ from pathlib import Path
 from bridge import config, dash
 from bridge.i18n import LANGS, catalog, keys_used_in, msg, plural, render, text
 from bridge.keyboard import load_razer
-from bridge.plugins.blackbox.recap import NOTICES, DeathWatch
+from bridge.plugins.processors.blackbox.recap import NOTICES, DeathWatch
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = ROOT / "dash"

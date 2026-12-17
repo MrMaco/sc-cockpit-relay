@@ -107,6 +107,41 @@ MISSION_ENDED = re.compile(r"<MissionEnded> Received MissionEnded push message f
                            r" - mission_state (\w+)")
 NO_MISSION = re.compile(r"^[0-]*$")
 LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.* - name (\S+) - state STATE_CURRENT")
+# a notification with its time, for reading the old logs (history): time to the second, kind, text
+HISTORY = re.compile(r'^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^>]*>.*<SHUDEvent_OnNotification> Added notification "'
+                     r'([^:"]{2,60}): (.*?): "')
+MAX_TEXT = 120
+
+
+def old_logs(channel_dir: Path) -> list[Path]:
+    """Game.log and the logs the game moved to logbackups/ of a channel's folder, the oldest first.
+
+    This module is the one that reads the game's logs: the plugin gamelog the new lines of Game.log
+    (GameLog), and old_logs() with notes_in() the history (the missions window: blueprints and contracts)."""
+    found = []
+    for sub in ("logbackups", "LogBackups"):
+        d = Path(channel_dir) / sub
+        if d.is_dir():
+            found += [p for p in d.iterdir() if p.suffix.lower() == ".log" and p.is_file()]
+            break
+    found.sort(key=lambda p: p.stat().st_mtime)
+    game = next((p for p in (Path(channel_dir) / "Game.log", Path(channel_dir) / "game.log") if p.is_file()), None)
+    return found + ([game] if game else [])
+
+
+def notes_in(path: Path, kinds: tuple[str, ...] = NOTE_KINDS) -> list[tuple[str, str, str]]:
+    """One log's notifications of these kinds, in order: [(time "YYYY-MM-DDTHH:MM:SSZ", kind, text)]. Only
+    the notification's own text (at most MAX_TEXT characters): nothing else of the line, so no handle and
+    nothing of other players."""
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if "Added notification" not in line:
+                continue
+            m = HISTORY.match(line)
+            if m and m.group(2) in kinds:
+                out.append((m.group(1) + "Z", m.group(2), m.group(3).strip()[:MAX_TEXT]))
+    return out
 
 
 class GameLog:

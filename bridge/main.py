@@ -274,6 +274,9 @@ class App:
         # key binding backups, the stick mode buttons
         known = plugins.known()
         self.plugin_names = [prefix for cls in known.values() for prefix in plugins.prefixes_of(cls)]
+        from .plugins.catalogue import Bus
+
+        self.bus = Bus(cfg)                     # the data kinds the plugins hand each other (offers, wants)
         self.plugins = plugins.create(plugins.Host(
             cfg=cfg, engine=self.engine, lock=self.lock, publish=self.publish, set_input=self.set_input,
             dry_run=bool(args.dry_run), replay=self.replay, demo=self.demo, to_panel=self.to_panel,
@@ -281,7 +284,9 @@ class App:
             clock=self.clock, source=lambda: self.source, emit=self.emit,
             dashboard=self.dashboard, dash_routes=self.dash_routes, dash_off=lambda: self._dash_off,
             endpoints=not args.no_api, config_file=getattr(args, "config", None),
-            identity=self.identity.get, tell_identity=self.tell_identity), known)
+            identity=self.identity.get, tell_identity=self.tell_identity,
+            offer=self.bus.offer, ask=self.bus.ask), known)
+        self.bus.attach(self.plugins)
         made = {p.name for p in self.plugins}
         off = [cls for name, cls in known.items() if name not in made]
         self.blocks_off = sorted({b for cls in off for b in cls.blocks})       # their panel blocks stay hidden
@@ -396,6 +401,7 @@ class App:
                                  "count": self.game_actions.count if self.game_actions else 0},
                 "values": last,
                 "plugins": [p.name for p in self.plugins],
+                "data": self.bus.sources(),           # data kind -> the plugin whose records count now
                 "identity": self.identity.status(),
                 "started": self._started,
             }
@@ -634,6 +640,21 @@ def check(cfg: dict) -> int:
             cls.check(cfg, report)
         except Exception as err:  # a plugin's check must not end the others
             bad(f"the check of {name} failed: {err}")
+
+    # what the plugins hand each other (bridge/plugins/catalogue.py): a want that nothing that is on offers
+    from .plugins import catalogue
+
+    classes = plugins.known()
+    print("\nData between plugins")
+    lost = catalogue.missing(classes, cfg, plugins.on)
+    for m in lost:
+        title = classes[m["plugin"]].title
+        if m["could"]:
+            warn(f"{title} wants {m['kind']}: switch on " + " or ".join(classes[c].title for c in m["could"]))
+        else:
+            warn(f"{title} wants {m['kind']}, which no plugin offers")
+    if not lost:
+        ok("every plugin that is on gets the data kinds it wants")
 
     print("\nVirtual input")
     if sys.platform == "win32":
