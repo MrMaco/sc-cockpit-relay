@@ -692,7 +692,7 @@ def test_the_window_changes_one_setting_and_checks_it(server, env):
 
 # ------------------------------------------------------------------ the missions window
 def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
-    from bridge import missions
+    from bridge.plugins.missions import data as missions
 
     code, _, body = call(server, "/missions")
     assert code == 200 and server.token.encode() in body and b"missions.js" in body
@@ -727,3 +727,17 @@ def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
     assert set(owned["owned"]) == {"BP_CRAFT_helmet", "BP_CRAFT_core"} and "contracts" not in owned
     stored = json.loads((env["project"] / "cache" / "blueprints.json").read_text())
     assert stored["ticks"] == {"BP_CRAFT_core": True} and list(stored["got"]) == ["Corbel Helmet Raider Camo"]
+
+
+def test_a_plugin_that_is_off_has_no_page(server, env):
+    """The missions window is the plugin missions': off, its page, its files and its API are not there."""
+    assert call(server, "/missions")[0] == 200
+    st = env["setup"]
+    st.set_plugin("missions", False)
+    assert call(server, "/missions")[0] == 404 and call(server, "/missions.js")[0] == 404
+    assert call(server, "/api/missions")[0] == 404
+    tok = {"X-Setup-Token": server.token}
+    assert call(server, "/api/missions/tick", {"blueprint": "x", "have": True}, tok)[0] == 404
+    assert not (env["project"] / "cache" / "blueprints.json").exists()
+    mine = next(p for p in st.plugins(st.cfg()) if p["id"] == "missions")
+    assert mine["on"] is False and mine["pages"] == [{"id": "missions", "title": "Missions"}]

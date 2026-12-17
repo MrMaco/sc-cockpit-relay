@@ -1,7 +1,7 @@
-"""bridge/missions.py: contracts and their rewards from the game database (a stand-in for the DataCore)."""
+"""bridge/plugins/missions/data.py: contracts and their rewards from the game database (a stand-in for the DataCore)."""
 import json
 
-from bridge import missions
+from bridge.plugins.missions import data as missions
 
 
 def ref(r):

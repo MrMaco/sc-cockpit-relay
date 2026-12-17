@@ -94,6 +94,8 @@ def describe(name: str, engine: Engine) -> str:
         return BRIDGE_VARIABLES[name]
     if name in COMPANION_VARIABLES:
         return COMPANION_VARIABLES[name]
+    if name in getattr(engine, "plugin_variables", {}):
+        return engine.plugin_variables[name]
     entry = engine.fm.entries.get(name)
     if entry:
         t = str(entry.get("transform", "number"))

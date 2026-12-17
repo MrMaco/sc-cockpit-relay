@@ -91,7 +91,6 @@ New-Item -ItemType Directory -Force $menu | Out-Null
 Make-Link (Join-Path $menu "SC Cockpit Relay setup.lnk") "-m bridge.setup" "Setup of SC Cockpit Relay"
 Make-Link (Join-Path $menu "SC Cockpit Relay panel.lnk") "-m bridge.panel --toggle" "The cockpit panel on your second monitor"
 Make-Link (Join-Path $menu "SC Cockpit Relay keybinds.lnk") "-m bridge.setup --page keybinds" "Your Star Citizen key bindings and their backups"
-Make-Link (Join-Path $menu "SC Cockpit Relay missions.lnk") "-m bridge.setup --page missions" "What missions pay and the blueprints you have"
 Make-Link (Join-Path $menu "SC Cockpit Relay tray icon.lnk") "-m bridge.tray" "The icon next to the clock"
 Say "Start menu: SC Cockpit Relay (setup, panel, keybinds, tray icon)"
 

@@ -1,16 +1,18 @@
 # Missions and blueprints (plugin `missions`)
 
-When you accept a contract, the panel and Companion show how many of the blueprints it can give are
-not yours yet, and the chance that completing it gives you one of those.
+What Star Citizen's missions pay, above all blueprints, and which blueprints you have: the
+[missions window](../../../README.md#missions-window) to look things up, and while you play the
+panel and Companion show how many of the blueprints the contract you took can give are not yours yet,
+and the chance that completing it gives you one of those.
 
 - **Switch:** `plugins: {missions: {enabled: false}}` in `config.yaml`, or the card **Missions and
   blueprints** under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
 - **Needs:** the game data (`missions.json`, from `python -m bridge.scdata` or **Read the game files** in
   the setup window) and the contracts from `Game.log` (plugin [`gamelog`](../gamelog/README.md)). With 5.0
   telemetry the contract you track in the mobiGlas counts first.
-- **Code:** `bridge/plugins/missions/`; the game data `bridge/missions.py` and the blueprints you have
-  `bridge/blueprints.py` stay in `bridge/`, because `scdata` and the [missions window](../../../README.md#missions-window)
-  use them too.
+- **Code:** all of it is in `bridge/plugins/missions/`: `data.py` (its part of `python -m bridge.scdata`:
+  `missions.json`), `owned.py` (the blueprints you have), `window.py` (the missions window's side in the
+  setup window; the page itself is `dash/missions.*`) and `__init__.py` (the plugin while you play).
 
 ## How it works
 
@@ -55,5 +57,6 @@ not have (an event, a contract of a newer patch: run `scdata` again).
 
 ## When it is off
 
-`sc_mission` and the rest stay empty and the contract block has no blueprint line; the missions window
-works the same.
+None of it runs: `python -m bridge.scdata` makes no `missions.json`, the setup window has no Missions
+page (nor button), the tray no Missions item, Companion no `sc_mission` variables, and the contract
+block no blueprint line. `cache/blueprints.json` stays as it is, for when you switch it on again.

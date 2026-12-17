@@ -27,6 +27,7 @@ import logging
 import pkgutil
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 log = logging.getLogger("bridge.plugins")
@@ -60,6 +61,16 @@ class Host:
 
 
 @dataclass
+class GameData:
+    """What python -m bridge.scdata gives a plugin's game_data(): one channel's game files, read already."""
+    dc: Any                                      # the game database Data/Game2.dcb (bridge/datacore.py: DataCore)
+    labels: dict                                 # global.ini: key (lower case) -> English text
+    read: Callable[[str], Any]                   # read("Objects/…"): a file under Data/ in Data.p4k, or None
+    out_dir: Path                                # cache/sc (cache/sc-PTU …): where its files go, not in git
+    build: str = ""                              # the game's version, e.g. 4.10.2
+
+
+@dataclass
 class Report:
     """For check(): one line each, as python -m bridge --check prints them."""
     ok: Callable[[str], None]
@@ -78,6 +89,10 @@ class Plugin:
     blocks: tuple[str, ...] = ()              # panel blocks that come with it (hidden while it is off)
     dash_paths: tuple[str, ...] = ()          # GET /dash/<path> it answers (also on the home-network panel)
     prefixes: tuple[str, ...] = ()            # its endpoints /<prefix>/... (default: its name)
+    variables: dict[str, str] = {}            # the values it publishes: name -> what it is (Companion, --list-variables)
+    pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
+    #                                           dash/<name>.html; also the tray menu and --page)
+    page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
 
     def __init__(self, host: Host) -> None:
         self.host = host
@@ -144,6 +159,19 @@ class Plugin:
         """Run a tool asked for on the command line; None: none of mine."""
         return None
 
+    @classmethod
+    def game_data(cls, game: GameData) -> list[str]:
+        """python -m bridge.scdata, after it read the game files: write its own files to game.out_dir; a line
+        per file for the summary. Only for a plugin that is on."""
+        return []
+
+    @classmethod
+    def page_api(cls, setup) -> Any:
+        """The setup window's side of its pages, made once per window (also while the bridge is stopped): an
+        object with get(path, query) and post(path, body) for /api/<name>/... (path: what comes after it).
+        They answer a dict; ValueError: a 400 with its text; LookupError: a 404. None: it has no pages."""
+        return None
+
 
 def known() -> dict[str, type[Plugin]]:
     """Every plugin in bridge/plugins/, by name; one that cannot load is left out with a warning."""
@@ -167,6 +195,21 @@ def known() -> dict[str, type[Plugin]]:
 def prefixes_of(cls) -> tuple[str, ...]:
     """The first part of a plugin's endpoints: /companion/..., /blackbox, /panel/..."""
     return tuple(cls.prefixes) or (cls.name,)
+
+
+def variables(cfg: dict | None = None) -> dict[str, str]:
+    """The values the plugins publish (Plugin.variables), of the ones that are on (all without cfg)."""
+    out: dict[str, str] = {}
+    for cls in known().values():
+        if cfg is None or on(cfg, cls):
+            out.update(cls.variables)
+    return out
+
+
+def pages(cfg: dict | None = None) -> dict[str, tuple[type[Plugin], str]]:
+    """The setup window's pages of the plugins (that are on, with cfg): page -> (plugin, title)."""
+    return {page: (cls, title) for cls in known().values() if cfg is None or on(cfg, cls)
+            for page, title in cls.pages.items()}
 
 
 def switch_of(cls: type[Plugin]) -> tuple[str, str]:

@@ -19,8 +19,9 @@ A blueprint (CraftingBlueprintRecord) makes an item (CraftingProcess_Creation.en
 kind and size are that item's (SAttachableComponentParams.AttachDef). Everyone starts with the blueprints
 of CraftingGlobalParams.defaultBlueprintSelection.
 
-python -m bridge.scdata writes this to cache/sc/missions.json (not in git); the setup window's missions
-page shows it, with the blueprints you have (bridge/blueprints.py).
+python -m bridge.scdata asks this plugin for its part of the game data (Missions.game_data) and this
+writes cache/sc/missions.json (not in git); the missions window (window.py) shows it, with the blueprints
+you have (owned.py), and the plugin uses it while you play.
 """
 from __future__ import annotations
 
@@ -475,6 +476,14 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
     return {"version": VERSION, "build": build, "made": int(time.time()),
             "contracts": contracts, "pools": {k: v for k, v in rd.pools.items() if k in used},
             "blueprints": rd.blueprints, "defaults": defaults}
+
+
+def file_for(project: Path, channel: str | None) -> Path:
+    """missions.json of a channel (cache/sc-PTU/ …), else LIVE's."""
+    from ...config import per_channel
+
+    own = Path(project) / per_channel("cache/sc", channel) / FILE
+    return own if own.exists() else Path(project) / "cache" / "sc" / FILE
 
 
 def write(data: dict, out_dir: Path) -> Path:

@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from bridge import blueprints
+from bridge.plugins.missions import owned as blueprints
 from bridge.plugins.missions import Reward
 
 DATA = {

@@ -252,7 +252,9 @@ a setting you change; only those lines, each checked before it is kept), `user.c
 ```
 
 What Star Citizen's missions pay, above all blueprints, and which blueprints you already have. Open it
-with **Missions** at the top of the setup window, from the tray icon or with the command above.
+with **Missions** at the top of the setup window, from the tray icon or with the command above. It is
+part of the plugin [`missions`](bridge/plugins/missions/README.md) (on by default); while that is off,
+the window is not there.
 
 - **Blueprints:** every blueprint that makes an item, with a lamp: green is yours, a green ring one
   everyone starts with. Search on a name ("corbel", "deltamax"), pick a kind (armor, FPS weapon, ship
@@ -642,7 +644,7 @@ name and where its 3D model and the parts on it (thrusters, guns, landing gear) 
 with what its landing and VTOL animations move (`bridge/scanim.py`), for the panel's
 [ship model](bridge/plugins/models/README.md), and `missions.json`: every contract with what it pays
 (blueprints with their chance, items, aUEC, reputation) and every blueprint with the item it makes,
-for the [missions window](#missions-window) (`bridge/missions.py`). Run it again after a patch.
+for the [missions window](#missions-window) (made by the plugin [`missions`](bridge/plugins/missions/README.md) while it is on). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 
@@ -765,7 +767,7 @@ have the same `js` numbers.
 
 | File | Contents |
 | --- | --- |
-| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `missions`, `blueprints`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
+| `bridge/` | the core (`telemetry`, `schema`, `mapper`, `engine`, `hitdetect`, `quantum`, `ships`, `shippower`, `passphrase`, `keyboard`, `joystick`, `windows`, `gameactions`, `focus`, `api`, `main`, and the panel: `dash`, `screens`), libraries the plugins and tools share (`models`, `scgeom`, `signatures`, `gamefiles`, `loadout`, `keybinds`, `stickwatch`, `datacore`, `i18n`, `weapons`, `system`, `config`) and the tools (`setup`, `tray`, `panel`, `displays`, `scdata`, `demo`, `simulate`) |
 | `bridge/plugins/` | the plugins, each a folder with its code and its README: `companion/`, `gamelog/`, `blackbox/`, `models/`, `scan/`, `panelwin/`, `remote/`, `keybinds/`, `sticks/` |
 | `config.example.yaml` | template for `config.yaml`, in its layout: what matters most, the core, advanced, the plugins (each line says what it is for) |
 | `fields.yaml` | field paths from the telemetry to variables |

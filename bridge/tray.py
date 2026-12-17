@@ -10,7 +10,8 @@ telemetry, ship or on foot, Companion, channel) and has:
     Show or hide panel      the panel window on the second monitor (bridge/panel.py)
     Open panel in browser   http://127.0.0.1:8766/dash/
     Keybinds…               your Star Citizen key bindings and their backups (python -m bridge.setup --page keybinds)
-    Missions…               what missions pay and the blueprints you have (python -m bridge.setup --page missions)
+    <pages of plugins>      one per page of a plugin that is on, e.g. Missions… (plugin missions:
+                            python -m bridge.setup --page missions)
     Settings…               the setup window (python -m bridge.setup)
     Restart bridge          systemctl --user restart sc-bridge (Start bridge when it is not running)
     Close this icon
@@ -164,6 +165,30 @@ def make_icon(QtCore, QtGui, colour: str, size: int = 64):
     return QtGui.QIcon(pm)
 
 
+_pages_seen: tuple = (None, [])
+
+
+def plugin_pages() -> list[tuple[str, str]]:
+    """The setup window's pages of the plugins that are on (Plugin.pages): [(page, title)]; config.yaml read
+    again only when it changed."""
+    global _pages_seen
+    from . import config
+    from .plugins import pages
+
+    path = config.PROJECT_DIR / "config.yaml"
+    try:
+        stamp = path.stat().st_mtime_ns
+    except OSError:
+        stamp = 0
+    if _pages_seen[0] != stamp:
+        try:
+            found = [(page, title) for page, (_, title) in sorted(pages(config.load()).items())]
+        except Exception:  # noqa: BLE001  (a broken config.yaml: the menu without them)
+            found = []
+        _pages_seen = (stamp, found)
+    return _pages_seen[1]
+
+
 class Tray:
     def __init__(self, QtCore, QtGui, QtWidgets, url: str = DEFAULT_URL):
         self.QtCore, self.QtGui, self.QtWidgets = QtCore, QtGui, QtWidgets
@@ -216,7 +241,10 @@ class Tray:
         m.addAction(self.t("tray.toggle"), self.toggle_panel)
         m.addAction(self.t("tray.browser"), self.open_browser)
         m.addAction(self.t("tray.keybinds"), self.open_keybinds)
-        m.addAction(self.t("tray.missions"), self.open_missions)
+        for page, title in plugin_pages():
+            key = f"tray.{page}"
+            label = self.t(key)
+            m.addAction(label if label != key else f"{title}…", lambda p=page: self.open_page(p))
         m.addAction(self.t("tray.settings"), self.open_settings)
         m.addSeparator()
         if self.state["running"]:
@@ -260,9 +288,9 @@ class Tray:
         if not start([python_for_project(), "-m", "bridge.setup", "--page", "keybinds"]):
             self.icon.showMessage("SC Cockpit Relay", self.t("tray.failed", what=self.t("tray.keybinds")))
 
-    def open_missions(self) -> None:
-        if not start([python_for_project(), "-m", "bridge.setup", "--page", "missions"]):
-            self.icon.showMessage("SC Cockpit Relay", self.t("tray.failed", what=self.t("tray.missions")))
+    def open_page(self, page: str) -> None:
+        if not start([python_for_project(), "-m", "bridge.setup", "--page", page]):
+            self.icon.showMessage("SC Cockpit Relay", self.t("tray.failed", what=page))
 
     def service(self, what: str) -> None:
         ok = restart_bridge() if system.IS_WINDOWS else \

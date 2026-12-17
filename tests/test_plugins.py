@@ -379,3 +379,65 @@ def test_the_links_in_the_descriptions_lead_somewhere():
             assert target.exists(), f"{md.relative_to(ROOT)}: {target} does not exist"
             if anchor and target.suffix == ".md":
                 assert anchor in _anchors(target), f"{md.relative_to(ROOT)}: no #{anchor} in {target.name}"
+
+
+def test_plugins_bring_their_values_pages_and_game_data(cfg):
+    """A plugin's own variables, setup window pages and part of python -m bridge.scdata come and go with it."""
+    from bridge import scdata
+    from bridge.main import build_engine
+
+    assert "sc_mission_bp_new" in plugins.variables(cfg) and "missions" in plugins.pages(cfg)
+    assert "sc_mission_bp_new" in build_engine(cfg, None).variable_names()
+    assert "missions" in [cls.name for cls in scdata.plugin_parts(cfg)]
+    cfg["plugins"]["missions"] = False
+    assert "sc_mission_bp_new" not in plugins.variables(cfg) and "missions" not in plugins.pages(cfg)
+    assert "sc_mission_bp_new" not in build_engine(cfg, None).variable_names()
+    assert "missions" not in [cls.name for cls in scdata.plugin_parts(cfg)]
+    assert "sc_mission_bp_new" in plugins.variables()                 # without cfg: every plugin's
+
+
+def test_scdata_gives_the_plugins_that_are_on_the_game_files(tmp_path, monkeypatch):
+    """extract_game_data hands the game database to Plugin.game_data, after its own parts (even when those fail)."""
+    from bridge import datacore, scanim, scgeom, scdata, shippower, signatures
+
+    class Pak:
+        entries = []
+        path = tmp_path / "Data.p4k"
+
+        def find(self, suffix):
+            return object()
+
+        def read(self, entry):
+            return b""
+
+    def fails(*a, **k):
+        raise KeyError("not in this test")
+
+    monkeypatch.setattr(datacore, "DataCore", lambda raw: "the database")
+    for mod, fn in ((signatures, "extract"), (shippower, "extract")):
+        monkeypatch.setattr(mod, fn, fails)
+    monkeypatch.setattr(scgeom, "vehicles", lambda dc, labels, read: {})          # the ship models do their part
+    monkeypatch.setattr(scanim, "add_poses", lambda found, read: 0)
+    monkeypatch.setattr(scgeom, "index", lambda *a: {"vehicles": {"V": {"parts": [[0, 0, 0, "x"]]}}, "files": {}})
+    monkeypatch.setattr(scgeom, "write", lambda index, out: None)
+    seen = []
+
+    class Mine(Plugin):
+        name = "mine"
+
+        @classmethod
+        def game_data(cls, game):
+            seen.append((game.dc, game.labels, game.out_dir, game.build, game.read("x")))
+            return ["mine → mine.json"]
+
+    class Broken(Plugin):
+        name = "broken_data"
+
+        @classmethod
+        def game_data(cls, game):
+            raise RuntimeError("no")
+
+    Pak.path.write_bytes(b"")
+    notes = scdata.extract_game_data(Pak(), {"a": "b"}, tmp_path, "4.10", (Mine, Broken))
+    assert seen == [("the database", {"a": "b"}, tmp_path, "4.10", None)]
+    assert "mine → mine.json" in notes and any(n.startswith("broken_data: the game files could not be read") for n in notes)

@@ -104,7 +104,9 @@ def build_engine(cfg: dict, schema) -> Engine:
 
     power = ShipPower(config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / POWER_FILE,
                       own=config.resolve(cfg["paths"].get("power", "power.yaml")))
-    return Engine(fm, ships, cfg, items=lambda: load_names(ini), power=power)
+    engine = Engine(fm, ships, cfg, items=lambda: load_names(ini), power=power)
+    engine.plugin_variables = plugins.variables(cfg)      # the values of the plugins that are on (Plugin.variables)
+    return engine
 
 
 class ReplaySource(threading.Thread):
@@ -497,7 +499,7 @@ def list_variables(cfg: dict) -> int:
     engine = build_engine(cfg, load_schema(cfg))
     print("# Set by the bridge (create them in Companion under Variables → Custom Variables)")
     for name in engine.variable_names():
-        desc = ENGINE_VARIABLES.get(name) or BRIDGE_VARIABLES.get(name)
+        desc = ENGINE_VARIABLES.get(name) or BRIDGE_VARIABLES.get(name) or engine.plugin_variables.get(name)
         if desc is None:
             entry = engine.fm.entries.get(name)
             desc = f"fields.yaml: {entry['path']}" if entry else "fields.yaml"

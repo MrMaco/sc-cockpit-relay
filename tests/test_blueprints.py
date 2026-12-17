@@ -1,8 +1,8 @@
-"""bridge/blueprints.py: the blueprints you have, from Game.log and your own ticks."""
+"""bridge/plugins/missions/owned.py: the blueprints you have, from Game.log and your own ticks."""
 import json
 import os
 
-from bridge import blueprints
+from bridge.plugins.missions import owned as blueprints
 
 HANDLE = "Some_Pilot"
 

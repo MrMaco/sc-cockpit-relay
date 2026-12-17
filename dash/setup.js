@@ -801,6 +801,19 @@ function pluginCard(p) {
 
 function renderPlugins() {
   const list = S.plugins || [];
+  // the pages of plugins that are on, next to Keybinds (Plugin.pages)
+  const pages = list.filter((p) => p.on).flatMap((p) => p.pages || []);
+  const box = $("#pluginPages");
+  if (box.dataset.ids !== pages.map((x) => x.id).join(",")) {
+    box.dataset.ids = pages.map((x) => x.id).join(",");
+    box.replaceChildren(...pages.map((x) => {
+      const a = document.createElement("a");
+      a.className = "key";
+      a.href = `/${x.id}`;
+      a.textContent = x.title;
+      return a;
+    }));
+  }
   const sig = list.map((p) => p.id).join(",");
   if (sig !== cardSig) {
     const open = new Set([...document.querySelectorAll("#pluginCards details[open]")].map((d) => d.closest(".pcard").id));

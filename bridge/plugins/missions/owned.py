@@ -16,7 +16,7 @@ Kept in cache/blueprints.json (cache/blueprints-PTU.json for PTU …; not in git
    "ticks": {"BP_CRAFT_…": true},        # what you ticked yourself; false: you do not have it after all
    "files": {"Game Build(…).log": [size, mtime]}}
 A blueprint is yours when you ticked it, or a log says you got it (and you did not untick it), or everyone
-starts with it (bridge/missions.py: defaults).
+starts with it (data.py: defaults). The missions window (window.py) writes the file; the plugin only reads it.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ import re
 import threading
 from pathlib import Path
 
-log = logging.getLogger("bridge.blueprints")
+log = logging.getLogger("bridge.missions")
 
 VERSION = 1
 NOTE = re.compile(r'^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^>]*>.*<SHUDEvent_OnNotification> Added notification "'
@@ -179,6 +179,6 @@ class Store:
 
 
 def store_path(project: Path, channel: str | None) -> Path:
-    from .config import per_channel
+    from ...config import per_channel
 
     return Path(project) / per_channel("cache/blueprints.json", channel)

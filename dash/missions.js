@@ -1,7 +1,8 @@
 // SC Cockpit Relay missions: what Star Citizen's missions pay, above all blueprints, and the blueprints you
-// have. Served by the setup (bridge/setup.py, /missions). The missions come from your own game files
-// (python -m bridge.scdata → cache/sc/missions.json, bridge/missions.py); the blueprints you have from
-// Game.log and logbackups/ and what you tick here (bridge/blueprints.py, cache/blueprints.json).
+// have. A page of the plugin missions (bridge/plugins/missions/), served by the setup (bridge/setup.py,
+// /missions) only while that plugin is on; its API is the plugin's window.py. The missions come from your
+// own game files (python -m bridge.scdata → cache/sc/missions.json, data.py); the blueprints you have from
+// Game.log and logbackups/ and what you tick here (cache/blueprints.json, owned.py).
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);

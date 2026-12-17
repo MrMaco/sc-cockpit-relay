@@ -5,7 +5,8 @@ installation and the third-party software it needs.
     python -m bridge.setup --no-window  only start it; open http://127.0.0.1:8767/ yourself
     python -m bridge.setup --report     print the checks in the terminal and stop
     python -m bridge.setup --page keybinds   open the keybinds window (bindings, backups, compare)
-    python -m bridge.setup --page missions   open the missions window (what missions pay, your blueprints)
+    python -m bridge.setup --page missions   a page of a plugin (here the plugin missions: what missions pay,
+                                             your blueprints); only while that plugin is on
 
 The window is a small web page served by this process, not by the bridge, so it also works
 while the bridge service is stopped or not installed yet. It listens on 127.0.0.1 only and
@@ -17,8 +18,8 @@ What it changes, and nothing else:
   those lines; comments stay). In a file in the new layout at the new place (`plugins.<name>.enabled`),
   in an older one where the setting already was (bridge/config.py: place_in_file);
 - cache/remote.json: pairing codes, screens that ask, paired devices (bridge/plugins/remote/);
-- cache/blueprints.json (-PTU …): the blueprints Game.log says you got and the ones you tick yourself in the
-  missions window (bridge/blueprints.py); Game.log itself is only read;
+- what the pages of plugins write through their own code (Plugin.page_api), only while the plugin is on:
+  the plugin missions cache/blueprints.json, the blueprints Game.log says you got and your ticks;
 - user.cfg of a channel: the two telemetry lines (with a backup first);
 - the bridge service: through systemd/install.sh and systemctl --user;
 - sc-<CHANNEL>.desc: through python -m bridge.schema;
@@ -52,7 +53,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import yaml
 
-from . import __version__, blueprints, config, devices, keybinds, system
+from . import __version__, config, devices, keybinds, system
 from .plugins.remote.server import RemoteStore, home_network
 from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
@@ -64,10 +65,9 @@ ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
 IDLE_S = 600
 PAGE_FILES = {"setup.css", "setup.js", "first.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
               "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
-              "missions.css", "missions.js", "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
+              "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
 PAGES = {"/": "setup.html", "/setup.html": "setup.html", "/keybinds": "keybinds.html", "/keybinds.html": "keybinds.html",
-         "/first": "first.html", "/first.html": "first.html", "/missions": "missions.html",
-         "/missions.html": "missions.html"}
+         "/first": "first.html", "/first.html": "first.html"}
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html; charset=utf-8",
          ".json": "application/json; charset=utf-8"}
@@ -698,8 +698,7 @@ class Setup:
         self._monitors: tuple[float, dict] | None = None
         self.survey = survey or self._survey
         self._logs: dict[str, GameLog] = {}
-        self._ms_stores: dict[str, blueprints.Store] = {}
-        self._ms: tuple | None = None
+        self._page_apis: dict[str, object] = {}
         self.distro = distro()
         self.distro_name = distro_name()
         self.immutable = None if system.IS_WINDOWS else immutable()
@@ -1343,6 +1342,7 @@ class Setup:
         order = {n: i for i, n in enumerate(PLUGIN_ORDER)}           # the same order as in config.yaml
         return [{"id": name, "title": cls.title or name, "about": cls.about, "on": on(cfg, cls),
                  "outbound": bool(getattr(cls, "outbound", False)),
+                 "pages": [{"id": page, "title": title} for page, title in cls.pages.items()],
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
                 for name, cls in sorted(classes.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0]))]
 
@@ -1482,65 +1482,24 @@ class Setup:
             ch = cfg["channel"] if cfg["channel"] in chans else next(iter(chans))
         return ch
 
-    # -------------------------------------------------- missions and blueprints (bridge/missions.py, bridge/blueprints.py)
-    def ms_data(self, ch: str) -> dict | None:
-        """missions.json of a channel (python -m bridge.scdata), else LIVE's; read again when it changed."""
-        from . import missions
+    # -------------------------------------------------- pages of plugins (Plugin.pages, Plugin.page_api)
+    def plugin_pages(self) -> dict[str, tuple]:
+        """The pages of the plugins that are on: page -> (plugin class, title)."""
+        from .plugins import pages
 
-        own = self.path(config.per_channel("cache/sc", ch)) / missions.FILE
-        f = own if own.exists() else self.path("cache/sc") / missions.FILE
-        try:
-            key = (str(f), f.stat().st_mtime_ns)
-        except OSError:
+        return pages(self.cfg())
+
+    def plugin_page_files(self) -> set[str]:
+        return {f for cls, _ in self.plugin_pages().values() for f in cls.page_files}
+
+    def page_api(self, name: str):
+        """/api/<name>/... of a plugin that is on and has pages: its object (made once per window), else None."""
+        cls = next((c for c, _ in self.plugin_pages().values() if c.name == name), None)
+        if cls is None:
             return None
-        if self._ms is None or self._ms[0] != key:
-            self._ms = (key, missions.load(f))
-        return self._ms[1]
-
-    def ms_store(self, ch: str) -> blueprints.Store:
-        p = blueprints.store_path(self.project, ch)
-        if str(p) not in self._ms_stores:
-            self._ms_stores[str(p)] = blueprints.Store(p)
-        return self._ms_stores[str(p)]
-
-    def ms_channel_dir(self, ch: str) -> Path | None:
-        found = next((c for c in self.channels(self.cfg()) if c["name"] == ch), None)
-        return found["dir"] if found else None
-
-    def ms_state(self, channel, owned_only: bool = False) -> dict:
-        """The missions window: every contract with what it pays, every blueprint, and the ones you have
-        (Game.log and the logs in logbackups/ read again when they changed)."""
-        ch = self.kb_channel(channel)
-        store = self.ms_store(ch)
-        scan = store.scan(self.ms_channel_dir(ch))
-        data = self.ms_data(ch)
-        out = {"channel": ch, "scan": scan, "exists": data is not None}
-        if data is None:
-            return {**out, "channels": list(keybinds.channels(self.cfg())), "language": self.language()}
-        out["owned"] = store.owned(data)
-        if owned_only:
-            return out
-        made = data.get("made")
-        return {**out, "channels": list(keybinds.channels(self.cfg())), "language": self.language(),
-                "build": data.get("build") or "",
-                "made": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if made else None,
-                "contracts": data.get("contracts") or [], "pools": data.get("pools") or {},
-                "blueprints": data.get("blueprints") or {}, "ticks": dict(store.data["ticks"]),
-                "unknown": store.unknown(data)}
-
-    def ms_tick(self, body: dict) -> dict:
-        """Tick a blueprint yourself: have true (you have it), false (you do not), null (the logs decide)."""
-        ch = self.kb_channel(body.get("channel"))
-        data = self.ms_data(ch) or {}
-        bp = str(body.get("blueprint") or "")
-        if bp not in (data.get("blueprints") or {}):
-            raise SetupError("That blueprint is not in the game data: read the game files again.")
-        have = body.get("have")
-        if have not in (True, False, None):
-            raise SetupError("have must be true, false or null.")
-        store = self.ms_store(ch)
-        store.tick(bp, have)
-        return {"blueprint": bp, "owned": store.owned(data).get(bp)}
+        if name not in self._page_apis:
+            self._page_apis[name] = cls.page_api(self)
+        return self._page_apis[name]
 
     # -------------------------------------------------- your setup (bridge/devices.py)
     def game_joysticks(self, ch: str) -> dict[int, str]:
@@ -1811,19 +1770,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except (SetupError, keybinds.KeybindsError) as err:
                 return self._json(400, {"error": str(err)})
             return self._json(404, {"error": "unknown path"})
-        if path in ("/api/missions", "/api/missions/owned"):
-            q = parse_qs(urlsplit(self.path).query)
-            try:
-                return self._json(200, setup.ms_state((q.get("channel") or [""])[0], path.endswith("/owned")))
-            except SetupError as err:
-                return self._json(400, {"error": str(err)})
+        if path.startswith("/api/"):                  # a page of a plugin asks its own code
+            name, _, rest = path[5:].partition("/")
+            api = setup.page_api(name)
+            if api is not None:
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                return self._plugin_call(lambda: api.get(rest, q))
+        page = path.strip("/").removesuffix(".html")
+        if path not in PAGES and page in setup.plugin_pages():
+            html = (self.server.page_dir / f"{page}.html").read_text(encoding="utf-8")
+            return self._send(200, html.replace("__SETUP_TOKEN__", self.server.token).encode("utf-8"), TYPES[".html"])
         if path in PAGES:
             html = (self.server.page_dir / PAGES[path]).read_text(encoding="utf-8")
             html = html.replace("__SETUP_TOKEN__", self.server.token)
             return self._send(200, html.encode("utf-8"), TYPES[".html"])
         name = path.lstrip("/")
         f = self.server.page_dir / name
-        if name in PAGE_FILES and f.is_file():
+        if (name in PAGE_FILES or name in setup.plugin_page_files()) and f.is_file():
             return self._send(200, f.read_bytes(), TYPES[f.suffix], cache=True)
         self._json(404, {"error": "unknown path"})
 
@@ -1876,8 +1839,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, setup.set_setting(body.get("path"), body.get("value")))
             if path == "/api/gamedata":
                 return self._json(200, {"job": setup.read_game_data(body.get("channel"))})
-            if path == "/api/missions/tick":
-                return self._json(200, setup.ms_tick(body))
             if path == "/api/check":
                 return self._json(200, {"job": setup.run_check()})
             if path == "/api/search":
@@ -1926,11 +1887,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not setup.remote_store().remove(str(body.get("id") or "")):
                     raise SetupError("That device is not paired.")
                 return self._json(200, {"message": "Device removed. It needs a new code to come back."})
+            if path.startswith("/api/"):              # a page of a plugin tells its own code
+                name, _, rest = path[5:].partition("/")
+                api = setup.page_api(name)
+                if api is not None:
+                    return self._plugin_call(lambda: api.post(rest, body))
         except Busy as err:
             return self._json(409, {"error": str(err)})
         except (SetupError, keybinds.KeybindsError) as err:
             return self._json(400, {"error": str(err)})
         self._json(404, {"error": "unknown path"})
+
+    def _plugin_call(self, fn) -> None:
+        """A plugin's page API: a dict back; ValueError (or SetupError) a 400 with its text, LookupError a 404."""
+        try:
+            return self._json(200, fn())
+        except LookupError:
+            return self._json(404, {"error": "unknown path"})
+        except (ValueError, SetupError, keybinds.KeybindsError) as err:
+            return self._json(400, {"error": str(err)})
 
 
 # ------------------------------------------------------------------ window
@@ -2036,9 +2011,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, help="port (default setup.port from config.yaml, 8767)")
     ap.add_argument("--no-window", action="store_true", help="do not open a window")
     ap.add_argument("--report", action="store_true", help="print the checks and stop")
-    ap.add_argument("--page", choices=("setup", "keybinds", "missions"), default="setup",
-                    help="open this page (keybinds: your Star Citizen key bindings; missions: what missions "
-                         "pay and the blueprints you have)")
+    from .plugins import pages as plugin_pages
+
+    ap.add_argument("--page", choices=("setup", "keybinds", *sorted(plugin_pages())), default="setup",
+                    help="open this page (keybinds: your Star Citizen key bindings; the others are pages of "
+                         "plugins, only while the plugin is on: missions, what missions pay and your blueprints)")
     args = ap.parse_args(argv)
 
     setup = Setup(cfg_path=args.config)
@@ -2046,6 +2023,9 @@ def main(argv: list[str] | None = None) -> int:
         print(report(setup.status()))
         return 0
     port = args.port or int(setup.cfg().get("setup", {}).get("port", 8767))
+    if args.page not in ("setup", "keybinds") and args.page not in setup.plugin_pages():
+        print(f"The page '{args.page}' comes with a plugin that is off: switch it on under Plugins.")
+        args.page = "setup"
     url = f"http://127.0.0.1:{port}/" + ("" if args.page == "setup" else args.page)
     try:
         server = Server(setup, port, config.PROJECT_DIR / "dash")

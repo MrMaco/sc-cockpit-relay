@@ -30,7 +30,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`blackbox`](../bridge/plugins/blackbox/README.md) | the black box (`POST /blackbox`), the death recap, collisions | `plugins.blackbox.enabled` (on) | the recap card's values | `plugins/blackbox/` |
 | [`models`](../bridge/plugins/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models.enabled` (on) | block `model`, `/dash/model` | `plugins/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
 | [`scan`](../bridge/plugins/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/scan/`; `signatures.py` (`scdata` writes the file) |
-| [`missions`](../bridge/plugins/missions/README.md) | what the contract you took can still give you in blueprints | `plugins.missions.enabled` (on) | the blueprint line of the contract block | `plugins/missions/`; `missions.py` (`scdata` writes the file), `blueprints.py` (also the missions window) |
+| [`missions`](../bridge/plugins/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `window.py`) |
 | [`remote`](../bridge/plugins/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/remote/` |
 | [`panelwin`](../bridge/plugins/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/keybinds/`; `keybinds.py` (also the keybinds window) |
@@ -46,9 +46,16 @@ is doing now, its switch (which restarts the bridge), and its own settings and b
 card shows is in `bridge/settings.py` (`PLUGIN_SETTINGS`); its buttons are in `dash/setup.html`
 (`#pluginBodies`).
 
+New parts of the project come as plugins, with everything that belongs to them in their own folder:
+what they make of the game files (`game_data`), their pages in the setup window (`pages`, `page_api`),
+their values (`variables`) and what they do while the bridge runs. The plugin
+[`missions`](../bridge/plugins/missions/README.md) is the example: its data, its window and its live part
+are all in `bridge/plugins/missions/`, and none of it runs, is served or written while it is off.
+
 Libraries that a plugin uses but tools or other plugins use too stay in `bridge/` (for example
-`scgeom.py`, which `scdata` uses to write `vehicles.json`, and `gamefiles.py`, which the setup window
-and `--check` read `Game.log` with). The core never imports them for itself.
+`gamefiles.py`, which the setup window and `--check` read `Game.log` with). Older parts still have a
+library there that a hook could now carry (`scgeom.py` for `models`, `signatures.py` for `scan`, which
+`scdata` calls itself). The core never imports them for itself.
 
 ## What a plugin is
 
@@ -62,6 +69,9 @@ and `--check` read `Game.log` with). The core never imports them for itself.
 | its settings | `plugins: {<name>: {<key>: ...}}` | inside they are the section `<name>` (`cfg["<name>"]`), unless `bridge/config.py` says otherwise (`SECTIONS`, `SPECIAL`); a line for each in `bridge/settings.py` (a test checks it) |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
 | panel | `Plugin.blocks`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), and `GET /dash/<path>` it answers, here and on the home-network panel |
+| its values | `Plugin.variables` | name → what it is, for what it publishes: Companion's variable list and `--list-variables` (`plugins.variables(cfg)`; the engine gets them in `build_engine`) |
+| setup window pages | `Plugin.pages`, `Plugin.page_files`, `page_api()` | pages of its own (`/<page>`, `dash/<page>.html`, and the files they load), a button next to *Keybinds*, a line in the tray menu and `--page <page>`; their API `/api/<name>/…` is its own code (`page_api`); while it is off none of it is there |
+| game files | `game_data(game)` | its part of `python -m bridge.scdata`: it gets the game database and texts (`GameData`) and writes its own files to `game.out_dir` |
 | tests | `tests/test_<name>*.py`, `tests/test_plugins.py` | `tests/pluginhost.py` makes plugins and the endpoints as the bridge does |
 | for users | `bridge/plugins/<name>/README.md` | what it does, its switch, what it needs, how to use it, its endpoints and files, and what happens when it is off; the main README links it (a test checks both) |
 
@@ -94,6 +104,8 @@ What the bridge calls (all optional):
 | `get(path, request)` / `post(path, request)` | `GET` / `POST /<prefix>/…` on the local endpoints (127.0.0.1) |
 | `dash_get(name, query)` | `GET /dash/<name>` for its `dash_paths` |
 | `check(cfg, report)` | `python -m bridge --check`: its own section; also when the bridge is not running |
+| `game_data(game)` | `python -m bridge.scdata` after it read the game files (`GameData`: `dc`, `labels`, `read`, `out_dir`, `build`); only for a plugin that is on |
+| `page_api(setup)` | the setup window, once per window: an object with `get(path, query)` and `post(path, body)` for `/api/<name>/…` (ValueError: 400, LookupError: 404) |
 | `add_arguments(parser)` / `command(args, cfg)` | its own command-line tools (`--companion-all` …) |
 
 Rules a plugin keeps:

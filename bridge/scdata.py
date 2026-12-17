@@ -15,8 +15,8 @@ What it makes (in cache/sc/, not in git):
                        (bridge/scgeom.py, bridge/models.py)
   power.json           every vehicle's power: segments of the power plant, and per system (weapons,
                        engines, shields, coolers ...) how many it takes (bridge/shippower.py)
-  missions.json        every contract with what it pays (blueprints with their chance, items, aUEC,
-                       reputation) and every blueprint with the item it makes (bridge/missions.py)
+  and what the plugins that are on make of the game files (Plugin.game_data): the plugin missions
+  missions.json, every contract with what it pays and every blueprint (bridge/plugins/missions/)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -369,10 +369,11 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 
 
 # ---------------------------------------------------------------- opdrachtregel
-def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "") -> list[str]:
-    """From the game database: signatures.json and vehicles.json; a line per file for the summary.
-    A part that fails says so and never stops the rest."""
-    from . import datacore, missions, scanim, scgeom, shippower, signatures
+def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "",
+                      plugins_on: tuple = ()) -> list[str]:
+    """From the game database: signatures.json and vehicles.json, and what the plugins in plugins_on make of it
+    (Plugin.game_data); a line per file for the summary. A part that fails says so and never stops the rest."""
+    from . import datacore, scanim, scgeom, shippower, signatures
 
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
@@ -411,16 +412,26 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
         notes.append(f"power of {len(power['vehicles'])} vehicles (pips) → {out_dir / shippower.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"power pips: the game database could not be read ({err})")
-    try:
-        found = missions.extract(dc, labels, build)
-        missions.write(found, out_dir)
-        notes.append(f"{missions.summary(found)} → {out_dir / missions.FILE}")
-    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError, AttributeError) as err:
-        notes.append(f"missions: the game database could not be read ({err})")
+    if plugins_on:
+        from .plugins import GameData
+
+        files = {e.name.lower().replace("\\", "/"): e for e in pak.entries}
+
+        def read_file(path: str) -> bytes | None:
+            e = files.get("data/" + path.lower().replace("\\", "/"))
+            return pak.read(e) if e else None
+
+        game = GameData(dc=dc, labels=labels, read=read_file, out_dir=out_dir, build=build)
+        for cls in plugins_on:
+            try:
+                notes += cls.game_data(game)
+            except Exception as err:  # noqa: BLE001  (a plugin's part must not stop the rest)
+                notes.append(f"{cls.name}: the game files could not be read ({type(err).__name__}: {err})")
     return notes
 
 
-def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> list[ActionInfo]:
+def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None,
+            plugins_on: tuple = ()) -> list[ActionInfo]:
     out_dir.mkdir(parents=True, exist_ok=True)
     with P4K(p4k_path) as pak:
         prof_entry = pak.find(PROFILE_SUFFIX)
@@ -434,7 +445,7 @@ def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> li
             from .gamefiles import build_version
 
             notes.extend(extract_game_data(pak, parse_ini(ini_text), out_dir,
-                                           build_version(p4k_path.parent) or ""))
+                                           build_version(p4k_path.parent) or "", plugins_on))
     tree = ET.ElementTree(profile)
     ET.indent(tree, space=" ")
     tree.write(out_dir / "defaultProfile.xml", encoding="utf-8", xml_declaration=True)
@@ -446,6 +457,14 @@ def extract(p4k_path: Path, out_dir: Path, notes: list[str] | None = None) -> li
 
 
 CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
+
+
+def plugin_parts(cfg: dict) -> tuple:
+    """The plugins that are on and make something of the game files (Plugin.game_data)."""
+    from .plugins import Plugin, known, on
+
+    return tuple(cls for _, cls in sorted(known().items())
+                 if on(cfg, cls) and cls.game_data.__func__ is not Plugin.game_data.__func__)
 
 
 def main(argv=None) -> int:
@@ -477,7 +496,7 @@ def main(argv=None) -> int:
         channel = named if named in CHANNELS else cfg["channel"]
         out = config.resolve(args.out or config.per_channel("cache/sc", channel))
         notes: list[str] = []
-        rows = extract(p4k, out, notes)
+        rows = extract(p4k, out, notes, plugin_parts(cfg))
     except ScDataError as err:
         print(f"Error: {err}")
         return 2
