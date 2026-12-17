@@ -5,17 +5,20 @@
 //
 // What a screen sets on the block (dashboard.yaml: - {block: missions, show: missions, rows: 8}, or the
 // panel's edit mode): show (blueprints / missions), list (missing / all / owned), kind (any / armor / fps /
-// ship_weapon / component / mining / other), system (any / here / stanton / pyro / nyx), rows (5 / 3 / 8 /
-// 12 / 20), detail (short / full), filters (shown / hidden) and keyboard (auto / on / off). The switches in
-// the block change show, list, kind and system on this device only; "screen" takes the screen's again.
+// ship_weapon / component / mining / other), system (any / here / stanton / pyro / nyx), can (any / now: only
+// missions your reputation lets you take), rows (5 / 3 / 8 / 12 / 20), detail (short / full), filters (shown /
+// hidden) and keyboard (auto / on / off). The switches in the block change show, list, kind, system and can on
+// this device only; "screen" takes the screen's again. Every mission says what standing it needs: ✓ you have
+// it, or how much reputation you still need (the reputation you set in the missions window).
 "use strict";
 
 (() => {
   const P = Panel;
-  const DEFAULTS = { show: "blueprints", list: "missing", kind: "any", system: "any", rows: "5", detail: "short",
+  const DEFAULTS = { show: "blueprints", list: "missing", kind: "any", system: "any", can: "any", rows: "5", detail: "short",
                      filters: "shown", keyboard: "auto" };
   const KINDS = ["any", "armor", "fps", "ship_weapon", "component", "mining", "other"];
   const SYSTEMS = ["any", "here", "stanton", "pyro", "nyx"];
+  const OWN = ["show", "list", "kind", "system", "can"];    // what the block's switches set on this device
   const OSK = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
   const MARKUP = `
     <div class="ms-top">
@@ -27,6 +30,7 @@
     <div class="ms-filters" data-ms-filters>
       <div class="ms-chips" data-ms-group="show"></div>
       <div class="ms-chips" data-ms-group="list"></div>
+      <div class="ms-chips" data-ms-group="can"></div>
       <label class="ms-sel"><span data-i18n="missions.kind">Kind</span><select data-ms-sel="kind"></select></label>
       <label class="ms-sel"><span data-i18n="missions.system">System</span><select data-ms-sel="system"></select></label>
       <button type="button" class="ms-reset" data-ms-reset data-i18n="missions.screen" hidden>screen</button>
@@ -39,7 +43,7 @@
 
   // ------------------------------------------------------------------ options: this device, else the screen
   function opt(el, k) {
-    const mine = ["show", "list", "kind", "system"].indexOf(k) >= 0 ? P.store.get("missions." + k, "") : "";
+    const mine = OWN.indexOf(k) >= 0 ? P.store.get("missions." + k, "") : "";
     return mine || el.dataset[k] || DEFAULTS[k];
   }
   function own(k, v) {
@@ -54,7 +58,7 @@
   function query(el) {
     const q = new URLSearchParams();
     if (state.q.trim()) q.set("q", state.q.trim());
-    for (const k of ["show", "list", "kind", "system", "rows"]) {
+    for (const k of ["show", "list", "kind", "system", "can", "rows"]) {
       const v = opt(el, k);
       if (v !== DEFAULTS[k] || k === "rows") q.set(k, v);
     }
@@ -164,7 +168,7 @@
     });
     for (const sel of P.$$("[data-ms-sel]", el)) sel.addEventListener("change", () => own(sel.dataset.msSel, sel.value));
     P.$("[data-ms-reset]", el).addEventListener("click", () => {
-      for (const k of ["show", "list", "kind", "system"]) P.store.set("missions." + k, "");
+      for (const k of OWN) P.store.set("missions." + k, "");
       ask();
     });
     P.$("[data-ms-results]", el).addEventListener("click", (e) => {
@@ -182,8 +186,16 @@
     return v >= 10 || v === 0 ? P.pct(Math.round(v)) : `${P.nf.f1.format(v)} %`;
   }
 
+  function standing(m) {                 // what the reputation you set says: ✓, how much more, or not known
+    const name = m.need || m.rep;
+    if (m.state === "need") return cx.t("missions.rep.need", { name, n: P.nf.f0.format(m.more || 0) });
+    if (m.state === "past") return cx.t("missions.rep.past");
+    if (m.state === "unknown") return cx.t("missions.rep.unknown", { name });
+    return name ? cx.t("missions.rep.can", { name }) : "";
+  }
+
   function line(m) {
-    return [m.title, m.giver, m.where, m.rep ? cx.t("missions.from_rep", { name: m.rep }) : ""].filter(Boolean).join(" · ");
+    return [m.title, m.giver, m.where, standing(m)].filter(Boolean).join(" · ");
   }
 
   function hitBlueprint(r, full) {
@@ -214,7 +226,7 @@
 
   function hitMission(r, full) {
     const li = document.createElement("li");
-    li.className = "ms-hit" + (r.new ? "" : " owned");
+    li.className = "ms-hit" + (r.new ? "" : " owned") + (r.state && r.state !== "can" ? " locked" : "");
     li.dataset.id = r.giver + "|" + r.title;
     const lamp = document.createElement("i");
     lamp.className = "ms-lamp";
@@ -225,8 +237,16 @@
     p.className = "ms-p";
     p.textContent = cx.t("missions.new_of", { n: r.new, all: r.all });
     const meta = document.createElement("small");
-    meta.textContent = [r.giver, r.tab, r.where, r.rep ? cx.t("missions.from_rep", { name: r.rep }) : ""].filter(Boolean).join(" · ");
+    meta.textContent = [r.giver, r.tab, r.where].filter(Boolean).join(" · ");
     li.append(lamp, name, p, meta);
+    const st = standing(r);
+    if (st) {
+      const s = document.createElement("small");
+      s.className = "ms-rep";
+      s.dataset.s = r.state || "can";
+      s.textContent = st;
+      li.append(s);
+    }
     if (r.new) {
       const c = document.createElement("small");
       c.className = "ms-where";
@@ -246,10 +266,11 @@
       if (filters) {
         chips(P.$('[data-ms-group="show"]', el), "show", ["blueprints", "missions"], el);
         chips(P.$('[data-ms-group="list"]', el), "list", ["missing", "all", "owned"], el);
+        chips(P.$('[data-ms-group="can"]', el), "can", ["any", "now"], el);
         select(P.$('[data-ms-sel="kind"]', el), "kind", KINDS, el);
         select(P.$('[data-ms-sel="system"]', el), "system", SYSTEMS, el);
         P.$('[data-ms-sel="kind"]', el).parentElement.hidden = opt(el, "show") !== "blueprints";
-        P.$("[data-ms-reset]", el).hidden = !["show", "list", "kind", "system"].some((k) => P.store.get("missions." + k, ""));
+        P.$("[data-ms-reset]", el).hidden = !OWN.some((k) => P.store.get("missions." + k, ""));
       }
       const kbd = opt(el, "keyboard");
       const kbdBtn = P.$("[data-ms-kbd]", el);
@@ -278,7 +299,7 @@
   function update(V) {
     // a new blueprint, another place (system: here) or another screen with other options: ask again
     const el = shown();
-    const opts = el ? ["show", "list", "kind", "system", "rows", "detail"].map((k) => opt(el, k)).join(",") : "";
+    const opts = el ? ["show", "list", "kind", "system", "can", "rows", "detail"].map((k) => opt(el, k)).join(",") : "";
     const sig = `${V.sc_bp_owned || ""}|${V.sc_location || ""}|${opts}`;
     if (state.owned !== null && sig !== state.owned) later();
     state.owned = sig;

@@ -247,11 +247,38 @@ function setView(v) {
   S.shown = PAGE;
   $("#tabBp").setAttribute("aria-selected", String(v === "bp"));
   $("#tabMs").setAttribute("aria-selected", String(v === "ms"));
+  $("#tabRep").setAttribute("aria-selected", String(v === "rep"));
   $("#kind").hidden = v !== "bp";
   $("#fromMissionsWrap").hidden = v !== "bp";
   $("#mtab").hidden = v !== "ms";
   $("#withBpWrap").hidden = v !== "ms";
+  $("#can").hidden = v !== "ms";
+  $("#have").hidden = v === "rep";
+  $("#systems").hidden = v === "rep";
   renderList();
+}
+
+// ------------------------------------------------------------------ reputation (bridge/plugins/missions/rep.py)
+const REP_ORDER = { can: 0, need: 1, unknown: 2, past: 3 };
+function repOf(c) {
+  const st = ((S.data.reputation || {}).status || {})[c.id];
+  return st ? { state: st[0], need: st[1], more: st[2] } : { state: "can", need: "" };
+}
+function repState(g) {                 // a mission with variants: can if any can, else the nearest need
+  const all = g.contracts.map(repOf);
+  const can = all.find((x) => x.state === "can");
+  if (can) return can;
+  const needs = all.filter((x) => x.state === "need").sort((a, z) => (a.more || 0) - (z.more || 0));
+  return needs[0] || all.find((x) => x.state === "unknown") || all[0] || { state: "can", need: "" };
+}
+function repText(st, size = "short") {   // short (a list), mid (with how much more), long (with what to do)
+  if (st.state === "need") return size === "short" ? t("ms.rep.need", { name: st.need }) : t("ms.rep.need_long", { name: st.need, n: st.more || 0 });
+  if (st.state === "past") return t("ms.rep.past");
+  if (st.state === "unknown") return size === "long" ? t("ms.rep.unknown_long", { name: st.need }) : t("ms.rep.unknown", { name: st.need });
+  return st.need ? t("ms.rep.can_from", { name: st.need }) : t("ms.rep.can");
+}
+function needKey(g) {
+  return (g.contracts.find((c) => c.need) || {}).need || "";
 }
 
 // ------------------------------------------------------------------ the list
@@ -290,7 +317,11 @@ function msRows() {
     if (have === "missing" && !g.bps.length && withBp) continue;
     if (have === "owned" && (!g.bps.length || miss === g.bps.length)) continue;
     if (q && !q.split(/\s+/).every((w) => g.text.includes(w))) continue;
-    rows.push({ g, miss });
+    const can = $("#can").value;
+    const st = repState(g);
+    if (can === "can" && st.state !== "can") continue;
+    if (can === "not" && st.state === "can") continue;
+    rows.push({ g, miss, st });
   }
   rows.sort((a, z) => (z.miss - a.miss) || a.g.title.localeCompare(z.g.title, I18N.locale));
   return rows;
@@ -305,11 +336,12 @@ function lamp(rec) {
 function renderList() {
   if (!S.data) return;
   const box = $("#rows");
-  const rows = S.view === "bp" ? bpRows() : msRows();
-  const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : msRow(r));
+  const rows = S.view === "bp" ? bpRows() : S.view === "ms" ? msRows() : repRows();
+  const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : S.view === "ms" ? msRow(r) : repRow(r));
   box.replaceChildren(...items);
   if (!rows.length) box.append(el("li", { class: "empty-note", text: t("ms.nothing") }));
-  $("#count").textContent = t(S.view === "bp" ? "ms.count_bp" : "ms.count_ms", { n: rows.length });
+  $("#count").textContent = S.view === "rep" ? t("ms.rep.count", { n: rows.length })
+    : t(S.view === "bp" ? "ms.count_bp" : "ms.count_ms", { n: rows.length });
   $("#more").hidden = rows.length <= S.shown;
 }
 
@@ -325,7 +357,7 @@ function bpRow({ rec, b, n, best }) {
         n ? el("small", { text: t("ms.best", { p: pct(best) }) }) : null)));
 }
 
-function msRow({ g, miss }) {
+function msRow({ g, miss, st }) {
   const sel = S.sel && S.sel.kind === "ms" && S.sel.id === g.id;
   const sub = [g.faction, g.tab, g.where.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
   return el("li", { role: "option", "aria-selected": String(!!sel) },
@@ -334,7 +366,52 @@ function msRow({ g, miss }) {
       el("span", { class: "name" }, el("b", { text: g.title }), el("small", { text: sub })),
       el("span", { class: "side" },
         g.bps.length ? el("b", { text: t("ms.new_of", { n: miss, all: g.bps.length }) }) : el("b", { text: "—" }),
-        g.event ? el("small", { class: "event", text: t("ms.event") }) : g.min ? el("small", { text: g.min.name }) : null)));
+        g.event ? el("small", { class: "event", text: t("ms.event") })
+          : el("small", { class: `rep rep-${st.state}`, text: repText(st) }))));
+}
+
+// the factions you have a standing with: one row per faction and scope the missions need
+function repRows() {
+  const q = fold($("#search").value.trim());
+  const reps = S.data.reps || {};
+  const used = new Map();
+  for (const g of S.groups) {
+    const k = needKey(g);
+    if (!k || !reps[k]) continue;
+    const u = used.get(k) || { missions: 0, bps: new Set() };
+    u.missions += 1;
+    for (const b of g.bps) u.bps.add(b);
+    used.set(k, u);
+  }
+  const rows = [];
+  for (const [key, u] of used) {
+    const r = reps[key];
+    if (q && !fold(`${r.faction} ${r.scope}`).includes(q)) continue;
+    rows.push({ key, r, u, now: ((S.data.reputation || {}).now || {})[key] });
+  }
+  rows.sort((a, z) => (z.u.bps.size - a.u.bps.size) || a.r.faction.localeCompare(z.r.faction, I18N.locale));
+  return rows;
+}
+
+function fromLogs(key) {
+  return ((S.data.reputation || {}).logs || {})[key];
+}
+
+function scopeName(r) {
+  return r.scope && !/^(Standing|Status)$/i.test(r.scope) ? `${r.faction} · ${r.scope}` : r.faction;
+}
+
+function repRow({ key, r, u, now }) {
+  const sel = S.sel && S.sel.kind === "rep" && S.sel.id === key;
+  return el("li", { role: "option", "aria-selected": String(!!sel) },
+    el("button", { type: "button", class: "row", onclick: () => select("rep", key) },
+      el("i", { class: "bplamp", "data-s": now ? "on" : "off", "aria-hidden": "true" }),
+      el("span", { class: "name" }, el("b", { text: scopeName(r) }),
+        el("small", { text: t("ms.rep.uses", { n: u.missions, b: u.bps.size }) })),
+      el("span", { class: "side" },
+        el("b", { text: now ? (now.gain ? `≈ ${now.standing}` : now.standing) : t("ms.rep.not_set") }),
+        !now && fromLogs(key) ? el("small", { text: t("ms.rep.logs_short", { name: fromLogs(key).standing }) }) : null,
+        now && now.next ? el("small", { text: t("ms.rep.to_next", { n: now.to_next, name: now.next }) }) : null)));
 }
 
 function select(kind, id) {
@@ -352,9 +429,94 @@ function renderDetail() {
   if (S.sel.kind === "bp") {
     const b = S.data.blueprints[S.sel.id];
     if (b) box.replaceChildren(...bpDetail(S.sel.id, b));
+  } else if (S.sel.kind === "rep") {
+    const r = (S.data.reps || {})[S.sel.id];
+    if (r) box.replaceChildren(...repDetail(S.sel.id, r));
   } else {
     const g = S.groups.find((x) => x.id === S.sel.id);
     if (g) box.replaceChildren(...msDetail(g));
+  }
+}
+
+function repDetail(key, r) {
+  const now = ((S.data.reputation || {}).now || {})[key];
+  const ladder = r.ladder || [];
+  const sel = el("select", { id: "repStanding", "aria-label": t("ms.rep.standing") },
+    el("option", { value: "", text: t("ms.rep.not_set") }),
+    ...ladder.map(([name, start]) => el("option", { value: name, text: `${name} (${t("ms.rep.from_n", { n: start })})` })));
+  sel.value = now ? (ladder.filter(([, start]) => now.rep >= start).map(([name]) => name).pop() || "") : "";
+  const num = el("input", { type: "number", id: "repNumber", min: "0", step: "1", value: now ? String(now.rep) : "",
+                            "aria-label": t("ms.rep.number") });
+  sel.addEventListener("change", () => {
+    const hit = ladder.find(([name]) => name === sel.value);
+    num.value = hit ? String(hit[1]) : "";
+  });
+  const out = [
+    el("div", { class: "dhead" }, el("div", {}, el("h2", { text: r.faction }),
+      el("p", { class: "small", text: r.scope || "" }))),
+    el("p", { class: "small", text: t("ms.rep.how") }),
+    el("div", { class: "repform" },
+      el("label", {}, el("span", { text: t("ms.rep.standing") }), sel),
+      el("label", {}, el("span", { text: t("ms.rep.number") }), num),
+      el("button", { type: "button", class: "key go", text: t("ms.rep.save"), onclick: () => {
+        const v = num.value.trim();
+        setRep(key, v === "" ? null : Math.max(0, Math.round(Number(v))));
+      } }),
+      now ? el("button", { type: "button", class: "key", text: t("ms.rep.forget"), onclick: () => setRep(key, null) }) : null),
+  ];
+  const logged = !now && fromLogs(key);
+  if (logged) {                      // nothing set: what your logs say, as a start
+    out.push(el("p", { class: "own" }, t("ms.rep.logs", { rep: logged.rep, name: logged.standing, n: logged.contracts,
+                                                          date: day(S.data.reputation.since) })));
+    out.push(el("p", {}, el("button", { type: "button", class: "key", text: t("ms.rep.use_logs", { rep: logged.rep }), onclick: () => {
+      num.value = String(logged.rep);
+      sel.value = ladder.filter(([, start]) => logged.rep >= start).map(([name]) => name).pop() || "";
+    } })));
+  }
+  if (now) {
+    out.push(el("p", { class: "own" }, now.gain
+      ? t("ms.rep.estimate", { date: day(now.t), set: now.set, gain: now.gain, n: now.contracts, rep: now.rep, name: now.standing })
+      : t("ms.rep.exact", { date: day(now.t), rep: now.rep, name: now.standing })));
+    if (now.next) {
+      const prev = ladder.filter(([, start]) => start <= now.rep).pop();
+      const from = prev ? prev[1] : 0, to = now.rep + now.to_next;
+      const fill = el("i", {});
+      fill.style.width = `${Math.max(2, Math.min(100, ((now.rep - from) / Math.max(1, to - from)) * 100))}%`;   // CSSOM: allowed by the CSP
+      out.push(el("div", { class: "repbar", role: "img", "aria-label": t("ms.rep.to_next", { n: now.to_next, name: now.next }) }, fill));
+      out.push(el("p", { class: "small", text: t("ms.rep.to_next", { n: now.to_next, name: now.next }) }));
+    }
+  }
+  // the missions with blueprints of this faction, by the standing they need
+  const groups = S.groups.filter((g) => needKey(g) === key && g.bps.length)
+    .sort((a, z) => ((a.min || {}).rep || 0) - ((z.min || {}).rep || 0) || missingIn(z) - missingIn(a));
+  out.push(el("h3", { text: t("ms.rep.missions", { n: groups.length }) }));
+  out.push(el("ul", { class: "replist" }, ...groups.map((g) => {
+    const st = repState(g);
+    return el("li", {},
+      el("i", { class: `repdot rep-${st.state}`, "aria-hidden": "true" }),
+      el("button", { type: "button", class: "link", text: g.title, onclick: () => select("ms", g.id) }),
+      el("small", { class: `rep rep-${st.state}`, text: repText(st, "mid") }),
+      el("span", { class: "num", text: t("ms.new_of", { n: missingIn(g), all: g.bps.length }) }));
+  })));
+  return out;
+}
+
+function repLink(g) {                  // to the faction in the Reputation tab, to set or check your standing
+  const key = needKey(g), r = (S.data.reps || {})[key];
+  if (!r) return null;
+  return el("p", { class: "small" }, el("button", { type: "button", class: "link", text: t("ms.rep.goto", { faction: scopeName(r) }),
+    onclick: () => { setView("rep"); select("rep", key); } }));
+}
+
+async function setRep(key, rep) {
+  try {
+    const r = await api("/api/missions/rep", { channel: S.channel, key, rep });
+    S.data.reputation = r.reputation;
+    renderList();
+    renderDetail();
+    toast(rep === null ? t("ms.rep.forgotten") : t("ms.rep.saved"));
+  } catch (err) {
+    toast(err.message, true);
   }
 }
 
@@ -391,8 +553,10 @@ async function tick(rec, have) {
   }
 }
 
-function standing(g) {
+function standing(g, size = "short") {
   if (!g.min && !g.max) return "";
+  const st = repState(g);
+  if (st.state !== "can" || ((S.data.reputation || {}).now || {})[needKey(g)]) return repText(st, size);
   if (g.min && (g.min.rep ?? 0) > 0) return t("ms.rep_from", { name: g.min.name });
   return t("ms.rep_any");
 }
@@ -424,7 +588,7 @@ function bpDetail(rec, b) {
         el("small", { text: [g.faction, g.tab, g.difficulties.join("/")].filter(Boolean).join(" · ") }),
         g.event ? el("small", { class: "event", text: t("ms.event_long") }) : null),
       el("td", { text: g.where.join(", ") || "—" }),
-      el("td", { text: standing(g) || "—" }),
+      el("td", { class: `rep rep-${repState(g).state}`, text: standing(g, "mid") || "—" }),
       el("td", { class: "num", text: pct(chance) })))))));
   return out;
 }
@@ -434,7 +598,7 @@ function msDetail(g) {
     [t("ms.f.giver"), g.faction || "—"],
     [t("ms.f.type"), [g.tab, g.type].filter(Boolean).join(" · ")],
     [t("ms.f.where"), g.where.join(", ") || t("ms.anywhere")],
-    [t("ms.f.rep"), standing(g) || "—"],
+    [t("ms.f.rep"), standing(g, "long") || "—"],
     g.difficulties.length ? [t("ms.f.difficulty"), g.difficulties.join(", ")] : null,
   ].filter(Boolean);
   const pay = [];
@@ -446,6 +610,7 @@ function msDetail(g) {
     el("div", { class: "dhead" }, el("div", {}, el("h2", { text: g.title }),
       g.event ? el("p", { class: "small event", text: t("ms.event_long") }) : null)),
     el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])),
+    repLink(g),
     el("h3", { text: t("ms.pays") }),
     el("ul", { class: "pay" }, ...pay),
   ];
@@ -474,9 +639,10 @@ function msDetail(g) {
 function wire() {
   $("#tabBp").addEventListener("click", () => setView("bp"));
   $("#tabMs").addEventListener("click", () => setView("ms"));
+  $("#tabRep").addEventListener("click", () => setView("rep"));
   let typing = null;
   $("#search").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { S.shown = PAGE; renderList(); }, 120); });
-  for (const id of ["#have", "#kind", "#mtab", "#fromMissions", "#withBp"]) {
+  for (const id of ["#have", "#kind", "#mtab", "#fromMissions", "#withBp", "#can"]) {
     $(id).addEventListener("change", () => { S.shown = PAGE; renderList(); });
   }
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderList(); });

@@ -15,6 +15,9 @@ handler's factionReputation, else the one its reputation goes to), whether it on
 (required_active_scenarios) and its template (the kind of mission: ShipAmbush, Delivery …).
 The steps inside a contract (SubContract) can have titles of their own; those are kept as "alt", so a title
 in Game.log finds the contract too (Titles).
+Reputation: a contract needs a standing with a faction in a scope (the handler's factionReputation and
+reputationScope, its minStanding … maxStanding) and pays reputation in one (LegacyReputation); "reps" keeps
+per "faction|scope" its names and the scope's standings (its ladder), for rep.py.
 A blueprint (CraftingBlueprintRecord) makes an item (CraftingProcess_Creation.entityClass); its name,
 kind and size are that item's (SAttachableComponentParams.AttachDef). Everyone starts with the blueprints
 of CraftingGlobalParams.defaultBlueprintSelection.
@@ -35,7 +38,7 @@ from typing import Any
 log = logging.getLogger("bridge.missions")
 
 FILE = "missions.json"
-VERSION = 1
+VERSION = 2                      # 2: reputation (reps, need, rep[].key)
 CONTRACT_TYPES = ("CareerContract", "Contract", "ContractLegacy")
 DIFFICULTIES = ("VeryEasy", "Easy", "Medium", "Hard", "VeryHard", "Super", "Extreme", "Intro")
 PLACEHOLDER = re.compile(r"~\w+\(([^)|]*)(?:\|[^)]*)?\)")
@@ -146,6 +149,7 @@ class Reader:
         self.bp_names: dict[str, str] = {}          # record id -> record name
         self.pools: dict[str, list] = {}            # pool name -> [[blueprint, weight], …]
         self.pool_names: dict[str, str] = {}        # record id -> pool name
+        self.reps: dict[str, dict] = {}             # "faction|scope" -> faction, scope, ladder (rep.py)
         self.memo: dict[tuple, Any] = {}
 
     def text(self, key) -> str:
@@ -243,6 +247,44 @@ class Reader:
     def faction(self, ref) -> str:
         rec = self.record(ref, depth=0)
         return self.text(rec.get("displayName")) or words(self._name(ref).replace("FactionReputation_", ""))
+
+    def ladder(self, scope: dict) -> list[list]:
+        """A reputation scope's standings, lowest first: [[name, the reputation it starts at], …]; the ones the
+        game has no name for (placeholders) and those below 0 (Not Eligible) left out."""
+        out = []
+        for ref in (scope.get("standingMap") or {}).get("standings") or []:
+            st = self.record(ref, depth=0)
+            name, rep = self.text(st.get("displayName")), st.get("minReputation")
+            if name and isinstance(rep, (int, float)) and not isinstance(rep, bool) and rep >= 0:
+                out.append([name, int(rep)])
+        return sorted(out, key=lambda x: x[1])
+
+    def scope_of(self, standing_ref) -> dict:
+        """The reputation scope (record) a standing belongs to, from every SReputationScopeParams; {} if none."""
+        if "scope_of" not in self.memo:
+            found = {}
+            for i in self.dc.records_of("SReputationScopeParams"):
+                r = self.dc.record(i, depth=2)
+                for ref in (r.get("standingMap") or {}).get("standings") or []:
+                    if _is_ref(ref):
+                        found[_is_ref(ref)] = r
+            self.memo["scope_of"] = found
+        return self.memo["scope_of"].get(_is_ref(standing_ref) or "", {})
+
+    def rep_key(self, faction_ref, scope) -> str:
+        """The reputation a contract needs or pays: "faction record|scope record", kept with its names and
+        ladder in self.reps; scope: a reference or the scope's record. '' when either is missing."""
+        scope = scope if isinstance(scope, dict) and "_record" in scope else self.record(scope, depth=2)
+        if not (_is_ref(faction_ref) and scope):
+            return ""
+        sname = str(scope.get("_record") or "").split(".", 1)[-1]
+        key = f"{self._name(faction_ref)}|{sname}"
+        if key not in self.reps:
+            self.reps[key] = {"faction": self.faction(faction_ref),
+                              "scope": self.text(scope.get("displayName")) or words(
+                                  sname.replace("ReputationScope_", "").replace("ReputationScope", "")),
+                              "ladder": self.ladder(scope)}
+        return key
 
     def standing(self, ref) -> dict | None:
         rec = self.record(ref, depth=0)
@@ -365,8 +407,10 @@ class Reader:
                 amount = self.record(amounts.get("reward"), depth=0).get("reputationAmount")
                 fac = self.faction(amounts.get("factionReputation")) if _is_ref(amounts.get("factionReputation")) else ""
                 if isinstance(amount, (int, float)) and amount:
-                    out["rep"].append({"faction": fac, "amount": int(amount)})
+                    key = self.rep_key(amounts.get("factionReputation"), amounts.get("reputationScope"))
+                    out["rep"].append({"faction": fac, "amount": int(amount), **({"key": key} if key else {})})
                 out["rep_faction"] = out["rep_faction"] or fac
+                out["rep_ref"] = out.get("rep_ref") or amounts.get("factionReputation")
         return out
 
 
@@ -419,6 +463,8 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
             avail = (h.get("defaultAvailability") or {})
             where, systems = rd.where(avail.get("prerequisites"))
             base = {"faction": rd.faction(h.get("factionReputation")) if _is_ref(h.get("factionReputation")) else "",
+                    "need": rd.rep_key(h.get("factionReputation"), h.get("reputationScope")),
+                    "faction_ref": h.get("factionReputation") if _is_ref(h.get("factionReputation")) else None,
                     "where": where, "systems": systems,
                     "title": _title(h.get("contractParams")),
                     "event": bool(h.get("required_active_scenarios")),
@@ -442,6 +488,10 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                 # the steps inside it can show titles of their own when you accept it
                 alt = [t for t in (rd.text(_title(sub)) for sub in c.get("subContracts") or []
                                    if isinstance(sub, dict) and sub.get("_type") not in CONTRACT_TYPES) if t and t != raw]
+                # the reputation it needs: the handler's faction and scope, else the scope of its least standing
+                need = inh["need"]
+                if not need and _is_ref(c.get("minStanding")):
+                    need = rd.rep_key(inh["faction_ref"] or pay.get("rep_ref"), rd.scope_of(c.get("minStanding")))
                 where = inh["where"] + [w for w in more + old.get("where", []) if w not in inh["where"]]
                 systems = inh["systems"] + [w for w in more_sys + old.get("systems", []) if w not in inh["systems"]]
                 entry = {
@@ -452,6 +502,7 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                     "where": list(dict.fromkeys(where)), "systems": list(dict.fromkeys(systems)),
                     "difficulty": _difficulty(debug),
                     "min": rd.standing(c.get("minStanding")), "max": rd.standing(c.get("maxStanding")),
+                    **({"need": need} if need else {}),
                     "event": inh["event"] or bool(c.get("required_active_scenarios")),
                     "once": inh["once"] or old.get("once", False),
                     "blueprints": pay["blueprints"], "items": pay["items"],
@@ -475,7 +526,7 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
     used = {b["pool"] for c in contracts for b in c["blueprints"]}
     return {"version": VERSION, "build": build, "made": int(time.time()),
             "contracts": contracts, "pools": {k: v for k, v in rd.pools.items() if k in used},
-            "blueprints": rd.blueprints, "defaults": defaults}
+            "blueprints": rd.blueprints, "defaults": defaults, "reps": rd.reps}
 
 
 def file_for(project: Path, channel: str | None) -> Path:

@@ -264,7 +264,17 @@ the window is not there.
   standing it needs) what it pays: reputation, items, a fixed amount of aUEC when it has one (most
   pay an amount the game works out), and per blueprint reward the blueprints it draws from, with how
   many of them are not yours yet. Missions that pay the same in several places or difficulties are
-  one line. Searching here also finds a mission by a blueprint it gives.
+  one line. Searching here also finds a mission by a blueprint it gives. Each mission says whether your
+  standing lets you take it (✓), how much reputation you still need and with whom, or that you
+  outgrew it; *I can take them* / *Not yet* shows only those.
+- **Reputation:** the factions whose missions need a standing, the ones with the most blueprints first.
+  The game sends your reputation nowhere the bridge can read it (not in the telemetry, not in
+  `Game.log`), so you set it once per faction: pick the standing the contract manager shows, or type
+  the exact number. Until you do, it shows what the completed contracts in your logs paid there, as a
+  start you can take over (what you had before your oldest log is not in it). From then on every contract you complete adds what the game data says it pays
+  (shown with ≈ and how many contracts), with how much more you need for the next standing and the
+  faction's blueprint missions by standing. Set it again when the game shows something else. Kept in
+  `cache/reputation.json` (`reputation-PTU.json` for PTU), not in git.
 
 The missions come from your own game files (`missions.json`, see
 [Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;
@@ -280,7 +290,8 @@ tick away. While the window is open it looks for new blueprints every 20 seconds
 
 While you play, the plugin [`missions`](bridge/plugins/missions/README.md) uses the same data: when you
 accept a contract, the panel's contract block and Companion show how many of the blueprints it can give
-are not yours yet and your chance of one, and a new blueprint lights up there as it comes in.
+are not yours yet and your chance of one, and a new blueprint lights up there as it comes in. The
+panel's missions block shows the same standing marks and can show only the missions you can take.
 
 Organisation sites such as scorg.org can read the same lines from your logs, so their list and this
 one agree when you import your logs there now and then.

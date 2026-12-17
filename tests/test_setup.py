@@ -729,6 +729,49 @@ def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
     assert stored["ticks"] == {"BP_CRAFT_core": True} and list(stored["got"]) == ["Corbel Helmet Raider Camo"]
 
 
+def test_missions_window_keeps_your_reputation(server, env):
+    """POST /api/missions/rep: the standing you have with a faction; each contract says if you can take it."""
+    from bridge.plugins.missions import data as missions
+
+    key = "FactionReputation_Eckhart|FactionReputationScope"
+    ladder = [["Neutral", 0], ["Jr. Contractor", 800], ["Contractor", 2200], ["Sr. Contractor", 5800]]
+    contract = lambda cid, least, name: {
+        "id": cid, "title": f"Mission {cid}", "raw": f"Mission {cid}", "need": key, "min": {"name": name, "rep": least},
+        "blueprints": [{"pool": "P", "chance": 1.0}], "items": [], "auec": None, "rep": [{"key": key, "amount": 100}]}
+    data = {"version": missions.VERSION, "build": "LIVE", "made": 1797000000, "defaults": [],
+            "contracts": [contract("start", 0, "Neutral"), contract("later", 2200, "Contractor")],
+            "pools": {"P": [["BP_CRAFT_core", 1.0]]}, "blueprints": {"BP_CRAFT_core": {"name": "Corbel Core"}},
+            "reps": {key: {"faction": "Eckhart Security", "scope": "Contractor", "ladder": ladder}}}
+    missions.write(data, env["project"] / "cache" / "sc")
+    (env["root"] / "LIVE" / "Game.log").write_text(
+        '<2026-11-22T15:54:46.179Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: '
+        'Mission start: " [26] to queue.\n', encoding="utf-8")
+    state = json.loads(call(server, "/api/missions")[2])
+    assert state["reps"][key]["faction"] == "Eckhart Security"
+    assert state["reputation"]["status"] == {"start": ["can", "Neutral", None], "later": ["unknown", "Contractor", None]}
+    # nothing set: what the contracts in your logs paid, as a start
+    assert state["reputation"]["logs"] == {key: {"rep": 100, "contracts": 1, "standing": "Neutral"}}
+    assert state["reputation"]["since"] == "2026-11-22T15:54:46Z"
+
+    tok = {"X-Setup-Token": server.token}
+    assert call(server, "/api/missions/rep", {"key": key, "rep": 900})[0] == 403
+    code, _, body = call(server, "/api/missions/rep", {"key": key, "rep": 900}, tok)
+    r = json.loads(body)["reputation"]
+    assert code == 200 and r["status"]["later"] == ["need", "Contractor", 1300]
+    assert r["now"][key]["standing"] == "Jr. Contractor" and r["now"][key]["next"] == "Contractor"
+    code, _, body = call(server, "/api/missions/rep", {"key": key, "standing": "Contractor"}, tok)
+    assert json.loads(body)["reputation"]["status"]["later"][0] == "can"
+    stored = json.loads((env["project"] / "cache" / "reputation.json").read_text())
+    assert stored["set"][key]["rep"] == 2200
+    assert json.loads(body)["reputation"]["logs"] == {}           # only for factions you set nothing for
+    assert call(server, "/api/missions/rep", {"key": key, "standing": "Emperor"}, tok)[0] == 400
+    assert call(server, "/api/missions/rep", {"key": key, "rep": -5}, tok)[0] == 400
+    assert call(server, "/api/missions/rep", {"key": key, "rep": "lots"}, tok)[0] == 400
+    assert call(server, "/api/missions/rep", {"key": "nope", "rep": 5}, tok)[0] == 400
+    code, _, body = call(server, "/api/missions/rep", {"key": key, "rep": None}, tok)
+    assert json.loads(body)["reputation"]["now"] == {}
+    assert json.loads((env["project"] / "cache" / "reputation.json").read_text())["set"] == {}
+
 def test_a_plugin_that_is_off_has_no_page(server, env):
     """The missions window is the plugin missions': off, its page, its files and its API are not there."""
     assert call(server, "/missions")[0] == 200

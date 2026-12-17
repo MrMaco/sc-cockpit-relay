@@ -13,7 +13,8 @@ and the chance that completing it gives you one of those.
 - **Code:** all of it is in `bridge/plugins/missions/`: `data.py` (its part of `python -m bridge.scdata`:
   `missions.json`), `owned.py` (the blueprints you have), `window.py` (the missions window's side in the
   setup window; the page itself is `dash/missions.*`), `search.py` (the panel's search block, which is
-  `dash/mod-missions.js`) and `__init__.py` (the plugin while you play).
+  `dash/mod-missions.js`), `rep.py` (your reputation: what you set plus what completed contracts paid)
+  and `__init__.py` (the plugin while you play).
 
 ## How it works
 
@@ -33,6 +34,25 @@ The chance is the game data's: per blueprint reward a chance, and one blueprint 
 weight. Whether the game draws again when you already have the one it drew, the data does not say; the
 plugin assumes it does not.
 
+## Reputation
+
+A contract asks for a standing with one faction in one reputation scope (Eckhart Security's
+*Contractor*, Covalex's hauling ranks …): `data.py` keeps per contract which one (`need`, its least and
+highest standing) and per faction and scope the ladder (`reps` in `missions.json`: Neutral 0,
+Jr. Contractor 800 …). The game sends your reputation nowhere the bridge can read (not in the
+telemetry, and `Game.log` only has the service's connection lines), so you set it once per faction in
+the missions window (tab **Reputation**: a standing or the exact number; `cache/reputation.json`;
+for a faction you set nothing for it offers what all the completed contracts in your logs paid there).
+`rep.py` adds what every contract you completed since then pays with that faction (`Contract Complete`
+in the logs, the same lines the blueprints come from; a title that fits several contracts counts the
+least they all pay). Failed or abandoned contracts are not counted down, so set it again when the game
+shows something else.
+
+Per contract that gives *can* (your standing is between its least and highest), *need* (with how much
+more), *past* (your standing is above the highest: the game no longer offers it) or *unknown* (you set
+nothing for that faction; a contract anyone can take from the start counts as *can*). The window marks
+missions with it and filters on it; the panel's block too (`can: now`).
+
 ## Searching on the panel
 
 The block **missions** (on the screen *Warnings and mission*, or put it on a screen of your own in the
@@ -46,7 +66,7 @@ other screens:
   what you type (a title, a giver, a place, or a blueprint it gives), with the chance of a new one.
 
 A keyboard button opens keys on the screen (for a panel without a keyboard). The switches in the block
-(what it searches, which ones, the kind, the star system) change it on that device only; *as the screen
+(what it searches, which ones, the kind, the star system, the standing) change it on that device only; *as the screen
 says* takes the screen's again. What the screen sets comes from `dashboard.yaml` or the edit mode:
 
 | Option | Values (the first is the default) |
@@ -55,6 +75,7 @@ says* takes the screen's again. What the screen sets comes from `dashboard.yaml`
 | `list` | `missing` (not yours yet), `all`, `owned` |
 | `kind` | `any`, `armor` (with undersuits and clothing), `fps` (weapons and attachments), `ship_weapon`, `component`, `mining` (with salvage), `other` |
 | `system` | `any`, `here` (where you are; 5.0), `stanton`, `pyro`, `nyx` |
+| `can` | `any`, `now` (only missions the reputation you set lets you take) |
 | `rows` | `5`, `3`, `8`, `12`, `20` |
 | `detail` | `short` (the best mission per blueprint), `full` (three, and the names per mission) |
 | `filters` | `shown`, `hidden` (only the search box) |
@@ -62,7 +83,8 @@ says* takes the screen's again. What the screen sets comes from `dashboard.yaml`
 
 For example `- {block: missions, show: missions, system: here, rows: 8, filters: hidden}` in
 `dashboard.yaml`. The block asks `GET /dash/missions` (`search.py`), which takes the same names:
-`?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&rows=5`.
+`?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&can=now&rows=5`. Every mission in the
+answer has `state` (`can`, `need`, `past`, `unknown`), `need` (the standing) and, for `need`, `more`.
 
 ## What it gives
 
@@ -91,4 +113,5 @@ not have (an event, a contract of a newer patch: run `scdata` again).
 
 None of it runs: `python -m bridge.scdata` makes no `missions.json`, the setup window has no Missions
 page (nor button), the tray no Missions item, Companion no `sc_mission` variables, the panel no missions
-block (it leaves the screens) and the contract block no blueprint line. `cache/blueprints.json` stays as it is, for when you switch it on again.
+block (it leaves the screens) and the contract block no blueprint line. `cache/blueprints.json` and
+`cache/reputation.json` stay as they are, for when you switch it on again.

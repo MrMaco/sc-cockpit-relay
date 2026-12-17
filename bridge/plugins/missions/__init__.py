@@ -6,6 +6,7 @@ All of it is this plugin, and none of it runs while it is off:
   owned.py    the blueprints you have: Game.log, logbackups/ and your own ticks (cache/blueprints.json)
   window.py   the missions window, a page of the setup window (/missions, dash/missions.*; page_api)
   search.py   the panel's missions block: search blueprints or missions (GET /dash/missions)
+  rep.py      your reputation: what you set in the window plus what completed contracts paid
   here        while you play: what the contract you took can still give you (the panel, Companion)
 
 When you accept a contract, Game.log says so with its title ("Contract Accepted: Claim #15719: Origin 890
@@ -140,6 +141,7 @@ class Missions(Plugin):
         "list": ("missing", "all", "owned"),                    # not yours yet, all, yours
         "kind": ("any", "armor", "fps", "ship_weapon", "component", "mining", "other"),
         "system": ("any", "here", "stanton", "pyro", "nyx"),    # here: where you are (5.0)
+        "can": ("any", "now"),                                  # now: only missions your reputation allows
         "rows": ("5", "3", "8", "12", "20"),                    # how many results
         "detail": ("short", "full"),                            # full: more missions per blueprint, the names
         "filters": ("shown", "hidden"),                         # the switches in the block (per device)
@@ -162,6 +164,10 @@ class Missions(Plugin):
         self._next_files = 0.0
         self._sent: dict = {}
         self._index: tuple = (None, None)       # (the Reward it is for, search.Index)
+        self.reps = None                        # rep.py RepStore, read only (the missions window writes it)
+        self.reps_t = -1.0
+        self.done: list = []                    # contracts completed this game session: [(time, title)]
+        self._rep: tuple = (None, None)         # (what it was worked out from, rep.Reputation)
         self.state = "waiting for the game data"
 
     # ------------------------------------------------------------ what the log says (plugin gamelog)
@@ -169,11 +175,17 @@ class Missions(Plugin):
         if kind == "Log Start":                       # a new game start: what was open is not known any more
             self.open.clear()
             self.got.clear()
+            self.done.clear()
         elif kind == "Contract Accepted" and text:
             key = mission or text.lower()
             self.open.pop(key, None)
             self.open[key] = {"title": text, "t": when}
         elif kind in ENDS or kind == "Mission Ended":
+            if kind == "Contract Complete" and text:
+                import datetime as dt
+
+                stamp = dt.datetime.fromtimestamp(when or time.time(), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                self.done.append((stamp, text.strip()[:120]))
             key = mission if mission in self.open else next(
                 (k for k, o in self.open.items() if o["title"].lower() == (text or "").lower()), None)
             if key is not None:
@@ -198,6 +210,10 @@ class Missions(Plugin):
             reward = Reward(data) if data else None
             store = owned.Store(owned.store_path(config.PROJECT_DIR, self.host.cfg.get("channel")))
             store_t = mtime(store.path)
+            from . import rep as repmod
+
+            reps = repmod.RepStore(repmod.store_path(config.PROJECT_DIR, self.host.cfg.get("channel")))
+            self.reps, self.reps_t = reps, mtime(reps.path)
             game = gamefiles.game_log(self.host.cfg)
             if not (self.host.replay or self.host.demo) and game is not None:
                 found = store.scan(game.parent, save=False)
@@ -221,9 +237,13 @@ class Missions(Plugin):
         from ... import config
         from .owned import store_path
 
+        from .rep import store_path as rep_path
+
         path = data_file(self.host.cfg)
         store = store_path(config.PROJECT_DIR, self.host.cfg.get("channel"))
-        if self.store is None or path != self.data_path or mtime(path) != self.data_t or mtime(store) != self.store_t:
+        reps = rep_path(config.PROJECT_DIR, self.host.cfg.get("channel"))
+        if (self.store is None or path != self.data_path or mtime(path) != self.data_t or mtime(store) != self.store_t
+                or mtime(reps) != self.reps_t):
             self.loading = True
             threading.Thread(target=self._load, name="missions", daemon=True).start()
 
@@ -289,6 +309,20 @@ class Missions(Plugin):
         if changed:
             self.host.publish(changed)
 
+    def reputation(self):
+        """rep.Reputation: what you set in the missions window plus the contracts completed since."""
+        r = self.reward
+        if r is None:
+            return None
+        from .rep import Reputation
+
+        values = self.reps.values() if self.reps is not None else {}
+        done = (self.store.completed() if self.store is not None else []) + list(self.done)
+        key = (id(r), id(self.reps), self.reps_t, len(done), self.store_t)
+        if self._rep[0] != key:
+            self._rep = (key, Reputation(r.data, values, sorted(set(done)), r.titles))
+        return self._rep[1]
+
     # ------------------------------------------------------------ the panel's search block
     def dash_get(self, name: str, query: str):
         """GET /dash/missions: search blueprints or missions (search.py), here and on the home-network panel."""
@@ -314,7 +348,7 @@ class Missions(Plugin):
         out = search.search(self._index[1], self.owned(), q.get("q", "")[:80],
                             q.get("show") if q.get("show") in search.SHOWS else "blueprints",
                             q.get("list") if q.get("list") in search.LISTS else "missing",
-                            q.get("kind", "any"), system, rows)
+                            q.get("kind", "any"), system, rows, self.reputation(), q.get("can", "any"))
         out["system"] = system
         return 200, out
 

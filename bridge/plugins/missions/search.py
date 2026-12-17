@@ -8,7 +8,11 @@ show       blueprints (default) or missions
 list       missing (not yours yet, default), all or owned
 kind       any, armor, fps, ship_weapon, component, mining or other (blueprints)
 system     any, stanton, pyro, nyx, or here: the system you are in (5.0 telemetry), else any
+can        any, or now: only missions your reputation lets you take (rep.py; one you set nothing for that
+           anyone can take from the start counts as one you can)
 rows       how many to send (1 … 50)
+
+Every mission line has "state" (can / need / past / unknown) and "need" (the standing it needs).
 
 Without words: the blueprints you miss that you have the best chance of, and the missions with the most
 blueprints that are not yours yet. A mission here is every contract with the same title and giver.
@@ -89,20 +93,38 @@ class Index:
         rep = g.get("rep") or {}
         return rep.get("name") or "" if (rep.get("rep") or 0) > 0 else ""
 
-    def mission_line(self, g: dict, chance: float | None = None) -> dict:
+    def state(self, g: dict, rep) -> dict:
+        """Can you take this mission (one of its contracts): rep.py's status, the best of them."""
+        if rep is None:
+            return {"state": "can" if (g.get("rep") or {}).get("rep", 0) in (0, None) else "unknown",
+                    "need": self.rep_name(g)}
+        from .rep import best
+
+        return best([rep.status(self.r.contracts[i]) for i in g["idx"]])
+
+    def mission_line(self, g: dict, chance: float | None = None, rep=None) -> dict:
+        st = self.state(g, rep)
         out = {"title": g["title"], "giver": g["giver"], "tab": g["tab"], "where": ", ".join(g["where"][:3]),
-               "rep": self.rep_name(g)}
+               "rep": self.rep_name(g), "state": st["state"], "need": st.get("need") or ""}
+        if st.get("more"):
+            out["more"] = st["more"]
         if chance is not None:
             out["chance"] = round(chance, 4)
         return out
 
 
 def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints", have: str = "missing",
-           kind: str = "any", system: str = "any", rows: int = 5) -> dict:
+           kind: str = "any", system: str = "any", rows: int = 5, rep=None, can: str = "any") -> dict:
     words = fold(q).split()
     rows = max(1, min(MAX_ROWS, int(rows or 5)))
     system = system if system in SYSTEMS else ""
-    in_system = (lambda g: not system or system in g["systems"] or not g["systems"])
+    now_only = can == "now"
+
+    def in_system(g):
+        if system and g["systems"] and system not in g["systems"]:
+            return False
+        return not now_only or index.state(g, rep)["state"] == "can"
+
     r = index.r
     if show == "missions":
         found = []
@@ -113,7 +135,7 @@ def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints",
             new, every = len(gv["new"]), len(gv["all"])
             if not every or (have == "missing" and not new) or (have == "owned" and new == every):
                 continue
-            found.append({**index.mission_line(g), "new": new, "all": every, "chance": round(gv["chance"], 4),
+            found.append({**index.mission_line(g, rep=rep), "new": new, "all": every, "chance": round(gv["chance"], 4),
                           "names": r.names(gv["new"]) if new else ""})
         found.sort(key=lambda x: (-x["new"], -x["chance"], x["title"]))
         return {"ready": True, "show": "missions", "total": len(found), "results": found[:rows]}
@@ -132,7 +154,7 @@ def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints",
         best = sorted(((index.chance(rec, g), g) for g in groups), key=lambda x: -x[0])
         found.append({"id": rec, "name": b.get("name") or rec, "kind": b.get("kind") or "", "size": b.get("size"),
                       "owned": mine, "count": len(groups), "best": round(best[0][0], 4),
-                      "missions": [index.mission_line(g, c) for c, g in best[:PER_BLUEPRINT]]})
+                      "missions": [index.mission_line(g, c, rep) for c, g in best[:PER_BLUEPRINT]]})
     if words:
         found.sort(key=lambda x: (x["owned"], x["name"].lower()))
     else:

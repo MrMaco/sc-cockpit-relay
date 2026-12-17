@@ -98,6 +98,30 @@ body.mspage { height: 100vh; display: flex; flex-direction: column; overflow: hi
   padding: 5px 2px; border-bottom: 1px solid #343b40; }
 .bplist li small { color: var(--faint); font-size: .78rem; }
 
+/* reputation: can take it (green), needs more (amber), outgrown or not known (faint) */
+.rep-can { color: var(--on); }
+.rep-need { color: var(--caution); }
+.rep-past, .rep-unknown { color: var(--faint); }
+.rep-unknown { font-style: italic; }
+.row .side small.rep-can { color: var(--on); }
+.row .side small.rep-need { color: var(--caution); }
+.mtable td.rep-can, .mtable td.rep-need { font-weight: 700; }
+.repform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.repform label { display: grid; gap: 4px; color: var(--faint); font-size: .85rem; }
+.repform select, .repform input {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5);
+}
+.repform input { width: 9em; }
+.repbar { height: 10px; border-radius: 5px; background: var(--well); box-shadow: inset 0 0 0 1px #3a4247; overflow: hidden; }
+.repbar i { display: block; height: 100%; background: var(--on); }
+.replist { list-style: none; margin: 0; padding: 0; }
+.replist li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px;
+  padding: 6px 2px; border-bottom: 1px solid #343b40; }
+.replist li small { grid-column: 2; }
+.replist li .num { grid-column: 3; grid-row: 1; font: .85rem var(--mono); white-space: nowrap; }
+.repdot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; align-self: center; }
+
 @media (max-width: 860px) {
   body.mspage { height: auto; overflow: auto; }
   .mspage .strip { position: static; }

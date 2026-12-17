@@ -132,3 +132,36 @@ def test_the_panel_searches_blueprints_and_missions(plugin):
     _json.dumps(plugin.dash_get("missions", "detail=full")[1])
     plugin.reward = None
     assert plugin.dash_get("missions", "")[1]["ready"] is False
+
+
+def test_the_panel_search_knows_your_reputation(plugin, tmp_path):
+    """can=now: only missions your standing lets you take; every mission line says can / need and how much."""
+    from bridge.plugins.missions import rep
+
+    key = "Fac|Scope"
+    ladder = [["Neutral", 0], ["Contractor", 2200]]
+    data = {**DATA, "reps": {key: {"faction": "UEE Navy", "scope": "Scope", "ladder": ladder}},
+            "contracts": [dict(DATA["contracts"][0]),
+                          {**DATA["contracts"][1], "need": key, "min": {"name": "Contractor", "rep": 2200}}]}
+    plugin.reward = Reward(data)
+    plugin._index = (None, None)
+    a = plugin.dash_get("missions", "show=missions")[1]
+    assert [(r["title"], r["state"]) for r in a["results"]] == [
+        ("Claim #[Claim Number]: [Ship] Salvage Rights", "can"), ("Intercept Vanduul Fleet", "unknown")]
+    plugin.reps = rep.RepStore(tmp_path / "reputation.json")
+    plugin.reps.set(key, 1000, "2026-12-17T10:00:00Z")
+    plugin.reps_t = 1.0
+    a = plugin.dash_get("missions", "show=missions")[1]
+    navy = a["results"][1]
+    assert (navy["state"], navy["need"], navy["more"]) == ("need", "Contractor", 1200)
+    a = plugin.dash_get("missions", "show=missions&can=now")[1]
+    assert [r["title"] for r in a["results"]] == ["Claim #[Claim Number]: [Ship] Salvage Rights"]
+    a = plugin.dash_get("missions", "can=now")[1]                 # the rifle only comes from the navy mission
+    assert "Skarnov “Raider Camo” Rifle" not in [r["name"] for r in a["results"]]
+    # a contract completed this session counts (the title pays 1200 with that faction)
+    data["contracts"][1]["rep"] = [{"key": key, "amount": 1200}]
+    plugin.reward = Reward(data)
+    plugin._index = (None, None)
+    plugin.mission_note(1797530000.0, "Contract Complete", "Intercept Vanduul Fleet", "", 0.0)
+    a = plugin.dash_get("missions", "show=missions&can=now")[1]
+    assert "Intercept Vanduul Fleet" in [r["title"] for r in a["results"]]

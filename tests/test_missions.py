@@ -37,6 +37,11 @@ class FakeCore:
             "rank2": {"_record": "SReputationStandingParams.Rank2", "displayName": "@Rank2", "minReputation": 2200},
             "rank6": {"_record": "SReputationStandingParams.Rank6", "displayName": "@Rank6", "minReputation": 95250},
             "rep150": {"_record": "SReputationRewardAmount.Plus150", "reputationAmount": 150},
+            "rank0": {"_record": "SReputationStandingParams.Neutral", "displayName": "@Rank0", "minReputation": 0},
+            "rankx": {"_record": "SReputationStandingParams.NotEligible", "displayName": "@RankX",
+                      "minReputation": -1000},
+            "scope": {"_record": "SReputationScopeParams.FactionReputationScope", "displayName": "@Scope_Name",
+                      "standingMap": {"standings": [ref("rankx"), ref("rank0"), ref("rank6"), ref("rank2")]}},
             "loc-nyx": {"_record": "MissionLocality.Nyx", "_type": "MissionLocality",
                         "availableLocations": [ref("smo-nyxstar"), ref("smo-nyx1"), ref("smo-nyx1-l1")]},
             "loc-hurston": {"_record": "MissionLocality.Stanton1", "_type": "MissionLocality",
@@ -62,12 +67,13 @@ class FakeCore:
                 {"_type": "ContractResult_Reward", "missionResults": failed,
                  "contractReward": {"reward": 999, "currencyType": "UEC"}},
                 {"_type": "ContractResult_LegacyReputation", "missionResults": done,
-                 "contractResultReputationAmounts": {"factionReputation": ref("fac"), "reward": ref("rep150")}},
+                 "contractResultReputationAmounts": {"factionReputation": ref("fac"), "reputationScope": ref("scope"),
+                                                     "reward": ref("rep150")}},
             ]}, **kw}
         self.gens = [
             {"_record": "ContractGenerator.Eckhart_ShipAmbush", "generators": [{
                 "_type": "ContractGeneratorHandler_Career", "debugName": "Eckhart_ShipAmbush_Nyx",
-                "factionReputation": ref("fac"),
+                "factionReputation": ref("fac"), "reputationScope": ref("scope"),
                 "defaultAvailability": {"prerequisites": [
                     {"_type": "ContractPrerequisite_Locality", "localityAvailable": ref("loc-nyx")}]},
                 "contracts": [
@@ -88,7 +94,8 @@ class FakeCore:
 
     def records_of(self, name):          # record(i) and record_name(i) answer from the table listed last
         self._cur = {"ContractGenerator": self.gens, "CraftingBlueprintRecord": self.blueprint_records,
-                     "CraftingGlobalParams": self.globals}.get(name, [])
+                     "CraftingGlobalParams": self.globals,
+                     "SReputationScopeParams": [self.refs["scope"]]}.get(name, [])
         return list(range(len(self._cur)))
 
     def record(self, i, depth=4):
@@ -106,6 +113,7 @@ class FakeCore:
 
 LABELS = {"item_namehelmet": "Corbel Helmet", "item_namedeltamax": "DeltaMax", "item_namemedpen": "MedPen",
           "eckhart_name": "Eckhart Security", "rank2": "Jr. Contractor", "rank6": "Elite Contractor",
+          "rank0": "Neutral", "rankx": "Not Eligible", "scope_name": "Contractor",
           "nyx_star": "Nyx System", "nyx1": "Nyx I", "stanton1": "Hurston", "stanton1a": "Arial",
           "mobiglas_ui_mercenary": "Mercenary", "ambush_title": "Ambush near ~mission(Location|Address)",
           "sub_title": "Follow-up", "intro_title": "Meet Eckhart"}
@@ -124,7 +132,8 @@ def test_contracts_with_what_they_pay():
     assert c["blueprints"] == [{"pool": "BP_MISSIONREWARD_Test", "chance": 0.5}]
     assert c["items"] == [{"name": "MedPen", "kind": "Consumable", "amount": 2}]
     assert c["auec"] is None                                   # the 999 is paid when it fails
-    assert c["rep"] == [{"faction": "Eckhart Security", "amount": 150}]
+    assert c["rep"] == [{"faction": "Eckhart Security", "amount": 150,
+                         "key": "FactionReputation_Lawful_Eckhart|FactionReputationScope"}]
     assert by["c3"]["title"] == "Follow-up" and by["c3"]["difficulty"] == "Hard"
     assert by["c4"]["where"] == ["Nyx", "Hurston", "Arial"] and by["c4"]["systems"] == ["Nyx", "Stanton"]
 
@@ -156,3 +165,15 @@ def test_titles_and_words():
     assert missions.words("Eckhart_KillNPC") == "Eckhart Kill NPC"
     assert missions.words("HaulCargoAtoB") == "Haul Cargo Ato B"
     assert missions.text_of("@missing", {}) == "" and missions.text_of("@x", {"x": "<= PLACEHOLDER =>"}) == ""
+
+
+def test_the_reputation_a_contract_needs_and_pays():
+    """need: the faction and scope whose standing a contract asks for; reps: their names and ladder."""
+    data = missions.extract(FakeCore(), LABELS, "4.10")
+    key = "FactionReputation_Lawful_Eckhart|FactionReputationScope"
+    assert data["reps"] == {key: {"faction": "Eckhart Security", "scope": "Contractor",
+                                  "ladder": [["Neutral", 0], ["Jr. Contractor", 2200], ["Elite Contractor", 95250]]}}
+    by = {c["id"]: c for c in data["contracts"]}
+    assert {c["need"] for c in by.values()} == {key}
+    assert by["c1"]["rep"][0]["key"] == key and by["c1"]["rep"][0]["amount"] == 150
+    json.dumps(data)

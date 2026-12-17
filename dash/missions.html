@@ -28,6 +28,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" class="tab" id="tabBp" aria-selected="true" data-i18n="ms.tab.blueprints">Blueprints</button>
       <button type="button" role="tab" class="tab" id="tabMs" aria-selected="false" data-i18n="ms.tab.missions">Missions</button>
+      <button type="button" role="tab" class="tab" id="tabRep" aria-selected="false" data-i18n="ms.tab.rep">Reputation</button>
     </div>
     <div class="toolbar">
       <input type="search" id="search" placeholder="Blueprint, item or mission" autocomplete="off"
@@ -39,6 +40,11 @@
       </select>
       <select id="kind" aria-label="Kind" data-i18n-attr="aria-label:ms.kind"></select>
       <select id="mtab" aria-label="Mission type" data-i18n-attr="aria-label:ms.mission_type" hidden></select>
+      <select id="can" aria-label="Reputation" data-i18n-attr="aria-label:ms.tab.rep" hidden>
+        <option value="any" data-i18n="ms.can.any">Any standing</option>
+        <option value="can" data-i18n="ms.can.can">I can take them</option>
+        <option value="not" data-i18n="ms.can.not">Not yet (or no longer)</option>
+      </select>
       <div class="chips" id="systems" role="group" aria-label="Star system" data-i18n-attr="aria-label:ms.system"></div>
       <label class="check" id="fromMissionsWrap"><input type="checkbox" id="fromMissions" checked> <span data-i18n="ms.from_missions">Only from missions</span></label>
       <label class="check" id="withBpWrap" hidden><input type="checkbox" id="withBp" checked> <span data-i18n="ms.with_bp">Only with blueprints</span></label>

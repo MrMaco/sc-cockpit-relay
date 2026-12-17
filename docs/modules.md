@@ -60,7 +60,7 @@ class and label), empty; the module fills it. Shared pieces stay shared: the sma
 | `scan` | foot, vehicle | scan signature lookup: the number and what it is (plugin `scan`) | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
 | `scan_input` | foot, vehicle | only the number, the place and the keys of that lookup (shares `mod-scan.js`) | `GET scan` | `GET scan?set=1` | `mod-scan.css` |
 | `scan_result` | foot, vehicle | only what the number is (shares `mod-scan.js`) | `GET scan` | | `mod-scan.css` |
-| `missions` | foot, vehicle | search blueprints or missions, with eight options (plugin `missions`) | `GET missions`, `sc_bp_owned`, `sc_location` | | `mod-missions.css` |
+| `missions` | foot, vehicle | search blueprints or missions, with nine options (plugin `missions`; `can: now` only what your reputation allows) | `GET missions`, `sc_bp_owned`, `sc_location` | | `mod-missions.css` |
 | `switches` | foot, vehicle | the buttons from dashboard.yaml | the layout, button states | `/key/<action>` | `mod-switches.css` |
 | `shields` | vehicle | the four shield faces, the hull in the middle (the ship from above) | `sc_shield_*`, `sc_hull_pct`, `sc_pwr_shields` | | `mod-shields.css` |
 | `fuel` | vehicle | hydrogen (fuel), quantum fuel, boost | `sc_h2_pct`, `sc_qt_fuel_pct`, `sc_boost_*` | | the kit (`.tape`) |

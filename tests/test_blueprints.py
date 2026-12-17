@@ -74,7 +74,19 @@ def test_scan_owned_and_ticks(tmp_path):
     assert store.unknown({"blueprints": {}}) == ["Corbel Helmet Raider Camo", "DeltaMax", 'Skarnov "Raider Camo" Rifle']
     text = store.path.read_text(encoding="utf-8")
     assert HANDLE not in text and "MissionId" not in text      # only names, times and contracts
-    assert set(json.loads(text)) == {"version", "got", "ticks", "files"}
+    assert set(json.loads(text)) == {"version", "got", "ticks", "done", "files"}
+    assert store.completed() == [("2026-11-22T15:54:44Z", "Intercept Vanduul Fleet")]          # for the reputation
+    assert store.completed(since="2026-11-23") == []
+
+
+def test_a_file_of_version_1_keeps_its_ticks_and_reads_the_logs_again(tmp_path):
+    d = channel(tmp_path)
+    path = tmp_path / "blueprints.json"
+    path.write_text(json.dumps({"version": 1, "got": {"DeltaMax": {"t": "2026-11-20T10:00:00Z", "from": ""}},
+                                "ticks": {"BP_CRAFT_pistol": True}, "files": {"Game.log": [1, 1]}}))
+    store = blueprints.Store(path)
+    assert store.data["ticks"] == {"BP_CRAFT_pistol": True} and store.data["files"] == {}
+    assert store.scan(d)["read"] == 2 and store.completed()[0][1] == "Intercept Vanduul Fleet"
 
 
 def test_a_growing_game_log_is_read_again(tmp_path):
