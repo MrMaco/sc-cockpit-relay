@@ -995,3 +995,26 @@ def test_fleet_page_knows_a_ship_by_the_code_the_game_sends(server, env):
     msr = next(s for s in got["ships"] if s["custom"] == "Menrva Solis")             # from the JSON import before
     assert msr["name"] == "Mercury Star Runner" and msr["flown"] and got["ask"] == []  # the Pisces by its name
     assert got["unknown"] == 1                                                        # Big Bertha: which ship?
+
+
+def test_fleet_page_marks_ships_that_are_not_in_the_game(server, env):
+    """A ship whose class is not in your game files (vehicles.json) is a concept or still being built: the
+    page says so, and the vehicles the game lists for you do not count it. Without vehicles.json: no word."""
+    from bridge import scgeom
+    from test_fleet import INI, SHIPLIST
+
+    text = env["cfg"].read_text().replace("  fleet:\n    enabled: false", "  fleet:\n    enabled: true")
+    env["cfg"].write_text(text.replace("  hangarxplor:\n    enabled: false", "  hangarxplor:\n    enabled: true"))
+    sc = env["project"] / "cache" / "sc"
+    sc.mkdir(parents=True)
+    (sc / "global.ini").write_text(INI, encoding="utf-8")
+    tok = {"X-Setup-Token": server.token}
+    got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.json", "text": json.dumps(SHIPLIST)}, tok)[2])
+    assert {s["name"]: s["in_game"] for s in got["ships"]} == {"F7C Hornet": None, "Syulen": None, "New Ship": None}
+    assert got["vehicles"] is False and got["concepts"] == 0
+
+    scgeom.write({"version": scgeom.VERSION, "build": "4.10", "p4k_size": 1,
+                  "vehicles": {"ANVL_Hornet_F7C_Mk2": {"geometry": "a"}, "GAMA_Hyun": {"geometry": "b"}}, "files": {}}, sc)
+    got = json.loads(call(server, "/api/fleet")[2])
+    assert {s["name"]: s["in_game"] for s in got["ships"]} == {"F7C Hornet": True, "Syulen": False, "New Ship": None}
+    assert got["concepts"] == 1 and got["counted"] == 2           # the Syulen is not a vehicle of the game yet

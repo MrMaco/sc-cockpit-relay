@@ -758,6 +758,10 @@ class GameModels:
             self._say(f"{self.index_file.name}: {err}")
             return None
 
+    def classes(self) -> set[str] | None:
+        """Every vehicle class in the game files (lower case), or None without a vehicles.json."""
+        return set(self._lower) if self._index() else None
+
     def find(self, ship_class: str) -> tuple[str, dict, dict] | None:
         """(class in the game database, vehicle, its files) for the class or the longest that it starts with."""
         data = self._index()

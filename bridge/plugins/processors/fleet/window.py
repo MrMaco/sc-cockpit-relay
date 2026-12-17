@@ -2,8 +2,8 @@
 
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/fleet/... to
 Window, made once per window: also while the bridge is stopped. What it reads: cache/fleet.json (its own),
-cache/fleet-seen.json (what the plugin saw while the bridge ran) and the game's vehicle names (global.ini
-from python -m bridge.scdata). What it writes: cache/fleet.json only. An import goes through the source
+cache/fleet-seen.json (what the plugin saw while the bridge ran), the game's vehicle names (global.ini
+from python -m bridge.scdata) and which vehicles are in the game at all (vehicles.json, the same run). What it writes: cache/fleet.json only. An import goes through the source
 plugins that are on (Plugin.imports, read_file): the file itself is not kept.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ class Window:
         self.setup = setup                  # bridge/setup.py Setup: config, language, project
         self._store: store.FleetStore | None = None
         self._names: tuple | None = None
+        self._game = None                   # scgeom.GameModels on vehicles.json, for which ships are in the game
 
     # ------------------------------------------------------------ /api/fleet/...
     def get(self, path: str, query: dict) -> dict:
@@ -57,6 +58,20 @@ class Window:
             self._names = (key, store.Names(load_vehicle_names(ini) if key[1] else {}))
         return self._names[1]
 
+    def in_game(self) -> set[str] | None:
+        """The vehicle classes in your game files (vehicles.json from python -m bridge.scdata, of the channel,
+        else LIVE's), or None when there is none: then no ship is called not in the game."""
+        from ....config import per_channel
+        from ....scgeom import FILE, GameModels
+
+        project = Path(self.setup.project)
+        index = project / per_channel("cache/sc", self.setup.cfg().get("channel")) / FILE
+        if not index.exists():
+            index = project / "cache" / "sc" / FILE
+        if self._game is None or self._game.index_file != index:
+            self._game = GameModels(index, lambda: None)
+        return self._game.classes()
+
     # ------------------------------------------------------------ what the page asks
     def state(self) -> dict:
         """Every ship with its kind and where it came from, the ships seen in the game that are not in your
@@ -74,6 +89,17 @@ class Window:
         def same(key: str, game: str, own: set[str]) -> bool:
             return store.same_class(key, game) or bool(called.get(key, set()) & own)
 
+        vehicles = self.in_game()
+
+        def in_game(flew: bool, *classes: str) -> bool | None:
+            """In your game files: flown, or its class (or a variant of it) is there. None: cannot tell."""
+            if flew:
+                return True
+            found = {c for c in classes if c}
+            if vehicles is None or not found:
+                return None
+            return any(c in vehicles or any(k.startswith(c + "_") for k in vehicles) for c in found)
+
         ships = []
         mine_all: list[tuple[str, set[str]]] = []   # (game class, names) of your ships
         for s in mine["ships"]:
@@ -81,7 +107,9 @@ class Window:
             game = names.match(s["code"], s["name"]) or s["code"].strip().lower()
             own = {store.norm(s["name"]), store.norm(s["custom"])} - {""}
             mine_all.append((game, own))
-            ships.append({**s, "game": game, "flown": any(same(k, game, own) for k in flown)})
+            flew = any(same(k, game, own) for k in flown)
+            ships.append({**s, "game": game, "flown": flew,
+                          "in_game": in_game(flew, game, s["code"].strip().lower(), names.match("", s["name"]))})
 
         def in_fleet(key: str, label: str) -> bool:
             names_of = called.get(key) or ({store.norm(label)} - {""})
@@ -91,20 +119,23 @@ class Window:
             if kind == "ignore" or in_fleet(key, self.label(key, seen)):        # an import has it now
                 continue
             ships.append({"id": "g:" + key, "name": self.label(key, seen), "code": key, "kind": kind,
-                          "custom": "", "pledge": "", "source": "game", "game": key, "flown": key in flown})
+                          "custom": "", "pledge": "", "source": "game", "game": key, "flown": key in flown,
+                          "in_game": True})
         ask = []
         for key, v in sorted(seen["seen"].items()):
             label = self.label(key, seen)
             if key in mine["answers"] or in_fleet(key, label):
                 continue
             ask.append({"key": key, "name": label, "first": v.get("first") or "", "last": v.get("last") or ""})
-        counted = sum(1 for s in ships if s["kind"] in store.COUNTED)
+        # what the game lists for you: the vehicles that are in it (not a concept you pledged for)
+        counted = sum(1 for s in ships if s["kind"] in store.COUNTED and s["in_game"] is not False)
+        concepts = sum(1 for s in ships if s["in_game"] is False)
         sources = [{"id": c.name, "title": c.title, "file": c.imports["fleet.ship"]}
                    for c in plugins.importers("fleet.ship", self.setup.cfg())]
         off = [{"id": c.name, "title": c.title} for c in plugins.importers("fleet.ship")
                if c.name not in {s["id"] for s in sources}]
         return {"language": self.setup.language(), "ships": ships, "ask": ask, "listed": seen["listed"],
-                "counted": counted, "imported": mine["imported"], "sources": sources, "sources_off": off,
+                "counted": counted, "concepts": concepts, "vehicles": vehicles is not None, "imported": mine["imported"], "sources": sources, "sources_off": off,
                 "kinds": list(store.KINDS), "stays": list(store.STAYS), "names": bool(names.classes)}
 
     def label(self, key: str, seen: dict) -> str:

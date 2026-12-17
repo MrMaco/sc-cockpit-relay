@@ -9,7 +9,8 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
 - **Needs:** for your pledges a plugin that reads a hangar export (the data kind `fleet.ship`): the plugin
   [`hangarxplor`](../../sources/hangarxplor/README.md). For how many vehicles the game lists for you
   the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). The game's
-  names for the ships come from the game data (`global.ini`, from `python -m bridge.scdata`). Without any
+  names for the ships and which ships are in the game at all come from the game data (`global.ini` and
+  `vehicles.json`, from `python -m bridge.scdata`). Without any
   of them the page still works: you add your ships by hand.
 - **Code:** all of it is in `bridge/plugins/processors/fleet/`: `store.py` (its files and matching a
   ship to the game's names), `window.py` (the fleet page's side in the setup window; the page itself is
@@ -40,6 +41,16 @@ than your fleet counts (all kinds except someone else's), some are missing: loan
 one bought in the game that you did not fly yet.
 
 **Only what a wipe keeps** hides the bought, earned and rented ships.
+
+## Not in the game yet
+
+A ship you pledged for that is not in your game files gets *not in the game yet*: a concept, or a ship
+still being built. The game's vehicle names (`global.ini`) are no help there, as they hold the names
+of concepts too; the vehicles themselves are (`vehicles.json`, from the same `python -m bridge.scdata`).
+A ship counts as in the game when its class, or a variant of it, is there (HangarXPLOR's
+`ANVL_Hornet_F7C` is the game's `ANVL_Hornet_F7C_Mk2`), or when you flew it. Without a class to look
+for (a name the game does not know, no code) or without `vehicles.json` nothing is said. Read the game
+files again after a patch that brings a ship in. The vehicles the game lists for you do not count these.
 
 ## Files
 

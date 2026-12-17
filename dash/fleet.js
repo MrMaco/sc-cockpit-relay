@@ -112,7 +112,8 @@ function shipRow(s) {
   return el("li", { class: "ship" },
     el("i", { class: "flown", data: { s: s.flown ? "on" : "off" }, title: s.flown ? t("fl.flown") : t("fl.not_flown") }),
     el("span", { class: "name" },
-      el("b", { text: s.custom ? `${s.custom}` : s.name }),
+      el("b", {}, s.custom ? `${s.custom}` : s.name,
+        s.in_game === false ? el("em", { class: "concept", title: t("fl.concept_title") }, t("fl.concept")) : null),
       el("small", { text: s.custom ? `${s.name} · ${sub}` : sub })),
     editable ? el("span", { class: "edit" },
       el("select", { "aria-label": t("fl.kind_of", { name: s.name }),
@@ -132,7 +133,8 @@ function renderFleet() {
     && words.every((w) => fold(`${s.name} ${s.custom} ${s.pledge} ${s.code}`).includes(w)));
   const total = d.ships.filter((s) => s.kind !== "others").length;
   const kept = d.ships.filter((s) => stays.has(s.kind)).length;
-  $("#summary").textContent = total ? t("fl.wipe_keeps", { kept, total }) : "";
+  $("#summary").textContent = !total ? ""
+    : t("fl.wipe_keeps", { kept, total }) + (d.concepts ? ` ${t("fl.concepts", { n: d.concepts })}` : "");
   const box = $("#groups");
   if (!d.ships.length) {
     box.replaceChildren(el("p", { class: "empty-note", text: t("fl.empty") }));
