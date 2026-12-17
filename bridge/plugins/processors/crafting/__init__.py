@@ -6,6 +6,8 @@ All of it is this plugin, and none of it runs while it is off:
               0-point: from which quality nothing is below normal)
   shop.py     the shopping list: per slot the quality to look for (your own for stats you ticked, the 0-point
               for the rest), and per material how much at which quality (cache/crafting-list.json)
+  share.py    sharing your list: a code or a file you hand someone (the relay sends nothing), and the lists
+              others gave you (cache/crafting-shared.json)
   window.py   the crafting window, a page of the setup window (/crafting, dash/crafting.*; page_api)
 
 It only reads the game files and writes nothing while you play: the window is the one that keeps your list.

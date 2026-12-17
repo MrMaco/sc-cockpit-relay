@@ -60,6 +60,29 @@ body.crpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .rule { margin: 0; max-width: 72ch; }
 .listhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .listhead p { margin: 0; }
+.listkeys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* sharing: a code to copy, and the lists others gave you */
+.sharebox { border: 1px solid #3a4247; border-radius: 4px; padding: 10px 12px; display: grid; gap: 8px; }
+.sharebox h3 { margin: 0; }
+.qform input[type="text"] { width: 18em; font-family: var(--sans); }
+.codebox { display: grid; gap: 4px; color: var(--faint); font-size: .85rem; }
+.codebox textarea { font: .8rem var(--code); color: var(--engrave); background: var(--well); border: 1px solid #000;
+  border-radius: 4px; padding: 6px 8px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5); resize: vertical;
+  word-break: break-all; }
+.warn { color: var(--caution); }
+.pasteform { display: grid; gap: 8px; }
+.filekey { position: relative; cursor: pointer; }
+.filekey input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.filekey:focus-within { outline: 2px solid var(--caution); outline-offset: 2px; }
+.others { display: grid; gap: 12px; }
+.other { border: 1px solid #3a4247; border-radius: 4px; padding: 10px 12px; display: grid; gap: 8px; }
+.ohead { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; }
+.ohead h3 { margin: 0; }
+.ohead p { margin: 2px 0 0; }
+.ctable tr.done td { color: var(--faint); }
+.ctable tr.done b { text-decoration: line-through; }
+.ctable td input[type="checkbox"] { accent-color: var(--on); }
 
 .tablewrap { overflow: auto; border-top: 1px solid #3a4247; flex: none; }
 .ctable { width: 100%; border-collapse: collapse; font-size: .9rem; }

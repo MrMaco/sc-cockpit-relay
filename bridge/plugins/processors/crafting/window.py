@@ -3,13 +3,14 @@
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/crafting/... to
 Window, made once per window: also while the bridge is stopped. What it reads: crafting.json (data.py;
 python -m bridge.scdata). What it writes: cache/crafting-list.json (cache/crafting-list-PTU.json …), your
-shopping list, your qualities and your ticks (shop.py).
+shopping list, your qualities and your ticks (shop.py), and cache/crafting-shared.json, the lists others
+gave you (share.py). Share only makes a code: the window sends nothing anywhere.
 """
 from __future__ import annotations
 
 import datetime as dt
 
-from . import data, shop
+from . import data, share, shop
 
 
 def _is_tick(v) -> bool:
@@ -22,6 +23,7 @@ class Window:
         self.setup = setup                  # bridge/setup.py Setup: channels, config, language
         self._data: tuple | None = None
         self._stores: dict[str, shop.ListStore] = {}
+        self._shared: share.SharedStore | None = None
 
     # ------------------------------------------------------------ /api/crafting/...
     def get(self, path: str, query: dict) -> dict:
@@ -36,6 +38,10 @@ class Window:
             return self.change_list(body)
         if path == "settings":
             return self.change_settings(body)
+        if path == "share":
+            return self.make_share(body)
+        if path == "shared":
+            return self.change_shared(body)
         raise LookupError(path)
 
     # ------------------------------------------------------------ the files
@@ -55,6 +61,11 @@ class Window:
         if str(p) not in self._stores:
             self._stores[str(p)] = shop.ListStore(p)
         return self._stores[str(p)]
+
+    def shared(self) -> share.SharedStore:
+        if self._shared is None:
+            self._shared = share.SharedStore(share.store_path(self.setup.project))
+        return self._shared
 
     # ------------------------------------------------------------ what the page asks
     def settings(self, game: dict, mine: dict) -> dict:
@@ -77,7 +88,7 @@ class Window:
         ch = self.setup.kb_channel(channel)
         game = self.game_data(ch)
         out = {"channel": ch, "channels": list(keybinds.channels(self.setup.cfg())),
-               "language": self.setup.language(), "exists": game is not None}
+               "language": self.setup.language(), "exists": game is not None, "shared": self.shared().lists()}
         if game is None:
             return out
         made = game.get("made")
@@ -146,6 +157,31 @@ class Window:
         else:
             raise ValueError("op must be add, count, tick, quality or clear.")
         return {"list": shop.shopping(game, store.snapshot())}
+
+    def make_share(self, body: dict) -> dict:
+        """A share code (and the JSON for a file) of your list as it is now, under the name you typed."""
+        ch, game = self._game(body)
+        result = shop.shopping(game, self.store(ch).snapshot())
+        if not result["items"]:
+            raise ValueError("Your list is empty: nothing to share.")
+        payload = share.make(result, str(body.get("name") or ""), game.get("build") or "")
+        return {"code": share.encode(payload), "file": payload}
+
+    def change_shared(self, body: dict) -> dict:
+        """op add (text: a share code or the JSON of a file), remove (id), found (id, key, value)."""
+        store, op = self.shared(), body.get("op")
+        if op == "add":
+            added = store.add(body.get("text"))
+            return {"added": added, "shared": store.lists()}
+        if op == "remove":
+            store.remove(str(body.get("id") or ""))
+        elif op == "found":
+            if body.get("value") is not True and body.get("value") is not False:
+                raise ValueError("found needs a value true or false.")
+            store.mark(str(body.get("id") or ""), str(body.get("key") or ""), body["value"] is True)
+        else:
+            raise ValueError("op must be add, remove or found.")
+        return {"shared": store.lists()}
 
     def change_settings(self, body: dict) -> dict:
         """The general quality (quality), the quality for a kind (kind, quality: 0-1,000 or null for the general

@@ -10,8 +10,8 @@ you want to craft need, and the quality to look for in every slot. It lives in t
   the setup window). Nothing from other plugins.
 - **Code:** all of it is in `bridge/plugins/processors/crafting/`: `data.py` (its part of
   `python -m bridge.scdata`: `crafting.json`), `shop.py` (the shopping list and the quality per slot),
-  `window.py` (the crafting window's side in the setup window; the page itself is `dash/crafting.*`) and
-  `__init__.py`.
+  `share.py` (sharing your list as a code or a file, and the lists others gave you), `window.py` (the
+  crafting window's side in the setup window; the page itself is `dash/crafting.*`) and `__init__.py`.
 
 ## What the game files hold
 
@@ -75,13 +75,32 @@ two of their three) is marked; the list counts all its slots.
 Kept in `cache/crafting-list.json` (`crafting-list-PTU.json` for PTU), not in git: the items and how many,
 your qualities (general, per kind, per item), the ticks you changed per kind and per item.
 
+## Sharing your list
+
+Someone else can look for your materials. **Share** on the shopping list makes a share code: one line of
+text (`SCCR1.` and then the list, compressed) that you paste into Discord or a message, or a small file
+`crafting-list-<name>.json` for a long list. The relay sends nothing itself: no server, no link to the
+outside, and you choose who gets it.
+
+What is in it: the name you type for the list, the game version, the items and how many, and per material
+(or item a recipe needs) how much at which quality, already worked out with your ticks and qualities. So
+it shows the same on a PC with another game version or other settings. Never your handle (unless you type
+it in the name), your stock or your settings as such.
+
+On the other side, the tab **From others** takes the code (or the file) and shows the list read-only,
+apart from your own, with a box per material and quality to mark what they found. What someone else sends
+is checked and cut to size on the way in (at most 20 lists, 200 items and 200 lines each, names of at most
+80 characters; a code may not unpack to more than 300 kB) and only ever shown as text. Kept in
+`cache/crafting-shared.json`, not in git, until they remove it.
+
 ## Later
 
-What you can craft with the blueprints you have (`blueprints.owned`, from the plugin
+The helper sending back what they found, to take off your list; what you can craft with the blueprints you have (`blueprints.owned`, from the plugin
 [`missions`](../missions/README.md)), what you hold (a plugin `stock` of its own, filled in by you first)
 taken off the list, where a material comes in good quality, and a block on the panel.
 
 ## When it is off
 
 None of it runs: `python -m bridge.scdata` makes no `crafting.json`, and the setup window has no Crafting
-page (the tray no Crafting item). `cache/crafting-list.json` stays as it is, for when you switch it on again.
+page (the tray no Crafting item). `cache/crafting-list.json` and `cache/crafting-shared.json` stay as they
+are, for when you switch it on again.

@@ -56,6 +56,10 @@ function duration(s) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h ? t("cr.hm", { h, m }) : m ? t("cr.ms", { m, s: sec }) : t("cr.s", { s: sec });
 }
+const day = (iso) => {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString(I18N.locale, { day: "numeric", month: "short", year: "numeric" });
+};
 const qualityText = (q) => (q > 0 ? t("cr.q.at_least", { q: String(q) }) : t("cr.q.any"));
 
 // ------------------------------------------------------------------ state
@@ -68,6 +72,8 @@ const S = {
   settings: null,
   recipe: null,             // the recipe shown in the Recipe tab
   open: new Set(),          // items on the list with their slots shown
+  shared: [],               // lists others gave you (share.py)
+  shareFile: null,          // the last list made to share, for Save as a file
 };
 
 // ------------------------------------------------------------------ loading
@@ -79,6 +85,7 @@ async function load() {
     await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
   }
   S.channel = d.channel;
+  S.shared = d.shared || [];
   renderChannels(d.channels || []);
   if (!d.exists) {
     S.data = null;
@@ -98,6 +105,7 @@ async function load() {
   renderRecipes();
   renderList();
   renderMatters();
+  renderOthers();
   if (S.recipe) await showRecipe(S.recipe.bp, false);
 }
 
@@ -151,12 +159,13 @@ function renderListLamp() {
 // ------------------------------------------------------------------ views
 function setView(v) {
   S.view = v;
-  for (const [id, name] of [["tabList", "list"], ["tabRecipe", "recipe"], ["tabMatters", "matters"]]) {
+  for (const [id, name] of [["tabList", "list"], ["tabRecipe", "recipe"], ["tabMatters", "matters"], ["tabOthers", "others"]]) {
     $(`#${id}`).setAttribute("aria-selected", String(name === v));
   }
   $("#viewList").hidden = v !== "list";
   $("#viewRecipe").hidden = v !== "recipe";
   $("#viewMatters").hidden = v !== "matters";
+  $("#viewOthers").hidden = v !== "others";
 }
 
 // ------------------------------------------------------------------ recipes (left)
@@ -430,6 +439,103 @@ function renderMatters() {
       (q) => changeSettings({ kind: k, quality: q })))));
 }
 
+// ------------------------------------------------------------------ sharing your list (share.py)
+function toggleShare(open) {
+  const box = $("#sharePanel");
+  box.hidden = !open;
+  $("#share").setAttribute("aria-expanded", String(open));
+  if (open) {
+    if (!$("#shareName").value) $("#shareName").value = t("cr.share.name_default");
+    $("#shareName").focus();
+  }
+}
+
+async function makeShare() {
+  try {
+    const d = await api("/api/crafting/share", { channel: S.channel, name: $("#shareName").value.trim() });
+    S.shareFile = d.file;
+    $("#shareCode").value = d.code;
+    $("#shareOut").hidden = false;
+    const long = d.code.length > 1900;               // a Discord message takes 2,000 characters
+    $("#shareLong").hidden = !long;
+    $("#shareLong").textContent = long ? t("cr.share.long", { n: d.code.length }) : "";
+    $("#shareCode").select();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function copyShare() {
+  const code = $("#shareCode").value;
+  try {
+    await navigator.clipboard.writeText(code);
+  } catch {
+    $("#shareCode").select();
+    document.execCommand("copy");
+  }
+  toast(t("cr.share.copied"));
+}
+
+function saveShare() {
+  if (!S.shareFile) return;
+  const slug = fold(S.shareFile.name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "list";
+  const url = URL.createObjectURL(new Blob([JSON.stringify(S.shareFile, null, 1)], { type: "application/json" }));
+  const a = el("a", { href: url, download: `crafting-list-${slug}.json` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ------------------------------------------------------------------ lists from others
+async function changeShared(body) {
+  const d = await api("/api/crafting/shared", body);
+  S.shared = d.shared;
+  renderOthers();
+  return d;
+}
+
+async function addShared(text) {
+  try {
+    const d = await changeShared({ op: "add", text });
+    $("#pasteCode").value = "";
+    toast(t("cr.others.added", { name: d.added.name }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderOthers() {
+  const lists = S.shared || [];
+  $("#othersBadge").textContent = lists.length ? String(lists.length) : "";
+  $("#othersEmpty").hidden = lists.length > 0;
+  $("#others").replaceChildren(...lists.map((li) => {
+    const found = new Set(li.found);
+    const lines = li.need.flatMap((n) => n.by.map((b) => ({ n, b, key: `${n.kind}:${n.name}:${b.quality}` })));
+    const done = lines.filter((x) => found.has(x.key)).length;
+    const amount = (n, v) => (n.kind === "material" ? scu(v) : t("cr.pieces", { n: v }));
+    return el("article", { class: "other" },
+      el("div", { class: "ohead" },
+        el("div", {}, el("h3", { text: li.name }),
+          el("p", { class: "small", text: [li.build, t("cr.others.added_on", { date: day(li.added) })].filter(Boolean).join(" · ") })),
+        el("span", { class: "small", text: t("cr.others.found_n", { n: done, all: lines.length }) }),
+        el("button", { type: "button", class: "key remove", title: t("cr.others.remove"), "aria-label": t("cr.others.remove"),
+          onclick: () => {
+            if (window.confirm(t("cr.others.remove_ask", { name: li.name }))) changeShared({ op: "remove", id: li.id }).catch((e) => toast(e.message, true));
+          } }, "×")),
+      li.items.length ? el("p", { class: "small", text: `${t("cr.others.for")}: ${li.items.map((i) => `${i.name} ×${i.count}`).join(", ")}` }) : null,
+      el("div", { class: "tablewrap" }, el("table", { class: "ctable" },
+        el("thead", {}, el("tr", {}, el("th", { text: t("cr.others.found") }), el("th", { text: t("cr.col.what") }),
+          el("th", { text: t("cr.col.quality") }), el("th", { class: "num", text: t("cr.col.amount") }))),
+        el("tbody", {}, ...lines.map((x) => el("tr", { class: found.has(x.key) ? "done" : null },
+          el("td", {}, el("input", { type: "checkbox", checked: found.has(x.key), "aria-label": t("cr.others.found_one", { name: x.n.name }),
+            onchange: (e) => changeShared({ op: "found", id: li.id, key: x.key, value: e.target.checked }).catch((err) => toast(err.message, true)) })),
+          el("td", {}, el("b", { text: x.n.name }), x.n.kind === "item" ? el("small", { text: t("cr.an_item") }) : null),
+          el("td", {}, el("span", { class: "qchip", data: { q: x.b.quality >= 900 ? "high" : x.b.quality > 0 ? "mid" : "any" }, text: qualityText(x.b.quality) })),
+          el("td", { class: "num", text: amount(x.n, x.b.amount) })))))));
+  }));
+}
+
 // ------------------------------------------------------------------ start
 function wire() {
   $("#tabList").addEventListener("click", () => setView("list"));
@@ -441,6 +547,23 @@ function wire() {
   $("#readGame").addEventListener("click", readGame);
   $("#clear").addEventListener("click", () => {
     if (window.confirm(t("cr.list.clear_ask"))) changeList({ op: "clear" });
+  });
+  $("#tabOthers").addEventListener("click", () => setView("others"));
+  $("#share").addEventListener("click", () => toggleShare($("#sharePanel").hidden));
+  $("#shareForm").addEventListener("submit", (e) => { e.preventDefault(); makeShare(); });
+  $("#shareCopy").addEventListener("click", copyShare);
+  $("#shareFile").addEventListener("click", saveShare);
+  $("#pasteForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = $("#pasteCode").value.trim();
+    if (text) addShared(text);
+  });
+  $("#pasteFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 60000) { toast(t("cr.others.too_big"), true); return; }
+    addShared(await f.text());
   });
   $("#qform").addEventListener("submit", async (e) => {
     e.preventDefault();

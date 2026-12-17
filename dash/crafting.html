@@ -44,6 +44,8 @@
               data-i18n="cr.tab.recipe">Recipe</button>
       <button type="button" role="tab" class="tab" id="tabMatters" aria-selected="false" aria-controls="viewMatters"
               data-i18n="cr.tab.matters">What matters</button>
+      <button type="button" role="tab" class="tab" id="tabOthers" aria-selected="false" aria-controls="viewOthers">
+        <span data-i18n="cr.tab.others">From others</span> <b class="badge" id="othersBadge"></b></button>
     </div>
 
     <div class="view" id="viewList" role="tabpanel" aria-labelledby="tabList">
@@ -51,8 +53,29 @@
       <div id="listBody" hidden>
         <div class="listhead">
           <p class="small" id="listSum"></p>
-          <button type="button" class="key" id="clear" data-i18n="cr.list.clear">Clear the list</button>
+          <div class="listkeys">
+            <button type="button" class="key" id="share" aria-expanded="false" aria-controls="sharePanel" data-i18n="cr.share.button">Share</button>
+            <button type="button" class="key" id="clear" data-i18n="cr.list.clear">Clear the list</button>
+          </div>
         </div>
+        <section class="sharebox" id="sharePanel" hidden aria-labelledby="shareHead">
+          <h3 id="shareHead" data-i18n="cr.share.title">Share this list</h3>
+          <p class="small" data-i18n="cr.share.about">The code holds the name you type, the items and per material how much at which quality. Not your handle, your stock or your settings. Paste it into Discord or a message: the relay sends nothing itself.</p>
+          <form class="qform" id="shareForm">
+            <label><span data-i18n="cr.share.name">Name of the list</span>
+              <input type="text" id="shareName" maxlength="60" autocomplete="off"></label>
+            <button type="submit" class="key go" data-i18n="cr.share.make">Make a share code</button>
+          </form>
+          <div id="shareOut" hidden>
+            <label class="codebox"><span data-i18n="cr.share.code">Share code</span>
+              <textarea id="shareCode" rows="3" readonly spellcheck="false"></textarea></label>
+            <p class="small warn" id="shareLong" hidden></p>
+            <div class="listkeys">
+              <button type="button" class="key go" id="shareCopy" data-i18n="cr.share.copy">Copy</button>
+              <button type="button" class="key" id="shareFile" data-i18n="cr.share.file">Save as a file</button>
+            </div>
+          </div>
+        </section>
         <h3 data-i18n="cr.list.need">What to get</h3>
         <p class="small rule" data-i18n="cr.list.rule">Per slot one quality: your own for stats you ticked, the 0-point for the rest (from there nothing is below normal), and 0 where quality does nothing. Never below the recipe's minimum.</p>
         <div class="tablewrap"><table class="ctable" id="totals"></table></div>
@@ -73,6 +96,21 @@
         <button type="submit" class="key go" data-i18n="cr.matters.save">Save</button>
       </form>
       <div class="kinds" id="kinds"></div>
+    </div>
+
+    <div class="view" id="viewOthers" role="tabpanel" aria-labelledby="tabOthers" hidden>
+      <p class="small" data-i18n="cr.others.about">Lists someone shared with you, so you can look for their materials. They stay on this PC until you remove them.</p>
+      <form class="pasteform" id="pasteForm">
+        <label class="codebox"><span data-i18n="cr.others.paste">Share code or file contents</span>
+          <textarea id="pasteCode" rows="3" spellcheck="false"></textarea></label>
+        <div class="listkeys">
+          <button type="submit" class="key go" data-i18n="cr.others.add">Add the list</button>
+          <label class="key filekey"><span data-i18n="cr.others.open">Open a file</span>
+            <input type="file" id="pasteFile" accept=".json,application/json,text/plain"></label>
+        </div>
+      </form>
+      <p class="empty-note" id="othersEmpty" data-i18n="cr.others.empty">No lists from others yet.</p>
+      <div class="others" id="others"></div>
     </div>
   </section>
 </main>

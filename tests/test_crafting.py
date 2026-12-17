@@ -334,3 +334,73 @@ def test_the_page_uses_known_keys():
     assert len(keys) > 50
     assert [k for k in keys if k not in en and f"{k}.one" not in en] == []
     assert [k for k in crafting.KINDS if f"cr.kind.{k}" not in en] == []
+
+
+# ---------------------------------------------------------------- sharing the list
+def test_a_list_to_share_and_back(game, tmp_path):
+    from bridge.plugins.processors.crafting import share
+
+    store = shop.ListStore(tmp_path / "list.json")
+    store.add("BP_CRAFT_volt_sniper", 2)
+    store.add("BP_CRAFT_ionwave")
+    payload = share.make(shop.shopping(game, store.snapshot()), "  Pioneer\tkit\x07 ", "4.10.2")
+    assert payload["name"] == "Pioneer kit" and payload["build"] == "4.10.2"
+    assert payload["items"] == [{"name": "Zenith Laser Sniper Rifle", "count": 2}, {"name": "IonWave", "count": 1}]
+    copper = next(t for t in payload["need"] if t["name"] == "Copper")
+    assert copper == {"kind": "material", "name": "Copper",
+                      "by": [{"quality": 1000, "amount": 0.6}, {"quality": 900, "amount": 1.0}]}
+    assert "handle" not in json.dumps(payload) and "ticks" not in payload
+    code = share.encode(payload)
+    assert code.startswith("SCCR1.") and len(code) < 600
+    back = share.decode(f"\n  {code[:40]}\n{code[40:]}  ")          # line breaks from a chat do not matter
+    assert back["name"] == "Pioneer kit" and back["need"] == payload["need"] and back["items"] == payload["items"]
+    assert share.decode(json.dumps(payload, indent=1))["items"] == payload["items"]   # the file works too
+    for bad in ("", "hello", "SCCR1.!!!!", code[:-10], json.dumps({"format": "other"}), "x" * 70_000,
+                json.dumps({"format": "sccr-list", "v": 1, "items": [], "need": []})):
+        with pytest.raises(ValueError):
+            share.decode(bad)
+    with pytest.raises(ValueError, match="another version"):
+        share.decode(json.dumps({**payload, "v": 2}))
+
+
+def test_what_someone_else_sends_is_cut_to_size(tmp_path):
+    from bridge.plugins.processors.crafting import share
+
+    evil = {"format": "sccr-list", "v": 1, "name": "<b>x</b>" * 40, "build": 7,
+            "items": [{"name": "A" * 500, "count": 10_000}, {"name": ""}, "nope"] + [{"name": "B", "count": 1}] * 300,
+            "need": [{"kind": "script", "name": "Iron", "by": [{"quality": 2000, "amount": 1}, {"quality": 500, "amount": -1},
+                                                               {"quality": 900, "amount": 0.5}, {"quality": True, "amount": 1}]},
+                     {"name": "Gold", "by": [{"quality": 1, "amount": float("nan")}]}]}
+    got = share.decode(json.dumps(evil))
+    assert len(got["name"]) == 60 and got["build"] == "7"
+    assert got["items"][0] == {"name": "A" * 80, "count": 1} and len(got["items"]) == 200
+    assert got["need"] == [{"kind": "material", "name": "Iron", "by": [{"quality": 900, "amount": 0.5}]}]
+    import zlib, base64
+    bomb = share.PREFIX + base64.urlsafe_b64encode(zlib.compress(b"[" + b" " * 2_000_000 + b"]", 9)).decode()
+    with pytest.raises(ValueError):
+        share.decode(bomb)                                          # unpacks to more than it may
+
+
+def test_lists_from_others_are_kept_with_what_you_found(tmp_path):
+    from bridge.plugins.processors.crafting import share
+
+    text = json.dumps({"format": "sccr-list", "v": 1, "name": "Kit", "items": [{"name": "IonWave", "count": 1}],
+                       "need": [{"kind": "material", "name": "Copper", "by": [{"quality": 900, "amount": 1.0}]}]})
+    path = share.store_path(tmp_path)
+    store = share.SharedStore(path)
+    first = store.add(text)
+    second = store.add(text)
+    assert (first["id"], second["id"]) == ("l1", "l2") and first["found"] == [] and first["added"].endswith("Z")
+    key = share.found_key("material", "Copper", 900)
+    store.mark("l1", key, True)
+    with pytest.raises(ValueError):
+        store.mark("l1", "material:Gold:1", True)
+    store.remove("l2")
+    again = share.SharedStore(path).lists()
+    assert [li["id"] for li in again] == ["l1"] and again[0]["found"] == [key] and again[0]["name"] == "Kit"
+    store.mark("l1", key, False)
+    assert share.SharedStore(path).lists()[0]["found"] == []
+    with pytest.raises(ValueError):
+        store.remove("l9")
+    path.write_text("{broken")
+    assert share.SharedStore(path).lists() == []

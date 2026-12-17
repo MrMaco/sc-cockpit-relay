@@ -331,6 +331,10 @@ off, the window is not there.
   damage and fire rate on for FPS weapons and the like for armour, components and ship weapons from the
   start. Where a stat is at its most below your quality the list asks no more: a power plant has all its
   pips from 900.
+- **Sharing:** **Share** makes a code of your list (or a file) that you paste into Discord, so someone
+  else can look for your materials; their **From others** tab shows it, with a box per line to mark what
+  they found. The code holds the list's name, the items and the materials with their qualities, never your
+  handle; the relay sends nothing itself. Lists from others are kept in `cache/crafting-shared.json`.
 
 The recipes come from your own game files (`crafting.json`, see
 [Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;

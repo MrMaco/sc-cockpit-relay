@@ -836,8 +836,29 @@ def test_crafting_window_keeps_the_shopping_list(server, env):
     stored = json.loads((env["project"] / "cache" / "crafting-list.json").read_text())
     assert stored["quality"] == 750 and stored["ticks"] == {"fps_weapon": {"Weapon_Recoil_Kick": True}}
     assert stored["items"] == [{"bp": "BP_CRAFT_volt_sniper", "count": 2, "ticks": {"Weapon_Damage": False}}]
+    # share the list as a code; what someone else gave you is kept apart, with what you found
+    assert call(server, "/api/crafting/share", {"name": "Kit"})[0] == 403
+    code, _, body = call(server, "/api/crafting/share", {"name": "Kit"}, tok)
+    made = json.loads(body)
+    assert code == 200 and made["code"].startswith("SCCR1.") and made["file"]["name"] == "Kit"
+    assert made["file"]["items"] == [{"name": "Zenith Laser Sniper Rifle", "count": 2}]
+    code, _, body = call(server, "/api/crafting/shared", {"op": "add", "text": made["code"]}, tok)
+    added = json.loads(body)["added"]
+    assert code == 200 and added["name"] == "Kit" and added["id"] == "l1"
+    key = "material:Iron:750"
+    assert any(b["quality"] == 750 for t in added["need"] if t["name"] == "Iron" for b in t["by"])
+    code, _, body = call(server, "/api/crafting/shared", {"op": "found", "id": "l1", "key": key, "value": True}, tok)
+    assert code == 200 and json.loads(body)["shared"][0]["found"] == [key]
+    for bad in ({"op": "add", "text": "hello"}, {"op": "found", "id": "l1", "key": key, "value": 1},
+                {"op": "found", "id": "l9", "key": key, "value": True}, {"op": "remove", "id": "l9"}, {"op": "eat"}):
+        assert call(server, "/api/crafting/shared", bad, tok)[0] == 400, bad
+    assert json.loads(call(server, "/api/crafting")[2])["shared"][0]["found"] == [key]
+    assert (env["project"] / "cache" / "crafting-shared.json").exists()
+    code, _, body = call(server, "/api/crafting/shared", {"op": "remove", "id": "l1"}, tok)
+    assert code == 200 and json.loads(body)["shared"] == []
     code, _, body = call(server, "/api/crafting/list", {"op": "clear"}, tok)
     assert code == 200 and json.loads(body)["list"]["items"] == []
+    assert call(server, "/api/crafting/share", {"name": "Kit"}, tok)[0] == 400          # nothing to share
 
 
 def test_a_plugin_that_is_off_has_no_page(server, env):
