@@ -175,7 +175,7 @@ def test_take_skips_a_copy_of_the_newest(store):
     assert first.id == "20261203-180000-auto" and first.path.read_text() == PROFILE
     store.clock.tick()
     assert store.take("auto") is None                                        # nothing changed
-    assert store.take("manual", "Voor Vulture", force=True).note == "Voor Vulture"
+    assert store.take("manual", "For Vulture", force=True).note == "For Vulture"
     again = store.take("before-change", force=True)                          # same second as the manual one
     other = store.take("before-change", force=True)
     assert again.id != other.id and other.id == "20261203-180101-before-change"
@@ -409,7 +409,7 @@ def test_the_window_reads_compares_and_writes(kbserver):
     assert code == 200 and cells(t, "v_eject")["kb1"]["source"] == "own"
     # a backup with a name, without the token: refused
     assert ts.call(kbserver, "/api/keybinds/snapshot", {"channel": "LIVE"})[0] == 403
-    code, out = post(kbserver, "snapshot", {"channel": "LIVE", "note": "Voor Vulture"})
+    code, out = post(kbserver, "snapshot", {"channel": "LIVE", "note": "For Vulture"})
     assert code == 200
     sid = out["id"]
     code, out = post(kbserver, "apply", {"channel": "LIVE", "changes": [change("v_eject", "kb1", value="ralt+u")]})
@@ -433,7 +433,7 @@ def test_the_window_reads_compares_and_writes(kbserver):
     code, state = get(kbserver, "/api/keybinds?channel=LIVE")
     kinds = [s["kind"] for s in state["snapshots"]]
     assert sorted(kinds) == ["before-change", "before-restore", "manual"]
-    assert next(s for s in state["snapshots"] if s["id"] == sid)["note"] == "Voor Vulture"
+    assert next(s for s in state["snapshots"] if s["id"] == sid)["note"] == "For Vulture"
     assert post(kbserver, "delete", {"channel": "LIVE", "id": sid})[0] == 200
     assert post(kbserver, "explode", {"channel": "LIVE"})[0] == 400
     assert post(kbserver, "apply", {"channel": "LIVE", "changes": "all"})[0] == 400

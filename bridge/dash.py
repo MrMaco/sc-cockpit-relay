@@ -321,10 +321,10 @@ def load_layout(path: Path, actions: dict, can_game: Callable[[str], bool] | Non
     if theme not in THEMES:
         problems.append(f"theme '{theme}' does not exist (pick one of {', '.join(THEMES)})")
         theme = "overhead"
-    language = str(data.get("language") or "auto").strip().lower()
+    language = str(data.get("language") or "en").strip().lower()
     if language != "auto" and language not in LANGS:
-        problems.append(f"language '{language}' does not exist (pick auto or one of {', '.join(LANGS)})")
-        language = "auto"
+        problems.append(f"language '{language}' does not exist (pick one of {', '.join(LANGS)} or auto)")
+        language = "en"
     tablets = load_tablets(data.get("tablets"), views, actions, can_game, problems)
     for p in problems:
         log.warning("dashboard.yaml: %s", p)

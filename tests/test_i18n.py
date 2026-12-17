@@ -96,7 +96,7 @@ def test_buttons_and_groups_from_dashboard_yaml_have_their_translation():
             assert g["title"] in groups, g["title"]
             for b in g["buttons"]:
                 assert en.get(f"label.{b['action']}") == b["label"] or b["label"] in labels, (b["action"], b["label"])
-    assert layout["language"] == "auto"
+    assert layout["language"] == "en"                                    # English unless you pick another
 
 
 def test_language_in_dashboard_yaml_is_checked(tmp_path):
@@ -105,7 +105,11 @@ def test_language_in_dashboard_yaml_is_checked(tmp_path):
     assert dash.load_layout(p, {})["language"] == "nl"
     p.write_text("language: klingon\n")
     layout = dash.load_layout(p, {})
-    assert layout["language"] == "auto" and any("klingon" in x for x in layout["problems"])
+    assert layout["language"] == "en" and any("klingon" in x for x in layout["problems"])
+    p.write_text("theme: glass\n")
+    assert dash.load_layout(p, {})["language"] == "en"
+    p.write_text("language: auto\n")
+    assert dash.load_layout(p, {})["language"] == "auto"
 
 
 def test_bridge_messages_use_known_keys():

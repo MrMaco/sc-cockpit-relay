@@ -176,11 +176,11 @@ texts it uses the maker code in the ship's class (e.g. `DRAK_Cutlass_Black` → 
 
 ## Languages
 
-The panel speaks English, Dutch (Nederlands), German (Deutsch) and French (Français). Pick one under
-**Language** in the top bar (each device keeps its own), set the default for every device in
-`dashboard.yaml` (`language: auto`), or add `?lang=<code>` (`en`, `nl`, `de`, `fr`) to the address
-for one page. **Auto** follows the language the game runs in once the bridge can tell, and until then
-the language of the device. Numbers follow the language too (1,234.5 / 1.234,5 / 1 234,5). The tray
+The panel speaks English, Dutch (Nederlands), German (Deutsch) and French (Français); English is the
+default. Pick another under **Language** in the top bar (each device keeps its own), set the default
+for every device in `dashboard.yaml` (`language: en`), or add `?lang=<code>` (`en`, `nl`, `de`, `fr`)
+to the address for one page. **Auto** follows the language the game runs in once the bridge can tell,
+and until then the language of the device. Numbers follow the language too (1,234.5 / 1.234,5 / 1 234,5). The tray
 icon follows the same setting.
 
 Translated: everything the panel writes itself, the button labels and group titles that come with

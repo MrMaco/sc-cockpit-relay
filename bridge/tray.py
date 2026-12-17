@@ -73,9 +73,10 @@ def desktop_language(env: dict | None = None) -> str:
 
 
 def choose_language(layout: Any, env: dict | None = None) -> str:
-    """dashboard.yaml `language:` (from /dash/layout); auto or unknown = the desktop's language."""
-    want = str((layout or {}).get("language") or "auto") if isinstance(layout, dict) else "auto"
-    return want if want in LANGS else desktop_language(env)
+    """dashboard.yaml `language:` (from /dash/layout): English unless it names another (also without a
+    bridge to ask); auto = the desktop's language."""
+    want = str((layout or {}).get("language") or "en") if isinstance(layout, dict) else "en"
+    return want if want in LANGS else desktop_language(env) if want == "auto" else "en"
 
 
 def describe(status: Any, lang: str = "en") -> dict:

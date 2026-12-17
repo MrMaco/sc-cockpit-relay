@@ -770,7 +770,8 @@ cannot reach Companion, and grey when the bridge is not running. A left click hi
 brings it back. The right-click menu shows the state (telemetry, the ship you sit in or on foot,
 Companion, channel) and has **Show or hide panel**, **Open panel in browser**, **Keybinds…**,
 **Settings…** (the setup window), **Restart bridge** (or **Start bridge**) and **Close this icon**. Its
-texts follow the panel's language (`language:` in `dashboard.yaml`; auto = your desktop's language).
+texts follow the panel's language (`language:` in `dashboard.yaml`: English unless you pick another;
+auto = your desktop's language).
 
 It needs Qt for Python, which the bridge itself does not need; the installer adds it. By hand:
 

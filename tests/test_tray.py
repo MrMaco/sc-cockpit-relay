@@ -35,7 +35,8 @@ def test_language():
     assert tray.desktop_language({}) == "en"
     assert tray.choose_language({"language": "de"}, {"LANG": "nl_NL"}) == "de"
     assert tray.choose_language({"language": "auto"}, {"LANG": "nl_NL"}) == "nl"
-    assert tray.choose_language(None, {"LANG": "fr_FR"}) == "fr"
+    assert tray.choose_language(None, {"LANG": "fr_FR"}) == "en"            # English unless you pick another
+    assert tray.choose_language({"language": "klingon"}, {"LANG": "fr_FR"}) == "en"
 
 
 def test_no_second_icon(tmp_path, monkeypatch):

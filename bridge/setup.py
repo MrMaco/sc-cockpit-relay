@@ -1475,12 +1475,13 @@ class Setup:
 
     # -------------------------------------------------- keybinds window (bridge/keybinds.py)
     def language(self) -> str:
-        """`language:` from dashboard.yaml (the panel's), for the keybinds window; auto = the browser's."""
+        """`language:` from dashboard.yaml (the panel's), for the keybinds, missions and crafting windows:
+        English unless it names another; auto = the browser's."""
         try:
             data = yaml.safe_load(self.path("dashboard.yaml").read_text(encoding="utf-8")) or {}
         except (OSError, yaml.YAMLError):
-            return "auto"
-        return str(data.get("language") or "auto") if isinstance(data, dict) else "auto"
+            return "en"
+        return str(data.get("language") or "en") if isinstance(data, dict) else "en"
 
     def kb_channel(self, channel) -> str:
         cfg = self.cfg()

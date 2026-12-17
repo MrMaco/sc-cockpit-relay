@@ -102,17 +102,17 @@ function applyTheme() {
 
 // ------------------------------------------------------------------ language
 // The panel's language: ?lang=<code> in the address, else this device's choice (the Language menu), else
-// dashboard.yaml (language: ...), else "auto": the language the game runs in (when the bridge knows it),
-// else the browser's, else English. Texts that come from the game itself (ship and item names, places,
-// mission texts) stay as the game sends them; the lamps keep their cockpit abbreviations.
-let langDefault = store.get("langDefault", "auto");
+// dashboard.yaml (language: ..., English unless it names another). "auto" is the language the game runs in
+// (when the bridge knows it), else the browser's, else English. Texts that come from the game itself (ship
+// and item names, places, mission texts) stay as the game sends them; the lamps keep their cockpit abbreviations.
+let langDefault = store.get("langDefault", "en");
 const langOk = (c) => c === "auto" || c in I18N.LANGS;
 
 function langChoice() {
   const q = new URLSearchParams(location.search).get("lang");
   if (langOk(q)) return q;
   const mine = store.get("lang", "");
-  return langOk(mine) ? mine : langOk(langDefault) ? langDefault : "auto";
+  return langOk(mine) ? mine : langOk(langDefault) ? langDefault : "en";
 }
 
 function langAuto() {
