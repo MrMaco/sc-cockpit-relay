@@ -67,10 +67,10 @@ def contains(text, part) -> bool:
 def remember(records: list[dict], before: list[dict]) -> list[dict]:
     """Ships without a code from an import (HangarXPLOR's CSV: your name for a ship instead of the ship, and
     "undefined" for one it does not know) take the ship, code and your name from the same source's import
-    before, when that one had them: the same pledge with the same name or your name for it, or else the only
+    before (the JSON file has them): the same pledge with the same name or your name for it, or else the only
     ship of that pledge. The pledge's own name says nothing about the ship: an upgraded pledge keeps the
     name of the ship it was bought for (a Mercury Star Runner in "Standalone Ship - Kruger P-72")."""
-    left = [b for b in before if b.get("code")]
+    left = list(before)
     out = []
     for r in records:
         r = dict(r)
@@ -81,7 +81,7 @@ def remember(records: list[dict], before: list[dict]) -> list[dict]:
             if hit is None and len(same) == 1 and same[0]["kind"] == r.get("kind", "pledged"):
                 hit = same[0]
             if hit is not None:
-                r.update(name=hit["name"], code=hit["code"], custom=hit.get("custom") or r.get("custom") or "")
+                r.update(name=hit["name"], code=hit.get("code") or "", custom=hit.get("custom") or r.get("custom") or "")
                 left.remove(hit)
         out.append(r)
     return out

@@ -125,13 +125,13 @@ def test_ships_without_a_code_are_found_and_names_of_yours_kept(names):
         ("Syulen", "GAMA_Syulen", ""),                                # a code: left alone
     ]
     before = [rec("Mercury Star Runner", p72, "CRUS_Star_Runner", "Menrva Solis"),
-              rec("Hyūn", "Package - Citizen Starter Pack", "GAMA_Hyun"),
+              rec("Hyūn", "Package - Citizen Starter Pack"),                  # HangarXPLOR does not know it
               rec("Galaxy", "Package - Starter Pack Warbond", "RSI_Galaxy"), rec("Talon", "Package - Starter Pack Warbond", "ESPR_Talon")]
     got = store.remember([rec("Menrva Solis", p72), rec("Unknown Gatac ship", "Package - Citizen Starter Pack"),
                           rec("Something", "Package - Starter Pack Warbond")], before)
     assert [(r["name"], r["code"], r["custom"]) for r in got] == [
         ("Mercury Star Runner", "CRUS_Star_Runner", "Menrva Solis"),   # your name: the ship from before
-        ("Hyūn", "GAMA_Hyun", ""),                                    # the only ship of that pledge
+        ("Hyūn", "", ""),                                             # the only ship of that pledge
         ("Something", "", ""),                                        # two ships in that pledge: unsure
     ]
     assert names.within("Package - Mercury Star Runner Starter Pack") == "crus_star_runner"
