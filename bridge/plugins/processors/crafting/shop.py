@@ -2,16 +2,18 @@
 
 One quality per slot (decided 17 Dec 2026):
   no effect        the recipe's minimum, else 0 (any)
-  important        your own quality (the settings, 1,000 until you change it), never below the minimum
+  important        your own quality: the item's own, else the one for its kind of item, else the general one
+                   (1,000 until you change it), but no more than where its ticked stats are at their most
+                   (data.py best: a small power plant has all its pips from 900), never below the minimum
   not important    the slot's 0-point (data.py: the lowest quality from which its stats are not below normal),
                    never below the minimum; a slot without a clear 0-point (an odd curve) takes 500, marked
 A slot is important when it changes a stat you ticked: the ticks for its kind of item (TICKED, changed in the
 settings), then the ticks of that item on the list. A tick only counts for a stat the item has.
 
 Kept in cache/crafting-list.json (cache/crafting-list-PTU.json …; not in git), written by the crafting window:
-  {"version": 1, "quality": 1000,
+  {"version": 1, "quality": 1000, "qualities": {"power_plant": 900},   your quality, and per kind
    "ticks": {"fps_weapon": {"Weapon_Recoil_Kick": true}},          what you changed per kind
-   "items": [{"bp": "BP_CRAFT_…", "count": 2, "ticks": {"Weapon_FireRate": false}}]}
+   "items": [{"bp": "BP_CRAFT_…", "count": 2, "ticks": {"Weapon_FireRate": false}, "quality": 800}]}
 """
 from __future__ import annotations
 
@@ -56,6 +58,10 @@ def _quality(v) -> int:
     return v
 
 
+def _is_quality(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 1000
+
+
 class ListStore:
     """cache/crafting-list[-CHANNEL].json: the items you want to craft, your quality and your ticks."""
 
@@ -65,21 +71,24 @@ class ListStore:
         self.data = self._load()
 
     def _load(self) -> dict:
-        out = {"version": VERSION, "quality": DEFAULT_QUALITY, "ticks": {}, "items": []}
+        out = {"version": VERSION, "quality": DEFAULT_QUALITY, "qualities": {}, "ticks": {}, "items": []}
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return out
         if not isinstance(d, dict) or d.get("version") != VERSION:
             return out
-        q = d.get("quality")
-        if isinstance(q, int) and not isinstance(q, bool) and 0 <= q <= 1000:
-            out["quality"] = q
+        if _is_quality(d.get("quality")):
+            out["quality"] = d["quality"]
+        out["qualities"] = {str(k): v for k, v in (d.get("qualities") or {}).items() if _is_quality(v)} \
+            if isinstance(d.get("qualities"), dict) else {}
         out["ticks"] = {str(k): _ticks(v) for k, v in (d.get("ticks") or {}).items() if isinstance(v, dict)}
         for it in d.get("items") or []:
             if isinstance(it, dict) and isinstance(it.get("bp"), str) and isinstance(it.get("count"), int):
-                out["items"].append({"bp": it["bp"], "count": max(1, min(MAX_COUNT, it["count"])),
-                                     "ticks": _ticks(it.get("ticks"))})
+                row = {"bp": it["bp"], "count": max(1, min(MAX_COUNT, it["count"])), "ticks": _ticks(it.get("ticks"))}
+                if _is_quality(it.get("quality")):
+                    row["quality"] = it["quality"]
+                out["items"].append(row)
         return out
 
     def _save(self) -> None:
@@ -150,6 +159,27 @@ class ListStore:
             self.data["quality"] = _quality(q)
             self._save()
 
+    def set_kind_quality(self, kind: str, q: int | None) -> None:
+        """Your quality for one kind of item; None: the general one."""
+        with self.lock:
+            if q is None:
+                self.data["qualities"].pop(kind, None)
+            else:
+                self.data["qualities"][kind] = _quality(q)
+            self._save()
+
+    def set_item_quality(self, bp: str, q: int | None) -> None:
+        """Your quality for one item on the list; None: the one for its kind (or the general one)."""
+        with self.lock:
+            it = self._entry(bp)
+            if it is None:
+                raise ValueError("That item is not on the list.")
+            if q is None:
+                it.pop("quality", None)
+            else:
+                it["quality"] = _quality(q)
+            self._save()
+
 
 def ticked(kind: str, settings: dict, item_ticks: dict | None = None) -> set[str]:
     """The stats that count as important for one item: TICKED for its kind, your ticks, the item's own."""
@@ -160,13 +190,31 @@ def ticked(kind: str, settings: dict, item_ticks: dict | None = None) -> set[str
     return on
 
 
-def target(slot: dict, important: bool, quality: int) -> tuple[int, str]:
-    """(the quality to look for, why): none, min, important, zero or check."""
+def quality_for(kind: str, settings: dict, item: dict | None = None) -> tuple[int, str]:
+    """(your quality for an item's important slots, where it comes from): item, kind or general."""
+    if item and _is_quality(item.get("quality")):
+        return item["quality"], "item"
+    q = (settings.get("qualities") or {}).get(kind)
+    if _is_quality(q):
+        return q, "kind"
+    return int(settings.get("quality", DEFAULT_QUALITY)), "general"
+
+
+def best_of(slot: dict, on: set[str]) -> int:
+    """The quality from which the ticked stats of a slot are all at their most (1,000 when one is a line)."""
+    tops = [int(st.get("best", 1000)) for st in slot.get("stats") or [] if st.get("live") and st["stat"] in on]
+    return max(tops) if tops else 1000
+
+
+def target(slot: dict, important: bool, quality: int, best: int = 1000) -> tuple[int, str]:
+    """(the quality to look for, why): none, min, important, best (your quality, lowered to where the stats
+    are at their most), zero or check."""
     minq = int(slot.get("min") or 0)
     if slot.get("effect") == "none":
         return minq, "min" if minq else "none"
     if important:
-        return max(minq, quality), "important" if quality >= minq else "min"
+        q, why = (best, "best") if best < quality else (quality, "important")
+        return max(minq, q), why if q >= minq else "min"
     z = slot.get("zero")
     if z is None:
         return max(minq, CHECK_QUALITY), "check"
@@ -178,7 +226,7 @@ def shopping(game: dict, settings: dict) -> dict:
     item) how much at which quality."""
     bps = game.get("blueprints") or {}
     materials = game.get("materials") or {}
-    quality = int(settings.get("quality", DEFAULT_QUALITY))
+    general = int(settings.get("quality", DEFAULT_QUALITY))
     rows, missing = [], []
     need: dict[tuple, dict] = {}
     for it in settings.get("items") or []:
@@ -187,11 +235,13 @@ def shopping(game: dict, settings: dict) -> dict:
             missing.append(it["bp"])
             continue
         on = ticked(b["kind"], settings, it.get("ticks"))
+        quality, source = quality_for(b["kind"], settings, it)
+        inherited, _ = quality_for(b["kind"], settings)
         slots = []
         for s in b["slots"]:
             live = [st["stat"] for st in s.get("stats") or [] if st.get("live")]
             important = s.get("effect") != "none" and any(st in on for st in live)
-            q, why = target(s, important, quality)
+            q, why = target(s, important, quality, best_of(s, on))
             amount = (s["scu"] if s.get("material") else s["count"]) * it["count"]
             slots.append({"name": s["name"], "material": s.get("material"), "item": s.get("item"),
                           "what": materials.get(s.get("material"), {}).get("name") if s.get("material")
@@ -211,6 +261,8 @@ def shopping(game: dict, settings: dict) -> dict:
         rows.append({"bp": it["bp"], "name": b["name"], "kind": b["kind"], "size": b.get("size"),
                      "count": it["count"], "pick": b.get("pick", len(b["slots"])), "of": len(b["slots"]),
                      "time": b.get("time", 0) * it["count"], "ticks": dict(it.get("ticks") or {}),
+                     "quality": quality, "quality_from": source, "own_quality": it.get("quality"),
+                     "inherited_quality": inherited,
                      "important": sorted(on), "slots": slots})
     totals = []
     for row in need.values():
@@ -219,5 +271,5 @@ def shopping(game: dict, settings: dict) -> dict:
         totals.append({"kind": row["kind"], "id": row["id"], "name": row["name"],
                        "amount": round(sum(x["amount"] for x in by), 4), "by": by})
     totals.sort(key=lambda r: (r["kind"] != "material", r["name"].lower()))
-    return {"quality": quality, "items": rows, "totals": totals, "missing": missing,
+    return {"quality": general, "items": rows, "totals": totals, "missing": missing,
             "time": sum(r["time"] for r in rows)}

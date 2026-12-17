@@ -326,9 +326,11 @@ off, the window is not there.
   quality: your own for the stats you ticked, the 0-point for the rest, 0 where quality does nothing,
   never below the recipe's minimum. Open an item to see its slots and to tick what matters for that item
   alone.
-- **What matters:** your quality for important slots (1,000 until you change it) and the ticks per kind
-  of item, with damage and fire rate on for FPS weapons and the like for armour, components and ship
-  weapons from the start.
+- **What matters:** your quality for important slots, in general (1,000 until you change it), per kind
+  of item (900 for power plants, say) and per item on the list, and the ticks per kind of item, with
+  damage and fire rate on for FPS weapons and the like for armour, components and ship weapons from the
+  start. Where a stat is at its most below your quality the list asks no more: a power plant has all its
+  pips from 900.
 
 The recipes come from your own game files (`crafting.json`, see
 [Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;

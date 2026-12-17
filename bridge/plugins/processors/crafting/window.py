@@ -3,7 +3,7 @@
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/crafting/... to
 Window, made once per window: also while the bridge is stopped. What it reads: crafting.json (data.py;
 python -m bridge.scdata). What it writes: cache/crafting-list.json (cache/crafting-list-PTU.json …), your
-shopping list, your quality and your ticks (shop.py).
+shopping list, your qualities and your ticks (shop.py).
 """
 from __future__ import annotations
 
@@ -58,14 +58,16 @@ class Window:
 
     # ------------------------------------------------------------ what the page asks
     def settings(self, game: dict, mine: dict) -> dict:
-        """Your quality and, per kind of item, its stats with whether each is ticked (and how it started)."""
+        """Your general quality and per kind of item its own quality (None: the general one) and its stats, with
+        whether each is ticked (and how it started)."""
         stats = game.get("stats") or {}
-        kinds = {}
+        kinds, own = {}, mine.get("qualities") or {}
         for kind, ids in (game.get("kinds") or {}).items():
             on = shop.ticked(kind, mine)
             start = set(shop.TICKED.get(kind, ()))
-            kinds[kind] = [{"stat": s, "name": (stats.get(s) or {}).get("name") or s, "on": s in on,
-                            "start": s in start} for s in ids]
+            kinds[kind] = {"quality": own.get(kind),
+                           "stats": [{"stat": s, "name": (stats.get(s) or {}).get("name") or s, "on": s in on,
+                                      "start": s in start} for s in ids]}
         return {"quality": mine.get("quality", shop.DEFAULT_QUALITY), "kinds": kinds}
 
     def state(self, channel) -> dict:
@@ -96,13 +98,14 @@ class Window:
         if b is None:
             raise ValueError("That recipe is not in the game data: read the game files again.")
         mine = self.store(ch).snapshot()
-        on = shop.ticked(b["kind"], mine, next((it["ticks"] for it in mine["items"] if it["bp"] == bp), None))
-        quality = mine.get("quality", shop.DEFAULT_QUALITY)
+        entry = next((it for it in mine["items"] if it["bp"] == bp), None)
+        on = shop.ticked(b["kind"], mine, entry["ticks"] if entry else None)
+        quality, _ = shop.quality_for(b["kind"], mine, entry)
         slots = []
         for s in b["slots"]:
             live = [st["stat"] for st in s.get("stats") or [] if st.get("live")]
             important = s.get("effect") != "none" and any(x in on for x in live)
-            q, why = shop.target(s, important, quality)
+            q, why = shop.target(s, important, quality, shop.best_of(s, on))
             slots.append({**s, "important": important, "quality": q, "why": why})
         return {"bp": bp, **{k: v for k, v in b.items() if k != "slots"}, "slots": slots,
                 "on_list": any(it["bp"] == bp for it in mine["items"])}
@@ -115,7 +118,8 @@ class Window:
         return ch, game
 
     def change_list(self, body: dict) -> dict:
-        """op add (bp, count), count (bp, count; 0 takes it off), tick (bp, stat, value), clear."""
+        """op add (bp, count), count (bp, count; 0 takes it off), tick (bp, stat, value), quality (bp, quality:
+        0-1,000 or null for the one of its kind), clear."""
         ch, game = self._game(body)
         store = self.store(ch)
         op = body.get("op")
@@ -135,22 +139,33 @@ class Window:
             if stat not in (game.get("stats") or {}) or not _is_tick(value):
                 raise ValueError("tick needs a stat of the game data and a value true, false or null.")
             store.set_item_tick(bp, stat, value)
+        elif op == "quality":
+            store.set_item_quality(bp, body.get("quality"))
         elif op == "clear":
             store.clear()
         else:
-            raise ValueError("op must be add, count, tick or clear.")
+            raise ValueError("op must be add, count, tick, quality or clear.")
         return {"list": shop.shopping(game, store.snapshot())}
 
     def change_settings(self, body: dict) -> dict:
-        """quality (0-1,000) and/or a tick for a kind: kind, stat, value (true, false or null: as it started)."""
+        """The general quality (quality), the quality for a kind (kind, quality: 0-1,000 or null for the general
+        one), or a tick for a kind (kind, stat, value: true, false or null for as it started)."""
         ch, game = self._game(body)
         store = self.store(ch)
-        if "quality" in body:
-            store.set_quality(body["quality"])
-        if "kind" in body:
+        kinds = game.get("kinds") or {}
+        if "stat" in body:
             kind, stat, value = str(body.get("kind") or ""), str(body.get("stat") or ""), body.get("value")
-            if stat not in ((game.get("kinds") or {}).get(kind) or []) or not _is_tick(value):
+            if stat not in (kinds.get(kind) or []) or not _is_tick(value):
                 raise ValueError("A tick needs a kind and one of its stats, and a value true, false or null.")
             store.set_tick(kind, stat, value)
+        elif "kind" in body:
+            kind = str(body.get("kind") or "")
+            if kind not in kinds:
+                raise ValueError("That kind of item has no stats quality changes.")
+            store.set_kind_quality(kind, body.get("quality"))
+        elif "quality" in body:
+            store.set_quality(body["quality"])
+        else:
+            raise ValueError("Send quality, kind with quality, or kind with stat and value.")
         mine = store.snapshot()
         return {"settings": self.settings(game, mine), "list": shop.shopping(game, mine)}

@@ -229,6 +229,7 @@ async function changeList(body) {
 
 function why(slot) {
   if (slot.why === "important") return t("cr.why.important");
+  if (slot.why === "best") return t("cr.why.best");
   if (slot.why === "zero") return t("cr.why.zero");
   if (slot.why === "check") return t("cr.why.check");
   if (slot.why === "min") return t("cr.why.min");
@@ -283,7 +284,10 @@ function renderItem(it) {
     ...live.map((sid) => el("label", { class: "check" },
       el("input", { type: "checkbox", checked: it.important.includes(sid),
         onchange: (e) => changeList({ op: "tick", bp: it.bp, stat: sid, value: e.target.checked }) }),
-      el("span", { text: (stats[sid] || {}).name || sid })))) : el("p", { class: "small", text: t("cr.no_quality_item") });
+      el("span", { text: (stats[sid] || {}).name || sid }))),
+    qualityInput(it.own_quality, it.inherited_quality, t("cr.item_quality"),
+      (q) => changeList({ op: "quality", bp: it.bp, quality: q })))
+    : el("p", { class: "small", text: t("cr.no_quality_item") });
   const table = el("table", { class: "ctable slots" },
     el("thead", {}, el("tr", {}, el("th", { text: t("cr.col.slot") }), el("th", { text: t("cr.col.what") }),
       el("th", { class: "num", text: t("cr.col.amount") }), el("th", { text: t("cr.col.quality") }))),
@@ -395,17 +399,35 @@ async function changeSettings(body) {
   }
 }
 
+// A quality of its own (0-1,000), or empty for the one above it (shown as the placeholder)
+function qualityInput(own, inherited, label, send) {
+  return el("label", { class: "ownq" }, el("span", { text: label }),
+    el("input", {
+      type: "number", min: "0", max: "1000", step: "1", value: own == null ? "" : String(own),
+      placeholder: inherited == null ? "" : String(inherited),
+      onchange: (e) => {
+        const v = e.target.value.trim();
+        const q = v === "" ? null : parseInt(v, 10);
+        if (q !== null && !(Number.isInteger(q) && q >= 0 && q <= 1000)) { toast(t("cr.q.range"), true); return; }
+        send(q);
+      },
+    }),
+    el("small", { text: t("cr.q.empty", { q: inherited == null ? "—" : String(inherited) }) }));
+}
+
 function renderMatters() {
   const s = S.settings;
   if (document.activeElement !== $("#quality")) $("#quality").value = String(s.quality);
   const kinds = Object.keys(s.kinds).sort((a, z) => kindName(a).localeCompare(kindName(z), I18N.locale));
   $("#kinds").replaceChildren(...kinds.map((k) => el("fieldset", { class: "kind" },
     el("legend", { text: kindName(k) }),
-    ...[...s.kinds[k]].sort((a, z) => a.name.localeCompare(z.name, I18N.locale)).map((st) => el("label", { class: "check" },
+    ...[...s.kinds[k].stats].sort((a, z) => a.name.localeCompare(z.name, I18N.locale)).map((st) => el("label", { class: "check" },
       el("input", { type: "checkbox", checked: st.on,
         onchange: (e) => changeSettings({ kind: k, stat: st.stat, value: e.target.checked === st.start ? null : e.target.checked }) }),
       el("span", { text: st.name }),
-      st.on !== st.start ? el("small", { text: t(st.start ? "cr.matters.was_on" : "cr.matters.was_off") }) : null)))));
+      st.on !== st.start ? el("small", { text: t(st.start ? "cr.matters.was_on" : "cr.matters.was_off") }) : null)),
+    qualityInput(s.kinds[k].quality, s.quality, t("cr.matters.kind_quality"),
+      (q) => changeSettings({ kind: k, quality: q })))));
 }
 
 // ------------------------------------------------------------------ start

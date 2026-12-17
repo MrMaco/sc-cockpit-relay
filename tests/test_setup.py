@@ -793,7 +793,8 @@ def test_crafting_window_keeps_the_shopping_list(server, env):
     pack = next(r for r in state["recipes"] if r["bp"] == "BP_CRAFT_backpack")
     assert pack["kind"] == "backpack" and pack["none"] is True                    # quality does nothing there
     assert state["list"]["items"] == [] and state["settings"]["quality"] == 1000
-    fps = {s["stat"]: s for s in state["settings"]["kinds"]["fps_weapon"]}
+    fps = {s["stat"]: s for s in state["settings"]["kinds"]["fps_weapon"]["stats"]}
+    assert state["settings"]["kinds"]["fps_weapon"]["quality"] is None             # the general one
     assert fps["Weapon_Damage"]["on"] and fps["Weapon_Damage"]["start"] and not fps["Weapon_Recoil_Kick"]["on"]
 
     assert call(server, "/api/crafting/list", {"op": "add", "bp": "BP_CRAFT_volt_sniper", "count": 2})[0] == 403
@@ -809,14 +810,26 @@ def test_crafting_window_keeps_the_shopping_list(server, env):
                          {"op": "tick", "bp": "BP_CRAFT_volt_sniper", "stat": "Weapon_Damage", "value": False}, tok)
     assert [s["quality"] for s in json.loads(body)["list"]["items"][0]["slots"]] == [500, 556, 556]
 
-    code, _, body = call(server, "/api/crafting/settings", {"quality": 750, "kind": "fps_weapon",
-                                                            "stat": "Weapon_Recoil_Kick", "value": True}, tok)
+    assert call(server, "/api/crafting/settings", {"quality": 750}, tok)[0] == 200
+    code, _, body = call(server, "/api/crafting/settings", {"kind": "fps_weapon", "stat": "Weapon_Recoil_Kick",
+                                                            "value": True}, tok)
     got = json.loads(body)
     assert code == 200 and got["settings"]["quality"] == 750
     assert [s["quality"] for s in got["list"]["items"][0]["slots"]] == [750, 556, 556]
     for bad in ({"quality": 1001}, {"quality": "high"}, {"kind": "fps_weapon", "stat": "Armor_DamageMitigation", "value": True},
-                {"kind": "fps_weapon", "stat": "Weapon_Damage", "value": 1}):
+                {"kind": "fps_weapon", "stat": "Weapon_Damage", "value": 1}, {"kind": "boats", "quality": 900},
+                {"kind": "fps_weapon", "quality": 2000}, {}):
         assert call(server, "/api/crafting/settings", bad, tok)[0] == 400, bad
+    code, _, body = call(server, "/api/crafting/settings", {"kind": "fps_weapon", "quality": 900}, tok)
+    got = json.loads(body)
+    assert got["settings"]["kinds"]["fps_weapon"]["quality"] == 900 and got["settings"]["quality"] == 750
+    assert [s["quality"] for s in got["list"]["items"][0]["slots"]] == [900, 556, 556]
+    code, _, body = call(server, "/api/crafting/list", {"op": "quality", "bp": "BP_CRAFT_volt_sniper", "quality": 800}, tok)
+    rifle = json.loads(body)["list"]["items"][0]
+    assert (rifle["quality"], rifle["quality_from"], rifle["slots"][0]["quality"]) == (800, "item", 800)
+    assert call(server, "/api/crafting/list", {"op": "quality", "bp": "BP_CRAFT_volt_sniper", "quality": -1}, tok)[0] == 400
+    call(server, "/api/crafting/list", {"op": "quality", "bp": "BP_CRAFT_volt_sniper", "quality": None}, tok)
+    call(server, "/api/crafting/settings", {"kind": "fps_weapon", "quality": None}, tok)
     recipe = json.loads(call(server, "/api/crafting/recipe?bp=BP_CRAFT_volt_sniper")[2])
     assert recipe["on_list"] is True and recipe["slots"][0]["important"] is True and recipe["slots"][0]["quality"] == 750
     assert call(server, "/api/crafting/recipe?bp=BP_nope")[0] == 400

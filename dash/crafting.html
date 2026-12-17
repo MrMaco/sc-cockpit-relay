@@ -66,9 +66,9 @@
     </div>
 
     <div class="view" id="viewMatters" role="tabpanel" aria-labelledby="tabMatters" hidden>
-      <p class="small" data-i18n="cr.matters.about">A slot is important when it changes a stat you ticked: then the list asks your own quality for it. A tick only counts for an item that has the stat.</p>
+      <p class="small" data-i18n="cr.matters.about">A slot is important when it changes a stat you ticked: then the list asks your quality for it, the item's own, else the one for its kind, else the general one. Where its stats are at their most below that (a small power plant has all its pips from 900), the list asks no more. A tick only counts for an item that has the stat.</p>
       <form class="qform" id="qform">
-        <label><span data-i18n="cr.matters.quality">Quality for important slots</span>
+        <label><span data-i18n="cr.matters.quality">General quality for important slots</span>
           <input type="number" id="quality" min="0" max="1000" step="1" required></label>
         <button type="submit" class="key go" data-i18n="cr.matters.save">Save</button>
       </form>

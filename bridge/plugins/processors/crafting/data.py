@@ -26,6 +26,8 @@ nothing although 9 backpack recipes list armour stats. Quality runs from 0 to 1,
   zero     the 0-point: the lowest quality from which none of its stats is below normal any more. A stat that
            two slots change counts with both slots at the same quality (their factors multiplied, their steps
            added: how the game adds them up is not in the files)
+  best     per stat the lowest quality at which it is at its most: 1,000 for a line, the start of the top
+           step for steps (a small power plant has all its pips from 900), so asking more buys nothing
   odd      a curve that runs against the way that stat usually goes (4.10: three armour panels start at 9.0
            where the others start at 0.85), so the page does not trust it
 Which way is better for a stat (higher or lower) is the way most of its curves go as the quality rises.
@@ -42,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 FILE = "crafting.json"
-VERSION = 1
+VERSION = 2                      # 2: best, the quality from which a stat is at its most
 Q_MAX = 1000
 NO_REF = "00000000000000000000000000000000"
 EMPTY_TEXT = re.compile(r"^(<=.*=>|@?LOC_\w+|)$", re.I)
@@ -174,6 +176,16 @@ def zero_point(curves: list[list[list]], better: int) -> int | None:
             lowest = q + 1
             break
     return None if lowest > Q_MAX else lowest
+
+
+def best_point(curve: list[list], better: int) -> int:
+    """The lowest quality at which one curve gives the most (more is better for steps, and for a factor the way
+    better says): 1,000 for a line, the start of the top step for steps."""
+    def worth(q: int) -> float:
+        f, plus = at(curve, q)
+        return plus * 1000 + (f if better >= 0 else -f)
+    top = max(worth(q) for q in range(Q_MAX + 1))
+    return next(q for q in range(Q_MAX + 1) if worth(q) >= top - 1e-9)
 
 
 # ---------------------------------------------------------------- reading the game database
@@ -356,6 +368,12 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
             memo[key] = zero_point(curves, better.get(sid, 1))
         return memo[key]
 
+    def best(curve: list, sid: str) -> int:
+        key = ("best", sid, json.dumps(curve))
+        if key not in memo:
+            memo[key] = best_point(curve, better.get(sid, 1))
+        return memo[key]
+
     blueprints: dict[str, dict] = {}
     kinds: dict[str, set] = {}
     for name, b in raw.items():
@@ -373,7 +391,7 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                 live = STAT_NEEDS.get(sid, WEAPON) in has
                 odd = bool(rises(c)) and rises(c) != better.get(sid, 1)
                 own = None if odd else zero([c], sid)
-                st = {"stat": sid, "curve": c, "live": live, "zero": own}
+                st = {"stat": sid, "curve": c, "live": live, "zero": own, "best": Q_MAX if odd else best(c, sid)}
                 if odd:
                     st["odd"] = True
                 stats.append(st)

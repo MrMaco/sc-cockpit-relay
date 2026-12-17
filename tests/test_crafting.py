@@ -185,6 +185,8 @@ def test_what_quality_does_per_slot(game):
     assert pack["FRAME"]["min"] == 0                                  # quality starts at 1: no minimum
     plant = slots_of(game, "BP_CRAFT_ionwave")
     assert plant["VOLTAGE REGULATOR"]["effect"] == "steps" and plant["VOLTAGE REGULATOR"]["zero"] == 400
+    assert plant["VOLTAGE REGULATOR"]["stats"][0]["best"] == 900      # every pip from 900: more buys nothing
+    assert plant["CASE"]["stats"][0]["best"] == 1000 and rifle["FRAME"]["stats"][0]["best"] == 1000
     assert plant["CASE"]["min"] == 500 and plant["CASE"]["zero"] == 500
     core = slots_of(game, "BP_CRAFT_core")
     assert core["INSULATIVE LINER"]["zero"] == 0                      # normal below 500, better above it
@@ -228,7 +230,7 @@ def test_the_quality_to_look_for_per_slot(game, tmp_path):
     pack = lines(out, "BP_CRAFT_backpack")
     assert (pack["Shell"]["quality"], pack["Shell"]["why"], pack["Shell"]["important"]) == (0, "none", False)
     plant = lines(out, "BP_CRAFT_ionwave")
-    assert plant["Voltage Regulator"]["quality"] == 1000                 # power output: ticked for power plants
+    assert (plant["Voltage Regulator"]["quality"], plant["Voltage Regulator"]["why"]) == (900, "best")   # all pips
     assert (plant["Case"]["quality"], plant["Case"]["why"]) == (500, "zero")
     legs = lines(out, "BP_CRAFT_legs")
     assert (legs["Segment Paneling"]["quality"], legs["Segment Paneling"]["why"]) == (1000, "important")
@@ -244,10 +246,25 @@ def test_the_quality_to_look_for_per_slot(game, tmp_path):
     assert lines(out, "BP_CRAFT_ionwave")["Voltage Regulator"]["quality"] == 800
     legs = lines(out, "BP_CRAFT_legs")["Segment Paneling"]
     assert (legs["quality"], legs["why"]) == (500, "check")              # no clear 0-point: 500, marked
+    store.set_kind_quality("power_plant", 950)                         # power plants: their own quality …
+    store.set_tick("power_plant", "Health_MaxHealth", True)
+    plant = next(r for r in shop.shopping(game, store.snapshot())["items"] if r["bp"] == "BP_CRAFT_ionwave")
+    assert (plant["quality"], plant["quality_from"]) == (950, "kind")
+    assert [(s["quality"], s["why"]) for s in plant["slots"]] == [(900, "best"), (950, "important")]
+    store.set_item_quality("BP_CRAFT_ionwave", 700)                    # … and this one its own
+    plant = next(r for r in shop.shopping(game, store.snapshot())["items"] if r["bp"] == "BP_CRAFT_ionwave")
+    assert (plant["quality"], plant["quality_from"], plant["own_quality"]) == (700, "item", 700)
+    assert [s["quality"] for s in plant["slots"]] == [700, 700]
+    store.set_item_quality("BP_CRAFT_ionwave", None)
+    store.set_kind_quality("power_plant", None)
+    store.set_tick("power_plant", "Health_MaxHealth", None)
+    assert next(r for r in shop.shopping(game, store.snapshot())["items"]
+                if r["bp"] == "BP_CRAFT_ionwave")["quality_from"] == "general"
     store.set_quality(300)
     case = lines(shop.shopping(game, store.snapshot()), "BP_CRAFT_ionwave")["Case"]
     assert (case["quality"], case["why"]) == (500, "zero")               # never below the recipe's minimum
     assert shop.target({"effect": "line", "min": 500}, True, 300) == (500, "min")
+    assert shop.target({"effect": "steps", "min": 950}, True, 1000, 900) == (950, "min")
     assert shop.target({"effect": "none", "min": 800}, False, 1000) == (800, "min")
 
 
@@ -258,9 +275,10 @@ def test_totals_per_material_and_quality(game, tmp_path):
     store.add("BP_CRAFT_legs", 3)
     out = shop.shopping(game, store.snapshot())
     by = {t["id"]: t for t in out["totals"]}
-    copper = by["Copper"]                                 # rifle 2 × (0.2 + 0.1) at 1,000, plant 1.0 at 1,000
+    copper = by["Copper"]                                 # rifle 2 × (0.2 + 0.1) at 1,000, plant 1.0 at 900
     assert copper["amount"] == pytest.approx(1.6) and copper["by"] == [
-        {"quality": 1000, "amount": pytest.approx(1.6), "for": ["Zenith Laser Sniper Rifle", "IonWave"]}]
+        {"quality": 1000, "amount": pytest.approx(0.6), "for": ["Zenith Laser Sniper Rifle"]},
+        {"quality": 900, "amount": pytest.approx(1.0), "for": ["IonWave"]}]
     iron = by["Iron"]
     assert [(b["quality"], b["amount"]) for b in iron["by"]] == [(1000, pytest.approx(0.6)), (500, pytest.approx(0.6))]
     assert by["salvage_part_01"] == {"kind": "item", "id": "salvage_part_01", "name": "Salvage Part", "amount": 6,
@@ -278,13 +296,18 @@ def test_the_list_is_kept(game, tmp_path):
     store.add("BP_CRAFT_core", 2)
     store.set_tick("armour", "Armor_DamageMitigation", True)           # as it starts: nothing to keep
     store.set_tick("armour", "Armor_TemperatureMax", True)
+    store.set_kind_quality("armour", 800)
+    store.set_item_quality("BP_CRAFT_core", 650)
     again = shop.ListStore(path).snapshot()
-    assert again["items"] == [{"bp": "BP_CRAFT_core", "count": 3, "ticks": {}}]
-    assert again["ticks"] == {"armour": {"Armor_TemperatureMax": True}}
+    assert again["items"] == [{"bp": "BP_CRAFT_core", "count": 3, "ticks": {}, "quality": 650}]
+    assert again["ticks"] == {"armour": {"Armor_TemperatureMax": True}} and again["qualities"] == {"armour": 800}
+    with pytest.raises(ValueError):
+        store.set_kind_quality("armour", 1200)
+    store.set_kind_quality("armour", None)
     store.set_tick("armour", "Armor_TemperatureMax", None)
     store.set_count("BP_CRAFT_core", 0)
     again = shop.ListStore(path).snapshot()
-    assert again["items"] == [] and again["ticks"] == {}
+    assert again["items"] == [] and again["ticks"] == {} and again["qualities"] == {}
     with pytest.raises(ValueError):
         store.set_count("BP_CRAFT_core", 2)
     with pytest.raises(ValueError):

@@ -39,6 +39,8 @@ stats, the quality of their materials does nothing. The data says per slot:
   at quality 0 but only 1.1 at 1,000). A stat that two slots change counts with both at the same quality:
   their factors multiplied and their steps added, because how the game adds them up is not in the files.
   An energy pistol's cabling alone is normal from 625; with its regulator, from 556;
+- **best:** per stat the lowest quality at which it is at its most: 1,000 for a line, the start of the top
+  step for steps. Every power plant has all its pips from 900, so 1,000 buys nothing there;
 - **odd:** a curve that runs against the way that stat usually goes (three light armour panels start at
   ×9.0 where the others start at ×0.85: likely a typo in the game data). It has no 0-point.
 
@@ -52,7 +54,7 @@ Per slot one quality to look for:
 | The slot | Quality on the list |
 | --- | --- |
 | quality does nothing | 0 (any), or the recipe's minimum |
-| it changes a stat you ticked (important) | your own quality (**What matters**, 1,000 until you change it), never below the minimum |
+| it changes a stat you ticked (important) | your quality: the item's own, else the one for its kind, else the general one (1,000 until you change it); no more than where its ticked stats are at their most (900 for a power plant's pips); never below the minimum |
 | any other | its 0-point, never below the minimum; without a clear 0-point 500, marked *check in the game* |
 
 What counts as important are ticks per stat, per kind of item, in the window's tab **What matters**.
@@ -62,12 +64,16 @@ power for power plants; cooling for coolers; shield strength for shields; speed 
 assist distance for radars; pulling force for tractor beams and salvage heads; scraping speed and
 efficiency for salvage modifiers. Each item on the list can tick its own on top of that.
 
+Your quality for important slots can be set in three places, the first that is set counts: per item on
+the list, per kind of item (**What matters**: 900 for power plants, 800 for armour …) and in general
+(1,000 until you change it). An empty field takes the one below it.
+
 The list adds it up per material and quality ("Copper: 0.6 SCU at 1,000+, 0.2 SCU any") and per item a
 recipe needs, with the craft time. A recipe that asks for fewer slots than it has (three Aztalan legs:
 two of their three) is marked; the list counts all its slots.
 
 Kept in `cache/crafting-list.json` (`crafting-list-PTU.json` for PTU), not in git: the items and how many,
-your quality, the ticks you changed per kind and per item.
+your qualities (general, per kind, per item), the ticks you changed per kind and per item.
 
 ## Later
 
