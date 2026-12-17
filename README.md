@@ -48,17 +48,19 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window) | yes | |
+| [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | |
 | [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
 | [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
 | [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
 | [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
 | [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
+| [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | |
 | [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
-something outside the relay (`gamelog`, `rsi`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `blackbox`, `scan`, `models`), **links** send things out of this PC (`companion`,
+something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `sticks`), **processors** work out what you see
+(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -341,6 +343,30 @@ The recipes come from your own game files (`crafting.json`, see
 without them the window offers **Read the game files**. The list is kept in `cache/crafting-list.json`
 (`crafting-list-PTU.json` for PTU), not in git. What you hold is not taken off yet: the game shares your
 materials and their quality nowhere the bridge can read them.
+
+## Fleet page
+
+```sh
+.venv/bin/python -m bridge.setup --page fleet
+```
+
+Your ships, grouped by how you have them: pledged, loaner, bought, earned or rented in the game, and
+someone else's. Each group says whether a wipe keeps it. Open it with **Fleet** at the top of the setup
+window, from the tray icon or with the command above. It is part of the plugin
+[`fleet`](bridge/plugins/processors/fleet/README.md) (off by default); while that is off, the page is not there.
+
+- **Import your hangar:** pick the file a hangar export made, for example `shiplist.json` from the
+  HangarXPLOR browser extension (plugin [`hangarxplor`](bridge/plugins/sources/hangarxplor/README.md),
+  off by default). An import replaces the ships of the import before; your own stay.
+- **Seen in the game:** a vehicle you sat in that is not in your fleet is asked once: pledged, loaner,
+  bought, earned, rented, someone else's or ignore. A lamp on a ship means you flew it.
+- **Add a ship by hand:** for loaners and anything an export does not hold; you can change the kind of
+  those or take them out again.
+- **Only what a wipe keeps** hides what you bought, earned or rented in the game.
+
+At the top the page says how many vehicles the game lists for you (from `Game.log`), and how many of
+those your fleet does not have yet. The fleet is kept in `cache/fleet.json`, the vehicles you sat in in
+`cache/fleet-seen.json`; neither goes into git. Nothing here reads your RSI account.
 
 ## Turn on the game's telemetry
 
@@ -654,6 +680,13 @@ own quality for the stats you tick and the 0-point (from there nothing is below 
 the [crafting window](#crafting-window). Plugin `crafting`, on from the start (`plugins.crafting`).
 [Full description](bridge/plugins/processors/crafting/README.md).
 
+### Fleet
+
+Your ships sorted into pledged, loaner and bought, earned or rented in the game, on the
+[fleet page](#fleet-page): pledges from a hangar export, the ships you fly noted while the bridge runs,
+the rest by hand, and how many vehicles the game lists for you. Plugin `fleet`, **off** from the start
+(`plugins.fleet`). [Full description](bridge/plugins/processors/fleet/README.md).
+
 ### Panel windows on this PC
 
 Shows the panel windows on your monitors when Star Citizen starts (and hides them when it stops, if
@@ -679,6 +712,13 @@ start; it needs a Discord app of your own (its Application ID). [Full descriptio
 Your org and rank from your public citizen page, read once per session and kept in memory only, for the
 panel, Companion and the other links. Plugin `rsi`, **off** from the start.
 [Full description](bridge/plugins/sources/rsi/README.md).
+
+### HangarXPLOR import
+
+Your pledged ships from the file the HangarXPLOR browser extension saves (`shiplist.json` or `.csv`),
+imported on the [fleet page](#fleet-page): only name, ship code, your name for it and the pledge are
+kept, and it reads nothing on its own. Plugin `hangarxplor`, **off** from the start.
+[Full description](bridge/plugins/sources/hangarxplor/README.md).
 
 ### Webhook
 

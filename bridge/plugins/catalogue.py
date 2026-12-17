@@ -49,8 +49,14 @@ KINDS: dict[str, Kind] = {k.name: k for k in (
          "game's mission id or empty"),
     Kind("log.respawn", 1, ("time", "location"), "game",
          "a new loadout in Game.log after going down"),
+    Kind("log.vehicles", 1, ("time", "listed", "total"), "game",
+         "how many vehicles the game lists for you (Game.log at login: \"Retrieved 30 entitlements out of 30\"); "
+         "no names"),
     Kind("org.main", 1, ("name", "sid", "rank"), "personal",
          "your main org and your rank in it"),
+    Kind("fleet.ship", 1, ("name", "code", "kind", "custom", "pledge"), "personal",
+         "a ship of yours: its name, the code it has (a game class name when the source knows one), kind "
+         "(pledged, loaner, bought, earned, rented), the name you gave it, the pledge it came in"),
 )}
 
 

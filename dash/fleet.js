@@ -1,0 +1,217 @@
+// SC Cockpit Relay fleet: your ships sorted into pledged, loaner and bought or earned in the game, so you
+// can see what a wipe keeps. A page of the plugin fleet (bridge/plugins/processors/fleet/), served by the
+// setup (bridge/setup.py, /fleet) only while that plugin is on; its API is the plugin's window.py. Pledges
+// come from a hangar export read by a source plugin that is on (hangarxplor); ships you flew come from the
+// bridge (cache/fleet-seen.json); the page keeps cache/fleet.json.
+"use strict";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const TOKEN = document.querySelector('meta[name="setup-token"]').content;
+const t = (key, p) => I18N.t(key, p);
+const ANSWERS = ["pledged", "loaner", "bought", "earned", "rented", "others", "ignore"];
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k === "data") Object.assign(n.dataset, v);
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid);
+  return n;
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Setup-Token": TOKEN },
+    body: JSON.stringify(body),
+  };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+  return data;
+}
+
+let toastTimer = null;
+function toast(msg, bad = false) {
+  const n = $("#toast");
+  n.textContent = msg;
+  n.classList.toggle("bad", bad);
+  n.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => n.classList.remove("show"), bad ? 7000 : 4000);
+}
+
+const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const day = (iso) => {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString(I18N.locale, { day: "numeric", month: "short", year: "numeric" });
+};
+const kindName = (k) => t(`fl.kind.${k}`);
+
+const S = { data: null };
+
+// ------------------------------------------------------------------ loading
+async function load(first = false) {
+  const d = await api("/api/fleet");
+  if (first) {
+    const q = new URLSearchParams(location.search).get("lang");
+    await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
+    fillKinds(d.kinds);
+  }
+  show(d);
+}
+
+function show(d) {
+  S.data = d;
+  renderStrip();
+  renderFleet();
+  renderAsk();
+  renderImport();
+}
+
+function fillKinds(kinds) {
+  $("#addKind").replaceChildren(...kinds.map((k) => el("option", { value: k, text: kindName(k) })));
+}
+
+function renderStrip() {
+  const d = S.data;
+  const n = d.ships.length;
+  $("#annShips").dataset.s = n ? "on" : "off";
+  $("#annShipsText").textContent = t("fl.ships_n", { n });
+  const L = d.listed || {};
+  $("#listed").textContent = L.total
+    ? (L.total > d.counted ? t("fl.listed_more", { total: L.total, counted: d.counted, more: L.total - d.counted, date: day(L.time) })
+      : t("fl.listed", { total: L.total, date: day(L.time) }))
+    : "";
+}
+
+// ------------------------------------------------------------------ the fleet (left)
+async function changeShip(body) {
+  try {
+    show(await api("/api/fleet/ship", body));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function sourceText(s) {
+  if (s.source === "you") return t("fl.src.you");
+  if (s.source === "game") return t("fl.src.game");
+  const src = (S.data.sources.concat(S.data.sources_off)).find((x) => x.id === s.source);
+  return t("fl.src.import", { name: src ? src.title : s.source });
+}
+
+function shipRow(s) {
+  const editable = s.source === "you" || s.source === "game";
+  const sub = [s.pledge, sourceText(s)].filter(Boolean).join(" · ");
+  return el("li", { class: "ship" },
+    el("i", { class: "flown", data: { s: s.flown ? "on" : "off" }, title: s.flown ? t("fl.flown") : t("fl.not_flown") }),
+    el("span", { class: "name" },
+      el("b", { text: s.custom ? `${s.custom}` : s.name }),
+      el("small", { text: s.custom ? `${s.name} · ${sub}` : sub })),
+    editable ? el("span", { class: "edit" },
+      el("select", { "aria-label": t("fl.kind_of", { name: s.name }),
+        onchange: (e) => changeShip({ op: "kind", id: s.id, kind: e.target.value }) },
+      ...S.data.kinds.map((k) => el("option", { value: k, text: kindName(k), selected: k === s.kind }))),
+      el("button", { type: "button", class: "key remove", title: t("fl.remove", { name: s.name }),
+        "aria-label": t("fl.remove", { name: s.name }), onclick: () => changeShip({ op: "remove", id: s.id }) }, "×"))
+      : null);
+}
+
+function renderFleet() {
+  const d = S.data;
+  const words = fold($("#search").value).split(/\s+/).filter(Boolean);
+  const wipe = $("#wipe").checked;
+  const stays = new Set(d.stays);
+  const rows = d.ships.filter((s) => (!wipe || stays.has(s.kind))
+    && words.every((w) => fold(`${s.name} ${s.custom} ${s.pledge} ${s.code}`).includes(w)));
+  const total = d.ships.filter((s) => s.kind !== "others").length;
+  const kept = d.ships.filter((s) => stays.has(s.kind)).length;
+  $("#summary").textContent = total ? t("fl.wipe_keeps", { kept, total }) : "";
+  const box = $("#groups");
+  if (!d.ships.length) {
+    box.replaceChildren(el("p", { class: "empty-note", text: t("fl.empty") }));
+    return;
+  }
+  box.replaceChildren(...d.kinds.map((k) => {
+    const mine = rows.filter((s) => s.kind === k).sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
+    if (!mine.length) return null;
+    return el("section", { class: "group", data: { kind: k, stays: String(stays.has(k)) } },
+      el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length) }),
+        el("em", { text: stays.has(k) ? t("fl.stays") : k === "others" ? "" : t("fl.goes") })),
+      el("ul", { class: "ships" }, ...mine.map(shipRow)));
+  }).filter(Boolean));
+}
+
+// ------------------------------------------------------------------ seen in the game (right)
+async function answer(key, kind) {
+  try {
+    show(await api("/api/fleet/answer", { key, kind }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderAsk() {
+  const ask = S.data.ask;
+  $("#askBox").hidden = !ask.length;
+  $("#seenList").replaceChildren(...ask.map((a) => el("li", {},
+    el("span", { class: "name" }, el("b", { text: a.name }), el("small", { text: t("fl.ask.seen", { date: day(a.last || a.first) }) })),
+    el("span", { class: "answers", role: "group", "aria-label": t("fl.ask.how", { name: a.name }) },
+      ...ANSWERS.map((k) => el("button", { type: "button", class: "key small-key", onclick: () => answer(a.key, k) }, t(`fl.answer.${k}`)))))));
+}
+
+// ------------------------------------------------------------------ import
+function renderImport() {
+  const d = S.data;
+  const on = d.sources.length > 0;
+  $("#importAbout").textContent = on ? t("fl.import.about") : t("fl.import.none", {
+    names: d.sources_off.map((s) => s.title).join(", ") || "—" });
+  $("#sources").replaceChildren(...d.sources.map((s) => el("li", {}, el("b", { text: s.title }), " ", el("small", { text: s.file }))));
+  $("#importKey").hidden = !on;
+  const when = Object.entries(d.imported || {}).map(([src, iso]) => {
+    const s = d.sources.concat(d.sources_off).find((x) => x.id === src);
+    return t("fl.import.last", { name: s ? s.title : src, date: day(iso) });
+  });
+  $("#imported").textContent = when.join(" · ");
+  if (!d.names) $("#imported").textContent += (when.length ? " · " : "") + t("fl.no_names");
+}
+
+async function importFile(f) {
+  if (f.size > 4 * 1024 * 1024) { toast(t("fl.import.too_big"), true); return; }
+  try {
+    const d = await api("/api/fleet/import", { name: f.name, text: await f.text() });
+    show(d);
+    const src = d.sources.find((s) => s.id === d.source);
+    toast(t("fl.import.done", { n: d.added, name: src ? src.title : d.source }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+// ------------------------------------------------------------------ start
+function wire() {
+  $("#search").addEventListener("input", renderFleet);
+  $("#wipe").addEventListener("change", renderFleet);
+  $("#importFile").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) importFile(f);
+  });
+  $("#addForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("#addName").value.trim();
+    if (!name) return;
+    await changeShip({ op: "add", name, kind: $("#addKind").value });
+    $("#addName").value = "";
+  });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) load().catch(() => {}); });
+}
+
+wire();
+load(true).catch((err) => toast(err.message, true));

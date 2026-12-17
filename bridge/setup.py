@@ -63,6 +63,8 @@ KNOWN_CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
 CHANNEL_OK = re.compile(r"^[A-Z][A-Z0-9-]{1,23}$")
 ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
 IDLE_S = 600
+IMPORT_PATH = re.compile(r"^/api/[a-z][a-z0-9_-]*/import$")   # a file imported on a plugin's page
+IMPORT_LIMIT = 4 << 20                                       # a hangar export of a large fleet
 PAGE_FILES = {"setup.css", "setup.js", "first.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
               "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
               "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
@@ -1816,7 +1818,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= 65536:
+        # a file you import on a plugin's page (POST /api/<plugin>/import: a hangar export) may be larger
+        limit = IMPORT_LIMIT if IMPORT_PATH.match(urlsplit(self.path).path) else 65536
+        if not 0 <= size <= limit:
             return self._json(413, {"error": "request too large"})
         try:
             body = json.loads(self.rfile.read(size) or b"{}")

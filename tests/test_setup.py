@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import subprocess
@@ -882,9 +883,80 @@ def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
     kinds = [p["kind"] for p in got]
     assert kinds == sorted(kinds, key=["source", "processor", "link", "tool"].index)      # grouped, in this order
     by = {p["id"]: p for p in got}
-    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.respawn"]
+    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.respawn", "log.vehicles"]
     assert by["missions"]["wants"] == ["log.mission"] and by["missions"]["missing"] == []
     st.set_plugin("gamelog", False)
     by = {p["id"]: p for p in st.plugins(st.cfg())}
     assert by["missions"]["missing"] == [{"kind": "log.mission", "could": ["The game's log"]}]
     assert {"kind": "log.respawn", "could": ["The game's log"]} in by["blackbox"]["missing"]
+
+
+# ------------------------------------------------------------------ the fleet page
+def test_fleet_page_imports_and_asks_about_ships_you_flew(server, env):
+    """/fleet only while the plugin is on; an import goes through hangarxplor; a vehicle you sat in that is
+    not in your fleet is asked; your own ships can be changed and taken out."""
+    from test_fleet import INI, SHIPLIST
+
+    assert call(server, "/fleet")[0] == 404 and call(server, "/api/fleet")[0] == 404           # off by default
+    text = env["cfg"].read_text()
+    env["cfg"].write_text(text.replace("  fleet:\n    enabled: false", "  fleet:\n    enabled: true"))
+    code, _, body = call(server, "/fleet")
+    assert code == 200 and server.token.encode() in body and b"fleet.js" in body
+    assert call(server, "/fleet.js")[0] == 200 and call(server, "/fleet.css")[0] == 200
+    state = json.loads(call(server, "/api/fleet")[2])
+    assert state["ships"] == [] and state["sources"] == [] and state["names"] is False
+    assert [s["id"] for s in state["sources_off"]] == ["hangarxplor"]
+    tok = {"X-Setup-Token": server.token}
+    big = {"name": "shiplist.json", "text": json.dumps(SHIPLIST) + " " * 100_000}          # over 64 KB is fine
+    code, _, body = call(server, "/api/fleet/import", big, tok)
+    assert code == 400 and "switch one on" in json.loads(body)["error"]
+
+    env["cfg"].write_text(env["cfg"].read_text().replace("  hangarxplor:\n    enabled: false",
+                                                         "  hangarxplor:\n    enabled: true"))
+    sc = env["project"] / "cache" / "sc"
+    sc.mkdir(parents=True)
+    (sc / "global.ini").write_text(INI, encoding="utf-8")
+    (env["project"] / "cache" / "fleet-seen.json").write_text(json.dumps({"version": 1, "seen": {
+        "anvl_hornet_f7c": {"class": "ANVL_Hornet_F7C", "first": "2026-12-01T10:00:00Z", "last": "2026-12-01T10:00:00Z"},
+        "gama_hyun": {"class": "GAMA_Hyun", "first": "2026-12-02T10:00:00Z", "last": "2026-12-03T10:00:00Z"}},
+        "listed": {"listed": 30, "total": 30, "time": "2026-12-03T10:00:00Z"}}))
+    assert call(server, "/api/fleet/import", big)[0] == 403                                    # the token
+    code, _, body = call(server, "/api/fleet/import", big, tok)
+    got = json.loads(body)
+    assert code == 200 and got["source"] == "hangarxplor" and got["added"] == 3 and got["names"] is True
+    hornet = next(s for s in got["ships"] if s["name"] == "F7C Hornet")
+    assert hornet["game"] == "anvl_hornet_f7c" and hornet["flown"] and hornet["kind"] == "pledged"
+    assert [a["key"] for a in got["ask"]] == ["gama_hyun"] and got["ask"][0]["name"] == "Gatac Hyūn"
+    assert got["listed"]["total"] == 30 and got["counted"] == 3
+    assert "pledge_cost" not in json.dumps(got) and "$110" not in (env["project"] / "cache" / "fleet.json").read_text()
+
+    code, _, body = call(server, "/api/fleet/answer", {"key": "gama_hyun", "kind": "bought"}, tok)
+    got = json.loads(body)
+    hyun = next(s for s in got["ships"] if s["source"] == "game")
+    assert got["ask"] == [] and (hyun["kind"], hyun["flown"], hyun["id"]) == ("bought", True, "g:gama_hyun")
+    code, _, body = call(server, "/api/fleet/ship", {"op": "add", "name": "Cutter", "kind": "loaner"}, tok)
+    mine = next(s for s in json.loads(body)["ships"] if s["source"] == "you")
+    assert code == 200 and mine["kind"] == "loaner" and mine["game"] == ""                    # two Cutters: unsure
+    assert call(server, "/api/fleet/ship", {"op": "kind", "id": "g:gama_hyun", "kind": "earned"}, tok)[0] == 200
+    for bad in ({"op": "add", "name": "", "kind": "loaner"}, {"op": "add", "name": "X", "kind": "stolen"},
+                {"op": "kind", "id": "nope", "kind": "loaner"}, {"op": "remove", "id": hornet["id"]}, {"op": "fly"}):
+        assert call(server, "/api/fleet/ship", bad, tok)[0] == 400, bad
+    assert call(server, "/api/fleet/answer", {"key": "gama_hyun", "kind": "stolen"}, tok)[0] == 400
+    code, _, body = call(server, "/api/fleet/ship", {"op": "remove", "id": mine["id"]}, tok)
+    assert code == 200 and not any(s["source"] == "you" for s in json.loads(body)["ships"])
+    code, _, body = call(server, "/api/fleet/ship", {"op": "remove", "id": "g:gama_hyun"}, tok)
+    assert [a["key"] for a in json.loads(body)["ask"]] == ["gama_hyun"]                        # asked again
+    for path, size in (("/api/fleet/import", 5 << 20), ("/api/fleet/ship", 100_000)):          # 4 MB, 64 KB
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        conn.putrequest("POST", path)
+        for k, v in (("Content-Type", "application/json"), ("Content-Length", str(size)), *tok.items()):
+            conn.putheader(k, v)
+        conn.endheaders()
+        assert conn.getresponse().status == 413, path
+        conn.close()
+    code, _, body = call(server, "/api/fleet/import", {"name": "a.txt", "text": "hello"}, tok)
+    assert code == 400 and "reads this file" in json.loads(body)["error"]
+    # an answer for a ship an import brings later gives way to the import
+    assert call(server, "/api/fleet/answer", {"key": "anvl_hornet_f7c", "kind": "pledged"}, tok)[0] == 200
+    got = json.loads(call(server, "/api/fleet")[2])
+    assert [s["name"] for s in got["ships"] if s["game"] == "anvl_hornet_f7c"] == ["F7C Hornet"]

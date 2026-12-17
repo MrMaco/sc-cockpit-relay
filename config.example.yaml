@@ -124,6 +124,8 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: true                        # on or off; the bridge restarts to apply it
   crafting:
     enabled: true                        # on or off; the bridge restarts to apply it
+  fleet:
+    enabled: false                       # on or off; the bridge restarts to apply it
   keybinds:
     enabled: true                        # on or off; the bridge restarts to apply it
   sticks:
@@ -140,6 +142,8 @@ plugins:                                 # one block each: enabled, and its own 
     image: ''                            # optional: an image you uploaded to your Discord app (Rich Presence art)
   rsi:
     enabled: false                       # on or off; the bridge restarts to apply it
+  hangarxplor:
+    enabled: false                       # on or off; reads only the file you import on the fleet page
   webhook:
     enabled: false                       # on or off; the bridge restarts to apply it
     url: ''                              # the address; a secret like a password, never in the log

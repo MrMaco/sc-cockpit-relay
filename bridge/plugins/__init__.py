@@ -100,6 +100,8 @@ class Plugin:
     variables: dict[str, str] = {}            # the values it publishes: name -> what it is (Companion, --list-variables)
     offers: dict[str, int] = {}               # the data kinds it hands on (catalogue.py): kind -> version
     wants: dict[str, int] = {}                # the data kinds it takes (on_data): kind -> version
+    imports: dict[str, str] = {}              # files you import through a page (a source): kind -> what file,
+    #                                           e.g. {"fleet.ship": "shiplist.json from HangarXPLOR"} (read_file)
     pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
     #                                           dash/<name>.html; also the tray menu and --page)
     page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
@@ -177,6 +179,12 @@ class Plugin:
         return []
 
     @classmethod
+    def read_file(cls, kind: str, name: str, text: str) -> list[dict] | None:
+        """A file you import on a page (Plugin.imports): its records of that kind, or None when it is not a
+        file this plugin reads. Records of the catalogue's fields only; it keeps nothing of the file."""
+        return None
+
+    @classmethod
     def page_api(cls, setup) -> Any:
         """The setup window's side of its pages, made once per window (also while the bridge is stopped): an
         object with get(path, query) and post(path, body) for /api/<name>/... (path: what comes after it).
@@ -236,6 +244,30 @@ def pages(cfg: dict | None = None) -> dict[str, tuple[type[Plugin], str]]:
     """The setup window's pages of the plugins (that are on, with cfg): page -> (plugin, title)."""
     return {page: (cls, title) for cls in known().values() if cfg is None or on(cfg, cls)
             for page, title in cls.pages.items()}
+
+
+def importers(kind: str, cfg: dict | None = None) -> list[type[Plugin]]:
+    """The plugins (that are on, with cfg) that read a file of this data kind (Plugin.imports), in plugin order."""
+    return [cls for _, cls in sorted(known().items()) if kind in cls.imports and (cfg is None or on(cfg, cls))]
+
+
+def import_file(kind: str, name: str, text: str, cfg: dict | None = None) -> tuple[str, list[dict]]:
+    """A file you import: (the plugin that read it, its records with only the catalogue's fields). ValueError
+    when no plugin that is on reads it."""
+    from .catalogue import KINDS as DATA, clean
+
+    readers = importers(kind, cfg)
+    if not readers:
+        raise ValueError("No plugin that reads such a file is on: switch one on under Plugins.")
+    for cls in readers:
+        try:
+            records = cls.read_file(kind, name, text)
+        except Exception as err:  # noqa: BLE001  (one plugin's parser must not stop the others)
+            log.warning("Plugin %s could not read %s: %s", cls.name, name, err)
+            continue
+        if records is not None:
+            return cls.name, clean(DATA[kind], records)
+    raise ValueError(f"None of {', '.join(c.title for c in readers)} reads this file.")
 
 
 def switch_of(cls: type[Plugin]) -> tuple[str, str]:

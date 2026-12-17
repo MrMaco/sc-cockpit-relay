@@ -32,12 +32,14 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`scan`](../bridge/plugins/processors/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/processors/scan/`; `signatures.py` (`scdata` writes the file) |
 | [`missions`](../bridge/plugins/processors/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/processors/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `rep.py`, `window.py`, `search.py`) |
 | [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window) | `plugins.crafting.enabled` (on) | the setup window's page `/crafting` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `window.py`) |
+| [`fleet`](../bridge/plugins/processors/fleet/README.md) | your ships sorted into pledged, loaner and bought or earned in the game (the fleet page); notes the vehicles you sit in | `plugins.fleet.enabled` (off) | the setup window's page `/fleet` | `plugins/processors/fleet/` (all of it: `store.py`, `window.py`) |
 | [`remote`](../bridge/plugins/links/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/links/remote/` |
 | [`panelwin`](../bridge/plugins/tools/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/tools/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/tools/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/tools/keybinds/`; `keybinds.py` (also the keybinds window) |
 | [`sticks`](../bridge/plugins/sources/sticks/README.md) | the mode buttons on your joysticks set the work mode | `plugins.sticks.enabled` (on) | | `plugins/sources/sticks/`; `stickwatch.py` |
 | [`discord`](../bridge/plugins/links/discord/README.md) | your status in Discord (Rich Presence, through the Discord app on this PC) | `plugins.discord.enabled` (off) | | `plugins/links/discord/`; `plugins/share.py` |
 | [`rsi`](../bridge/plugins/sources/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/sources/rsi/` |
+| [`hangarxplor`](../bridge/plugins/sources/hangarxplor/README.md) | your pledged ships from a HangarXPLOR export, imported on the fleet page (`imports`) | `plugins.hangarxplor.enabled` (off) | | `plugins/sources/hangarxplor/` |
 | [`webhook`](../bridge/plugins/links/webhook/README.md) | chosen moments to an address of yours | `plugins.webhook.enabled` (off) | | `plugins/links/webhook/`; `plugins/share.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
@@ -62,8 +64,8 @@ library there that a hook could now carry (`scgeom.py` for `models`, `signatures
 
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
-| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `sticks` |
-| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `blackbox`, `scan`, `models` |
+| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `sticks` |
+| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `fleet`, `blackbox`, `scan`, `models` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 
@@ -84,7 +86,9 @@ names only: the same name, or no link.
 | `log.notification` | time, title | game | `gamelog` | `blackbox` |
 | `log.mission` | time, kind, text, mission | game | `gamelog` | `missions` |
 | `log.respawn` | time, location | game | `gamelog` | `blackbox` |
+| `log.vehicles` | time, listed, total | game | `gamelog` | `fleet` |
 | `org.main` | name, sid, rank | personal | `rsi` | |
+| `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 
 What the bus (`catalogue.Bus`) holds to:
 - **fields:** only the fields the catalogue lists get through; the rest is dropped first;
@@ -96,6 +100,14 @@ What the bus (`catalogue.Bus`) holds to:
   plugin that wants it keeps it in its own cache; to a link only when that link's `share:` names the
   kind); `others` (about other players: never to a link, and no plugin stores it);
 - **versions:** a want of another version than the offer does not link.
+
+**A file you import.** A source can also read a file you pick on another plugin's page: `Plugin.imports`
+says for which data kind and what file (`{"fleet.ship": "shiplist.json … from HangarXPLOR"}`), and the
+class method `read_file(kind, name, text)` returns the records, or `None` when the file is not its kind.
+The page hands the file to `plugins.import_file(kind, name, text, cfg)`, which tries the sources that are
+on and keeps only the catalogue's fields. The file itself is not kept; what the page keeps of it is that
+plugin's cache (the fleet page: `cache/fleet.json`). The setup window takes up to 4 MB on
+`POST /api/<plugin>/import`, 64 KB on its other endpoints.
 
 A want that no plugin that is on offers shows in `--check` (*Data between plugins*) with the plugins
 that could; `GET /status` has `data`: per kind, the plugin whose records count now.
@@ -112,6 +124,7 @@ that could; `GET /status` has `data`: per kind, the plugin whose records count n
 | its settings | `plugins: {<name>: {<key>: ...}}` | inside they are the section `<name>` (`cfg["<name>"]`), unless `bridge/config.py` says otherwise (`SECTIONS`, `SPECIAL`); a line for each in `bridge/settings.py` (a test checks it) |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
 | data | `Plugin.offers`, `Plugin.wants` | the data kinds it hands on and takes (above); `self.offer()`, `on_data()`, `self.ask()` |
+| files you import | `Plugin.imports`, `read_file()` | a source that reads a file you pick on another plugin's page, for a data kind (above: *A file you import*) |
 | panel | `Plugin.blocks`, `Plugin.block_options`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), what a screen can set on them (`{block: {option: (default, …)}}`, also in the panel's edit mode), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | its values | `Plugin.variables` | name → what it is, for what it publishes: Companion's variable list and `--list-variables` (`plugins.variables(cfg)`; the engine gets them in `build_engine`) |
 | setup window pages | `Plugin.pages`, `Plugin.page_files`, `page_api()` | pages of its own (`/<page>`, `dash/<page>.html`, and the files they load), a button next to *Keybinds*, a line in the tray menu and `--page <page>`; their API `/api/<name>/…` is its own code (`page_api`); while it is off none of it is there |

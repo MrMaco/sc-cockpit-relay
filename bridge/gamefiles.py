@@ -107,6 +107,10 @@ MISSION_ENDED = re.compile(r"<MissionEnded> Received MissionEnded push message f
                            r" - mission_state (\w+)")
 NO_MISSION = re.compile(r"^[0-]*$")
 LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.* - name (\S+) - state STATE_CURRENT")
+# how many vehicles the game lists for you (at login and at a vehicle terminal); no names, and the account
+# number in the line is not passed on
+VEHICLES = re.compile(r"<VehicleListQuery> Fetching vehicle list for player \d+ completed\. Retrieved (\d+) "
+                      r"entitlements out of (\d+) vehicules")
 # a notification with its time, for reading the old logs (history): time to the second, kind, text
 HISTORY = re.compile(r'^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^>]*>.*<SHUDEvent_OnNotification> Added notification "'
                      r'([^:"]{2,60}): (.*?): "')
@@ -147,7 +151,7 @@ def notes_in(path: Path, kinds: tuple[str, ...] = NOTE_KINDS) -> list[tuple[str,
 class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 
-    def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None):
+    def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None, vehicles=None):
         self.path = Path(path)
         self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
         self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
@@ -155,6 +159,7 @@ class GameLog:
         # notes(epoch, kind, text, mission): contracts and blueprints (NOTE_KINDS), "Mission Ended" (text: its
         # state) and "Log Start" when a new Game.log begins; only these, so no other player's name passes
         self.notes = notes
+        self.vehicles = vehicles          # vehicles(epoch, listed, total): how many vehicles the game lists
         self._head = None
         self._offset = 0
         self._rest = b""
@@ -194,6 +199,11 @@ class GameLog:
             m = MISSION_ENDED.search(line)
             if m:
                 self.notes(self._when(line), "Mission Ended", m.group(2), m.group(1).lower())
+            return
+        if self.vehicles is not None and "<VehicleListQuery>" in line:
+            m = VEHICLES.search(line)
+            if m:
+                self.vehicles(self._when(line), int(m.group(1)), int(m.group(2)))
             return
         if self.identity is not None and "<AccountLoginCharacterStatus_Character>" in line:
             m = LOGIN.search(line)

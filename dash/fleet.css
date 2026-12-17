@@ -1,0 +1,68 @@
+/* SC Cockpit Relay fleet: the same overhead plate as the setup (setup.css). Left your ships in groups by how
+   you have them, with a stamp on each group that says whether a wipe keeps it; right what to import and the
+   ships the game saw you in that still need an answer. */
+
+body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.strip .where { margin-left: auto; }
+.strip .back { text-decoration: none; }
+
+.flmain {
+  flex: 1; min-height: 0; display: grid; gap: var(--gap); padding: var(--gap); width: 100%; margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); max-width: none; align-items: stretch;
+}
+.flmain .plate { min-height: 0; overflow: auto; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.toolbar input[type="search"], .addform input, .addform select, .ship select {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5);
+}
+.toolbar input[type="search"] { flex: 1 1 260px; min-width: 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
+.check input { accent-color: var(--on); }
+.empty-note { color: var(--faint); margin: 0; }
+
+/* the groups: a stamp says whether a wipe keeps them */
+.groups { display: grid; gap: 14px; }
+.groups .group + .group { margin-top: 0; }
+.group h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 1rem; }
+.group h3 small { font: 700 .8rem var(--code); color: var(--faint); }
+.group h3 em { margin-left: auto; font: 700 .72rem var(--code); font-style: normal; letter-spacing: .06em;
+  padding: 1px 7px; border-radius: 3px; border: 1px solid #3a4247; color: var(--faint); }
+.group[data-stays="true"] h3 em { color: var(--on); border-color: var(--on); }
+.group[data-stays="false"] h3 em:not(:empty) { color: var(--caution); border-color: var(--caution); }
+.ships { list-style: none; margin: 0; padding: 0; border-top: 1px solid #3a4247; }
+.ship { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+  padding: 7px 4px; border-bottom: 1px solid #343b40; }
+.ship .name { display: flex; flex-direction: column; min-width: 0; }
+.ship .name b, .ship .name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ship .name small { color: var(--faint); font-size: .78rem; }
+.ship .edit { display: flex; align-items: center; gap: 6px; }
+.ship select { padding: 3px 6px; font-size: .85rem; }
+.flown { display: block; align-self: center; width: 10px; height: 10px; border-radius: 50%; background: #14181a; box-shadow: inset 0 0 0 1px #4a5358; }
+.flown[data-s="on"] { background: var(--on); box-shadow: 0 0 5px var(--on); }
+
+/* the right side */
+.side { display: flex; flex-direction: column; gap: 16px; }
+.box { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #3a4247; }
+.box:last-child { border-bottom: 0; }
+.box h3 { margin: 0; font-size: 1rem; }
+.seenlist, .sources { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.seenlist li { display: grid; gap: 6px; padding: 8px; border: 1px solid #3a4247; border-radius: 4px; }
+.seenlist .name { display: flex; flex-direction: column; }
+.seenlist .name small, .sources small { color: var(--faint); font-size: .8rem; }
+.answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.filekey { position: relative; justify-self: start; cursor: pointer; }
+.filekey input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.filekey:focus-within { outline: 2px solid var(--caution); outline-offset: 2px; }
+.addform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.addform label { display: grid; gap: 4px; color: var(--faint); font-size: .85rem; }
+.addform input { width: 14em; }
+
+@media (max-width: 860px) {
+  body.flpage { height: auto; overflow: auto; }
+  .flpage .strip { position: static; }
+  .flmain { grid-template-columns: minmax(0, 1fr); }
+  .flmain .plate { overflow: visible; }
+  .strip .where { margin-left: 0; width: 100%; }
+}

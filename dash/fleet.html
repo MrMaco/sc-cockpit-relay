@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay fleet</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="fleet.css">
+</head>
+<body class="flpage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="fl.title">fleet</span></h1>
+  <p class="ann" id="annShips" data-s="off"><i></i><span data-i18n="fl.ships">Ships</span><small id="annShipsText">…</small></p>
+  <p class="where" id="listed"></p>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<main class="flmain" id="main">
+  <section class="plate fleet" aria-labelledby="fleetHead">
+    <h2 id="fleetHead" data-i18n="fl.your_fleet">Your fleet</h2>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Ship or pledge" autocomplete="off"
+             data-i18n-attr="placeholder:fl.search;aria-label:fl.search">
+      <label class="check"><input type="checkbox" id="wipe"> <span data-i18n="fl.after_wipe">Only what a wipe keeps</span></label>
+    </div>
+    <p class="small" id="summary"></p>
+    <div class="groups" id="groups"></div>
+  </section>
+
+  <section class="plate side" aria-label="Import and questions" data-i18n-attr="aria-label:fl.side">
+    <section class="box" id="askBox" hidden aria-labelledby="askHead">
+      <h3 id="askHead" data-i18n="fl.ask.title">Seen in the game, not in your fleet</h3>
+      <p class="small" data-i18n="fl.ask.about">Ships you sat in that are not in your hangar. Say once how you have them; it decides whether a wipe keeps them.</p>
+      <ul class="seenlist" id="seenList"></ul>
+    </section>
+
+    <section class="box" aria-labelledby="importHead">
+      <h3 id="importHead" data-i18n="fl.import.title">Import your hangar</h3>
+      <p class="small" id="importAbout"></p>
+      <ul class="sources" id="sources"></ul>
+      <label class="key go filekey" id="importKey"><span data-i18n="fl.import.pick">Pick the export file</span>
+        <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv,text/plain"></label>
+      <p class="small" id="imported"></p>
+    </section>
+
+    <section class="box" aria-labelledby="addHead">
+      <h3 id="addHead" data-i18n="fl.add.title">Add a ship by hand</h3>
+      <form class="addform" id="addForm">
+        <label><span data-i18n="fl.add.name">Ship</span>
+          <input type="text" id="addName" maxlength="80" autocomplete="off" required></label>
+        <label><span data-i18n="fl.add.kind">How you have it</span>
+          <select id="addKind"></select></label>
+        <button type="submit" class="key go" data-i18n="fl.add.button">Add</button>
+      </form>
+    </section>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="fleet.js"></script>
+</body>
+</html>

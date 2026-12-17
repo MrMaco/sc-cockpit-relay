@@ -7,6 +7,7 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
 - contracts you accept, complete or lose and blueprints you get (with the contract's title): to the other
   plugins as mission_note (plugin missions); only those notifications, so no other player's name passes;
 - who you are (the login line): to the core, which keeps it in memory only (bridge/privacy.py);
+- how many vehicles the game lists for you at login (log.vehicles: two numbers, no names; plugin fleet);
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
 
@@ -32,7 +33,7 @@ class GameLogPlugin(Plugin):
     about = ("Reads Star Citizen's Game.log: your gear and helmet for the panel, respawns and HUD notifications "
              "for the death recap, and why the telemetry does not come.")
     blocks = ("gear",)                   # the panel's gear block: only Game.log fills it
-    offers = {"log.notification": 1, "log.mission": 1, "log.respawn": 1}   # catalogue.py
+    offers = {"log.notification": 1, "log.mission": 1, "log.respawn": 1, "log.vehicles": 1}   # catalogue.py
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -48,7 +49,7 @@ class GameLogPlugin(Plugin):
             if path is not None:
                 self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification,
                                                 identity=lambda handle: host.tell_identity(handle, "Game.log"),
-                                                notes=self.on_note)
+                                                notes=self.on_note, vehicles=self.on_vehicles)
         self._next = time.monotonic() + FIRST_S
         self._seen: tuple | None = None
         self._spawn_seen = 0.0
@@ -76,6 +77,10 @@ class GameLogPlugin(Plugin):
         """A contract accepted, completed, failed or ended, or a blueprint received: to the plugins that want
         it (missions)."""
         self.offer("log.mission", [{"time": when, "kind": kind, "text": text, "mission": mission}])
+
+    def on_vehicles(self, when: float, listed: int, total: int) -> None:
+        """How many vehicles the game lists for you: to the plugins that want it (fleet)."""
+        self.offer("log.vehicles", [{"time": when, "listed": listed, "total": total}])
 
     def check_respawn(self) -> None:
         """A new loadout in Game.log after going down: you respawned."""

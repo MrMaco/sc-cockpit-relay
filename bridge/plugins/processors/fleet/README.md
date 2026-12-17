@@ -1,0 +1,51 @@
+# Fleet (plugin `fleet`)
+
+Your ships sorted by how you have them: pledged, loaner, bought, earned or rented in the game, or someone
+else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
+[fleet page](../../../../README.md#fleet-page).
+
+- **Switch:** `plugins: {fleet: {enabled: true}}` in `config.yaml`, or the card **Fleet** under
+  **Plugins** in the setup window (the bridge restarts to apply it). Off by default.
+- **Needs:** for your pledges a plugin that reads a hangar export (the data kind `fleet.ship`): the plugin
+  [`hangarxplor`](../../sources/hangarxplor/README.md). For how many vehicles the game lists for you
+  the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). The game's
+  names for the ships come from the game data (`global.ini`, from `python -m bridge.scdata`). Without any
+  of them the page still works: you add your ships by hand.
+- **Code:** all of it is in `bridge/plugins/processors/fleet/`: `store.py` (its files and matching a
+  ship to the game's names), `window.py` (the fleet page's side in the setup window; the page itself is
+  `dash/fleet.*`) and `__init__.py` (what it notes while the bridge runs).
+
+## Where the ships come from
+
+| From | Kind | How |
+| --- | --- | --- |
+| a hangar export | pledged | **Pick the export file** on the page; the plugin that reads it hands over name, code, your name for the ship and the pledge |
+| the ships you fly | you say: pledged, loaner, bought, earned, rented or someone else's | while the bridge runs this plugin notes every vehicle you sit in (the telemetry's class name, `GAMA_Hyun`); one that is not in your fleet is asked once on the page |
+| you | any kind | **Add a ship by hand**, for loaners and anything an export does not hold |
+
+A ship from an import counts as one you flew when its code (`ANVL_Hornet_F7C`) is a vehicle class of the
+game, or else when exactly one of the game's vehicle names is the same as its name. Ships that match
+neither just do not get the lamp.
+
+Under the strip the page compares your fleet with the game: *The game lists 30 vehicles for you* comes
+from `Game.log` (the line `Retrieved 30 entitlements out of 30 vehicules`). When the game lists more
+than your fleet counts (all kinds except someone else's), some are missing: loaners, a referral ship or
+one bought in the game that you did not fly yet.
+
+**Only what a wipe keeps** hides the bought, earned and rented ships.
+
+## Files
+
+| File | Written by | Holds |
+| --- | --- | --- |
+| `cache/fleet.json` | the fleet page | the ships (name, code, kind, your name for it, the pledge, where it came from), your answers per vehicle class, when you last imported |
+| `cache/fleet-seen.json` | this plugin, while the bridge runs | the vehicle classes you sat in (first and last time), how many vehicles the game lists for you |
+
+One writer per file, so the page and the bridge never overwrite each other. Neither holds your handle,
+prices or anything else of an export file, and neither goes into git. Nothing here reads your RSI
+account or the RSI site.
+
+## When it is off
+
+The fleet page is not there (not in the setup window, not in the tray menu, not with `--page fleet`) and
+the bridge notes no vehicles. The two files stay as they are.

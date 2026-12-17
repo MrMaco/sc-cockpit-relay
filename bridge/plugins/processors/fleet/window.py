@@ -1,0 +1,149 @@
+"""The fleet page: the setup window's side of it (/fleet, dash/fleet.*).
+
+The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/fleet/... to
+Window, made once per window: also while the bridge is stopped. What it reads: cache/fleet.json (its own),
+cache/fleet-seen.json (what the plugin saw while the bridge ran) and the game's vehicle names (global.ini
+from python -m bridge.scdata). What it writes: cache/fleet.json only. An import goes through the source
+plugins that are on (Plugin.imports, read_file): the file itself is not kept.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import store
+
+
+class Window:
+    def __init__(self, setup) -> None:
+        self.setup = setup                  # bridge/setup.py Setup: config, language, project
+        self._store: store.FleetStore | None = None
+        self._names: tuple | None = None
+
+    # ------------------------------------------------------------ /api/fleet/...
+    def get(self, path: str, query: dict) -> dict:
+        if path == "":
+            return self.state()
+        raise LookupError(path)
+
+    def post(self, path: str, body: dict) -> dict:
+        if path == "import":
+            return self.import_file(body)
+        if path == "ship":
+            return self.change_ship(body)
+        if path == "answer":
+            return self.answer(body)
+        raise LookupError(path)
+
+    # ------------------------------------------------------------ files
+    def store(self) -> store.FleetStore:
+        if self._store is None:
+            self._store = store.FleetStore(store.fleet_path(self.setup.project))
+        return self._store
+
+    def names(self) -> store.Names:
+        """The game's vehicle names (global.ini of the channel, else LIVE's); read again when it changed."""
+        from ....config import per_channel
+        from ....ships import load_vehicle_names
+
+        project = Path(self.setup.project)
+        ini = project / per_channel("cache/sc", self.setup.cfg().get("channel")) / "global.ini"
+        if not ini.exists():
+            ini = project / "cache" / "sc" / "global.ini"
+        try:
+            key = (str(ini), ini.stat().st_mtime_ns)
+        except OSError:
+            key = (str(ini), 0)
+        if self._names is None or self._names[0] != key:
+            self._names = (key, store.Names(load_vehicle_names(ini) if key[1] else {}))
+        return self._names[1]
+
+    # ------------------------------------------------------------ what the page asks
+    def state(self) -> dict:
+        """Every ship with its kind and where it came from, the ships seen in the game that are not in your
+        fleet yet, and how many the game lists for you."""
+        from .... import plugins
+
+        mine = self.store().snapshot()
+        seen = store.read_seen(store.seen_path(self.setup.project))
+        names = self.names()
+        flown = set(seen["seen"])
+
+        def was_flown(game: str) -> bool:
+            return any(store.same_class(k, game) for k in flown)
+
+        ships = []
+        games: set[str] = set()                     # the game classes of your ships
+        named: set[str] = set()                     # their names, to know a class without a code
+        for s in mine["ships"]:
+            game = names.match(s["code"], s["name"])
+            games |= {game} if game else set()
+            named |= {store.norm(s["name"]), store.norm(s["custom"])} - {""}
+            ships.append({**s, "game": game, "flown": was_flown(game)})
+        def in_fleet(key: str, label: str) -> bool:
+            return any(store.same_class(key, g) for g in games) or store.norm(label) in named
+
+        for key, kind in mine["answers"].items():
+            if kind == "ignore" or in_fleet(key, self.label(key, seen)):        # an import has it now
+                continue
+            ships.append({"id": "g:" + key, "name": self.label(key, seen), "code": key, "kind": kind,
+                          "custom": "", "pledge": "", "source": "game", "game": key, "flown": key in flown})
+        ask = []
+        for key, v in sorted(seen["seen"].items()):
+            label = self.label(key, seen)
+            if key in mine["answers"] or in_fleet(key, label):
+                continue
+            ask.append({"key": key, "name": label, "first": v.get("first") or "", "last": v.get("last") or ""})
+        counted = sum(1 for s in ships if s["kind"] in store.COUNTED)
+        sources = [{"id": c.name, "title": c.title, "file": c.imports["fleet.ship"]}
+                   for c in plugins.importers("fleet.ship", self.setup.cfg())]
+        off = [{"id": c.name, "title": c.title} for c in plugins.importers("fleet.ship")
+               if c.name not in {s["id"] for s in sources}]
+        return {"language": self.setup.language(), "ships": ships, "ask": ask, "listed": seen["listed"],
+                "counted": counted, "imported": mine["imported"], "sources": sources, "sources_off": off,
+                "kinds": list(store.KINDS), "stays": list(store.STAYS), "names": bool(names.classes)}
+
+    def label(self, key: str, seen: dict) -> str:
+        """The game's name for a vehicle class you sat in."""
+        cls = (seen["seen"].get(key) or {}).get("class") or key
+        return self.names().label_of(cls) or cls
+
+    def import_file(self, body: dict) -> dict:
+        """A file from a hangar export: the plugin that reads it hands over the ships; they replace that
+        plugin's ships from before."""
+        from .... import plugins
+
+        text, name = body.get("text"), str(body.get("name") or "")[:200]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("That file is empty.")
+        source, records = plugins.import_file("fleet.ship", name, text, self.setup.cfg())
+        if not records:
+            raise ValueError("That file has no ships.")
+        added = self.store().replace(source, records)
+        return {"source": source, "added": added, **self.state()}
+
+    def change_ship(self, body: dict) -> dict:
+        """op add (name, kind), kind (id, kind), remove (id; only ships you added)."""
+        st, op = self.store(), body.get("op")
+        if op == "add":
+            st.add(str(body.get("name") or ""), str(body.get("kind") or ""))
+        elif op == "kind":
+            sid = str(body.get("id") or "")
+            if sid.startswith("g:"):
+                st.answer(sid[2:], str(body.get("kind") or ""))
+            else:
+                st.set_kind(sid, str(body.get("kind") or ""))
+        elif op == "remove":
+            sid = str(body.get("id") or "")
+            if sid.startswith("g:"):
+                st.answer(sid[2:], None)
+            else:
+                st.remove(sid)
+        else:
+            raise ValueError("op must be add, kind or remove.")
+        return self.state()
+
+    def answer(self, body: dict) -> dict:
+        """A ship seen in the game that is not in your fleet: one of the kinds, or ignore (or null: ask again)."""
+        kind = body.get("kind")
+        self.store().answer(str(body.get("key") or ""), None if kind is None else str(kind))
+        return self.state()

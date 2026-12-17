@@ -13,7 +13,7 @@ and helmet, a respawn, the game's HUD notifications, and, while no telemetry com
   `Game.log`, and the old logs in `logbackups/` for the missions window) and `bridge/loadout.py` (the
   gear) stay in `bridge/`, because the setup window and `--check` read the logs too.
 - **Data it offers** ([offers and wants](../../../../docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)):
-  `log.notification`, `log.mission`, `log.respawn`. It is a source: it keeps nothing of its own.
+  `log.notification`, `log.mission`, `log.respawn`, `log.vehicles`. It is a source: it keeps nothing of its own.
 
 It reads `Game.log` of the channel in `config.yaml` (for LIVE
 `.../StarCitizen/LIVE/Game.log`); with `--demo` the gear comes from the demo, with `--replay` there is
@@ -53,6 +53,13 @@ blueprint you get ("Received Blueprint: …", right after the contract that gave
 those (`log.mission`), with the contract's title, to the plugins that want them; the plugin
 [`missions`](../../processors/missions/README.md) shows what the contract you took can still give you. Only these
 notifications go on, so nothing of other players (a party invite, a shared contract's sender) does.
+
+## Your vehicles
+
+When you log in, the game fetches your vehicles and logs how many it got ("Retrieved 30 entitlements
+out of 30 vehicules"). The plugin offers that count (`log.vehicles`: the time, how many it listed, the
+total), no names and no account number; the plugin [`fleet`](../../processors/fleet/README.md) compares it
+with the ships in your fleet.
 
 ## Who you are
 

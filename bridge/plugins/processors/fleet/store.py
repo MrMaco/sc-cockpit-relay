@@ -1,0 +1,258 @@
+"""The fleet's files, and matching a ship to the game's own vehicle names.
+
+cache/fleet.json, written only by the fleet page (window.py):
+  {"version": 1,
+   "ships": [{"id": "h3", "name": "Hornet F7C", "code": "ANVL_Hornet_F7C", "kind": "pledged",
+              "custom": "", "pledge": "Standalone Ship - Hornet", "source": "hangarxplor"}],
+   "answers": {"gama_hyun": "bought"},            a ship seen in the game that is not in your hangar
+   "imported": {"hangarxplor": "2026-12-17T21:00:00Z"}}
+cache/fleet-seen.json, written only by the plugin while the bridge runs (__init__.py):
+  {"version": 1, "seen": {"gama_hyun": {"class": "GAMA_Hyun", "first": "…", "last": "…"}},
+   "listed": {"listed": 30, "total": 30, "time": "…"}}
+Both hold ship names, kinds and the classes you sat in: no handle, no prices, nothing of an import file
+beyond the catalogue's fields. One writer per file, so the page and the bridge never overwrite each other.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import threading
+import unicodedata
+from pathlib import Path
+
+VERSION = 1
+KINDS = ("pledged", "loaner", "bought", "earned", "rented", "others")
+STAYS = ("pledged", "loaner")                      # what a wipe keeps
+ANSWERS = KINDS + ("ignore",)          # what a ship seen in the game is: pledged too, without an import
+COUNTED = ("pledged", "loaner", "bought", "earned", "rented")     # what the game lists as yours
+MAX_SHIPS = 2000
+TEXT = 80
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def iso(epoch: float) -> str:
+    try:
+        return dt.datetime.fromtimestamp(float(epoch), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return now_iso()
+
+
+def _text(v, n: int = TEXT) -> str:
+    s = "".join(" " if ch.isspace() else ch for ch in str(v if v is not None else "") if ch.isprintable() or ch.isspace())
+    return " ".join(s.split())[:n]
+
+
+def norm(s) -> str:
+    """A name to compare: letters and digits only, without accents (Hyūn is Hyun)."""
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def same_class(seen: str, game: str) -> bool:
+    """A class the telemetry sent is this game class, or a variant of it (anvl_hornet_f7c_mk2_pu)."""
+    return bool(game) and (seen == game or seen.startswith(game + "_"))
+
+
+def _save(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _load(path: Path) -> dict | None:
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("version") == VERSION else None
+
+
+# ---------------------------------------------------------------- the game's vehicle names
+class Names:
+    """The game's vehicles by class (global.ini vehicle_Name<class>, keys in lower case), to match a ship from
+    an import to the class the telemetry sends: the same code, else one game name that is the same (its full
+    name, with or without the maker, or its short name)."""
+
+    def __init__(self, names: dict[str, str]):
+        from ....ships import MAKER_WORDS, vehicle_label
+
+        self.names = names
+        self.label_of = lambda key: vehicle_label(key, names)
+        self.classes = {k for k in names if not k.endswith("_short")}
+        self.by_name: dict[str, set[str]] = {}
+        for k, v in names.items():
+            base = k[:-6] if k.endswith("_short") else k
+            if base in self.classes:
+                self.by_name.setdefault(norm(v), set()).add(base)
+                first, _, rest = v.partition(" ")
+                if first.lower() in MAKER_WORDS and rest:            # "Gatac Hyūn" is the Hyun too
+                    self.by_name.setdefault(norm(rest), set()).add(base)
+
+    def match(self, code: str, name: str) -> str:
+        """The game's class (lower case) for a ship, or '' when nothing matches for sure."""
+        c = str(code or "").strip().lower()
+        if c in self.classes:
+            return c
+        found = self.by_name.get(norm(name)) or set()
+        return next(iter(found)) if len(found) == 1 else ""
+
+
+# ---------------------------------------------------------------- cache/fleet.json (the page)
+def fleet_path(project: Path) -> Path:
+    return Path(project) / "cache" / "fleet.json"
+
+
+def seen_path(project: Path) -> Path:
+    return Path(project) / "cache" / "fleet-seen.json"
+
+
+class FleetStore:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        self.data = self._read()
+
+    def _read(self) -> dict:
+        out = {"version": VERSION, "ships": [], "answers": {}, "imported": {}}
+        d = _load(self.path)
+        if d is None:
+            return out
+        for s in (d.get("ships") or [])[:MAX_SHIPS]:
+            if isinstance(s, dict) and isinstance(s.get("id"), str) and _text(s.get("name")) and s.get("kind") in KINDS:
+                out["ships"].append({"id": s["id"], "name": _text(s["name"]), "code": _text(s.get("code")),
+                                     "kind": s["kind"], "custom": _text(s.get("custom")),
+                                     "pledge": _text(s.get("pledge")), "source": _text(s.get("source"), 30) or "you"})
+        out["answers"] = {str(k): v for k, v in (d.get("answers") or {}).items() if v in ANSWERS} \
+            if isinstance(d.get("answers"), dict) else {}
+        out["imported"] = {str(k): _text(v, 20) for k, v in (d.get("imported") or {}).items()} \
+            if isinstance(d.get("imported"), dict) else {}
+        return out
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return json.loads(json.dumps(self.data))
+
+    def _id(self, prefix: str) -> str:
+        used = {s["id"] for s in self.data["ships"]}
+        n = 1
+        while f"{prefix}{n}" in used:
+            n += 1
+        return f"{prefix}{n}"
+
+    def replace(self, source: str, records: list[dict]) -> int:
+        """An import: the ships of that source become these (your own and the other sources' stay)."""
+        with self.lock:
+            kept = [s for s in self.data["ships"] if s["source"] != source]
+            self.data["ships"] = kept
+            prefix = (source[:1] or "x").lower()
+            added = 0
+            for r in records:
+                if len(self.data["ships"]) >= MAX_SHIPS:
+                    break
+                name = _text(r.get("name"))
+                if not name:
+                    continue
+                kind = r.get("kind") if r.get("kind") in KINDS else "pledged"
+                self.data["ships"].append({"id": self._id(prefix), "name": name, "code": _text(r.get("code")),
+                                           "kind": kind, "custom": _text(r.get("custom")),
+                                           "pledge": _text(r.get("pledge")), "source": source})
+                added += 1
+            self.data["imported"][source] = now_iso()
+            _save(self.path, self.data)
+            return added
+
+    def add(self, name: str, kind: str) -> dict:
+        name = _text(name)
+        if not name or kind not in KINDS:
+            raise ValueError("A ship needs a name and a kind: " + ", ".join(KINDS) + ".")
+        with self.lock:
+            if len(self.data["ships"]) >= MAX_SHIPS:
+                raise ValueError(f"The fleet holds at most {MAX_SHIPS} ships.")
+            ship = {"id": self._id("y"), "name": name, "code": "", "kind": kind, "custom": "", "pledge": "",
+                    "source": "you"}
+            self.data["ships"].append(ship)
+            _save(self.path, self.data)
+            return dict(ship)
+
+    def set_kind(self, sid: str, kind: str) -> None:
+        if kind not in KINDS:
+            raise ValueError("The kind is one of " + ", ".join(KINDS) + ".")
+        with self.lock:
+            ship = next((s for s in self.data["ships"] if s["id"] == sid), None)
+            if ship is None:
+                raise ValueError("That ship is not in your fleet.")
+            ship["kind"] = kind
+            _save(self.path, self.data)
+
+    def remove(self, sid: str) -> None:
+        with self.lock:
+            ship = next((s for s in self.data["ships"] if s["id"] == sid), None)
+            if ship is None:
+                raise ValueError("That ship is not in your fleet.")
+            if ship["source"] != "you":
+                raise ValueError("An imported ship goes when you import again without it.")
+            self.data["ships"].remove(ship)
+            _save(self.path, self.data)
+
+    def answer(self, key: str, kind: str | None) -> None:
+        """A ship seen in the game: one of the kinds, or ignore; None forgets the answer."""
+        key = str(key or "").strip().lower()
+        if not key or len(key) > 120:
+            raise ValueError("Which ship?")
+        if kind is not None and kind not in ANSWERS:
+            raise ValueError("The answer is one of " + ", ".join(ANSWERS) + ".")
+        with self.lock:
+            if kind is None:
+                self.data["answers"].pop(key, None)
+            else:
+                self.data["answers"][key] = kind
+            _save(self.path, self.data)
+
+
+# ---------------------------------------------------------------- cache/fleet-seen.json (the bridge)
+class SeenStore:
+    """The vehicles you sat in and how many the game lists for you; written by the plugin while the bridge runs."""
+
+    WRITE_AGAIN_S = 3600.0
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        d = _load(self.path) or {}
+        self.data = {"version": VERSION,
+                     "seen": {str(k): v for k, v in (d.get("seen") or {}).items() if isinstance(v, dict)},
+                     "listed": d.get("listed") if isinstance(d.get("listed"), dict) else {}}
+        self._written: dict[str, float] = {}
+
+    def saw(self, cls: str, now: float) -> bool:
+        """You sit in a vehicle of this class; True when the file was written."""
+        cls = _text(cls, 120)
+        key = cls.lower()
+        if not key:
+            return False
+        entry = self.data["seen"].get(key)
+        stamp = iso(now)
+        if entry is None:
+            self.data["seen"][key] = {"class": cls, "first": stamp, "last": stamp}
+        elif now - self._written.get(key, 0.0) < self.WRITE_AGAIN_S:
+            return False
+        else:
+            entry["last"] = stamp
+        self._written[key] = now
+        _save(self.path, self.data)
+        return True
+
+    def listed(self, listed: int, total: int, when: float) -> None:
+        self.data["listed"] = {"listed": int(listed), "total": int(total), "time": iso(when)}
+        _save(self.path, self.data)
+
+
+def read_seen(path: Path) -> dict:
+    d = _load(path) or {}
+    seen = {str(k): v for k, v in (d.get("seen") or {}).items() if isinstance(v, dict)}
+    listed = d.get("listed") if isinstance(d.get("listed"), dict) else {}
+    return {"seen": seen, "listed": listed}
