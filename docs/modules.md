@@ -70,6 +70,7 @@ class and label), empty; the module fills it. Shared pieces stay shared: the sma
 | `pips` | vehicle | the power distribution, horizontal or vertical | `sc_pip_*`, `sc_pwr_*` | `pwr_*` | `mod-pips.css` |
 | `model` | vehicle | the wireframe with flight modes | everything model.js uses | | `mod-model.css` |
 | `lamps` | vehicle | the warning lamps | `sc_sys_*`, `sc_lamp_*`, … | | `mod-lamps.css` |
+| `compass` | vehicle | the heading as a tape, with N/NE/E … and, from 5.0, the quantum destination (plugin `compass`) | `sc_heading`, `sc_heading_dir`, `sc_qt_dest`, `sc_qt_dist` | | `mod-compass.css` |
 
 `power` and `systems` read the same list of systems (`Panel.systems(V)`), so they always agree.
 

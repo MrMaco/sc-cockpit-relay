@@ -30,11 +30,13 @@ With the game's own model the drawing also shows what the ship does:
 | SCM | the ship in the panel's white, with the shield ring |
 | NAV | the ship in blue with a soft glow, no shield ring (the shields are off in NAV) |
 | Quantum | while the drive spools the glow pulses; in the jump it glows more and streaks go by |
-| Landing gear | out: drawn, the ship in its landed pose (see below); in: gone (legs that stay outside the hull stay, faint, folded in); moving: blinking |
-| VTOL | the ship in its VTOL pose (thrusters or wings turned) and the VTOL thrusters lit green, with a little exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters) |
-| Boost | the main thrusters glow orange with an exhaust |
+| Landing gear | out: drawn, the ship in its landed pose (see below); in: gone (legs that stay outside the hull stay, faint, folded in); moving: the ship moves from one pose to the other in the 3.4 seconds the game takes, the gear fading in or out (a pose that cannot move: blinking) |
+| VTOL | the ship moving into its VTOL pose (thrusters or wings turned) and the VTOL thrusters lit green, with exhaust downwards (a ship without VTOL thrusters of its own: its main thrusters). Only for a ship that has VTOL thrusters or a VTOL pose, or whose VTOL the game was seen to switch: the game reports VTOL on for every ship that cannot do it (Mustang, Pisces, Hyūn, Pitbull, Dragonfly) |
+| Boost | the main thrusters glow orange with a flickering exhaust and a longer, fainter flame |
 
 Small flags in the corner name the mode and say *Decoupled*, *Cruise*, *Boost*, *VTOL* and *Gear*.
+The shields block draws the same ship from straight above, in the same pose and with the same glow,
+thrusters and exhaust.
 The colours of NAV and boost are `--nav` and `--boost` in `dash/dash.css`.
 
 The shape is the game's own model of the ship, the one its holograms are made of: after
@@ -60,7 +62,9 @@ each one is (a `.caf` of its own or an entry of a `.dba`). From those it keeps, 
 or of a landing leg with a skeleton of its own, where it is before and after: the first and the last
 key, never the model's own pose, because some models are kept landed and others in flight. They go
 into `vehicles.json`, and the panel gets the ship three times on the same scale: in flight, landed
-(gear out or moving) and in VTOL, when something moves for those.
+(gear out or moving) and in VTOL, when something moves for those. The landed and VTOL poses are
+the same lines as in flight, moved, so the panel moves the drawing from one to the other while the
+gear goes out or in; a ship that stands on its tail turns upright on the way.
 
 Two things come from the ship's records in the game's DataCore and not from its animations. Some
 legs sit turned on their mount point (the landing system's `rotationalOffset`: -73° for the Hyūn's
@@ -88,7 +92,9 @@ machine.
 `GET /dash/model?ship=<class>`: the model of that vehicle as a set of edges (your own file first, then
 the game's), or 404 when there is none (the panel then draws a generic shape for the kind of vehicle).
 A game model may have `poses` as well: `landed` and `vtol`, each with its own edges, parts and
-nozzles on the same scale.
+nozzles on the same scale. `morph` lists what follows the model in flight line for line (`edges` and
+the groups of parts), so the panel can move between them; `turn` [radians, y, z] is the turn about x
+(and the move, in thousandths) of a ship that stands on its tail, whose lines then come before that turn.
 The panel asks it when you take a seat, on this PC and on other screens.
 
 ## Files

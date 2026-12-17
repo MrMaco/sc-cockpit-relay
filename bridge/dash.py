@@ -125,14 +125,14 @@ ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
 BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
-          "facts", "contract", "scan", "scan_input", "scan_result", "missions", "switches")
+          "facts", "contract", "scan", "scan_input", "scan_result", "missions", "switches", "compass")
 DEFAULT_SCREENS: dict[str, dict] = {
     "all": {"title": "All in one", "widths": [1.05, 0.9, 1.5],
             "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],
                         ["switches", "power"]],
             "foot": {"widths": [1.1, 1, 1.5],
                      "columns": [["contract", "readouts", "body", "facts"], ["gear"], ["switches"]]}},
-    "instruments": {"title": "Instruments", "columns": [["readouts", "arms"], ["shields", "fuel", "systems"]],
+    "instruments": {"title": "Instruments", "columns": [["compass", "readouts", "arms"], ["shields", "fuel", "systems"]],
                     "foot": [["readouts", "body", "facts"], ["gear"]]},
     "ship": {"title": "Components and weapons", "columns": [["pips", "systems", "fuel"], ["arms", "lamps"]],
              "foot": [["gear"], ["readouts", "body", "facts"]]},
@@ -140,7 +140,7 @@ DEFAULT_SCREENS: dict[str, dict] = {
     "alerts": {"title": "Warnings and mission", "columns": [["contract", "missions"], ["facts", "lamps"]],
                "foot": [["contract", "missions"], ["facts"]]},
     "model": {"title": "Ship model", "widths": [1.6, 1],
-              "columns": [["model"], ["shields", "readouts", "fuel"]],
+              "columns": [["model", "compass"], ["shields", "readouts", "fuel"]],
               "foot": [["gear"], ["readouts", "body", "facts"]]},
 }
 

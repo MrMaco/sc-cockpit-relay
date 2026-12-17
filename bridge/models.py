@@ -183,15 +183,13 @@ GAME_CREASES = (60.0, 45.0) + CREASES   # the game's models are detailed: they m
 TARGET_EDGES = 3500
 
 
-def edges(verts, tris, grid: int = GRID,
-          cell: float | None = None) -> list[tuple[float, tuple[float, float, float], tuple[float, float, float]]]:
-    """Every edge of the thinned-out mesh with the angle (degrees) between its two faces (180 = an open edge).
-    Vertices are merged on a grid of grid cells along the longest side, or of cells of this size."""
+def _merge(verts, grid: int = GRID, cell: float | None = None) -> tuple[list[int], list[tuple[float, float, float]]]:
+    """Vertices merged on a grid of grid cells along the longest side, or of cells of this size: per vertex
+    the point it became (remap), and the points (the middle of the vertices merged into each)."""
     lo = [min(v[i] for v in verts) for i in range(3)]
     hi = [max(v[i] for v in verts) for i in range(3)]
     longest = max(hi[i] - lo[i] for i in range(3)) or 1.0
     cell = cell or longest / grid
-    # merge vertices on a grid
     ids: dict[tuple[int, int, int], int] = {}
     sums: list[list[float]] = []
     remap = []
@@ -207,8 +205,24 @@ def edges(verts, tris, grid: int = GRID,
         s[2] += z
         s[3] += 1
         remap.append(i)
-    pts = [(s[0] / s[3], s[1] / s[3], s[2] / s[3]) for s in sums]
-    # faces per edge, with their normals
+    return remap, [(s[0] / s[3], s[1] / s[3], s[2] / s[3]) for s in sums]
+
+
+def _moved(remap: list[int], verts) -> list[tuple[float, float, float]]:
+    """The merged points again, for the same vertices in another pose (where they are now)."""
+    sums = [[0.0, 0.0, 0.0, 0] for _ in range(max(remap) + 1 if remap else 0)]
+    for i, (x, y, z) in zip(remap, verts):
+        s = sums[i]
+        s[0] += x
+        s[1] += y
+        s[2] += z
+        s[3] += 1
+    return [(s[0] / s[3], s[1] / s[3], s[2] / s[3]) if s[3] else (0.0, 0.0, 0.0) for s in sums]
+
+
+def _folds(tris, remap: list[int], pts) -> list[tuple[float, int, int]]:
+    """Every edge between merged points as (angle between its two faces in degrees, point, point); 180 is an
+    open edge."""
     seen = set()
     adj: dict[tuple[int, int], list[tuple[float, float, float]]] = {}
     for a, b, c in tris:
@@ -238,8 +252,16 @@ def edges(verts, tris, grid: int = GRID,
             # normals may point either way (faces in any winding): the fold is the smallest angle
             low = min(abs(n0[0] * n[0] + n0[1] * n[1] + n0[2] * n[2]) for n in normals[1:])
             angle = math.degrees(math.acos(max(-1.0, min(1.0, low))))
-        out.append((angle, pts[a], pts[b]))
+        out.append((angle, a, b))
     return out
+
+
+def edges(verts, tris, grid: int = GRID,
+          cell: float | None = None) -> list[tuple[float, tuple[float, float, float], tuple[float, float, float]]]:
+    """Every edge of the thinned-out mesh with the angle (degrees) between its two faces (180 = an open edge).
+    Vertices are merged on a grid of grid cells along the longest side, or of cells of this size."""
+    remap, pts = _merge(verts, grid, cell)
+    return [(angle, pts[a], pts[b]) for angle, a, b in _folds(tris, remap, pts)]
 
 
 def pick(lines, target: int = TARGET_EDGES, creases: tuple[float, ...] = CREASES):
@@ -258,6 +280,13 @@ def _longest(lines, most: int):
     return lines
 
 
+def _longest_of(pairs, pts, most: int):
+    """The same for edges as (point, point) numbers into pts."""
+    if len(pairs) > most:
+        pairs = sorted(pairs, key=lambda e: -math.dist(pts[e[0]], pts[e[1]]))[:most]
+    return pairs
+
+
 def _flat(lines, center, radius) -> list[int]:
     return [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
 
@@ -272,46 +301,59 @@ NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to t
 def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=None) -> dict:
     """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'};
     parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}.
-    poses {'landed': {'verts', 'tris', 'parts'}, ...}: the same ship in other poses (bridge/scgeom.py),
+    poses {'landed': {'verts', 'tris', 'parts', 'turn'?}, ...}: the same ship in other poses (bridge/scgeom.py),
     as 'poses' {'landed': {'edges', 'parts', 'nozzles'}} on the same scale and middle, so they lie on
-    top of each other."""
+    top of each other.
+
+    Where a pose is the same mesh with its vertices moved (the game's poses are), its lines are the same
+    lines as in flight, in the same order, so the panel can move the drawing from one to the other while
+    the gear goes out: its 'morph' lists what follows ('edges', and the groups of parts). A ship that
+    stands on its tail when landed (scgeom.stance: 'turn', a turn about x) then gets its lines before that
+    turn and 'turn' [angle in radians, y, z] (the move in thousandths), for the panel to turn it as well;
+    without 'morph' the pose comes as it is drawn."""
     if not tris:
         raise ModelError("no triangles")
     base = _lines(verts, tris, creases, parts)
     others = {}
     for name, p in (poses or {}).items():
         try:
-            others[name] = _lines(p["verts"], p["tris"], creases, p.get("parts") or ())
+            others[name] = _pose(base, p, creases)
         except ModelError as err:
             log.info("pose %s left out: %s", name, err)
-    # the middle and the size: of the hull and what is always on it (not the legs), in every pose
+    # the middle and the size: of the hull and what is always on it (not the legs), in every pose as drawn
     pts = []
-    for lines, _grid, groups, _noz in (base, *others.values()):
-        pts += [p for e in lines for p in e]
-        pts += [p for g, ls in groups.items() if g not in ("gear", "legs") for e in ls for p in e]
+    for made in (base, *others.values()):
+        lines, groups = made["lines"], made["groups"]
+        turn = made.get("turn")
+        drawn = [p for e in lines for p in e] + [p for g, ls in groups.items() if g not in ("gear", "legs")
+                                                 for e in ls for p in e]
+        pts += _turned(turn, drawn) if turn else drawn
     center = [(min(p[i] for p in pts) + max(p[i] for p in pts)) / 2 for i in range(3)]
     radius = max(math.dist(p, center) for p in pts) or 1.0
     out = _packed(base, center, radius)
-    out.update({"triangles": len(tris) + sum(len(t) for _g, _v, t in parts or ()), "grid": base[1]})
+    out.update({"triangles": len(tris) + sum(len(t) for _g, _v, t in parts or ()), "grid": base["grid"]})
     if others:
         out["poses"] = {name: _packed(made, center, radius) for name, made in others.items()}
     return out
 
 
-def _lines(verts, tris, creases, parts):
-    """(hull lines, grid, {group: lines}, {group: [(x, y, z, r)]}) of one pose, in metres."""
-    if not tris:
-        raise ModelError("no triangles")
-    grid = GRID
-    lines = pick(edges(verts, tris, grid), creases=creases)
-    while len(lines) > MAX_EDGES and grid > 20:
-        grid = int(grid * 0.75)
-        lines = pick(edges(verts, tris, grid), creases=creases)
-    lines = _longest(lines, MAX_EDGES)
-    if not lines:
-        raise ModelError("no edges found")
-    longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
-    cell = longest / grid * PART_CELL
+def _x_turn(m) -> float | None:
+    """The angle (radians) of a 3 × 4 matrix that only turns about x (no move), else None."""
+    if m is None or len(m) != 12:
+        return None
+    c, s = m[5], m[9]
+    plain = (abs(m[0] - 1) < 1e-6 and max(abs(m[i]) for i in (1, 2, 3, 4, 7, 8, 11)) < 1e-6
+             and abs(m[6] + s) < 1e-6 and abs(m[10] - c) < 1e-6)
+    return math.atan2(s, c) if plain else None
+
+
+def _turned(turn: float, pts):
+    c, s = math.cos(turn), math.sin(turn)
+    return [(x, c * y - s * z, s * y + c * z) for x, y, z in pts]
+
+
+def _gather(parts):
+    """The parts per group as one mesh each ({group: (verts, tris)}), and where the exhaust comes out."""
     by_group: dict[str, tuple[list, list]] = {}
     nozzles: dict[str, list] = {}
     for group, pverts, ptris in parts or ():
@@ -329,23 +371,96 @@ def _lines(verts, tris, creases, parts):
                 nozzles.setdefault(group, []).append((mid[0], lo[1], mid[2], max(hi[0] - lo[0], hi[2] - lo[2]) / 2))
             else:                   # the bottom of it
                 nozzles.setdefault(group, []).append((mid[0], mid[1], lo[2], max(hi[0] - lo[0], hi[1] - lo[1]) / 2))
+    return by_group, nozzles
+
+
+def _lines(verts, tris, creases, parts) -> dict:
+    """One pose in metres: {'lines', 'grid', 'groups' {group: lines}, 'nozzles' {group: [(x, y, z, r)]},
+    'keys'}: keys {'edges' or a group: (remap, edges as point numbers, vertex count)}, to draw the same lines
+    in another pose (_pose)."""
+    if not tris:
+        raise ModelError("no triangles")
+    grid = GRID
+    remap, pts = _merge(verts, grid)
+    pairs = pick(_folds(tris, remap, pts), creases=creases)
+    while len(pairs) > MAX_EDGES and grid > 20:
+        grid = int(grid * 0.75)
+        remap, pts = _merge(verts, grid)
+        pairs = pick(_folds(tris, remap, pts), creases=creases)
+    pairs = _longest_of(pairs, pts, MAX_EDGES)
+    if not pairs:
+        raise ModelError("no edges found")
+    keys = {"edges": (remap, pairs, len(verts))}
+    longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
+    cell = longest / grid * PART_CELL
+    by_group, nozzles = _gather(parts)
     groups = {}
     for group, (gv, gt) in by_group.items():
         most = PART_EDGES.get(group, 400)
-        found = _longest(pick(edges(gv, gt, cell=cell), target=most, creases=creases), most * 3 // 2)
+        g_remap, g_pts = _merge(gv, cell=cell)
+        found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
         if found:
-            groups[group] = found
-    return lines, grid, groups, nozzles
+            groups[group] = [(g_pts[a], g_pts[b]) for a, b in found]
+            keys[group] = (g_remap, found, len(gv))
+    return {"lines": [(pts[a], pts[b]) for a, b in pairs], "grid": grid, "groups": groups, "nozzles": nozzles,
+            "keys": keys, "cell": cell}
 
 
-def _packed(made, center, radius) -> dict:
-    lines, _grid, groups, nozzles = made
-    out = {"edges": _flat(lines, center, radius)}
-    if groups:
-        out["parts"] = {g: _flat(ls, center, radius) for g, ls in groups.items()}
-    if nozzles:
+def _pose(base: dict, p: dict, creases) -> dict:
+    """Another pose: the same lines as base where its mesh is the same (morph), else lines of its own."""
+    verts, tris, parts = p["verts"], p["tris"], p.get("parts") or ()
+    angle = _x_turn(p.get("turn"))
+    if p.get("turn") is not None and angle is not None:
+        verts = _turned(-angle, verts)                         # back to before the turn, to follow flight
+        parts = [(g, _turned(-angle, v), t) for g, v, t in parts]
+    key = base["keys"]["edges"]
+    if not tris or len(verts) != key[2]:
+        own = _lines(p["verts"], p["tris"], creases, p.get("parts") or ())    # as it is drawn, turn and all
+        own.pop("keys")
+        return own
+    pts = _moved(key[0], verts)
+    made = {"lines": [(pts[a], pts[b]) for a, b in key[1]], "grid": base["grid"], "groups": {}, "morph": ["edges"]}
+    by_group, made["nozzles"] = _gather(parts)
+    for group, (gv, gt) in by_group.items():
+        g_key = base["keys"].get(group)
+        if g_key is not None and len(gv) == g_key[2]:
+            g_pts = _moved(g_key[0], gv)
+            made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in g_key[1]]
+            made["morph"].append(group)
+            continue
+        most = PART_EDGES.get(group, 400)
+        g_remap, g_pts = _merge(gv, cell=base["cell"])
+        found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
+        if found:
+            made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in found]
+    if p.get("turn") is not None:
+        if angle is None:                                      # a turn the panel cannot follow: drawn turned
+            m = p["turn"]
+            move = lambda pts: [(m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7],
+                                 m[8] * x + m[9] * y + m[10] * z + m[11]) for x, y, z in pts]
+            made["lines"] = [tuple(move(e)) for e in made["lines"]]
+            made["groups"] = {g: [tuple(move(e)) for e in ls] for g, ls in made["groups"].items()}
+            made["nozzles"] = {g: [(*move([n[:3]])[0], n[3]) for n in ns] for g, ns in made["nozzles"].items()}
+        else:
+            made["turn"] = angle
+    return made
+
+
+def _packed(made: dict, center, radius) -> dict:
+    out = {"edges": _flat(made["lines"], center, radius)}
+    if made["groups"]:
+        out["parts"] = {g: _flat(ls, center, radius) for g, ls in made["groups"].items()}
+    if made["nozzles"]:
         scale = lambda n: [round((n[i] - center[i]) / radius * 1000) for i in range(3)] + [round(n[3] / radius * 1000)]
-        out["nozzles"] = {g: [scale(n) for n in ns] for g, ns in nozzles.items()}
+        out["nozzles"] = {g: [scale(n) for n in ns] for g, ns in made["nozzles"].items()}
+    if made.get("morph"):
+        out["morph"] = made["morph"]
+    if made.get("turn") is not None:
+        # turned about x through the origin in metres = turned about x and moved, on the panel's scale
+        c, s = math.cos(made["turn"]), math.sin(made["turn"])
+        ty = (c * center[1] - s * center[2] - center[1]) / radius * 1000
+        tz = (s * center[1] + c * center[2] - center[2]) / radius * 1000
+        out["turn"] = [round(made["turn"], 5), round(ty), round(tz)]
     return out
 
 
@@ -372,7 +487,7 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-3"           # change when the way game models are drawn changes (3: poses)
+    GAME_RECIPE = "game-4"           # change when the way game models are drawn changes (4: poses that move)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):
         self.folder = Path(folder)

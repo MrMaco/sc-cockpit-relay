@@ -84,19 +84,19 @@ defined under `screens:` in `dashboard.yaml`:
 | Screen | Shows |
 | --- | --- |
 | All in one | in a vehicle: the gauges, fuel and components, then shields and hull, quantum, weapons and mission, then the buttons with the power pips; on foot: the mission, vitals, gear and buttons |
-| Instruments | the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
+| Instruments | the compass, the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
 | Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
 | Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/processors/scan/README.md)) next to the gauges and fuel |
 | Warnings and mission | the contract, quantum and caution, and the lamps |
-| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)), next to the shields and numbers (on foot: the gear) |
+| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)) and the compass under it, next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
 `arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan`, `scan_input`, `scan_result`,
-`missions` and `switches` (the
-list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and its halves, `missions`, `gear`, `model`)
+`missions`, `compass` and `switches` (the
+list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and its halves, `missions`, `gear`, `model`, `compass`)
 is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
-middle: the ship's own model seen from above (the game's or your own, from the plugin
+middle: the ship's own model seen from above, in its pose and with its glow and exhaust (the game's or your own, from the plugin
 [`models`](../bridge/plugins/processors/models/README.md)), else the outline of a ship. Until Star Citizen 5.0
 sends the levels it shows the shield system's state (on, off, fault) on every side. `power` is a row of pips, one per system: lit when it has power, dark when
 not, amber or red for a caution or fault. The game reports power per system as on or off, not how

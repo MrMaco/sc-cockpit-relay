@@ -71,6 +71,8 @@ language: en
 #             filters shown/hidden (the switches in the block), keyboard auto/on/off (keys on the screen);
 #             the switches in the block change it on one device, the edit mode for the screen
 #   switches  the buttons from "views" below
+#   compass   the heading as a tape like the HUD's, with N/NE/E …; the game sends no pitch, roll or
+#             bearing to a target, only where the nose points (plugin compass)
 screens:
   all:
     title: All in one
@@ -88,7 +90,7 @@ screens:
   instruments:
     title: Instruments
     columns:
-      - [readouts, arms]
+      - [compass, readouts, arms]
       - [shields, fuel, systems]
     foot:
       - [readouts, body, facts]
@@ -126,7 +128,7 @@ screens:
     title: Ship model
     widths: [1.6, 1]
     columns:
-      - [model]
+      - [model, compass]
       - [shields, readouts, fuel]
     foot:
       - [gear]

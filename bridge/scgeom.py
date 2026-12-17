@@ -800,7 +800,8 @@ class GameModels:
         """{'verts', 'tris', 'file', 'name', 'class', 'parts'} of the vehicle, from the lightest mesh with
         enough triangles; parts: [(group, verts, tris)] of every part that could be placed, in ship space.
         With the game's poses (vehicles.json 'poses', bridge/scanim.py) this is the ship in flight, and
-        'poses' has {'landed': {'verts', 'tris', 'parts'}, 'vtol': {...}} as well."""
+        'poses' has {'landed': {'verts', 'tris', 'parts'}, 'vtol': {...}} as well; a landed ship that stands
+        on its tail is in it turned, with that turn as 'turn' (stance)."""
         from .scdata import read_entries
 
         found = self.find(ship_class)
@@ -837,12 +838,13 @@ class GameModels:
                 except GeometryError:
                     hull = {}
             placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose), turns) if shapes else []
-            if state == "landed":
-                turn = stance(verts, placed)
-                if turn is not None:
-                    verts = apply(turn, verts)
-                    placed = [(g, apply(turn, v), t) for g, v, t in placed]
+            turn = stance(verts, placed) if state == "landed" else None
+            if turn is not None:
+                verts = apply(turn, verts)
+                placed = [(g, apply(turn, v), t) for g, v, t in placed]
             made[state] = {"verts": verts, "tris": tris, "parts": placed}
+            if turn is not None:
+                made[state]["turn"] = turn              # already turned; the panel can turn it bit by bit
         flight = made.pop("flight")
         return {**flight, "file": place[0].replace("\\", "/").rsplit("/", 1)[-1],
                 "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "poses": made}

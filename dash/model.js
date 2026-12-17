@@ -12,9 +12,10 @@
 // streaks going by in a quantum jump, the shield ring only in SCM. Small flags over the drawing name the
 // mode and say decoupled, cruise, boost, VTOL and gear. When the game moves parts of the hull for landing
 // or VTOL (wings that fold up, a hull that opens, legs that unfold, a ship that stands on its tail), the
-// model comes in those poses too ('poses': landed, vtol), and the drawing takes the one that fits.
-// ShipModel.onShape(cb) shares the ship's own model (or null for a generic one) with the shields block,
-// which draws it from above between its four shield faces (dash.js).
+// model comes in those poses too ('poses': landed, vtol), and the drawing moves from one to the other
+// while the gear goes out or in (the same lines, moved: 'morph'; a ship that stands up also turns).
+// ShipModel.attachPlan(canvas) draws the same ship from straight above, in the same pose and with the same
+// glow and exhaust, for the shields block; onShape(cb) tells it whether there is a model of its own.
 "use strict";
 
 const ShipModel = (() => {
@@ -138,10 +139,11 @@ const ShipModel = (() => {
   // groups of parts that are always there (the gear and the legs come and go)
   const ALWAYS = ["body", "weapons", "mav", "main", "vtol"];
   let canvas = null, ctx = null, nameEl = null, hintEl = null, flagsEl = null;
-  let edges = null, bounds = [1, 1, 0.4];
+  const plans = new Set();      // canvases of the shields block: the ship seen from above (attachPlan)
+  let edges = null, bounds = [1, 1, 0.4], planR = 1;
   let parts = {};               // group -> its edges, like edges (game models only)
   let nozzles = {};             // group -> [[x, y, z, r]]: where the exhaust comes out (main: back, vtol: down)
-  let poses = {};               // name (landed, vtol) -> {f, parts, nozzles}: the same ship in another pose
+  let poses = {};               // name (landed, vtol) -> {f, parts, nozzles, morph, turn}: the same ship in another pose
   let kind = "", shipClass = "", loading = "";
   const own = new Map();        // class -> {f, label, hint} of its own model, once loaded
   const listeners = [];
@@ -150,9 +152,18 @@ const ShipModel = (() => {
   const HOME = [0.42, 0.38];          // from behind, a little to the left and above
   let [yaw, pitch] = HOME;
   let baseYaw = yaw, swayT = 0;
-  let drag = null, idleSince = -1e9, lastFrame = 0, lastTap = 0;
+  let drag = null, idleSince = -1e9, lastFrame = 0, lastTap = 0, looping = false;
   let hitUntil = 0, hullHitUntil = 0, prevHit = "0", prevHullHit = "0";
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Moving between poses: how far the ship is from flight (0) to landed or VTOL (1). The game takes about
+  // 3.4 s for the gear (seen in the telemetry); VTOL is not timed yet. 'settled' is the last state that was
+  // not moving, to tell deploying from retracting (the telemetry says only "moving").
+  const MOVE_S = { landed: 3.4, vtol: 2 };
+  const prog = { landed: 0, vtol: 0 };
+  const settled = { landed: null, vtol: null };
+  let snap = true;              // a new ship or seat: straight to the pose it is in, no moving
+  let vtolMoved = false;        // this ship's VTOL was seen other than deployed: the game reports it truly
+  const bufs = new Map();       // the drawing between two poses, made once per frame (key -> Float32Array)
 
   function css(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#ccc";
@@ -177,7 +188,7 @@ const ShipModel = (() => {
     parts = (own && own.parts) || {};
     nozzles = (own && own.nozzles) || {};
     poses = (own && own.poses) || {};
-    let mx = 0, my = 0, mz = 0;
+    let mx = 0, my = 0, mz = 0, r = 0;
     for (const f of [edges, ...ALWAYS.map((g) => parts[g]).filter(Boolean)]) {
       for (let i = 0; i < f.length; i += 3) {
         mx = Math.max(mx, Math.abs(f[i]));
@@ -185,7 +196,16 @@ const ShipModel = (() => {
         mz = Math.max(mz, Math.abs(f[i + 2]));
       }
     }
+    // from above the drawing must hold every pose (a gear that sticks out, a ship standing on its tail)
+    for (const S of [{ f: edges, parts }, ...Object.values(poses)]) {
+      for (const f of [S.f, ...Object.values(S.parts || {})]) {
+        for (let i = 0; i < f.length; i += 3) r = Math.max(r, Math.hypot(f[i], f[i + 1]));
+      }
+    }
     bounds = [mx || 0.5, my || 1, mz || 0.3];
+    planR = r || 1;
+    bufs.clear();
+    snap = true;
     caption = [label, hint];
     showCaption();
   }
@@ -244,7 +264,13 @@ const ShipModel = (() => {
         for (const [g, list] of Object.entries(p.nozzles || {})) {
           if (Array.isArray(list)) nozzles[g] = list.filter((n) => Array.isArray(n) && n.length === 4).map((n) => n.map((v) => v / 1000));
         }
-        return { f: scaled(p.edges), parts, nozzles };
+        const out = { f: scaled(p.edges), parts, nozzles, morph: null, turn: null };
+        // lines that follow flight's one for one (bridge/models.py), and a ship that stands up when landed
+        if (Array.isArray(p.morph)) out.morph = p.morph.filter((k) => typeof k === "string");
+        if (Array.isArray(p.turn) && p.turn.length === 3 && p.turn.every(Number.isFinite)) {
+          out.turn = [p.turn[0], p.turn[1] / 1000, p.turn[2] / 1000];
+        }
+        return out;
       };
       const { f, parts, nozzles } = unpack(d);
       const poses = {};
@@ -271,13 +297,21 @@ const ShipModel = (() => {
     if (cls !== shipClass || k !== kind || !edges) {
       shipClass = cls;
       kind = k;
+      vtolMoved = false;
+      settled.landed = settled.vtol = null;
       const known = own.get(cls);
       if (known) useOwn(known);
       else {
         generic(k);
         if (cls && loading !== cls) loadOwn(cls);
       }
+      snap = true;
     }
+    const vtol = state(V.sc_vtol);
+    if (vtol === 0 || vtol === 2) vtolMoved = true;
+    const F = flight();
+    if (F.gear === 0 || F.gear === 1) settled.landed = F.gear;
+    if (F.vtol === 0 || F.vtol === 1) settled.vtol = F.vtol;
     const now = performance.now();
     const hit = String(V.sc_hit || "0"), hullHit = String(V.sc_hit_hull || "0");
     if (hit === "1" && prevHit !== "1") hitUntil = now + 450;
@@ -288,8 +322,18 @@ const ShipModel = (() => {
   }
 
   // ---------------------------------------------------------------- what the ship does
+  function state(v) {
+    return v === undefined || v === null || v === "" ? null : Number(v);
+  }
+
+  // The game reports VTOL as deployed for every ship that cannot do it (seen in the Mustang, Pisces, Hyūn,
+  // Pitbull, Dragonfly): only a ship with VTOL thrusters or a VTOL pose, or one whose VTOL was seen
+  // changing, counts as having it on.
+  function vtolKnown() {
+    return !!(poses.vtol || parts.vtol || vtolMoved);
+  }
+
   function flight() {
-    const state = (v) => (v === undefined || v === null || v === "" ? null : Number(v));
     const phase = num(V.sc_qt_phase) || 0;
     const master = String(V.sc_master_mode || "");
     const mode = phase === 4 || String(V.sc_qt_travel) === "1" ? "quantum"
@@ -298,7 +342,7 @@ const ShipModel = (() => {
     if (gear === null) gear = String(V.sc_landed) === "1" ? 1 : 0;     // not reported: out when landed
     return {
       ship: String(V.sc_seated) === "1" && kind === "ship",
-      mode, master, spool: phase === 1, gear, vtol: state(V.sc_vtol),
+      mode, master, spool: phase === 1, gear, vtol: vtolKnown() ? state(V.sc_vtol) : null,
       boost: String(V.sc_boost_engaged) === "1",
       cruise: String(V.sc_cruise) === "1",
       decoupled: V.sc_coupled !== undefined && V.sc_coupled !== "" && String(V.sc_coupled) !== "1",
@@ -324,11 +368,58 @@ const ShipModel = (() => {
     set("gear", F.gear === 1 || F.gear === 2, F.gear === 2 ? "moving" : "");
   }
 
-  // the pose to draw: landed while the gear is out or moving, VTOL while that is on, else in flight
-  function pose(F) {
-    if ((F.gear === 1 || F.gear === 2) && poses.landed) return poses.landed;
-    if ((F.vtol === 1 || F.vtol === 2) && poses.vtol) return poses.vtol;
-    return { f: edges, parts, nozzles };
+  // Where each pose is going: out (1) or in (0); "moving" goes away from where it settled last.
+  function aim(v, last) {
+    if (v === 1) return 1;
+    if (v === 2) return last === 1 ? 0 : 1;
+    return 0;
+  }
+
+  function advance(F, dt) {
+    const goal = { landed: aim(F.gear, settled.landed), vtol: aim(F.vtol, settled.vtol) };
+    for (const name of ["landed", "vtol"]) {
+      if (snap || reduce) prog[name] = goal[name];
+      else {
+        const step = dt / MOVE_S[name];
+        prog[name] = goal[name] > prog[name] ? Math.min(goal[name], prog[name] + step)
+          : Math.max(goal[name], prog[name] - step);
+      }
+    }
+    snap = false;
+  }
+
+  function mix(key, a, b, s) {
+    let out = bufs.get(key);
+    if (!out || out.length !== a.length) {
+      out = new Float32Array(a.length);
+      bufs.set(key, out);
+    }
+    for (let i = 0; i < a.length; i++) out[i] = a[i] + (b[i] - a[i]) * s;
+    return out;
+  }
+
+  // The ship as it stands now: in flight, landed, in VTOL, or on its way from one to the other. Poses whose
+  // lines follow flight's (morph) are moved bit by bit; others switch halfway.
+  function posed() {
+    const base = { f: edges, parts, nozzles, morph: null, turn: null, s: 0 };
+    const name = prog.landed > 0.001 && poses.landed ? "landed" : prog.vtol > 0.001 && poses.vtol ? "vtol" : "";
+    if (!name) return base;
+    const P = poses[name], s = prog[name];
+    if (!P.morph || !P.morph.length || P.f.length !== edges.length) return s >= 0.5 ? Object.assign({ s }, P) : base;
+    if (s >= 0.999) return Object.assign({ s }, P);
+    const out = { f: mix(name + ":f", edges, P.f, s), parts: {}, nozzles: {}, morph: P.morph, s,
+      turn: P.turn ? [P.turn[0] * s, P.turn[1] * s, P.turn[2] * s] : null };
+    for (const g of new Set(Object.keys(parts).concat(Object.keys(P.parts)))) {
+      const a = parts[g], b = P.parts[g];
+      if (a && b && a.length === b.length && P.morph.indexOf(g) >= 0) out.parts[g] = mix(name + ":" + g, a, b, s);
+      else if (s < 0.5 ? a : b) out.parts[g] = s < 0.5 ? a : b;
+    }
+    for (const g of new Set(Object.keys(nozzles).concat(Object.keys(P.nozzles)))) {
+      const a = nozzles[g], b = P.nozzles[g];
+      if (a && b && a.length === b.length) out.nozzles[g] = a.map((n, i) => n.map((v, k) => v + (b[i][k] - v) * s));
+      else if (s < 0.5 ? a : b) out.nozzles[g] = s < 0.5 ? a : b;
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -343,12 +434,91 @@ const ShipModel = (() => {
     return Number.isFinite(n) ? n : null;
   }
 
+  function shown(el) {                      // on the page and not hidden (works inside the SVG too)
+    return !!el && el.isConnected && el.getClientRects().length > 0;
+  }
+
   function frame(t) {
     requestAnimationFrame(frame);
-    if (!canvas || !edges || canvas.offsetParent === null || document.hidden) return;
+    if (document.hidden || !edges) return;
     if (t - lastFrame < 33) return;             // about 30 frames a second is plenty
     const dt = Math.min(0.1, (t - lastFrame) / 1000);
     lastFrame = t;
+    const F = flight();
+    advance(F, dt);
+    const main = shown(canvas);
+    const tops = [...plans].filter(shown);
+    for (const c of plans) if (!c.isConnected) plans.delete(c);
+    if (!main && !tops.length) return;
+    const S = posed();
+    const look = looks(F, t);
+    if (main) drawMain(t, dt, F, S, look);
+    for (const c of tops) drawPlan(c, t, F, S, look);
+  }
+
+  // what the two drawings share: the colours, the glow and what is lit
+  function looks(F, t) {
+    const colors = { on: css("--on"), caution: css("--caution"), warning: css("--warning"), off: css("--line"),
+      nav: css("--nav"), boost: css("--boost"), engrave: css("--engrave") };
+    const hullState = num(V.sc_hull_state) || 0;
+    const modeColor = F.mode === "nav" || F.mode === "quantum" ? colors.nav : colors.engrave;
+    const hullColor = t < hullHitUntil ? colors.warning : hullState >= 2 ? colors.warning
+      : hullState === 1 ? colors.caution : modeColor;
+    const wave = reduce ? 0.5 : 0.5 + 0.5 * Math.sin((t / 1000) * Math.PI * 1.6);
+    // the glow around the hull: in NAV, more of it in a quantum jump, pulsing while the drive spools
+    const halo = F.mode === "quantum" ? [7, 1] : F.spool ? [3 + 4 * wave, 0.3 + 0.6 * wave]
+      : F.mode === "nav" ? [4, 0.6] : [0, 0];
+    const blink = reduce || Math.floor(t / 380) % 2 === 0;
+    return { colors, hullColor, halo, blink };
+  }
+
+  // The hull, the parts, the gear and the thrusters at work, with their exhaust, through 'project'.
+  function drawShip(g, project, F, S, L, t, dpr, view) {
+    const P = S.parts, N = S.nozzles;
+    const vtolGroup = P.vtol ? "vtol" : "main";             // no VTOL thrusters of their own: the main ones turn
+    const vtolOn = F.vtol === 1 || (F.vtol === 2 && L.blink);
+    const lit = {};                                          // group -> its colour while it works
+    if (vtolOn) lit[vtolGroup] = L.colors.on;
+    if (F.boost) lit.main = L.colors.boost;
+    const thin = view === "plan" ? 0.75 : 1;
+    const stroke = (list, color, alpha, [width, strength]) => {
+      const near = new Path2D(), far = new Path2D();
+      for (const f of list) trace(f, project, near, far);
+      g.strokeStyle = color;
+      if (strength > 0) {
+        g.lineWidth = width * dpr * thin;
+        g.globalAlpha = 0.22 * strength * alpha;
+        g.stroke(near);
+      }
+      g.lineWidth = Math.max(1, dpr) * thin;
+      g.globalAlpha = 0.3 * alpha;
+      g.stroke(far);
+      g.globalAlpha = 0.95 * alpha;
+      g.stroke(near);
+      g.globalAlpha = 1;
+    };
+    stroke([S.f, ...ALWAYS.filter((k) => P[k] && !lit[k]).map((k) => P[k])], L.hullColor, view === "plan" ? 0.8 : 1, L.halo);
+    // the landing gear: out, on its way (moving with the pose, or blinking when the pose cannot move) or in
+    // (gone; legs that stay outside the hull stay, faint)
+    const moving = !!(poses.landed && poses.landed.morph && poses.landed.morph.length);
+    const gearAlpha = moving ? (prog.landed <= 0.001 ? 0 : Math.min(1, 0.2 + prog.landed))
+      : F.gear === 1 ? 1 : F.gear === 2 ? (L.blink ? 1 : 0.25) : 0;
+    if (P.gear && gearAlpha) stroke([P.gear], L.hullColor, gearAlpha, L.halo);
+    if (P.legs) stroke([P.legs], L.hullColor, Math.max(gearAlpha, 0.3), L.halo);
+    // thrusters at work, and their exhaust
+    for (const [k, color] of Object.entries(lit)) if (P[k]) stroke([P[k]], color, 1, [6, 1.2]);
+    if (F.boost) plumes(g, N.main, "back", L.colors.boost, t, project, dpr, view);
+    if (vtolOn && P.vtol) plumes(g, N.vtol, "down", L.colors.on, t, project, dpr, view);
+  }
+
+  // a ship that stands up when it lands turns about x on its way (S.turn: angle, then a move in y and z)
+  function turning(S, project) {
+    if (!S.turn) return project;
+    const c = Math.cos(S.turn[0]), s = Math.sin(S.turn[0]), ty = S.turn[1], tz = S.turn[2];
+    return (x, y, z) => project(x, c * y - s * z + ty, s * y + c * z + tz);
+  }
+
+  function drawMain(t, dt, F, S, L) {
     if (!drag && !reduce && t - idleSince > 3000) {
       swayT += dt;
       const ease = Math.min(1, swayT / 3);
@@ -376,12 +546,10 @@ const ShipModel = (() => {
     };
 
     // shield ring in four faces, behind and in front of the hull: in SCM (not in NAV or a quantum jump)
-    const F = flight();
     const hasShield = String(V.sc_has_shields) === "1" && String(V.sc_seated) === "1"
       && F.mode !== "nav" && F.mode !== "quantum";
     const faces = [["front", Math.PI / 2], ["left", Math.PI], ["back", -Math.PI / 2], ["right", 0]];
-    const colors = { on: css("--on"), caution: css("--caution"), warning: css("--warning"), off: css("--line"),
-      nav: css("--nav"), boost: css("--boost") };
+    const colors = L.colors;
     const flash = t < hitUntil;
     const ra = bounds[0] * 1.2 + 0.1, rb = bounds[1] * 1.08 + 0.1;
     const ring = (from, to, z, k) => {
@@ -413,51 +581,9 @@ const ShipModel = (() => {
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     };
-    if (F.mode === "quantum" && !reduce) streaks(t, project, colors.nav, dpr);
+    if (F.mode === "quantum" && !reduce) streaks(ctx, t, project, colors.nav, dpr);
     drawFaces(false);
-
-    // hull and parts: near edges bright, far edges dim; in NAV the NAV colour with a halo, more of it
-    // in a quantum jump, pulsing while the quantum drive spools
-    const hullState = num(V.sc_hull_state) || 0;
-    const modeColor = F.mode === "nav" || F.mode === "quantum" ? colors.nav : css("--engrave");
-    const hullColor = t < hullHitUntil ? colors.warning : hullState >= 2 ? colors.warning
-      : hullState === 1 ? colors.caution : modeColor;
-    const wave = reduce ? 0.5 : 0.5 + 0.5 * Math.sin((t / 1000) * Math.PI * 1.6);
-    const halo = F.mode === "quantum" ? [6, 0.8] : F.spool ? [3 + 3 * wave, 0.2 + 0.5 * wave]
-      : F.mode === "nav" ? [3, 0.3] : [0, 0];
-    const blink = reduce || Math.floor(t / 380) % 2 === 0;
-    const S = pose(F), P = S.parts, N = S.nozzles;
-    const vtolGroup = P.vtol ? "vtol" : "main";             // no VTOL thrusters of their own: the main ones turn
-    const vtolOn = F.vtol === 1 || (F.vtol === 2 && blink);
-    const lit = {};                                          // group -> its colour while it works
-    if (vtolOn) lit[vtolGroup] = colors.on;
-    if (F.boost) lit.main = colors.boost;
-    const stroke = (list, color, alpha, [width, strength]) => {
-      const near = new Path2D(), far = new Path2D();
-      for (const f of list) trace(f, project, near, far);
-      ctx.strokeStyle = color;
-      if (strength > 0) {
-        ctx.lineWidth = width * dpr;
-        ctx.globalAlpha = 0.22 * strength * alpha;
-        ctx.stroke(near);
-      }
-      ctx.lineWidth = Math.max(1, dpr);
-      ctx.globalAlpha = 0.3 * alpha;
-      ctx.stroke(far);
-      ctx.globalAlpha = 0.95 * alpha;
-      ctx.stroke(near);
-      ctx.globalAlpha = 1;
-    };
-    stroke([S.f, ...ALWAYS.filter((g) => P[g] && !lit[g]).map((g) => P[g])], hullColor, 1, halo);
-    // the landing gear: out, moving (blinking) or in (gone; legs that stay outside the hull stay, faint)
-    const gearAlpha = F.gear === 1 ? 1 : F.gear === 2 ? (blink ? 1 : 0.25) : 0;
-    if (P.gear && gearAlpha) stroke([P.gear], hullColor, gearAlpha, halo);
-    if (P.legs) stroke([P.legs], hullColor, Math.max(gearAlpha, 0.3), halo);
-    // thrusters at work, and their exhaust
-    for (const [g, color] of Object.entries(lit)) if (P[g]) stroke([P[g]], color, 1, [5, 1]);
-    if (F.boost) plumes(N.main, "back", colors.boost, t, project, dpr);
-    if (vtolOn && P.vtol) plumes(N.vtol, "down", colors.on, t, project, dpr);
-
+    drawShip(ctx, turning(S, project), F, S, L, t, dpr, "main");
     drawFaces(true);
 
     // shield values next to their face
@@ -474,6 +600,25 @@ const ShipModel = (() => {
     }
   }
 
+  // The shields block: the ship from straight above, nose up, as big as the middle of the ring allows.
+  function drawPlan(c, t, F, S, L) {
+    const dpr = window.devicePixelRatio || 1;
+    const box = c.getBoundingClientRect();
+    const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+    if (!w || !h) return;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, w, h);
+    const scale = (Math.min(w, h) / 2) * 0.96 / planR;
+    const ox = w / 2, oy = h / 2;
+    const project = (x, y, z) => [ox + x * scale, oy - y * scale, -z];   // the top is nearest
+    if (F.mode === "quantum" && !reduce) streaks(g, t, project, L.colors.nav, dpr);
+    drawShip(g, turning(S, project), F, S, L, t, dpr, "plan");
+  }
+
   function trace(f, project, near, far) {
     for (let i = 0; i < f.length; i += 6) {
       const a = project(f[i], f[i + 1], f[i + 2]);
@@ -484,44 +629,54 @@ const ShipModel = (() => {
     }
   }
 
-  // exhaust: a flickering cone out of each nozzle ([x, y, z, r]), to the back or down
-  function plumes(list, dir, color, t, project, dpr) {
+  // exhaust: a flickering cone out of each nozzle ([x, y, z, r]), to the back or down, with a longer and
+  // fainter flame around it
+  function plumes(g, list, dir, color, t, project, dpr, view) {
     if (!list || !list.length) return;
-    const path = new Path2D();
+    const core = new Path2D(), flame = new Path2D();
     list.forEach(([x, y, z, r0], i) => {
-      const r = Math.max(r0, 0.012) * 0.8;
-      const flicker = reduce ? 1 : 0.85 + 0.15 * Math.sin(t / 55 + i * 1.7);
-      const len = (dir === "down" ? 0.12 + r * 1.5 : 0.2 + r * 2.5) * flicker;
-      const tip = dir === "down" ? project(x, y, z - len) : project(x, y - len, z);
-      const ring = [];
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2, c = Math.cos(a) * r, s = Math.sin(a) * r;
-        ring.push(dir === "down" ? project(x + c, y + s, z) : project(x + c, y, z + s));
+      const r = Math.max(r0, 0.014) * 0.85;
+      const flicker = reduce ? 1 : 0.8 + 0.2 * Math.sin(t / 45 + i * 1.7) * Math.sin(t / 131 + i);
+      const len = (dir === "down" ? 0.14 + r * 2 : 0.3 + r * 3.5) * flicker;
+      for (const [path, k, n] of [[core, 1, 8], [flame, 1.7, 6]]) {
+        const tip = dir === "down" ? project(x, y, z - len * k) : project(x, y - len * k, z);
+        const ring = [];
+        for (let m = 0; m < n; m++) {
+          const a = (m / n) * Math.PI * 2, c = Math.cos(a) * r * (k > 1 ? 0.7 : 1), s = Math.sin(a) * r * (k > 1 ? 0.7 : 1);
+          ring.push(dir === "down" ? project(x + c, y + s, z) : project(x + c, y, z + s));
+        }
+        ring.forEach((p, m) => {
+          const q = ring[(m + 1) % ring.length];
+          path.moveTo(p[0], p[1]);
+          path.lineTo(q[0], q[1]);
+          path.moveTo(p[0], p[1]);
+          path.lineTo(tip[0], tip[1]);
+        });
       }
-      ring.forEach((p, k) => {
-        const q = ring[(k + 1) % ring.length];
-        path.moveTo(p[0], p[1]);
-        path.lineTo(q[0], q[1]);
-        path.moveTo(p[0], p[1]);
-        path.lineTo(tip[0], tip[1]);
-      });
     });
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.25;
-    ctx.lineWidth = 5 * dpr;
-    ctx.stroke(path);
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.stroke(path);
-    ctx.globalAlpha = 1;
+    const thin = view === "plan" ? 0.7 : 1;
+    g.strokeStyle = color;
+    g.globalAlpha = 0.18;
+    g.lineWidth = 9 * dpr * thin;
+    g.stroke(flame);
+    g.globalAlpha = 0.35;
+    g.lineWidth = Math.max(1, dpr) * thin;
+    g.stroke(flame);
+    g.globalAlpha = 0.3;
+    g.lineWidth = 6 * dpr * thin;
+    g.stroke(core);
+    g.globalAlpha = 0.95;
+    g.lineWidth = Math.max(1, dpr) * thin;
+    g.stroke(core);
+    g.globalAlpha = 1;
   }
 
   // a quantum jump: streaks going by from nose to tail, all round the ship
-  function streaks(t, project, color, dpr) {
+  function streaks(g, t, project, color, dpr) {
     const path = new Path2D();
     const rx = bounds[0] * 1.3 + 0.2, rz = bounds[2] * 1.6 + 0.25;
     const front = bounds[1] + 0.6, span = 2 * front;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 24; i++) {
       const a = i * 2.39996;                                 // the golden angle: spread evenly
       const k = 0.55 + ((i * 0.618) % 1) * 0.6;
       const x = Math.cos(a) * rx * k, z = Math.sin(a) * rz * k;
@@ -530,11 +685,17 @@ const ShipModel = (() => {
       path.moveTo(p[0], p[1]);
       path.lineTo(q[0], q[1]);
     }
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.stroke(path);
-    ctx.globalAlpha = 1;
+    g.strokeStyle = color;
+    g.globalAlpha = 0.5;
+    g.lineWidth = Math.max(1, dpr);
+    g.stroke(path);
+    g.globalAlpha = 1;
+  }
+
+  function loop() {
+    if (looping) return;
+    looping = true;
+    requestAnimationFrame(frame);
   }
 
   // ---------------------------------------------------------------- turning it by hand
@@ -545,7 +706,7 @@ const ShipModel = (() => {
     nameEl = name;
     hintEl = hint;
     flagsEl = flags || null;
-    generic("ship");
+    if (!edges) generic("ship");
     el.addEventListener("pointerdown", (e) => {
       drag = { x: e.clientX, y: e.clientY, yaw, pitch };
       el.setPointerCapture(e.pointerId);
@@ -569,9 +730,17 @@ const ShipModel = (() => {
     };
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
-    requestAnimationFrame(frame);
+    loop();
   }
 
-  return { attach, update, relabel, onShape, GENERIC, pack };
+  // a canvas of the shields block, drawn with the ship seen from above in every frame
+  function attachPlan(el) {
+    if (!el) return;
+    plans.add(el);
+    if (!edges) generic("ship");
+    loop();
+  }
+
+  return { attach, attachPlan, update, relabel, onShape, GENERIC, pack };
 })();
 window.ShipModel = ShipModel;      // a top-level const is not a property of window by itself

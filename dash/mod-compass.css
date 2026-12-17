@@ -1,0 +1,25 @@
+/* SC Cockpit Relay panel, module "compass" (dash/mod-compass.js): the heading as a tape like the HUD's, the
+   number above its middle. Loads after dash.css and before the themes. */
+
+.cp { display: grid; justify-items: center; gap: 2px; padding: 8px 10px 10px; background: var(--well); border-radius: 4px; }
+.cp-read { margin: 0; display: flex; align-items: baseline; gap: 2px; color: var(--engrave); }
+.cp-read b { font: 700 2.2rem/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.cp-unit { font: 700 1.2rem/1 var(--mono); color: var(--faint); }
+.cp-dir { margin-left: 10px; font: 700 1.1rem/1 var(--sans); color: var(--on); min-width: 2.2em; }
+.cp-tape {
+  display: block; width: 100%; max-width: 34rem; height: auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.cp-scale line { stroke: var(--line); stroke-width: 1; }
+.cp-scale line.cp-pt { stroke: var(--engrave); stroke-width: 1.5; }
+.cp-scale text { fill: var(--faint); font: 700 9px var(--mono); text-anchor: middle; }
+.cp-scale text.cp-word { fill: var(--engrave); font: 700 10px var(--sans); }
+.cp-scale text.cp-main { fill: var(--on); font-size: 12px; }
+.cp-mark { fill: var(--on); }
+.cp-line { stroke: var(--on); stroke-width: 2; }
+.cp-dest { margin: 2px 0 0; color: var(--faint); font-size: .85rem; text-align: center; }
+.cp-dest b { color: var(--nav); }
+.cp-none { margin: 0; color: var(--faint); font-size: .8rem; }
+.cp.cp-off .cp-tape { opacity: .35; }
+.cp.cp-off .cp-dir { color: var(--faint); }

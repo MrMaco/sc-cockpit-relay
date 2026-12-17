@@ -336,6 +336,45 @@ def test_the_model_in_its_poses_on_one_scale():
     assert "poses" not in models.shape(flight, tris)
 
 
+def test_a_pose_of_the_same_mesh_follows_flight_line_for_line():
+    """The panel moves the drawing from flight to landed while the gear goes out: a pose that is the same
+    mesh with its vertices moved comes as the same lines in the same order ('morph'), and a ship that
+    stands on its tail gets those lines before the turn, with the turn to do ('turn')."""
+    flight = box(-1, 1, -2, 2, -0.5, 0.5)
+    tris = [(a, b, c) for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+            for a, b, c in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))]
+    leg = box(0, 0.2, 0, 0.2, -1, -0.5)
+    landed = [(x, y, z * 2) for x, y, z in flight]
+    out = models.shape(flight, tris, parts=[("gear", leg, tris)],
+                       poses={"landed": {"verts": landed, "tris": tris,
+                                         "parts": [("gear", [(x, y, z - 1) for x, y, z in leg], tris)]}})
+    pose = out["poses"]["landed"]
+    assert pose["morph"] == ["edges", "gear"] and "turn" not in pose
+    assert len(pose["edges"]) == len(out["edges"]) and len(pose["parts"]["gear"]) == len(out["parts"]["gear"])
+    for i in range(0, len(out["edges"]), 3):                   # the same corner, only higher or lower
+        assert pose["edges"][i:i + 2] == out["edges"][i:i + 2]
+        assert abs(pose["edges"][i + 2]) >= abs(out["edges"][i + 2])
+
+    # standing on its tail: drawn turned a quarter about x; the lines come unturned, with the turn
+    up = scgeom._turn((0.0, -1.0, 0.0), (0.0, 0.0, -1.0))
+    turned = models.shape(flight, tris, poses={"landed": {"verts": scgeom.apply(up, flight), "tris": tris,
+                                                          "parts": [], "turn": up}})
+    pose = turned["poses"]["landed"]
+    angle, ty, tz = pose["turn"]
+    assert angle == pytest.approx(math.pi / 2, abs=1e-4) and pose["edges"] == turned["edges"]
+    c, s = math.cos(angle), math.sin(angle)
+    done = [(x, c * y - s * z + ty, s * y + c * z + tz) for x, y, z in zip(*[iter(pose["edges"])] * 3)]
+    assert max(abs(z) for _x, _y, z in done) > max(abs(z) for _x, _y, z in zip(*[iter(turned["edges"])] * 3))
+    lo = [min(p[k] for p in done) for k in range(3)]
+    hi = [max(p[k] for p in done) for k in range(3)]
+    assert (hi[2] - lo[2]) / (hi[0] - lo[0]) == pytest.approx(2, rel=0.02)    # 4 m long, 2 m wide: now standing
+    assert max(math.dist((0, 0, 0), p) for p in done) <= 1001                  # within the drawing's radius
+
+    # another mesh: lines of its own, drawn as they are
+    other = models.shape(flight, tris, poses={"landed": {"verts": flight[:6], "tris": tris[:2], "parts": []}})
+    assert "morph" not in other["poses"]["landed"]
+
+
 # ---------------------------------------------------------------- the panel gets it
 @pytest.fixture
 def posed_ship(tmp_path, monkeypatch):
