@@ -1,0 +1,156 @@
+"""The crafting window: the setup window's side of its page (/crafting, dash/crafting.*).
+
+The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/crafting/... to
+Window, made once per window: also while the bridge is stopped. What it reads: crafting.json (data.py;
+python -m bridge.scdata). What it writes: cache/crafting-list.json (cache/crafting-list-PTU.json …), your
+shopping list, your quality and your ticks (shop.py).
+"""
+from __future__ import annotations
+
+import datetime as dt
+
+from . import data, shop
+
+
+def _is_tick(v) -> bool:
+    """true, false or null; not 1 or 0 (which equal True and False in Python)."""
+    return v is True or v is False or v is None
+
+
+class Window:
+    def __init__(self, setup) -> None:
+        self.setup = setup                  # bridge/setup.py Setup: channels, config, language
+        self._data: tuple | None = None
+        self._stores: dict[str, shop.ListStore] = {}
+
+    # ------------------------------------------------------------ /api/crafting/...
+    def get(self, path: str, query: dict) -> dict:
+        if path == "":
+            return self.state(query.get("channel"))
+        if path == "recipe":
+            return self.recipe(query.get("channel"), str(query.get("bp") or ""))
+        raise LookupError(path)
+
+    def post(self, path: str, body: dict) -> dict:
+        if path == "list":
+            return self.change_list(body)
+        if path == "settings":
+            return self.change_settings(body)
+        raise LookupError(path)
+
+    # ------------------------------------------------------------ the files
+    def game_data(self, ch: str) -> dict | None:
+        """crafting.json of a channel (python -m bridge.scdata), else LIVE's; read again when it changed."""
+        f = data.file_for(self.setup.project, ch)
+        try:
+            key = (str(f), f.stat().st_mtime_ns)
+        except OSError:
+            return None
+        if self._data is None or self._data[0] != key:
+            self._data = (key, data.load(f))
+        return self._data[1]
+
+    def store(self, ch: str) -> shop.ListStore:
+        p = shop.store_path(self.setup.project, ch)
+        if str(p) not in self._stores:
+            self._stores[str(p)] = shop.ListStore(p)
+        return self._stores[str(p)]
+
+    # ------------------------------------------------------------ what the page asks
+    def settings(self, game: dict, mine: dict) -> dict:
+        """Your quality and, per kind of item, its stats with whether each is ticked (and how it started)."""
+        stats = game.get("stats") or {}
+        kinds = {}
+        for kind, ids in (game.get("kinds") or {}).items():
+            on = shop.ticked(kind, mine)
+            start = set(shop.TICKED.get(kind, ()))
+            kinds[kind] = [{"stat": s, "name": (stats.get(s) or {}).get("name") or s, "on": s in on,
+                            "start": s in start} for s in ids]
+        return {"quality": mine.get("quality", shop.DEFAULT_QUALITY), "kinds": kinds}
+
+    def state(self, channel) -> dict:
+        """Every recipe (name, kind, size), your shopping list worked out, and your settings."""
+        from .... import keybinds
+
+        ch = self.setup.kb_channel(channel)
+        game = self.game_data(ch)
+        out = {"channel": ch, "channels": list(keybinds.channels(self.setup.cfg())),
+               "language": self.setup.language(), "exists": game is not None}
+        if game is None:
+            return out
+        made = game.get("made")
+        mine = self.store(ch).snapshot()
+        recipes = [{"bp": k, "name": b["name"], "kind": b["kind"], "size": b.get("size"), "grade": b.get("grade"),
+                    "category": b.get("category") or "", "none": all(s["effect"] == "none" for s in b["slots"])}
+                   for k, b in (game.get("blueprints") or {}).items()]
+        return {**out, "build": game.get("build") or "",
+                "made": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if made else None,
+                "recipes": recipes, "stats": game.get("stats") or {}, "materials": game.get("materials") or {},
+                "settings": self.settings(game, mine), "list": shop.shopping(game, mine)}
+
+    def recipe(self, channel, bp: str) -> dict:
+        """One recipe in full: its slots, what each costs and what quality does there."""
+        ch = self.setup.kb_channel(channel)
+        game = self.game_data(ch) or {}
+        b = (game.get("blueprints") or {}).get(bp)
+        if b is None:
+            raise ValueError("That recipe is not in the game data: read the game files again.")
+        mine = self.store(ch).snapshot()
+        on = shop.ticked(b["kind"], mine, next((it["ticks"] for it in mine["items"] if it["bp"] == bp), None))
+        quality = mine.get("quality", shop.DEFAULT_QUALITY)
+        slots = []
+        for s in b["slots"]:
+            live = [st["stat"] for st in s.get("stats") or [] if st.get("live")]
+            important = s.get("effect") != "none" and any(x in on for x in live)
+            q, why = shop.target(s, important, quality)
+            slots.append({**s, "important": important, "quality": q, "why": why})
+        return {"bp": bp, **{k: v for k, v in b.items() if k != "slots"}, "slots": slots,
+                "on_list": any(it["bp"] == bp for it in mine["items"])}
+
+    def _game(self, body: dict) -> tuple[str, dict]:
+        ch = self.setup.kb_channel(body.get("channel"))
+        game = self.game_data(ch)
+        if game is None:
+            raise ValueError("No crafting data yet: read the game files first.")
+        return ch, game
+
+    def change_list(self, body: dict) -> dict:
+        """op add (bp, count), count (bp, count; 0 takes it off), tick (bp, stat, value), clear."""
+        ch, game = self._game(body)
+        store = self.store(ch)
+        op = body.get("op")
+        bp = str(body.get("bp") or "")
+        if op != "clear" and bp not in (game.get("blueprints") or {}):
+            raise ValueError("That recipe is not in the game data: read the game files again.")
+        if op in ("add", "count"):
+            n = body.get("count", 1)
+            if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= shop.MAX_COUNT:
+                raise ValueError(f"count must be a whole number from 0 to {shop.MAX_COUNT}.")
+            if op == "add":
+                store.add(bp, max(1, n))
+            else:
+                store.set_count(bp, n)
+        elif op == "tick":
+            stat, value = str(body.get("stat") or ""), body.get("value")
+            if stat not in (game.get("stats") or {}) or not _is_tick(value):
+                raise ValueError("tick needs a stat of the game data and a value true, false or null.")
+            store.set_item_tick(bp, stat, value)
+        elif op == "clear":
+            store.clear()
+        else:
+            raise ValueError("op must be add, count, tick or clear.")
+        return {"list": shop.shopping(game, store.snapshot())}
+
+    def change_settings(self, body: dict) -> dict:
+        """quality (0-1,000) and/or a tick for a kind: kind, stat, value (true, false or null: as it started)."""
+        ch, game = self._game(body)
+        store = self.store(ch)
+        if "quality" in body:
+            store.set_quality(body["quality"])
+        if "kind" in body:
+            kind, stat, value = str(body.get("kind") or ""), str(body.get("stat") or ""), body.get("value")
+            if stat not in ((game.get("kinds") or {}).get(kind) or []) or not _is_tick(value):
+                raise ValueError("A tick needs a kind and one of its stats, and a value true, false or null.")
+            store.set_tick(kind, stat, value)
+        mine = store.snapshot()
+        return {"settings": self.settings(game, mine), "list": shop.shopping(game, mine)}

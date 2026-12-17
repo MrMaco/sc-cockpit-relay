@@ -1,0 +1,431 @@
+// SC Cockpit Relay crafting: every recipe from Star Citizen's own files and a shopping list with the quality
+// to look for in every slot. A page of the plugin crafting (bridge/plugins/processors/crafting/), served by
+// the setup (bridge/setup.py, /crafting) only while that plugin is on; its API is the plugin's window.py.
+// The recipes come from your own game files (python -m bridge.scdata → cache/sc/crafting.json, data.py); the
+// list, your quality and your ticks are kept in cache/crafting-list.json (shop.py), which also works it out.
+"use strict";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const TOKEN = document.querySelector('meta[name="setup-token"]').content;
+const t = (key, p) => I18N.t(key, p);
+const PAGE = 150;
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k === "data") Object.assign(n.dataset, v);
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid);
+  return n;
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Setup-Token": TOKEN },
+    body: JSON.stringify(body),
+  };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `error ${r.status}`);
+  return data;
+}
+
+let toastTimer = null;
+function toast(msg, bad = false) {
+  const n = $("#toast");
+  n.textContent = msg;
+  n.classList.toggle("bad", bad);
+  n.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => n.classList.remove("show"), bad ? 7000 : 4000);
+}
+
+const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/["“”„']/g, "").toLowerCase();
+const num = (v, max = 3) => Number(v).toLocaleString(I18N.locale, { maximumFractionDigits: max });
+const scu = (v) => `${num(v)} SCU`;
+const factor = (f) => `×${Number(f).toLocaleString(I18N.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const kindName = (k) => t(`cr.kind.${k}`);
+function duration(s) {
+  if (!s) return "—";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? t("cr.hm", { h, m }) : m ? t("cr.ms", { m, s: sec }) : t("cr.s", { s: sec });
+}
+const qualityText = (q) => (q > 0 ? t("cr.q.at_least", { q: String(q) }) : t("cr.q.any"));
+
+// ------------------------------------------------------------------ state
+const S = {
+  channel: new URLSearchParams(location.search).get("channel") || "",
+  view: "list",
+  shown: PAGE,
+  data: null,               // the answer of /api/crafting
+  list: null,               // the worked-out shopping list (shop.py)
+  settings: null,
+  recipe: null,             // the recipe shown in the Recipe tab
+  open: new Set(),          // items on the list with their slots shown
+};
+
+// ------------------------------------------------------------------ loading
+async function load() {
+  const d = await api(`/api/crafting?channel=${encodeURIComponent(S.channel)}`);
+  const first = !S.data;
+  if (first) {
+    const q = new URLSearchParams(location.search).get("lang");
+    await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
+  }
+  S.channel = d.channel;
+  renderChannels(d.channels || []);
+  if (!d.exists) {
+    S.data = null;
+    $("#main").hidden = true;
+    showNotice(t("cr.no_data", { channel: d.channel }), true);
+    renderListLamp();
+    return;
+  }
+  $("#notice").hidden = true;
+  $("#main").hidden = false;
+  S.data = d;
+  for (const r of d.recipes) r.text = fold(`${r.name} ${kindName(r.kind)} ${r.category} ${r.bp}`);
+  S.list = d.list;
+  S.settings = d.settings;
+  $("#made").textContent = t("ms.made", { date: d.made || "?", build: d.build || d.channel });
+  fillKinds();
+  renderRecipes();
+  renderList();
+  renderMatters();
+  if (S.recipe) await showRecipe(S.recipe.bp, false);
+}
+
+function showNotice(text, canRead) {
+  $("#noticeText").textContent = text;
+  $("#readGame").hidden = !canRead;
+  $("#notice").hidden = false;
+}
+
+async function readGame() {
+  const btn = $("#readGame");
+  btn.disabled = true;
+  try {
+    await api("/api/gamedata", { channel: S.channel });
+    showNotice(t("ms.reading"), false);
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const { job } = await api("/api/job");
+      if (job && !job.running) {
+        if (job.rc !== 0) throw new Error(t("ms.read_failed"));
+        break;
+      }
+    }
+    await load();
+  } catch (err) {
+    showNotice(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderChannels(chans) {
+  const box = $("#chans");
+  box.replaceChildren(...chans.map((ch) => el("button", {
+    type: "button", class: "chan", "aria-pressed": String(ch === S.channel),
+    onclick: () => {
+      if (ch !== S.channel) { S.channel = ch; S.recipe = null; load().catch((e) => toast(e.message, true)); }
+    },
+  }, el("b", { text: ch }))));
+  box.hidden = chans.length < 2;
+}
+
+function renderListLamp() {
+  const lamp = $("#annList");
+  const n = S.list ? S.list.items.length : 0;
+  lamp.dataset.s = n ? "on" : "off";
+  $("#annListText").textContent = S.list ? t("cr.items_n", { n }) : "—";
+  $("#listBadge").textContent = n ? String(n) : "";
+}
+
+// ------------------------------------------------------------------ views
+function setView(v) {
+  S.view = v;
+  for (const [id, name] of [["tabList", "list"], ["tabRecipe", "recipe"], ["tabMatters", "matters"]]) {
+    $(`#${id}`).setAttribute("aria-selected", String(name === v));
+  }
+  $("#viewList").hidden = v !== "list";
+  $("#viewRecipe").hidden = v !== "recipe";
+  $("#viewMatters").hidden = v !== "matters";
+}
+
+// ------------------------------------------------------------------ recipes (left)
+function fillKinds() {
+  const kinds = [...new Set(S.data.recipes.map((r) => r.kind))].sort((a, z) => kindName(a).localeCompare(kindName(z), I18N.locale));
+  const sel = $("#kind");
+  const keep = sel.value;
+  sel.replaceChildren(el("option", { value: "", text: t("ms.all_kinds") }),
+    ...kinds.map((k) => el("option", { value: k, text: kindName(k) })));
+  sel.value = kinds.includes(keep) ? keep : "";
+}
+
+function onList(bp) {
+  return S.list ? S.list.items.find((it) => it.bp === bp) : null;
+}
+
+function renderRecipes() {
+  const words = fold($("#search").value).split(/\s+/).filter(Boolean);
+  const kind = $("#kind").value;
+  const rows = S.data.recipes.filter((r) => (!kind || r.kind === kind) && words.every((w) => r.text.includes(w)));
+  rows.sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
+  $("#count").textContent = t("cr.count", { n: rows.length, all: S.data.recipes.length });
+  const box = $("#rows");
+  if (!rows.length) {
+    box.replaceChildren(el("li", { class: "empty-note", text: t("cr.none_found") }));
+    $("#more").hidden = true;
+    return;
+  }
+  box.replaceChildren(...rows.slice(0, S.shown).map((r) => {
+    const have = onList(r.bp);
+    const sub = [kindName(r.kind), r.size != null ? t("cr.size", { n: r.size }) : "", r.none ? t("cr.no_quality") : ""]
+      .filter(Boolean).join(" · ");
+    return el("li", { "aria-current": S.recipe && S.recipe.bp === r.bp ? "true" : null },
+      el("button", { type: "button", class: "row", onclick: () => showRecipe(r.bp) },
+        el("span", { class: "name" }, el("b", { text: r.name }), el("small", { text: sub }))),
+      el("button", {
+        type: "button", class: "add", "aria-label": t("cr.add_one", { name: r.name }), title: t("cr.add_one", { name: r.name }),
+        onclick: () => addItem(r.bp),
+      }, have ? el("span", { class: "n", text: `${have.count}` }) : "+"));
+  }));
+  $("#more").hidden = rows.length <= S.shown;
+}
+
+// ------------------------------------------------------------------ the shopping list (right)
+async function addItem(bp, count = 1) {
+  try {
+    const d = await api("/api/crafting/list", { channel: S.channel, op: "add", bp, count });
+    S.list = d.list;
+    const it = onList(bp);
+    toast(t("cr.added", { name: it ? it.name : bp, n: it ? it.count : count }));
+    renderList();
+    renderRecipes();
+    if (S.recipe && S.recipe.bp === bp) await showRecipe(bp, false);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function changeList(body) {
+  try {
+    const d = await api("/api/crafting/list", { channel: S.channel, ...body });
+    S.list = d.list;
+    renderList();
+    renderRecipes();
+    if (S.recipe && (!body.bp || S.recipe.bp === body.bp)) await showRecipe(S.recipe.bp, false);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function why(slot) {
+  if (slot.why === "important") return t("cr.why.important");
+  if (slot.why === "zero") return t("cr.why.zero");
+  if (slot.why === "check") return t("cr.why.check");
+  if (slot.why === "min") return t("cr.why.min");
+  return t("cr.why.none");
+}
+
+function qualityCell(q, whyText, tag = "td") {
+  return el(tag, { class: "q" }, el("b", { text: qualityText(q) }), whyText ? el("small", { text: whyText }) : null);
+}
+
+function renderTotals() {
+  const head = el("thead", {}, el("tr", {},
+    el("th", { text: t("cr.col.what") }), el("th", { class: "num", text: t("cr.col.total") }),
+    el("th", { text: t("cr.col.by_quality") })));
+  const rows = S.list.totals.map((r) => {
+    const amount = (v) => (r.kind === "material" ? scu(v) : t("cr.pieces", { n: v }));
+    return el("tr", {},
+      el("td", {}, el("b", { text: r.name }), r.kind === "item" ? el("small", { text: t("cr.an_item") }) : null),
+      el("td", { class: "num", text: amount(r.amount) }),
+      el("td", {}, el("ul", { class: "byq" }, ...r.by.map((b) => el("li", {
+        title: b.for.join(", "),
+      }, el("span", { class: "qchip", data: { q: b.quality >= 900 ? "high" : b.quality > 0 ? "mid" : "any" }, text: qualityText(b.quality) }),
+      el("span", { class: "num", text: amount(b.amount) }))))));
+  });
+  $("#totals").replaceChildren(head, el("tbody", {}, ...rows));
+}
+
+function renderItem(it) {
+  const open = S.open.has(it.bp);
+  const stats = (S.data && S.data.stats) || {};
+  const head = el("div", { class: "ihead" },
+    el("button", {
+      type: "button", class: "link", "aria-expanded": String(open),
+      onclick: () => { if (open) S.open.delete(it.bp); else S.open.add(it.bp); renderList(); },
+    }, it.name),
+    el("small", { text: [kindName(it.kind), it.pick < it.of ? t("cr.pick", { n: it.pick, of: it.of }) : "",
+      duration(it.time)].filter(Boolean).join(" · ") }),
+    el("div", { class: "stepper", role: "group", "aria-label": t("cr.how_many", { name: it.name }) },
+      el("button", { type: "button", class: "key", "aria-label": t("cr.less"),
+        onclick: () => changeList({ op: "count", bp: it.bp, count: it.count - 1 }) }, "−"),
+      el("input", { type: "number", min: "0", max: "999", value: String(it.count), "aria-label": t("cr.count_of", { name: it.name }),
+        onchange: (e) => changeList({ op: "count", bp: it.bp, count: Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0)) }) }),
+      el("button", { type: "button", class: "key", "aria-label": t("cr.more"),
+        onclick: () => changeList({ op: "count", bp: it.bp, count: it.count + 1 }) }, "+")),
+    el("button", { type: "button", class: "key remove", "aria-label": t("cr.remove", { name: it.name }), title: t("cr.remove", { name: it.name }),
+      onclick: () => changeList({ op: "count", bp: it.bp, count: 0 }) }, "×"));
+  if (!open) return el("li", {}, head);
+
+  const live = [...new Set(it.slots.flatMap((s) => s.stats))];
+  const ticks = live.length ? el("fieldset", { class: "ticks" },
+    el("legend", { text: t("cr.item_ticks") }),
+    ...live.map((sid) => el("label", { class: "check" },
+      el("input", { type: "checkbox", checked: it.important.includes(sid),
+        onchange: (e) => changeList({ op: "tick", bp: it.bp, stat: sid, value: e.target.checked }) }),
+      el("span", { text: (stats[sid] || {}).name || sid })))) : el("p", { class: "small", text: t("cr.no_quality_item") });
+  const table = el("table", { class: "ctable slots" },
+    el("thead", {}, el("tr", {}, el("th", { text: t("cr.col.slot") }), el("th", { text: t("cr.col.what") }),
+      el("th", { class: "num", text: t("cr.col.amount") }), el("th", { text: t("cr.col.quality") }))),
+    el("tbody", {}, ...it.slots.map((s) => el("tr", { class: s.important ? "imp" : null },
+      el("td", {}, el("b", { text: s.name }), s.stats.length ? el("small", { text: s.stats.map((x) => (stats[x] || {}).name || x).join(", ") }) : null),
+      el("td", { text: s.what || "?" }),
+      el("td", { class: "num", text: s.material ? scu(s.amount) : t("cr.pieces", { n: s.amount }) }),
+      qualityCell(s.quality, why(s))))));
+  return el("li", { class: "open" }, head, ticks, el("div", { class: "tablewrap" }, table));
+}
+
+function renderList() {
+  renderListLamp();
+  const L = S.list;
+  const empty = !L || !L.items.length;
+  $("#listEmpty").hidden = !empty;
+  $("#listBody").hidden = empty;
+  if (empty) return;
+  $("#listSum").textContent = t("cr.list.sum", { n: L.items.reduce((a, it) => a + it.count, 0), time: duration(L.time) });
+  renderTotals();
+  $("#items").replaceChildren(...L.items.map(renderItem));
+  if (L.missing && L.missing.length) toast(t("cr.missing", { n: L.missing.length }), true);
+}
+
+// ------------------------------------------------------------------ one recipe
+function effectText(s) {
+  if (s.effect === "none") return t("cr.effect.none");
+  if (s.effect === "steps") return t("cr.effect.steps");
+  return t("cr.effect.line");
+}
+
+function curveText(st) {
+  const c = st.curve;
+  if (c.some((r) => r[4])) {             // steps: a whole number added from one quality to the next
+    return c.map((r) => `${r[2] > 0 ? "+" : r[2] < 0 ? "−" : "±"}${Math.abs(r[2])} (${r[0]}–${r[1]})`).join(" · ");
+  }
+  const at = (q) => {
+    let f = 1;
+    for (const [lo, hi, a, b] of c) if (lo <= q && q <= hi) f = a + (hi > lo ? (q - lo) / (hi - lo) : 0) * (b - a);
+    return f;
+  };
+  return [0, 500, 1000].map((q) => factor(at(q))).join(" · ");
+}
+
+async function showRecipe(bp, switchTab = true) {
+  try {
+    const r = await api(`/api/crafting/recipe?channel=${encodeURIComponent(S.channel)}&bp=${encodeURIComponent(bp)}`);
+    S.recipe = r;
+    renderRecipe();
+    renderRecipes();
+    if (switchTab) setView("recipe");
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderRecipe() {
+  const r = S.recipe;
+  const stats = S.data.stats || {};
+  const mats = S.data.materials || {};
+  const facts = [
+    [t("cr.f.kind"), kindName(r.kind) + (r.size != null ? ` · ${t("cr.size", { n: r.size })}` : "")],
+    [t("cr.f.time"), duration(r.time)],
+    [t("cr.f.slots"), r.pick < r.slots.length ? t("cr.pick", { n: r.pick, of: r.slots.length }) : String(r.slots.length)],
+  ];
+  const have = onList(r.bp);
+  const rows = r.slots.map((s) => {
+    const cost = s.material ? `${(mats[s.material] || {}).name || s.material} · ${scu(s.scu)}`
+      : `${s.item_name || s.item} · ${t("cr.pieces", { n: s.count })}`;
+    const st = s.stats.length ? el("ul", { class: "stats" }, ...s.stats.map((x) => el("li", { class: x.live ? (x.odd ? "odd" : "") : "dead" },
+      el("b", { text: (stats[x.stat] || {}).name || x.stat }),
+      el("span", { class: "num", text: curveText(x) }),
+      !x.live ? el("small", { text: t("cr.dead") }) : x.odd ? el("small", { text: t("cr.odd") }) : null))) : el("small", { text: "—" });
+    return el("tr", { class: s.important ? "imp" : null },
+      el("td", {}, el("b", { text: s.name }), s.min ? el("small", { text: t("cr.min", { q: String(s.min) }) }) : null),
+      el("td", { text: cost }),
+      el("td", {}, el("b", { text: effectText(s) }),
+        s.effect !== "none" ? el("small", { text: s.zero == null ? t("cr.zero_none") : t("cr.zero", { q: String(s.zero) }) }) : null),
+      el("td", {}, st),
+      qualityCell(s.quality, why(s)));
+  });
+  $("#viewRecipe").replaceChildren(
+    el("div", { class: "dhead" },
+      el("h2", { text: r.name }),
+      el("div", { class: "addbox" },
+        have ? el("small", { text: t("cr.on_list", { n: have.count }) }) : null,
+        el("button", { type: "button", class: "key go", onclick: () => addItem(r.bp) }, t("cr.add")))),
+    el("dl", { class: "facts" }, ...facts.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })])),
+    el("div", { class: "tablewrap" }, el("table", { class: "ctable recipe" },
+      el("thead", {}, el("tr", {}, el("th", { text: t("cr.col.slot") }), el("th", { text: t("cr.col.cost") }),
+        el("th", { text: t("cr.col.effect") }), el("th", { text: t("cr.col.stats") }), el("th", { text: t("cr.col.quality") }))),
+      el("tbody", {}, ...rows))),
+    el("p", { class: "small", text: t("cr.recipe.note") }));
+}
+
+// ------------------------------------------------------------------ what matters
+async function changeSettings(body) {
+  try {
+    const d = await api("/api/crafting/settings", { channel: S.channel, ...body });
+    S.settings = d.settings;
+    S.list = d.list;
+    renderMatters();
+    renderList();
+    if (S.recipe) await showRecipe(S.recipe.bp, false);
+    return true;
+  } catch (err) {
+    toast(err.message, true);
+    return false;
+  }
+}
+
+function renderMatters() {
+  const s = S.settings;
+  if (document.activeElement !== $("#quality")) $("#quality").value = String(s.quality);
+  const kinds = Object.keys(s.kinds).sort((a, z) => kindName(a).localeCompare(kindName(z), I18N.locale));
+  $("#kinds").replaceChildren(...kinds.map((k) => el("fieldset", { class: "kind" },
+    el("legend", { text: kindName(k) }),
+    ...[...s.kinds[k]].sort((a, z) => a.name.localeCompare(z.name, I18N.locale)).map((st) => el("label", { class: "check" },
+      el("input", { type: "checkbox", checked: st.on,
+        onchange: (e) => changeSettings({ kind: k, stat: st.stat, value: e.target.checked === st.start ? null : e.target.checked }) }),
+      el("span", { text: st.name }),
+      st.on !== st.start ? el("small", { text: t(st.start ? "cr.matters.was_on" : "cr.matters.was_off") }) : null)))));
+}
+
+// ------------------------------------------------------------------ start
+function wire() {
+  $("#tabList").addEventListener("click", () => setView("list"));
+  $("#tabRecipe").addEventListener("click", () => setView("recipe"));
+  $("#tabMatters").addEventListener("click", () => setView("matters"));
+  $("#search").addEventListener("input", () => { S.shown = PAGE; renderRecipes(); });
+  $("#kind").addEventListener("change", () => { S.shown = PAGE; renderRecipes(); });
+  $("#more").addEventListener("click", () => { S.shown += PAGE; renderRecipes(); });
+  $("#readGame").addEventListener("click", readGame);
+  $("#clear").addEventListener("click", () => {
+    if (window.confirm(t("cr.list.clear_ask"))) changeList({ op: "clear" });
+  });
+  $("#qform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = parseInt($("#quality").value, 10);
+    if (Number.isInteger(q) && q >= 0 && q <= 1000 && await changeSettings({ quality: q })) toast(t("cr.matters.saved", { q: String(q) }));
+  });
+}
+
+wire();
+load().catch((err) => showNotice(err.message, false));

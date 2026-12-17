@@ -46,6 +46,8 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Black box and recap](bridge/plugins/processors/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | the recap card |
 | [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
 | [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
+| [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
+| [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window) | yes | |
 | [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
 | [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
@@ -56,7 +58,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `sticks`), **processors** work out what you see
-(`missions`, `blackbox`, `scan`, `models`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `blackbox`, `scan`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -303,6 +305,36 @@ panel's missions block shows the same standing marks and can show only the missi
 
 Organisation sites such as scorg.org can read the same lines from your logs, so their list and this
 one agree when you import your logs there now and then.
+
+## Crafting window
+
+```sh
+.venv/bin/python -m bridge.setup --page crafting
+```
+
+Every crafting recipe from your game files and a shopping list with the quality to look for. Open it
+with **Crafting** at the top of the setup window, from the tray icon or with the command above. It is
+part of the plugin [`crafting`](bridge/plugins/processors/crafting/README.md) (on by default); while that is
+off, the window is not there.
+
+- **Recipes:** search on a name or a kind, pick one to see its slots: what each costs (a material in SCU
+  or items), the minimum quality, which stats the quality of that material changes (×0.8 at 0, ×1.0 at
+  500, ×1.2 at 1,000), and its 0-point: from that quality nothing is below normal. A stat the item does
+  not have is struck through: the quality of all 29 backpacks' materials does nothing. **+** puts an item
+  on the list.
+- **Shopping list:** the items and how many, and per material how much at which quality. Per slot one
+  quality: your own for the stats you ticked, the 0-point for the rest, 0 where quality does nothing,
+  never below the recipe's minimum. Open an item to see its slots and to tick what matters for that item
+  alone.
+- **What matters:** your quality for important slots (1,000 until you change it) and the ticks per kind
+  of item, with damage and fire rate on for FPS weapons and the like for armour, components and ship
+  weapons from the start.
+
+The recipes come from your own game files (`crafting.json`, see
+[Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;
+without them the window offers **Read the game files**. The list is kept in `cache/crafting-list.json`
+(`crafting-list-PTU.json` for PTU), not in git. What you hold is not taken off yet: the game shares your
+materials and their quality nowhere the bridge can read them.
 
 ## Turn on the game's telemetry
 
@@ -609,6 +641,13 @@ can give are not yours yet and your chance of one, from the game data and the bl
 with options for what it shows. Plugin `missions`, on from the start (`plugins.missions`).
 [Full description](bridge/plugins/processors/missions/README.md).
 
+### Crafting helper
+
+Every recipe from your game files and a shopping list: per material how much at which quality, with your
+own quality for the stats you tick and the 0-point (from there nothing is below normal) for the rest, in
+the [crafting window](#crafting-window). Plugin `crafting`, on from the start (`plugins.crafting`).
+[Full description](bridge/plugins/processors/crafting/README.md).
+
 ### Panel windows on this PC
 
 Shows the panel windows on your monitors when Star Citizen starts (and hides them when it stops, if
@@ -665,7 +704,9 @@ name and where its 3D model and the parts on it (thrusters, guns, landing gear) 
 with what its landing and VTOL animations move (`bridge/scanim.py`), for the panel's
 [ship model](bridge/plugins/processors/models/README.md), and `missions.json`: every contract with what it pays
 (blueprints with their chance, items, aUEC, reputation) and every blueprint with the item it makes,
-for the [missions window](#missions-window) (made by the plugin [`missions`](bridge/plugins/processors/missions/README.md) while it is on). Run it again after a patch.
+for the [missions window](#missions-window) (made by the plugin [`missions`](bridge/plugins/processors/missions/README.md) while it is on),
+and `crafting.json`: every recipe with its slots, their costs and what quality does in each, for the
+[crafting window](#crafting-window) (plugin [`crafting`](bridge/plugins/processors/crafting/README.md)). Run it again after a patch.
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 
@@ -818,7 +859,7 @@ have the same `js` numbers.
 Made on your machine and not in git: `config.yaml`, `sc.desc` / `sc-<CHANNEL>.desc`,
 `bindings/razer_routes*.yaml`, the `*.companionconfig` exports, the models in `models/`,
 `screens.yaml`, `power.yaml`, `cache/` (including `cache/remote.json` with the paired devices and
-`cache/blueprints.json` with the blueprints you have),
+`cache/blueprints.json` with the blueprints you have and `cache/crafting-list.json` with your shopping list),
 `backups/` and `logs/`.
 
 ## Credits

@@ -1,0 +1,81 @@
+# Crafting helper (plugin `crafting`)
+
+Every crafting recipe from your own game files, and a shopping list: how much of each material the items
+you want to craft need, and the quality to look for in every slot. It lives in the
+[crafting window](../../../../README.md#crafting-window).
+
+- **Switch:** `plugins: {crafting: {enabled: false}}` in `config.yaml`, or the card **Crafting helper**
+  under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
+- **Needs:** the game data (`crafting.json`, from `python -m bridge.scdata` or **Read the game files** in
+  the setup window). Nothing from other plugins.
+- **Code:** all of it is in `bridge/plugins/processors/crafting/`: `data.py` (its part of
+  `python -m bridge.scdata`: `crafting.json`), `shop.py` (the shopping list and the quality per slot),
+  `window.py` (the crafting window's side in the setup window; the page itself is `dash/crafting.*`) and
+  `__init__.py`.
+
+## What the game files hold
+
+A recipe (a `CraftingBlueprintRecord`) makes one item. It has two to four slots (frame, regulator,
+insulative liner …), each with one cost: a material in SCU (`CraftingCost_Resource`: Titanium, Copper,
+Aslarite …) or a number of items (`CraftingCost_Item`), and a minimum quality. Per slot the recipe also
+says which stats of the item the quality of that material moves, and how:
+
+- **a line:** the stat is multiplied, for example from ×0.8 at quality 0 to ×1.2 at 1,000;
+- **steps:** a whole number is added at set qualities, for example a power plant's pips (one less below
+  400, one more from 900).
+
+Outside the qualities a curve covers, the stat stays as it is. In LIVE 4.10 that is 1,633 recipes with
+26 materials. Research and optional costs are empty there.
+
+## What quality does per slot
+
+A stat only changes when the item has it: armour protection needs the item's armour, temperature and
+radiation its clothing part. All 29 backpacks lack both, so although nine of their recipes list armour
+stats, the quality of their materials does nothing. The data says per slot:
+
+- **effect:** none, a line or steps (only stats the item has count);
+- **0-point:** the lowest quality from which none of its stats is below normal any more: mostly 500,
+  0 where quality only adds, 400 for the small power plants, 572 to 750 for some lopsided curves (0.85
+  at quality 0 but only 1.1 at 1,000). A stat that two slots change counts with both at the same quality:
+  their factors multiplied and their steps added, because how the game adds them up is not in the files.
+  An energy pistol's cabling alone is normal from 625; with its regulator, from 556;
+- **odd:** a curve that runs against the way that stat usually goes (three light armour panels start at
+  ×9.0 where the others start at ×0.85: likely a typo in the game data). It has no 0-point.
+
+Which way is better for a stat is the way most of its curves go as the quality rises: up for damage,
+down for recoil and quantum fuel use.
+
+## The shopping list
+
+Per slot one quality to look for:
+
+| The slot | Quality on the list |
+| --- | --- |
+| quality does nothing | 0 (any), or the recipe's minimum |
+| it changes a stat you ticked (important) | your own quality (**What matters**, 1,000 until you change it), never below the minimum |
+| any other | its 0-point, never below the minimum; without a clear 0-point 500, marked *check in the game* |
+
+What counts as important are ticks per stat, per kind of item, in the window's tab **What matters**.
+These start on: damage and fire rate for FPS weapons; damage for ship weapons and mining lasers (the game
+calls their power damage too); damage protection for armour and clothing; temperature for undersuits;
+power for power plants; cooling for coolers; shield strength for shields; speed for quantum drives; aim
+assist distance for radars; pulling force for tractor beams and salvage heads; scraping speed and
+efficiency for salvage modifiers. Each item on the list can tick its own on top of that.
+
+The list adds it up per material and quality ("Copper: 0.6 SCU at 1,000+, 0.2 SCU any") and per item a
+recipe needs, with the craft time. A recipe that asks for fewer slots than it has (three Aztalan legs:
+two of their three) is marked; the list counts all its slots.
+
+Kept in `cache/crafting-list.json` (`crafting-list-PTU.json` for PTU), not in git: the items and how many,
+your quality, the ticks you changed per kind and per item.
+
+## Later
+
+What you can craft with the blueprints you have (`blueprints.owned`, from the plugin
+[`missions`](../missions/README.md)), what you hold (a plugin `stock` of its own, filled in by you first)
+taken off the list, where a material comes in good quality, and a block on the panel.
+
+## When it is off
+
+None of it runs: `python -m bridge.scdata` makes no `crafting.json`, and the setup window has no Crafting
+page (the tray no Crafting item). `cache/crafting-list.json` stays as it is, for when you switch it on again.

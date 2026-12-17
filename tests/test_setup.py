@@ -772,6 +772,61 @@ def test_missions_window_keeps_your_reputation(server, env):
     assert json.loads(body)["reputation"]["now"] == {}
     assert json.loads((env["project"] / "cache" / "reputation.json").read_text())["set"] == {}
 
+# ------------------------------------------------------------------ the crafting window
+def test_crafting_window_keeps_the_shopping_list(server, env):
+    """GET /api/crafting: the recipes, the list worked out, the ticks; POST list and settings change them."""
+    from bridge.plugins.processors.crafting import data as crafting
+    from test_crafting import LABELS, FakeCore
+
+    code, _, body = call(server, "/crafting")
+    assert code == 200 and server.token.encode() in body and b"crafting.js" in body
+    assert call(server, "/crafting.js")[0] == 200 and call(server, "/crafting.css")[0] == 200
+    state = json.loads(call(server, "/api/crafting")[2])
+    assert state["exists"] is False and state["channel"] == "LIVE"
+    tok = {"X-Setup-Token": server.token}
+    code, _, body = call(server, "/api/crafting/list", {"op": "add", "bp": "BP_CRAFT_core"}, tok)
+    assert code == 400 and "read the game files" in json.loads(body)["error"]
+
+    crafting.write(crafting.extract(FakeCore(), LABELS, "4.10"), env["project"] / "cache" / "sc")
+    state = json.loads(call(server, "/api/crafting")[2])
+    assert state["exists"] is True and state["made"] and len(state["recipes"]) == 5
+    pack = next(r for r in state["recipes"] if r["bp"] == "BP_CRAFT_backpack")
+    assert pack["kind"] == "backpack" and pack["none"] is True                    # quality does nothing there
+    assert state["list"]["items"] == [] and state["settings"]["quality"] == 1000
+    fps = {s["stat"]: s for s in state["settings"]["kinds"]["fps_weapon"]}
+    assert fps["Weapon_Damage"]["on"] and fps["Weapon_Damage"]["start"] and not fps["Weapon_Recoil_Kick"]["on"]
+
+    assert call(server, "/api/crafting/list", {"op": "add", "bp": "BP_CRAFT_volt_sniper", "count": 2})[0] == 403
+    code, _, body = call(server, "/api/crafting/list", {"op": "add", "bp": "BP_CRAFT_volt_sniper", "count": 2}, tok)
+    rifle = json.loads(body)["list"]["items"][0]
+    assert code == 200 and rifle["count"] == 2 and [s["quality"] for s in rifle["slots"]] == [500, 1000, 1000]
+    for bad in ({"op": "add", "bp": "BP_nope"}, {"op": "count", "bp": "BP_CRAFT_volt_sniper", "count": -1},
+                {"op": "count", "bp": "BP_CRAFT_volt_sniper", "count": True}, {"op": "eat", "bp": "BP_CRAFT_volt_sniper"},
+                {"op": "tick", "bp": "BP_CRAFT_volt_sniper", "stat": "Nope", "value": True},
+                {"op": "tick", "bp": "BP_CRAFT_volt_sniper", "stat": "Weapon_Damage", "value": "yes"}):
+        assert call(server, "/api/crafting/list", bad, tok)[0] == 400, bad
+    code, _, body = call(server, "/api/crafting/list",
+                         {"op": "tick", "bp": "BP_CRAFT_volt_sniper", "stat": "Weapon_Damage", "value": False}, tok)
+    assert [s["quality"] for s in json.loads(body)["list"]["items"][0]["slots"]] == [500, 556, 556]
+
+    code, _, body = call(server, "/api/crafting/settings", {"quality": 750, "kind": "fps_weapon",
+                                                            "stat": "Weapon_Recoil_Kick", "value": True}, tok)
+    got = json.loads(body)
+    assert code == 200 and got["settings"]["quality"] == 750
+    assert [s["quality"] for s in got["list"]["items"][0]["slots"]] == [750, 556, 556]
+    for bad in ({"quality": 1001}, {"quality": "high"}, {"kind": "fps_weapon", "stat": "Armor_DamageMitigation", "value": True},
+                {"kind": "fps_weapon", "stat": "Weapon_Damage", "value": 1}):
+        assert call(server, "/api/crafting/settings", bad, tok)[0] == 400, bad
+    recipe = json.loads(call(server, "/api/crafting/recipe?bp=BP_CRAFT_volt_sniper")[2])
+    assert recipe["on_list"] is True and recipe["slots"][0]["important"] is True and recipe["slots"][0]["quality"] == 750
+    assert call(server, "/api/crafting/recipe?bp=BP_nope")[0] == 400
+    stored = json.loads((env["project"] / "cache" / "crafting-list.json").read_text())
+    assert stored["quality"] == 750 and stored["ticks"] == {"fps_weapon": {"Weapon_Recoil_Kick": True}}
+    assert stored["items"] == [{"bp": "BP_CRAFT_volt_sniper", "count": 2, "ticks": {"Weapon_Damage": False}}]
+    code, _, body = call(server, "/api/crafting/list", {"op": "clear"}, tok)
+    assert code == 200 and json.loads(body)["list"]["items"] == []
+
+
 def test_a_plugin_that_is_off_has_no_page(server, env):
     """The missions window is the plugin missions': off, its page, its files and its API are not there."""
     assert call(server, "/missions")[0] == 200

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay crafting</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="crafting.css">
+</head>
+<body class="crpage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="cr.title">crafting</span></h1>
+  <div class="selector chans" id="chans" role="group" aria-label="Channel" data-i18n-attr="aria-label:kb.channel"></div>
+  <p class="ann" id="annList" data-s="off"><i></i><span data-i18n="cr.tab.list">Shopping list</span><small id="annListText">…</small></p>
+  <p class="where" id="made"></p>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<div class="notice crnotice" id="notice" hidden>
+  <span id="noticeText"></span>
+  <button type="button" class="key go" id="readGame" hidden data-i18n="ms.read_game">Read the game files</button>
+</div>
+
+<main class="crmain" id="main" hidden>
+  <section class="plate recipes" aria-labelledby="recipesHead">
+    <h2 id="recipesHead" data-i18n="cr.recipes">Recipes</h2>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Item or kind" autocomplete="off"
+             data-i18n-attr="placeholder:cr.search;aria-label:cr.search">
+      <select id="kind" aria-label="Kind" data-i18n-attr="aria-label:ms.kind"></select>
+    </div>
+    <p class="small" id="count"></p>
+    <ul class="rows" id="rows" aria-label="Recipes" data-i18n-attr="aria-label:cr.recipes"></ul>
+    <button type="button" class="key more" id="more" hidden data-i18n="ms.more">Show more</button>
+  </section>
+
+  <section class="plate work" aria-label="Shopping list">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" id="tabList" aria-selected="true" aria-controls="viewList">
+        <span data-i18n="cr.tab.list">Shopping list</span> <b class="badge" id="listBadge"></b></button>
+      <button type="button" role="tab" class="tab" id="tabRecipe" aria-selected="false" aria-controls="viewRecipe"
+              data-i18n="cr.tab.recipe">Recipe</button>
+      <button type="button" role="tab" class="tab" id="tabMatters" aria-selected="false" aria-controls="viewMatters"
+              data-i18n="cr.tab.matters">What matters</button>
+    </div>
+
+    <div class="view" id="viewList" role="tabpanel" aria-labelledby="tabList">
+      <p class="empty-note" id="listEmpty" data-i18n="cr.list.empty">Your list is empty. Add an item with + on the left.</p>
+      <div id="listBody" hidden>
+        <div class="listhead">
+          <p class="small" id="listSum"></p>
+          <button type="button" class="key" id="clear" data-i18n="cr.list.clear">Clear the list</button>
+        </div>
+        <h3 data-i18n="cr.list.need">What to get</h3>
+        <p class="small rule" data-i18n="cr.list.rule">Per slot one quality: your own for stats you ticked, the 0-point for the rest (from there nothing is below normal), and 0 where quality does nothing. Never below the recipe's minimum.</p>
+        <div class="tablewrap"><table class="ctable" id="totals"></table></div>
+        <h3 data-i18n="cr.list.items">Items</h3>
+        <ul class="items" id="items"></ul>
+      </div>
+    </div>
+
+    <div class="view" id="viewRecipe" role="tabpanel" aria-labelledby="tabRecipe" hidden>
+      <p class="empty-note" data-i18n="cr.recipe.pick">Pick a recipe on the left.</p>
+    </div>
+
+    <div class="view" id="viewMatters" role="tabpanel" aria-labelledby="tabMatters" hidden>
+      <p class="small" data-i18n="cr.matters.about">A slot is important when it changes a stat you ticked: then the list asks your own quality for it. A tick only counts for an item that has the stat.</p>
+      <form class="qform" id="qform">
+        <label><span data-i18n="cr.matters.quality">Quality for important slots</span>
+          <input type="number" id="quality" min="0" max="1000" step="1" required></label>
+        <button type="submit" class="key go" data-i18n="cr.matters.save">Save</button>
+      </form>
+      <div class="kinds" id="kinds"></div>
+    </div>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="crafting.js"></script>
+</body>
+</html>
