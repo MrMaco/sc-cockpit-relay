@@ -63,9 +63,16 @@ def nickname(ship_name: str, name: str, code: str) -> str:
     return "" if all(w in known for w in words if w) else ship_name
 
 
+EMPTY = {"", "undefined", "null", "nan", "none"}      # what JavaScript writes for a name it does not have
+PLEDGE_KINDS = re.compile(r"^(?:standalone ships?|package|upgrade|add-ons?|combo|bundle|gift)\s*[-:–]\s*", re.I)
+
+
 def from_csv(text: str) -> list[dict] | None:
-    """shiplist.csv: Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date. Ship is your name for the ship if
-    you gave it one, else HangarXPLOR's; there is no ship code, so the JSON file matches better."""
+    """shiplist.csv: Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date. Ship is your name for the ship
+    if you gave it one, else HangarXPLOR's ("undefined" for a ship it does not know); there is no ship code,
+    so the file cannot say which it is. Name is then that text as it is (a ship without one: its pledge,
+    without "Standalone Ship - " and the like); the plugin fleet finds the ship in the game's names, from
+    the name or else from the pledge, and keeps a name of yours as yours (fleet/store.py: resolve)."""
     rows = list(csv.reader(io.StringIO(text), skipinitialspace=True))
     if not rows or [c.strip().lower() for c in rows[0][:2]] != ["manufacturer", "ship"] or "pledge" not in \
             [c.strip().lower() for c in rows[0]]:
@@ -74,9 +81,13 @@ def from_csv(text: str) -> list[dict] | None:
     ship, pledge = head.index("ship"), head.index("pledge")
     out = []
     for r in rows[1:]:
-        if len(r) > max(ship, pledge) and _text(r[ship]):
-            out.append({"name": _text(r[ship]), "code": "", "kind": "pledged", "custom": "",
-                        "pledge": _text(r[pledge])})
+        if len(r) <= max(ship, pledge):
+            continue
+        name, bought = _text(r[ship]), _text(r[pledge])
+        if name.lower() in EMPTY:
+            name = _text(PLEDGE_KINDS.sub("", bought))
+        if name:
+            out.append({"name": name, "code": "", "kind": "pledged", "custom": "", "pledge": bought})
     return out
 
 

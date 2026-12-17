@@ -17,15 +17,19 @@ Per ship only the fields of the data kind `fleet.ship` ([data kinds](../../../..
 
 | Field | From the JSON file | From the CSV file |
 | --- | --- | --- |
-| name | `name`: the hangar's title without the maker | `Ship` |
+| name | `name`: the hangar's title without the maker | `Ship`: your name for the ship if you gave it one, else HangarXPLOR's (for a ship it does not know it writes "undefined": then the pledge, without "Standalone Ship - " and the like) |
 | code | `ship_code` (`ANVL_Hornet_F7C`), empty for a ship HangarXPLOR does not know | none |
 | kind | pledged: the RSI hangar holds pledges only | pledged |
-| custom | `ship_name` when it is the name you gave the ship | none (`Ship` is your name for it if you gave one) |
+| custom | `ship_name` when it is the name you gave the ship | none: the plugin `fleet` tells (below) |
 | pledge | `pledge_name` | `Pledge` |
 
 Prices, dates, pledge numbers, insurance and the rest of the file are left out, and the file is not kept:
 the fleet page keeps only what the table lists, in `cache/fleet.json`. The JSON file matches better,
-because its ship code finds the game's own name for the ship.
+because its ship code finds the game's own name for the ship. For a CSV the plugin `fleet` looks the
+name up in the game's names; a name the game does not know that is not in the pledge either is taken
+as yours (*Menrva Solis* in "Standalone Ship - Mercury Star Runner"): the ship then comes from the
+pledge and your name is kept beside it. In a package of several ships the pledge cannot say which ship
+you named, so that one keeps your name as its name.
 
 An import replaces the ships of an import before; the ships you added by hand and the answers for ships
 you flew stay.

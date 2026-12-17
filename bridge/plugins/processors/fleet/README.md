@@ -24,8 +24,13 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
 | you | any kind | **Add a ship by hand**, for loaners and anything an export does not hold |
 
 A ship from an import counts as one you flew when its code (`ANVL_Hornet_F7C`) is a vehicle class of the
-game, or else when exactly one of the game's vehicle names is the same as its name. Ships that match
-neither just do not get the lamp.
+game or the class the telemetry sent (HangarXPLOR's `ANVL_C8R_Pisces` is what the game sends, though its
+names know only the Rescue), or else when exactly one of the game's vehicle names, or the class without
+its maker (`C8R Pisces`), is the same as its name. Ships that match neither just do not get the lamp.
+
+An import without ship codes (HangarXPLOR's CSV) is looked up when it comes in: the name in the game's
+names, or a game name inside it (*Dragonfly Star Kitten Edition*), else, when the name is not in the
+pledge either, the ship the pledge names: then the name was yours and is kept as your name for it.
 
 Under the strip the page compares your fleet with the game: *The game lists 30 vehicles for you* comes
 from `Game.log` (the line `Retrieved 30 entitlements out of 30 vehicules`). When the game lists more

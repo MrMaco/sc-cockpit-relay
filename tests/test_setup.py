@@ -960,3 +960,32 @@ def test_fleet_page_imports_and_asks_about_ships_you_flew(server, env):
     assert call(server, "/api/fleet/answer", {"key": "anvl_hornet_f7c", "kind": "pledged"}, tok)[0] == 200
     got = json.loads(call(server, "/api/fleet")[2])
     assert [s["name"] for s in got["ships"] if s["game"] == "anvl_hornet_f7c"] == ["F7C Hornet"]
+
+
+def test_fleet_page_knows_a_ship_by_the_code_the_game_sends(server, env):
+    """HangarXPLOR's code is often the class the telemetry sends even where global.ini has another one
+    (ANVL_C8R_Pisces; the game's names know only ANVL_C8R_Pisces_Rescue): that ship counts as flown and is
+    not asked. A CSV ship of yours finds its ship in the pledge."""
+    from test_fleet import INI
+
+    text = env["cfg"].read_text().replace("  fleet:\n    enabled: false", "  fleet:\n    enabled: true")
+    env["cfg"].write_text(text.replace("  hangarxplor:\n    enabled: false", "  hangarxplor:\n    enabled: true"))
+    sc = env["project"] / "cache" / "sc"
+    sc.mkdir(parents=True)
+    (sc / "global.ini").write_text(INI + "vehicle_NameANVL_C8R_Pisces_Rescue=Anvil C8R Pisces Rescue\n", encoding="utf-8")
+    (env["project"] / "cache" / "fleet-seen.json").write_text(json.dumps({"version": 1, "seen": {
+        "anvl_c8r_pisces": {"class": "ANVL_C8R_Pisces", "first": "2026-12-01T10:00:00Z", "last": "2026-12-01T10:00:00Z"},
+        "crus_star_runner": {"class": "CRUS_Star_Runner", "first": "2026-12-01T10:00:00Z", "last": "2026-12-01T10:00:00Z"}},
+        "listed": {}}))
+    tok = {"X-Setup-Token": server.token}
+    ships = [{"ship_code": "ANVL_C8R_Pisces", "name": "C8R Pisces", "ship_name": "C8R Pisces", "entity_type": "ship",
+              "pledge_name": "Package - C8R Pisces"}]
+    got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.json", "text": json.dumps(ships)}, tok)[2])
+    pisces, = got["ships"]
+    assert pisces["flown"] and [a["key"] for a in got["ask"]] == ["crus_star_runner"]
+    csv = ('Manufacturer, Ship, Lti, Warbond, ID, Pledge, Cost, Date\n'
+           '"Crusader Industries","Menrva Solis",true,false,1,"Standalone Ship - Mercury Star Runner","$1","May 1, 2025"\n'
+           '"Anvil Aerospace","C8R Pisces",false,false,2,"Package - C8R Pisces","$1","May 1, 2025"\n')
+    got = json.loads(call(server, "/api/fleet/import", {"name": "shiplist.csv", "text": csv}, tok)[2])
+    msr = next(s for s in got["ships"] if s["custom"] == "Menrva Solis")
+    assert msr["name"] == "Mercury Star Runner" and msr["flown"] and got["ask"] == []   # the Pisces by its name

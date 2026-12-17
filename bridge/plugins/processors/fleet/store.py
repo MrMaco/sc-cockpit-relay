@@ -52,6 +52,39 @@ def norm(s) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
+def words(s) -> tuple[str, ...]:
+    """The words of a name, as norm() writes them."""
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return tuple(w for w in re.split(r"[^a-z0-9]+", s) if w)
+
+
+def contains(text, part) -> bool:
+    """The words of part stand in text, one after the other."""
+    t, p = words(text), words(part)
+    return bool(p) and any(t[i:i + len(p)] == p for i in range(len(t) - len(p) + 1))
+
+
+def resolve(records: list[dict], names: "Names") -> list[dict]:
+    """Ships from an import without a ship code (HangarXPLOR's CSV, a ship it does not know): the game's
+    class from the name, else from a game name inside it (Dragonfly Star Kitten Edition) or, when the name
+    is not in the pledge either, from the pledge; then the name was one of yours (Menrva Solis, in
+    "Standalone Ship - Mercury Star Runner") and becomes 'custom', with the game's name as the name."""
+    out = []
+    for r in records:
+        r = dict(r)
+        if not r.get("code") and names.classes:
+            name, pledge = r.get("name") or "", r.get("pledge") or ""
+            own = names.match("", name) or names.within(name)
+            if own:
+                r["code"] = own
+            elif pledge and not contains(pledge, name) and not r.get("custom"):
+                found = names.within(pledge)
+                if found:
+                    r.update(code=found, custom=name, name=names.full(found))
+        out.append(r)
+    return out
+
+
 def same_class(seen: str, game: str) -> bool:
     """A class the telemetry sent is this game class, or a variant of it (anvl_hornet_f7c_mk2_pu)."""
     return bool(game) and (seen == game or seen.startswith(game + "_"))
@@ -85,13 +118,41 @@ class Names:
         self.label_of = lambda key: vehicle_label(key, names)
         self.classes = {k for k in names if not k.endswith("_short")}
         self.by_name: dict[str, set[str]] = {}
+        self.by_words: dict[tuple[str, ...], set[str]] = {}          # the same names as words, for within()
         for k, v in names.items():
             base = k[:-6] if k.endswith("_short") else k
             if base in self.classes:
-                self.by_name.setdefault(norm(v), set()).add(base)
                 first, _, rest = v.partition(" ")
-                if first.lower() in MAKER_WORDS and rest:            # "Gatac Hyūn" is the Hyun too
-                    self.by_name.setdefault(norm(rest), set()).add(base)
+                for text in (v, rest) if first.lower() in MAKER_WORDS and rest else (v,):   # "Gatac Hyūn": Hyun too
+                    self.by_name.setdefault(norm(text), set()).add(base)
+                    self.by_words.setdefault(words(text), set()).add(base)
+        self.by_words.pop((), None)
+
+    def full(self, key: str) -> str:
+        """The game's full name for a class, without its maker (Mercury Star Runner, Pioneer)."""
+        from ....ships import MAKER_WORDS
+
+        v = self.names.get(key) or self.label_of(key)
+        first, _, rest = v.partition(" ")
+        return rest if first.lower() in MAKER_WORDS and rest else v
+
+    def within(self, text: str) -> str:
+        """The class whose name stands in the text word for word, the longest one; '' when none or two
+        (Package - Mercury Star Runner Starter Pack: the Mercury Star Runner)."""
+        got = words(text)
+        best, found = 0, set()
+        for i in range(len(got)):
+            for j in range(len(got), i, -1):
+                if j - i < best:
+                    break
+                classes = self.by_words.get(got[i:j])
+                if classes and (j - i > 1 or len(got[i]) >= 4):          # one short word says too little
+                    if j - i > best:
+                        best, found = j - i, set(classes)
+                    elif j - i == best:
+                        found |= classes
+                    break
+        return next(iter(found)) if len(found) == 1 else ""
 
     def match(self, code: str, name: str) -> str:
         """The game's class (lower case) for a ship, or '' when nothing matches for sure."""

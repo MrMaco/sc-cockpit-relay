@@ -29,7 +29,11 @@ INI = ("vehicle_NameANVL_Hornet_F7C=Anvil Hornet F7C\n"
        "vehicle_NameGAMA_Syulen=Gatac Syulen\n"
        "vehicle_NameGAMA_Hyun=Gatac Hyūn\n"
        "vehicle_NameDRAK_Cutter=Drake Cutter\n"
-       "vehicle_NameDRAK_Cutter_Rambler=Drake Cutter\n")
+       "vehicle_NameDRAK_Cutter_Rambler=Drake Cutter\n"
+       "vehicle_NameCRUS_Star_Runner=Crusader Mercury Star Runner\n"
+       "vehicle_NameCRUS_Star_Runner_short=Mercury\n"
+       "vehicle_NameDRAK_Dragonfly_Pink=Drake Dragonfly Star Kitten\n"
+       "vehicle_NameDRAK_Dragonfly=Drake Dragonfly\n")
 
 
 # ---------------------------------------------------------------- hangarxplor
@@ -51,6 +55,8 @@ def test_hangarxplor_reads_its_csv_and_not_other_files():
         {"name": "Hornet F7C", "code": "", "kind": "pledged", "custom": "", "pledge": "Standalone Ship - F7C Hornet"},
         {"name": "Night Owl", "code": "", "kind": "pledged", "custom": "", "pledge": "Package - Syulen Starter"},
     ]
+    unknown = CSV + '"Gatac Manufacture","undefined",false,false,3,"Standalone Ship - Gatac Hyūn","$1","May 2, 2025"\n'
+    assert read("fleet.ship", "shiplist.csv", unknown)[-1]["name"] == "Gatac Hyūn"   # HangarXPLOR has no name
     assert read("fleet.ship", "x.json", '[{"ship": "Hornet"}]') is None          # not its JSON
     assert read("fleet.ship", "x.json", "[not json") is None
     assert read("fleet.ship", "x.csv", "Name, Price\nHornet, 1\n") is None      # not its CSV
@@ -99,6 +105,28 @@ def test_a_ship_matches_the_game_by_code_or_one_same_name(names):
     assert names.match("", "Cutter") == ""                                          # two classes: not for sure
     assert names.match("", "Some Ship") == ""
     assert store.same_class("anvl_hornet_f7c_pu", "anvl_hornet_f7c") and not store.same_class("anvl_hornet", "")
+
+
+def test_ships_without_a_code_are_found_and_names_of_yours_kept(names):
+    """The CSV holds your name for a ship where you gave one, and no code: the game's names find the ship,
+    from the name, a game name inside it, or the pledge."""
+    def rec(name, pledge, code=""):
+        return {"name": name, "code": code, "kind": "pledged", "custom": "", "pledge": pledge}
+    got = store.resolve([rec("Menrva Solis", "Standalone Ship - Mercury Star Runner"),
+                         rec("Dragonfly Star Kitten Edition", "Standalone Ship - Dragonfly Star Kitten Edition"),
+                         rec("Hyūn", "Standalone Ship - Hyūn"),
+                         rec("Big Bertha", "Package - Starter Pack"),
+                         rec("Syulen", "Package - Syulen Starter", "GAMA_Syulen")], names)
+    assert [(r["name"], r["code"], r["custom"]) for r in got] == [
+        ("Mercury Star Runner", "crus_star_runner", "Menrva Solis"),   # yours: the pledge says which ship
+        ("Dragonfly Star Kitten Edition", "drak_dragonfly_pink", ""),  # a game name inside it: not yours
+        ("Hyūn", "gama_hyun", ""),
+        ("Big Bertha", "", ""),                                       # nothing says which ship: as it is
+        ("Syulen", "GAMA_Syulen", ""),                                # a code: left alone
+    ]
+    assert names.within("Package - Mercury Star Runner Starter Pack") == "crus_star_runner"
+    assert names.within("Package - Drake Dragonfly Star Kitten") == "drak_dragonfly_pink"   # the longest
+    assert names.within("Package - Cutter") == "" and names.full("crus_star_runner") == "Mercury Star Runner"
 
 
 def test_the_fleet_file_keeps_imports_and_your_own_apart(tmp_path):

@@ -67,20 +67,25 @@ class Window:
         seen = store.read_seen(store.seen_path(self.setup.project))
         names = self.names()
         flown = set(seen["seen"])
+        # a class you sat in goes by its game name and by its code without the maker (anvl_c8r_pisces:
+        # C8R Pisces), so a ship without a code is known by its name
+        called = {k: {store.norm(self.label(k, seen)), store.norm(k.split("_", 1)[-1])} - {""} for k in flown}
 
-        def was_flown(game: str) -> bool:
-            return any(store.same_class(k, game) for k in flown)
+        def same(key: str, game: str, own: set[str]) -> bool:
+            return store.same_class(key, game) or bool(called.get(key, set()) & own)
 
         ships = []
-        games: set[str] = set()                     # the game classes of your ships
-        named: set[str] = set()                     # their names, to know a class without a code
+        mine_all: list[tuple[str, set[str]]] = []   # (game class, names) of your ships
         for s in mine["ships"]:
-            game = names.match(s["code"], s["name"])
-            games |= {game} if game else set()
-            named |= {store.norm(s["name"]), store.norm(s["custom"])} - {""}
-            ships.append({**s, "game": game, "flown": was_flown(game)})
+            # the game's class, else HangarXPLOR's code: the telemetry often sends that one (ANVL_C8R_Pisces)
+            game = names.match(s["code"], s["name"]) or s["code"].strip().lower()
+            own = {store.norm(s["name"]), store.norm(s["custom"])} - {""}
+            mine_all.append((game, own))
+            ships.append({**s, "game": game, "flown": any(same(k, game, own) for k in flown)})
+
         def in_fleet(key: str, label: str) -> bool:
-            return any(store.same_class(key, g) for g in games) or store.norm(label) in named
+            names_of = called.get(key) or ({store.norm(label)} - {""})
+            return any(store.same_class(key, g) or bool(names_of & own) for g, own in mine_all)
 
         for key, kind in mine["answers"].items():
             if kind == "ignore" or in_fleet(key, self.label(key, seen)):        # an import has it now
@@ -118,6 +123,7 @@ class Window:
         source, records = plugins.import_file("fleet.ship", name, text, self.setup.cfg())
         if not records:
             raise ValueError("That file has no ships.")
+        records = store.resolve(records, self.names())          # names of your own, ships without a code
         added = self.store().replace(source, records)
         return {"source": source, "added": added, **self.state()}
 
