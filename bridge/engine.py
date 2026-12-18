@@ -76,6 +76,7 @@ ENGINE_VARIABLES = {
     "sc_master_mode": "NAV/SCM/STEALTH or empty · 5.0: from the game; LIVE: derived from qdrv and shield power",
     "sc_qt_phase": "0-4 · not available / spooling / ready / problem / travelling",
     "sc_qt_travel": "0/1 · quantum jump in progress",
+    "sc_heading_on": "0/1 · the heading means something: near a planet (ground in radar range or air); in space sc_heading is empty",
     "sc_weapons_low": "0/1 · weapons empty or reloading (wpn lamp MINOR in SCM)",
     "sc_hit": "0/1 · pulse on a hit (red border)",
     "sc_hit_hull": "0/1 · pulse on a hull hit",
@@ -291,6 +292,14 @@ class Engine:
         v: dict[str, Any] = {k: val for k, val in mapped.items() if k not in INTERNAL}
         v.setdefault("sc_has_shields", 0)  # LIVE: no shield data in the schema
         v.setdefault("sc_has_hull", 0)
+        # The heading is a planet's (north is the planet's north): in space, with no ground in radar range
+        # and no air, the game keeps sending the last one or one without meaning (seen in December 2026: 45
+        # for minutes on end), so there it is left empty. sc_heading_on says which.
+        if "sc_heading" in v:
+            near = mapped.get("sc_radar_alt", "") not in ("", None) or float(mapped.get("sc_atmo", 0) or 0) > 0
+            v["sc_heading_on"] = int(near)
+            if not near:
+                v["sc_heading"] = v["sc_heading_dir"] = ""
 
         vstate = get_path(frame, "vehicle.state")
         in_vehicle = isinstance(vstate, dict) and bool(vstate)

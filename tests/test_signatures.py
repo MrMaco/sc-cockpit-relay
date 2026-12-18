@@ -216,3 +216,27 @@ def test_reply_for_the_panel(tmp_path, data):
     _a, values = sg.reply(sigs, {"value": ["17081"], "set": ["1"]}, {})
     assert values["sc_scan_text"] == "?" and values["sc_scan_count"] == 0
     assert sigs.find_location("nowhere") is None and sigs.find_location("AaronHalo") == "AaronHalo"
+
+
+def test_what_you_type_goes_to_every_panel(tmp_path, data):
+    """share=1: the number as typed, the place chosen and whether it was OK'd go to every panel (not to
+    Companion), so a scan typed on the phone shows on another screen; set=1 also to Companion."""
+    from types import SimpleNamespace
+
+    from bridge.plugins.processors.scan import Scan
+
+    sg.write(data, tmp_path)
+    panel, everyone = [], []
+    host = SimpleNamespace(cfg={"channel": "LIVE"}, lock=__import__("threading").Lock(),
+                           engine=SimpleNamespace(last={}, inputs={}), publish=everyone.append, to_panel=panel.append)
+    plugin = Scan.__new__(Scan)
+    plugin.host, plugin.signatures = host, sg.Signatures(tmp_path / "signatures.json")
+    plugin.dash_get("scan", "value=170&loc=Stanton2b&share=1")
+    assert panel == [{"sc_scan_typing": "170", "sc_scan_place": "Stanton2b", "sc_scan_done": 0}] and everyone == []
+    plugin.dash_get("scan", "value=17080&loc=Stanton2b&share=1&set=1")
+    assert panel[-1] == {"sc_scan_typing": "17080", "sc_scan_place": "Stanton2b", "sc_scan_done": 1}
+    assert everyone[-1]["sc_scan_value"] == 17080
+    plugin.dash_get("scan", "share=1")                                        # cleared
+    assert panel[-1]["sc_scan_typing"] == "" and len(panel) == 3
+    plugin.dash_get("scan", "value=12")                                       # a screen that follows: no share
+    assert len(panel) == 3

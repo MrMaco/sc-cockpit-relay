@@ -2,7 +2,9 @@
 // the bridge says what it is (GET scan, from the game's own data: python -m bridge.scdata). OK also sends it
 // to Companion (sc_scan_text for a Razer key). A keyboard types into it once you click it.
 // Three blocks share one lookup: "scan" has both, "scan_input" only the number, place and keys
-// (mod-scan_input.js), "scan_result" only what it is (mod-scan_result.js). Type in one, every one follows.
+// (mod-scan_input.js), "scan_result" only what it is (mod-scan_result.js). Type in one, every one follows:
+// on this screen and on the others too, through the bridge (share=1 → sc_scan_typing, sc_scan_place,
+// sc_scan_done for every panel), so you can type on the phone and read the answer on another screen.
 "use strict";
 
 (() => {
@@ -29,7 +31,10 @@
     scan_result: `<p class="sid-value sid-echo" data-scan-value aria-hidden="true">—</p><div class="sid-body">${RESULTS}</div>${NOTE}`,
   };
   const SCAN_MAX = 7;
-  const scan = { digits: "", done: false, timer: 0, answer: null, places: null, asked: "" };
+  const scan = { digits: "", done: false, timer: 0, answer: null, places: null, asked: "",
+    place: null,             // the place another screen chose, while showing its number (else your own)
+    seen: null,              // the shared number last taken from the bridge
+    typedAt: 0 };            // when a key was pressed here: the bridge may still send an older number
   const roots = [];
   let cx = null;
 
@@ -54,6 +59,7 @@
     const sel = P.$("[data-scan-loc]", el);
     sel.addEventListener("change", () => {
       P.store.set("scanLoc", sel.value);
+      scan.place = null;
       for (const r of roots) {
         const other = P.$("[data-scan-loc]", r);
         if (other && other !== sel) other.value = sel.value;
@@ -73,18 +79,19 @@
     renderValue();
   }
 
-  function query(set) {
+  function query(set, share) {
     const q = new URLSearchParams();
     if (scan.digits) q.set("value", scan.digits);
-    const loc = P.store.get("scanLoc", "");
+    const loc = scan.place !== null ? scan.place : P.store.get("scanLoc", "");
     if (loc) q.set("loc", loc);
     if (!scan.places) q.set("locations", "1");
     if (set && !cx.readonly) q.set("set", "1");
+    if (share && !cx.readonly) q.set("share", "1");     // the other screens follow what you type
     return q.toString();
   }
 
-  async function ask(set = false) {
-    const q = query(set);
+  async function ask(set = false, share = true) {
+    const q = query(set, share);
     scan.asked = q;
     try {
       const r = await fetch(`scan?${q}`);
@@ -102,6 +109,8 @@
   }
 
   function key(k) {
+    scan.place = null;                                   // your own number: your own place
+    scan.typedAt = Date.now();
     if (k === "ok") {
       scan.done = true;
       if (scan.digits) ask(true);
@@ -212,7 +221,28 @@
     renderResults();
   }
 
+  // A number typed on another screen (or here, coming back): show it and its answer, with the place
+  // chosen there. Asked again without share, so two screens do not answer each other.
+  function update(V) {
+    if (!cx || !roots.length || V.sc_scan_typing === undefined) return;
+    const typed = String(V.sc_scan_typing || ""), place = String(V.sc_scan_place || "");
+    const done = String(V.sc_scan_done) === "1";
+    const key = `${typed}|${place}|${done}`;
+    if (key === scan.seen) return;
+    const first = scan.seen === null;
+    scan.seen = key;
+    if (typed === scan.digits && done === scan.done) return;       // what this screen typed itself
+    if (Date.now() - scan.typedAt < 1500) return;                   // typing here: that one is older
+    if (first && !typed) return;
+    scan.digits = typed;
+    scan.done = done;
+    scan.place = place;
+    renderValue();
+    clearTimeout(scan.timer);
+    ask(false, false);
+  }
+
   // the two blocks of their own share this lookup (mod-scan_input.js, mod-scan_result.js)
-  window.ScanBlocks = { mount, relabel };
-  PanelModules.register({ name: "scan", mount: (el, ctx) => mount(el, ctx, "scan"), update() {}, relabel });
+  window.ScanBlocks = { mount, relabel, update };
+  PanelModules.register({ name: "scan", mount: (el, ctx) => mount(el, ctx, "scan"), update, relabel });
 })();

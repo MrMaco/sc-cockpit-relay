@@ -19,8 +19,13 @@ the HUD, with the heading in degrees and the direction (N, NE, E …) above its 
 | where to, how far | `sc_qt_dest`, `sc_qt_dist` | only with a quantum destination set (Star Citizen 5.0) |
 
 The game sends no pitch, roll, position or direction to a target. So the block cannot show a horizon or
-which way to turn to reach a place: only where the nose points. On foot and without a vehicle the block
-says the game sends no heading.
+which way to turn to reach a place: only where the nose points.
+
+The heading is a planet's: north is the planet's north. In space, with no ground in radar range and no
+air, the game keeps sending the last heading or one without meaning (seen for minutes on end), so the
+bridge leaves `sc_heading` empty there (`sc_heading_on` 0) and the block says the game gives a heading
+only near a planet. On foot the game sends no heading at all (not on LIVE, not in the 5.0 telemetry
+either): there is nothing to show there.
 
 Put it on a screen with `compass` in `dashboard.yaml`, or add it in the panel's edit mode. It comes on
 the screens *Instruments* and *Ship model*.

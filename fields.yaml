@@ -224,7 +224,7 @@ variables:
   sc_qt_dest_id:    {path: vehicle.state.quantum_travel.destination.id,          transform: text,   status: "5.0"}
 
   # --- The ship (newer schema; heading also on LIVE, maker and transformation not seen there yet) ---
-  sc_heading:       {path: vehicle.state.flight.instruments.heading, transform: degrees, status: "5.0"}  # 0..359 degrees
+  sc_heading:       {path: vehicle.state.flight.instruments.heading, transform: degrees, status: "5.0"}  # 0..359 degrees; empty in space (engine: sc_heading_on)
   sc_heading_dir:   {path: vehicle.state.flight.instruments.heading, transform: compass, status: "5.0"}             # N, NE, E …
   sc_manufacturer:  {path: vehicle.state.manufacturer,               transform: text,   status: "5.0"}  # the maker as the game names it
   sc_transform:     {path: vehicle.state.flight.state.transformation, transform: deploy, status: "5.0"}  # a ship that changes shape (Nox, Arrastra …)

@@ -212,6 +212,7 @@
   "model.quantum": "Quantum",
   "cp.to": "To",
   "cp.none": "No heading from the game",
+  "cp.space": "In space: the game gives a heading only near a planet",
   "pips.tools": "Mining / salvage",
   "pips.reset": "RESET",
   "pips.estimate": "estimate",

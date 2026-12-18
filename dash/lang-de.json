@@ -212,6 +212,7 @@
   "model.quantum": "Quantum",
   "cp.to": "Nach",
   "cp.none": "Kein Kurs vom Spiel",
+  "cp.space": "Im All: das Spiel gibt einen Kurs nur nahe einem Planeten",
   "pips.tools": "Bergbau / Bergung",
   "pips.reset": "RESET",
   "pips.estimate": "Schätzung",

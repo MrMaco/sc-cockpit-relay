@@ -261,3 +261,23 @@ def test_last_event_and_lost_frames(full_engine):
     full_engine.set_link(True, t + 1)
     out, _, _ = run(full_engine, [dict(f, header={"sequence": 3})], start=t + 2)
     assert out["sc_frames_lost"] == 0                     # a new link counts again
+
+
+def test_the_heading_only_near_a_planet(full_engine):
+    """The heading is a planet's: in space (no ground in radar range, no air) the game keeps sending a
+    number without meaning, so sc_heading is empty there and sc_heading_on 0."""
+    def at(radar, air):
+        f = ship_frame()
+        ins = f["vehicle"]["state"]["flight"]["instruments"]
+        ins.update(heading=254.4, radar_altitude=radar)
+        if air is not None:
+            ins["atmospheric_density"] = air
+        return f
+    out, _, _ = run(full_engine, [at(3.4e38, None)] * 2)
+    assert (out["sc_heading"], out["sc_heading_dir"], out["sc_heading_on"]) == ("", "", 0)
+    out, _, _ = run(full_engine, [at(3.4e38, 0.0)] * 2, start=100)
+    assert out["sc_heading_on"] == 0
+    out, _, _ = run(full_engine, [at(820.0, 1.2)] * 2, start=200)
+    assert (out["sc_heading"], out["sc_heading_dir"], out["sc_heading_on"]) == (254, "W", 1)
+    out, _, _ = run(full_engine, [at(3.4e38, 0.4)] * 2, start=300)       # high up, still in the air
+    assert out["sc_heading"] == 254

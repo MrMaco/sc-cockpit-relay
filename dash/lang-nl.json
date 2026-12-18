@@ -212,6 +212,7 @@
   "model.quantum": "Quantum",
   "cp.to": "Naar",
   "cp.none": "Geen koers van het spel",
+  "cp.space": "In de ruimte: het spel geeft alleen een koers bij een planeet",
   "pips.tools": "Mijnbouw / berging",
   "pips.reset": "RESET",
   "pips.estimate": "schatting",

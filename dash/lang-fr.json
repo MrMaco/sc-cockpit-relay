@@ -212,6 +212,7 @@
   "model.quantum": "Quantique",
   "cp.to": "Vers",
   "cp.none": "Pas de cap du jeu",
+  "cp.space": "Dans l'espace : le jeu ne donne un cap que près d'une planète",
   "pips.tools": "Minage / récupération",
   "pips.reset": "RÉINIT.",
   "pips.estimate": "estimation",

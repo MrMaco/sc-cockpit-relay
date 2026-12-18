@@ -2,7 +2,9 @@
 
 You type the number your scanner shows; the block (dash/mod-scan.js) asks GET /dash/scan, here and on
 the panel for the home network, and shows which rock or wreck it is and how many, for the place you
-chose. Your answer (OK) goes to everyone as sc_scan_* (Companion shows it on the Razer).
+chose. Your answer (OK) goes to everyone as sc_scan_* (Companion shows it on the Razer). What you type
+also goes to every panel while you type (share=1: sc_scan_typing, sc_scan_place, sc_scan_done; not to
+Companion), so you can type on the phone and read the answer on another screen.
 
 The signatures come from your own game files: python -m bridge.scdata writes cache/sc/signatures.json
 (that stays in the core, bridge/signatures.py: it reads the game database anyway). Off: the scan block
@@ -47,10 +49,13 @@ class Scan(Plugin):
         with self.host.lock:
             last = dict(self.host.engine.last)
             last.setdefault("sc_op_mode", self.host.engine.inputs.get("sc_op_mode"))
-        answer, values = reply(self.signatures, parse_qs(query), last)
+        asked = parse_qs(query)
+        answer, values = reply(self.signatures, asked, last)
         if values:
             log.info("Scan %s: %s", values["sc_scan_value"], values["sc_scan_text"])
             self.host.publish(values)
+        if (asked.get("share") or [""])[0] == "1":
+            self.host.to_panel(shared(asked, answer, bool(values)))
         return 200, answer
 
     @classmethod
@@ -63,6 +68,16 @@ class Scan(Plugin):
             report.ok(f"{len(data['deposits'])} signatures at {len(data.get('locations') or {})} places ({path.name})")
         else:
             report.warn(f"no signatures yet ({path}): run python -m bridge.scdata once after every patch")
+
+
+def shared(asked: dict, answer: dict, done: bool) -> dict:
+    """What every panel gets of a number being typed: the digits (as typed, "" when cleared), the place the
+    one typing chose (a key of signatures.json, "" for anywhere) and whether it was OK'd."""
+    from ....signatures import digits
+
+    value = digits((asked.get("value") or [""])[0])
+    place = str(answer.get("location") or "") if not answer.get("location_from_game") else ""
+    return {"sc_scan_typing": "" if value is None else str(value), "sc_scan_place": place, "sc_scan_done": int(done)}
 
 
 PLUGIN = Scan

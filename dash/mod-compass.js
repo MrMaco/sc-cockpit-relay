@@ -1,7 +1,8 @@
 // SC Cockpit Relay panel, module "compass" (plugin compass): the heading as a tape like the HUD's, with the
 // number and the direction above it. The game sends only the heading (sc_heading, 0..359 degrees): no
-// pitch, roll or position, so there is no horizon and no bearing to a target. With Star Citizen 5.0 the
-// quantum destination and how far it is come under the tape.
+// pitch, roll or position, so there is no horizon and no bearing to a target. The heading is a planet's:
+// in space (sc_heading_on 0) the bridge leaves it empty and the block says why. On foot the game sends
+// none at all. With Star Citizen 5.0 the quantum destination and how far it is come under the tape.
 "use strict";
 
 (() => {
@@ -35,7 +36,7 @@
         <path class="cp-mark" d="M${WIDTH / 2 - 5} 42H${WIDTH / 2 + 5}L${WIDTH / 2} 35Z"/>
       </svg>
       <p class="cp-dest" data-cp-dest hidden><span data-i18n="cp.to">To</span> <b data-cp-to></b> <small data-cp-far></small></p>
-      <p class="cp-none" data-cp-none data-i18n="cp.none">No heading from the game</p>
+      <p class="cp-none" data-cp-none></p>
     </div>
   ` };
 
@@ -45,16 +46,19 @@
     roots.push(el);
   }
 
-  function update(V) {
+  function update(V, ctx) {
     const seated = P.is1(V.sc_seated);
     const h = seated ? P.num(V.sc_heading) : null;
+    const space = seated && String(V.sc_heading_on) === "0";
     const dest = seated ? String(V.sc_qt_dest || "") : "";
     const far = seated ? P.num(V.sc_qt_dist) : null;
     for (const el of roots) {
       const cp = P.$(".cp", el);
       if (!cp) continue;
       cp.classList.toggle("cp-off", h === null);
-      P.$("[data-cp-none]", el).hidden = h !== null;
+      const none = P.$("[data-cp-none]", el);
+      none.hidden = h !== null;
+      none.textContent = h !== null ? "" : ctx.t(space ? "cp.space" : "cp.none");
       P.$("[data-cp-deg]", el).textContent = h === null ? "—" : String(Math.round(h) % 360).padStart(3, "0");
       P.$("[data-cp-dir]", el).textContent = h === null ? "" : String(V.sc_heading_dir || POINTS[Math.round(h / 45) % 8]);
       const at = h === null ? 0 : ((h % 360) + 360) % 360;
