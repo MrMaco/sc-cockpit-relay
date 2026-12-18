@@ -1,0 +1,7 @@
+/* SC Cockpit Relay panel, module "settings" (dash/mod-settings.js, plugin details): the HUD, weapon and boost
+   settings as facts (.facts and .dot from dash.css) in three small groups. Loads after dash.css and before
+   the themes. */
+
+[data-block="settings"] .lbl { margin: 10px 0 2px; color: var(--faint); font-size: .8rem; letter-spacing: .04em; }
+[data-block="settings"] .lbl:first-child, [data-block="settings"] .hint + .lbl { margin-top: 0; }
+[data-block="settings"] dd { white-space: nowrap; }

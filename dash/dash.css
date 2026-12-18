@@ -80,6 +80,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .mode.op { color: var(--caution); }
 .mode.safe { color: var(--engrave); }
 .mode.crime { color: var(--warning); }
+.mode.menu { color: var(--caution); }
 .perfwarn {
   display: flex; flex-direction: column; padding: 3px 10px; border-radius: 3px;
   color: var(--caution); border: 1.5px solid var(--caution); font-variant-numeric: tabular-nums; white-space: nowrap;

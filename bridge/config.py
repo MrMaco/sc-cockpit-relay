@@ -132,6 +132,7 @@ DEFAULTS: dict = {
         "scan": True,             # the panel's scan block (scan signatures)
         "compass": True,          # the panel's compass block (the heading)
         "party": True,            # your party in the game from Game.log: in one, how many, you lead (no names)
+        "details": True,          # the rest of the telemetry on the panel: assists, quantum, surroundings, settings, perf
         "missions": True,         # what the contract you took can still give you in blueprints
         "crafting": True,         # recipes from the game files and a shopping list (the crafting window)
         "fleet": False,           # your ships: pledged, loaner, bought in-game (the fleet page)
@@ -258,7 +259,7 @@ OLD = {                                          # older places, and where they 
     "log": "advanced.log",
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
-PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "party", "missions", "crafting", "fleet",
+PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "party", "missions", "crafting", "fleet",
                 "keybinds", "sticks", "remote", "discord", "rsi", "hangarxplor", "webhook")
 OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
 

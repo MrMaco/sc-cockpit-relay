@@ -1,0 +1,8 @@
+/* SC Cockpit Relay panel, module "assists" (dash/mod-assists.js, plugin details): the flight assists as lamps.
+   They use the warning lamps' kit (.annun and .lamp from mod-lamps.css); this adds the ring of an assist
+   that is on but not working now. Loads after dash.css and before the themes. */
+
+.lamp[data-s="armed"] { color: var(--on); opacity: .7; box-shadow: inset 0 0 0 1px var(--on); }
+.assists { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.assists .lamp { padding: 10px 2px; padding: clamp(8px, 1.4vh, 14px) 2px; font-size: .8rem; }
+[data-block="assists"] .hint { margin-top: 6px; font-size: .8rem; }

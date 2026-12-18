@@ -47,6 +47,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
 | [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
 | [Compass](bridge/plugins/processors/compass/README.md) (`compass`) | the heading as a tape like the HUD's | yes | compass |
+| [More readouts](bridge/plugins/processors/details/README.md) (`details`) | the rest of the telemetry on the panel: flight assists, the quantum drive, the surroundings, HUD and weapon settings, performance | yes | assists, quantum, surroundings, settings, perf |
 | [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | party |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window) | yes | |
@@ -62,7 +63,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `party`, `models`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -680,6 +681,15 @@ The heading as a tape like the one at the top of the HUD, with the degrees and t
 E …), on the panel's block `compass`. The game sends only the heading: no pitch, roll or bearing to a
 target. Plugin `compass`, on from the start (`plugins.compass`).
 [Full description](bridge/plugins/processors/compass/README.md).
+
+### More readouts
+
+The rest of the telemetry on the panel, as five blocks in the panel's own style: the flight assists as
+lamps (lit when working, a ring when on but waiting), the quantum drive (spool, calibration,
+destination, distance, arrival), the surroundings (air, temperature, gravity, pressure), the HUD and
+weapon settings, and how the game runs (your PC, the connection, the server). Together they are the
+screen *Details*. Plugin `details`, on from the start (`plugins.details`).
+[Full description](bridge/plugins/processors/details/README.md).
 
 ### Party
 

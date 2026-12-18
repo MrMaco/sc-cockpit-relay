@@ -78,6 +78,12 @@ language: en
 #             bearing to a target, only where the nose points (plugin compass)
 #   party     your party in the game: in one or not, how many are in it (at least), whether you lead it
 #             and what just happened; from Game.log, which names no one here (plugin party)
+#   assists   the flight assists as lamps: lit when working, a ring when on but waiting (plugin details)
+#   quantum   the quantum drive: spool and calibration, state, destination, distance, arrival (details)
+#   surroundings  outside: air, temperature, gravity, pressure, the atmosphere's density (details)
+#   settings  HUD, weapon and boost settings, the weapon preset, the transformation (details)
+#   perf      how the game runs: your PC, the connection, the server (details; needs the game's option
+#             Game Telemetry Debug Info)
 screens:
   all:
     title: All in one
@@ -138,6 +144,16 @@ screens:
     foot:
       - [missions_input, contract]
       - [missions_result]
+  details:
+    title: Details
+    widths: [1.15, 1, 1]
+    columns:
+      - [assists, quantum]                 # plugin details: the flight assists, the quantum drive
+      - [surroundings, perf]               # outside; how the game runs
+      - [settings]                         # HUD, weapon and boost settings
+    foot:
+      - [surroundings, facts]
+      - [perf]
   model:
     title: Ship model
     widths: [1.6, 1]

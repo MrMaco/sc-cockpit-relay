@@ -88,6 +88,7 @@ defined under `screens:` in `dashboard.yaml`:
 | Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
 | Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/processors/scan/README.md)) next to the gauges and fuel |
+| Details | the flight assists, the quantum drive, the surroundings, the settings and how the game runs (plugin [`details`](../bridge/plugins/processors/details/README.md)) |
 | Warnings and mission | the contract, quantum and caution, your party (plugin [`party`](../bridge/plugins/processors/party/README.md)) and the lamps |
 | Missions | the missions search apart: what you search (with the contract) and what it found; put `missions_result` on another device's screen to read there what you type on the phone |
 | Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)) and the compass under it, next to the shields and numbers (on foot: the gear) |

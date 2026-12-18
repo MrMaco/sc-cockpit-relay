@@ -73,6 +73,11 @@ class and label), empty; the module fills it. Shared pieces stay shared: the sma
 | `model` | vehicle | the wireframe with flight modes | everything model.js uses | | `mod-model.css` |
 | `lamps` | vehicle | the warning lamps | `sc_sys_*`, `sc_lamp_*`, … | | `mod-lamps.css` |
 | `compass` | vehicle | the heading as a tape, with N/NE/E … and, from 5.0, the quantum destination (plugin `compass`) | `sc_heading`, `sc_heading_dir`, `sc_qt_dest`, `sc_qt_dist` | | `mod-compass.css` |
+| `assists` | vehicle | the flight assists as lamps: lit when working, a ring when on but waiting (plugin `details`) | `sc_coupled`, `sc_esp`, `sc_gsafe_active` … and their `…_set` | | `mod-assists.css` |
+| `quantum` | vehicle | spool and calibration as tapes; state, destination, distance, arrival (plugin `details`) | `sc_qt_spool`, `sc_qt_calib`, `sc_qt_phase`, `sc_qt_dest`, `sc_qt_dist`, `sc_qt_eta` | | `mod-quantum.css` |
+| `surroundings` | both | air, temperature, gravity, pressure, the atmosphere's density (plugin `details`) | `sc_breathable`, `sc_ext_temp`, `sc_gravity`, `sc_pressure`, `sc_atmo` | | |
+| `settings` | vehicle | HUD, weapon and boost settings, the preset, the transformation (plugin `details`) | `sc_hud_*`, `sc_pips_*`, `sc_weapon_preset`, `sc_boost_output`, `sc_transform` … | | `mod-settings.css` |
+| `perf` | both | your PC, the connection and the server (plugin `details`; needs Game Telemetry Debug Info) | `sc_fps`, `sc_frame_ms`, `sc_gpu_ms`, `sc_vram_*`, `sc_ping`, `sc_packet_loss`, `sc_net_*`, `sc_server_*`, `sc_shard` | | `mod-perf.css` |
 | `party` | both | in a party or not, how many (at least), you lead, what just happened (plugin `party`) | `sc_party`, `sc_party_members`, `sc_party_here`, `sc_party_lead`, `sc_party_event` | | `mod-party.css` |
 
 `power` and `systems` read the same list of systems (`Panel.systems(V)`), so they always agree.

@@ -1,0 +1,4 @@
+/* SC Cockpit Relay panel, module "quantum" (dash/mod-quantum.js, plugin details): the quantum drive's tapes
+   (.tapes and .tape from dash.css) above its facts. Loads after dash.css and before the themes. */
+
+[data-block="quantum"] .tapes { margin-bottom: 8px; }

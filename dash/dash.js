@@ -426,6 +426,7 @@ function renderTop() {
   const cs = num(V.sc_crime_stat) || 0;
   $("#crime").hidden = cs <= 0;
   $("#crime").textContent = t("top.crimestat", { n: cs });
+  $("#menuOpen").hidden = !is1(V.sc_menu_open);      // a game menu is open (5.0): keys go there, not to the ship
 
   renderPerf();
 }

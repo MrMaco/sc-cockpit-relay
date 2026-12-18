@@ -1,0 +1,7 @@
+/* SC Cockpit Relay panel, module "perf" (dash/mod-perf.js, plugin details): how the game runs, as facts
+   (.facts and .dot from dash.css) in three small groups. Loads after dash.css and before the themes. */
+
+[data-block="perf"] .lbl { margin: 10px 0 2px; color: var(--faint); font-size: .8rem; letter-spacing: .04em; }
+[data-block="perf"] .lbl:first-child, [data-block="perf"] .hint + .lbl { margin-top: 0; }
+[data-block="perf"] dd { white-space: nowrap; }
+[data-block="perf"] .hint { margin-bottom: 6px; font-size: .8rem; }

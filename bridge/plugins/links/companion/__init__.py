@@ -43,10 +43,17 @@ class Companion(Plugin):
         self.clients = ModuleClients()
         self.defs = variables(host.engine)
         self.client = CompanionClient(c["host"], int(c["port"]), float(c["max_rate_hz"]), float(c["timeout_s"]),
-                                      dry_run=host.dry_run, hub=self.hub, module_active=self.clients.active)
+                                      dry_run=host.dry_run, hub=self.hub, module_active=self.clients.active,
+                                      kept=self._kept())
         self.poller = None if host.dry_run else InputPoller(self.client, self.on_input,
                                                             float(c["fader_hz"]), float(c["input_hz"]))
         self.max_hz = float((host.cfg.get("dash") or {}).get("max_hz", 10))
+
+    @staticmethod
+    def _kept() -> tuple[str, ...]:
+        from ....engine import COMPANION_VARIABLES
+
+        return tuple(COMPANION_VARIABLES)
 
     # -------------------------------------------------- running
     def start(self) -> None:

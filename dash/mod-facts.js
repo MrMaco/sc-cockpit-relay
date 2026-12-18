@@ -1,6 +1,6 @@
 // SC Cockpit Relay panel, module "facts": short facts with a light or a state. On foot: radiation and
 // drugs. In a vehicle: quantum (its phase, the destination and the arrival from 5.0), caution and the
-// speed limiter.
+// speed limiter. Both: your balance (5.0).
 "use strict";
 
 (() => {
@@ -8,12 +8,14 @@
   const MARKUP = { foot: `
     <div><dt><i class="dot" data-fdot="rad"></i><span data-i18n="foot.radiation">Radiation</span></dt><dd data-f="rad">—</dd></div>
     <div><dt><i class="dot" data-fdot="drugs"></i><span data-i18n="foot.drugs">Drugs</span></dt><dd data-f="drugs">—</dd></div>
+    <div data-uec hidden><dt data-i18n="facts.uec">Balance</dt><dd data-f="uec">—</dd></div>
   `, vehicle: `
     <div data-only="ship"><dt data-i18n="veh.quantum">Quantum</dt><dd data-f="qt">—</dd></div>
     <div data-qtdest hidden><dt data-i18n="veh.destination">Destination</dt><dd data-f="qtdest">—</dd></div>
     <div data-qteta hidden><dt data-i18n="veh.arrival">Arrival</dt><dd data-f="qteta">—</dd></div>
     <div><dt data-i18n="veh.caution">Caution</dt><dd data-f="caution">—</dd></div>
     <div data-only="ship"><dt data-i18n="veh.limiter">Speed limiter</dt><dd data-f="limiter">—</dd></div>
+    <div data-uec hidden><dt data-i18n="facts.uec">Balance</dt><dd data-f="uec">—</dd></div>
   ` };
   const roots = [];
 
@@ -55,9 +57,12 @@
   }
 
   function update(V, ctx) {
+    const uec = P.num(V.sc_uec);
     for (const r of roots) {
       if (r.view === "foot") foot(r.el, V);
       else vehicle(r.el, V, ctx);
+      P.setHidden(r.el, "[data-uec]", uec === null);
+      P.setFact(r.el, "uec", uec === null ? "—" : `${P.nf.f0.format(uec)} aUEC`);
     }
   }
 

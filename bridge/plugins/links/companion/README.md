@@ -54,8 +54,10 @@ hold the Stream Controller.
   not matter.
 - **Setting variables:** the module gets them from the bridge as numbers and text, so expressions like
   `$(scb:sc_h2_pct) < 25` work directly. The bridge also still sets custom variables with the same
-  name where they exist (`POST /api/custom-variable/<name>/value`), for buttons of your own; one that
-  does not exist is only a warning while the module is not connected.
+  name where they exist (`POST /api/custom-variable/<name>/value`), for buttons of your own. One that
+  does not exist is the module's: while the module is connected it is not tried again. After a start,
+  or when the module goes away, the bridge waits 10 seconds for it before it says (in one line) which
+  custom variables are missing.
 - **Buttons to the game:** add the **Generic HTTP** module with base URL `http://127.0.0.1:8766`.
   A button then gets a POST action to the core's `/key/<action>`, for example `/key/gear` (holding,
   down and up, PANIC: see [Pressing keys](../../../../README.md#pressing-keys)). The plugin

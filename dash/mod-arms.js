@@ -76,6 +76,12 @@
     return row;
   }
 
+  // a count with what the ship holds at most: "18/48" (the most seen since you sat down)
+  function ofMax(el, key, n, max) {
+    if (n === null || !max || max < n) return;
+    for (const b of P.$$(`.cm[data-k="${key}"] [data-v]`, el)) b.textContent = `${P.nf.f0.format(n)}/${P.nf.f0.format(max)}`;
+  }
+
   function update(V, ctx) {
     const decoy = P.num(V.sc_cm_decoy), noise = P.num(V.sc_cm_noise), total = P.num(V.sc_weapons_total);
     const states = [];
@@ -89,6 +95,8 @@
     for (const el of roots) {
       P.setCount(el, "decoy", decoy, decoy === 0 ? "warning" : P.is1(V.sc_cm_decoy_low) ? "caution" : "");
       P.setCount(el, "noise", noise, noise === 0 ? "warning" : P.is1(V.sc_cm_noise_low) ? "caution" : "");
+      ofMax(el, "decoy", decoy, P.num(V.sc_cm_decoy_max));
+      ofMax(el, "noise", noise, P.num(V.sc_cm_noise_max));
       for (const g of P.$$("[data-guns]", el)) g.textContent = total ? `${P.fmt(P.num(V.sc_weapons_ready))} / ${total}` : "—";
       for (const pips of P.$$("[data-pips]", el)) {
         if (pips.childElementCount !== states.length) pips.innerHTML = "<i></i>".repeat(states.length);

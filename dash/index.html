@@ -21,6 +21,10 @@
 <link rel="stylesheet" href="mod-lamps.css">
 <link rel="stylesheet" href="mod-compass.css">
 <link rel="stylesheet" href="mod-party.css">
+<link rel="stylesheet" href="mod-assists.css">
+<link rel="stylesheet" href="mod-quantum.css">
+<link rel="stylesheet" href="mod-settings.css">
+<link rel="stylesheet" href="mod-perf.css">
 <link rel="stylesheet" href="edit.css">
 <link rel="stylesheet" href="theme-fonts.css">
 <link rel="stylesheet" href="theme-glass.css">
@@ -35,7 +39,7 @@
   <p class="link" id="link" data-state="wait"><i></i><span id="linkText" data-i18n="top.connecting">Connecting to the bridge…</span></p>
   <p class="craft"><span id="craft">No ship</span><span id="seat"></span></p>
   <p class="place" id="place" hidden><span id="placeName"></span><small id="placeSub"></small></p>
-  <p class="modes"><span class="mode" id="master" hidden></span><span class="mode op" id="opmode" hidden></span><span class="mode safe" id="armistice" hidden data-i18n="top.armistice">Armistice</span><span class="mode crime" id="crime" hidden></span></p>
+  <p class="modes"><span class="mode" id="master" hidden></span><span class="mode op" id="opmode" hidden></span><span class="mode safe" id="armistice" hidden data-i18n="top.armistice">Armistice</span><span class="mode crime" id="crime" hidden></span><span class="mode menu" id="menuOpen" hidden data-i18n="top.menu">Menu open</span></p>
   <p class="perfwarn" id="perfwarn" role="status" hidden><b data-i18n="top.performance">Performance</b><span id="perfText"></span></p>
   <button type="button" class="recapchip" id="recapOpen" hidden data-i18n="top.recap">Recap</button>
   <p class="viewonly" id="viewonly" hidden data-i18n="top.view_only" data-i18n-attr="title:top.view_only_title">View only</p>
@@ -68,6 +72,8 @@
       <section class="msearch" data-block="missions_input" aria-label="Missions and blueprints: search" data-i18n-attr="aria-label:block.missions_input"></section>
       <section class="msearch" data-block="missions_result" aria-label="Missions and blueprints: what it found" data-i18n-attr="aria-label:block.missions_result"></section>
       <section class="party" data-block="party" aria-label="Party" data-i18n-attr="aria-label:block.party"></section>
+      <section class="surroundings" data-block="surroundings" aria-label="Surroundings" data-i18n-attr="aria-label:block.surroundings"></section>
+      <section class="perf" data-block="perf" aria-label="Performance" data-i18n-attr="aria-label:block.perf"></section>
       <div class="switches" data-block="switches" data-switches="foot"></div>
   </section>
 
@@ -91,6 +97,11 @@
       <section class="msearch" data-block="missions_input" aria-label="Missions and blueprints: search" data-i18n-attr="aria-label:block.missions_input"></section>
       <section class="msearch" data-block="missions_result" aria-label="Missions and blueprints: what it found" data-i18n-attr="aria-label:block.missions_result"></section>
       <section class="party" data-block="party" aria-label="Party" data-i18n-attr="aria-label:block.party"></section>
+      <section class="assists" data-block="assists" aria-label="Flight assists" data-i18n-attr="aria-label:block.assists"></section>
+      <section class="quantum" data-block="quantum" aria-label="Quantum drive" data-i18n-attr="aria-label:block.quantum"></section>
+      <section class="surroundings" data-block="surroundings" aria-label="Surroundings" data-i18n-attr="aria-label:block.surroundings"></section>
+      <section class="settings" data-block="settings" aria-label="Settings" data-i18n-attr="aria-label:block.settings"></section>
+      <section class="perf" data-block="perf" aria-label="Performance" data-i18n-attr="aria-label:block.perf"></section>
       <div class="switches" data-block="switches" data-switches="vehicle"></div>
   </section>
 </main>
@@ -139,6 +150,11 @@
 <script src="mod-lamps.js"></script>
 <script src="mod-compass.js"></script>
 <script src="mod-party.js"></script>
+<script src="mod-assists.js"></script>
+<script src="mod-quantum.js"></script>
+<script src="mod-surroundings.js"></script>
+<script src="mod-settings.js"></script>
+<script src="mod-perf.js"></script>
 <script src="dash.js"></script>
 <script src="edit.js"></script>
 </body>

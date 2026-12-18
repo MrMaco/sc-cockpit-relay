@@ -8,7 +8,7 @@ import pytest
 
 from bridge import dash
 from bridge.api import BridgeAPI
-from bridge.plugins.links.companion.client import CompanionClient
+from bridge.plugins.links.companion.client import MODULE_WAIT_S, CompanionClient
 from bridge.plugins.links.companion.module import LABEL, ModuleClients, plain, variables, version  # noqa: F401
 from bridge.demo import PERIOD, frame_at
 from bridge.engine import COMPANION_VARIABLES
@@ -45,22 +45,77 @@ def test_plain_values():
     assert plain([1, 2]) == "[1, 2]"
 
 
-def test_client_feeds_the_module_hub_and_keeps_quiet_about_missing_variables(caplog):
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_client_feeds_the_module_hub_and_picks_the_route_itself(caplog):
+    """With the module connected a custom variable that exists keeps its value (your own buttons), one that
+    does not is the module's and is not tried again; without the module it is tried again after a while."""
     hub = dash.DashHub()
     clients = ModuleClients()
-    transport = httpx.MockTransport(lambda request: httpx.Response(404, text="Not found"))
-    c = CompanionClient(transport=transport, hub=hub, module_active=clients.active)
-    c.update({"sc_speed": 12})
+    posted = []
+
+    def handler(request):
+        name = request.url.path.split("/")[3]
+        posted.append(name)
+        return httpx.Response(200 if name in ("sc_op_mode", "sc_gear") else 404, text="")
+
+    clock = Clock()
+    c = CompanionClient(transport=httpx.MockTransport(handler), hub=hub, module_active=clients.active,
+                        kept=("sc_op_mode",), clock=clock, max_rate_hz=0)
+    c.update({"sc_speed": 12, "sc_gear": 1, "sc_op_mode": "none"})
     c.send_once({"sc_caution_ack": 0})
-    assert hub.snapshot()[1] == {"sc_speed": 12, "sc_caution_ack": 0}
+    assert hub.snapshot()[1] == {"sc_speed": 12, "sc_gear": 1, "sc_op_mode": "none", "sc_caution_ack": 0}
     caplog.set_level(logging.INFO, logger="bridge.companion")
     with clients:
         c.flush()
-    assert "does not exist in Companion" not in caplog.text and "sc_speed" in c.missing
-    c2 = CompanionClient(transport=transport)
-    c2.update({"sc_speed": 12})
-    c2.flush()
-    assert "Variable 'sc_speed' does not exist in Companion: install the Companion module" in caplog.text
+        assert sorted(posted) == ["sc_caution_ack", "sc_gear", "sc_op_mode", "sc_speed"]
+        assert "Companion module connected" in caplog.text
+        posted.clear()
+        clock.t += 120
+        c.update({"sc_speed": 30, "sc_gear": 0})
+        c.flush()
+        assert posted == ["sc_gear"]                        # sc_speed is the module's: not tried again
+    posted.clear()
+    clock.t += 1
+    c.flush()                                               # the module went: tried again at once
+    assert posted == ["sc_speed"] and "does not exist in Companion" not in caplog.text   # it may come back
+    clock.t += MODULE_WAIT_S + 1
+    c.flush()
+    assert "1 variable(s) do not exist in Companion (sc_speed) and its module did not connect" in caplog.text
+
+
+def test_a_start_waits_for_the_module_before_it_warns(caplog):
+    """18-12-2026: the module connects a second after the bridge, which logged 26 false warnings each start."""
+    clients = ModuleClients()
+    transport = httpx.MockTransport(lambda request: httpx.Response(404, text="Not found"))
+    clock = Clock()
+    c = CompanionClient(transport=transport, module_active=clients.active, kept=("sc_op_mode",), clock=clock,
+                        max_rate_hz=0)
+    caplog.set_level(logging.INFO, logger="bridge.companion")
+    c.update({"sc_speed": 12, "sc_gear": 1})
+    c.flush()
+    clock.t += 1
+    with clients:                                          # there it is
+        c.flush()
+        clock.t += 20
+        c.flush()
+    assert "does not exist in Companion" not in caplog.text
+    lone = CompanionClient(transport=transport, clock=clock, max_rate_hz=0)
+    lone.update({"sc_speed": 12, "sc_gear": 1})
+    lone.flush()
+    assert "does not exist" not in caplog.text
+    clock.t += MODULE_WAIT_S + 1
+    lone.flush()
+    assert caplog.text.count("do not exist in Companion") == 1 and "2 variable(s)" in caplog.text
+    lone.update({"sc_new": 1})
+    lone.flush()                                           # later, still no module: one line for that one
+    assert "Variable 'sc_new' does not exist in Companion" in caplog.text
 
 
 def test_empty_strip_value_is_no_error(cfg):
