@@ -61,9 +61,14 @@ def test_watcher_survives_missing_evdev(caplog):
 
 
 def test_create_follows_config(tmp_path):
+    """bindings/sticks.yaml is your own (not in git): the test uses the example that is."""
     cfg = config.load()
+    cfg["paths"]["sticks"] = "bindings/examples/sticks-t16000m-extreme3d.yaml"
     assert stickwatch.create(cfg, lambda *a: None).watch == {("right", "button6"): "missile"}
     cfg["sticks"]["follow"] = False
+    assert stickwatch.create(cfg, lambda *a: None) is None
+    cfg["sticks"]["follow"] = True
+    cfg["paths"]["sticks"] = str(tmp_path / "none.yaml")         # no file: nothing to watch
     assert stickwatch.create(cfg, lambda *a: None) is None
 
 

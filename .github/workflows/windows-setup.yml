@@ -17,10 +17,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y nsis
       - run: makensis -V2 windows/setup.nsi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: setup
           path: windows/SC-Cockpit-Relay-Setup.exe
@@ -32,7 +32,7 @@ jobs:
       SCCR_BRANCH: ${{ github.ref_name }}
       SCCR_INSTALL_ARGS: "-NoSetup -NoAutostart"      # no setup window and no start at login on the test machine
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: setup
       - name: Install
@@ -129,7 +129,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: setup
       - name: Put it on the release "windows-setup"

@@ -7,16 +7,16 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv venv --python 3.12 && uv pip install -r requirements.txt "PySide6-Essentials>=6.6"
       - run: QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q
 
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv venv --python 3.12
       - run: uv pip install -r requirements.txt
       - name: Every module loads on Windows
