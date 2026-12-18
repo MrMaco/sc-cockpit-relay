@@ -6,8 +6,10 @@ Usage (in the project folder, with the venv active):
     python capture.py --seconds 120            # record 2 minutes to capture.jsonl
     python capture.py --seconds 120 --out combat.jsonl
 
-Needs: pip install grpcio protobuf, and sc.desc in this folder (from phase 1).
-Read-only; sends nothing to the game.
+The channel, the schema (sc.desc, sc-PTU.desc …), the address and the 5.0 passphrase come from
+config.yaml, as for the bridge; --channel, --desc and --addr override them. The passphrase is read
+where the bridge reads it (bridge/passphrase.py) and never printed.
+Read-only; sends nothing to the game but the passphrase.
 """
 import argparse
 import json
@@ -17,6 +19,8 @@ import time
 import grpc
 from google.protobuf import descriptor_pb2, descriptor_pool, json_format, message_factory
 
+from bridge import config
+from bridge.passphrase import Passphrase
 from bridge.privacy import scrub    # your handle (5.0) never goes into a recording
 
 SERVICE = "sc.game.telemetry.v1.GameTelemetryService"
@@ -35,26 +39,39 @@ def load_types(desc_path):
 
 def main():
     ap = argparse.ArgumentParser(description="Record Star Citizen telemetry")
-    ap.add_argument("--desc", default="sc.desc", help="schema (default: sc.desc)")
-    ap.add_argument("--addr", default="127.0.0.1:2942", help="address of the telemetry server")
+    ap.add_argument("--config", help="other config file (default: config.yaml)")
+    ap.add_argument("--channel", help="LIVE, PTU … (default: the channel in config.yaml)")
+    ap.add_argument("--desc", help="schema (default: sc.desc, or sc-<CHANNEL>.desc for another channel)")
+    ap.add_argument("--addr", help="address of the telemetry server (default: telemetry.address in config.yaml)")
     ap.add_argument("--seconds", type=float, default=0, help="record this many seconds (0 = no limit)")
     ap.add_argument("--head", type=int, default=0, help="only show the first N messages and stop")
     ap.add_argument("--out", default="capture.jsonl", help="output file (not used with --head)")
     args = ap.parse_args()
 
-    req_cls, resp_cls = load_types(args.desc)
-    channel = grpc.insecure_channel(args.addr)
+    cfg = config.load(args.config)
+    if args.channel:
+        cfg["channel"] = args.channel.upper()
+    desc = args.desc or str(config.channel_path(cfg, cfg["paths"]["schema"]))
+    addr = args.addr or cfg["telemetry"]["address"]
+    passphrase = Passphrase(cfg["telemetry"].get("passphrase") or "", lambda: config.game_dir(cfg))
+    metadata = passphrase.metadata()             # 5.0: 'authorization: Bearer …'; 4.x: nothing
+
+    req_cls, resp_cls = load_types(desc)
+    channel = grpc.insecure_channel(addr)
     try:
         grpc.channel_ready_future(channel).result(timeout=5)
     except grpc.FutureTimeoutError:
-        sys.exit(f"No connection to {args.addr}. Is the game running and listening on port 2942?")
+        sys.exit(f"No connection to {addr}. Is the game running and listening there?")
+    print(f"{cfg['channel']}: schema {desc}, {addr}"
+          + (f", passphrase from {passphrase.source}" if metadata else ", no passphrase (fine before 5.0)"),
+          file=sys.stderr)
 
     stream = channel.unary_stream(
         METHOD,
         request_serializer=lambda m: m.SerializeToString(),
         response_deserializer=resp_cls.FromString,
     )
-    call = stream(req_cls())
+    call = stream(req_cls(), metadata=metadata or None)
 
     count = 0
     start = time.monotonic()

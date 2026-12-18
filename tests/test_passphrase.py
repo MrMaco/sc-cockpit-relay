@@ -191,3 +191,30 @@ def test_actions_refused_read_the_passphrase_again(tmp_path, channel, caplog):
     with caplog.at_level(logging.WARNING):
         assert not ga.trigger("v_lights")
     assert "switch Game Telemetry on" in caplog.text and "TriggerGameAction v_lights failed" not in caplog.text
+
+
+# ---------------------------------------------------------------- capture.py
+def test_capture_sends_the_passphrase_and_never_prints_it(live_schema, channel, monkeypatch, capsys, tmp_path):
+    """capture.py reads the passphrase where the bridge does (a 5.0 game refuses a recording without it)."""
+    import sys
+
+    import capture
+    from bridge import config
+    from conftest import SCHEMA
+
+    frames = load_capture("recording_hyun.jsonl.gz")[:3]
+    server, port, seen = auth_server(live_schema, frames, [SECRET])
+    write_profile(channel, SECRET)
+    monkeypatch.setattr(config, "game_dir", lambda cfg: channel)
+    out = tmp_path / "rec.jsonl"
+    monkeypatch.setattr(sys, "argv", ["capture.py", "--channel", "PTU", "--desc", str(SCHEMA),
+                                      "--addr", f"127.0.0.1:{port}", "--seconds", "5", "--out", str(out)])
+    try:
+        capture.main()
+    finally:
+        server.stop(0)
+    assert seen == [f"Bearer {SECRET}"]
+    assert len(out.read_text().splitlines()) == 3
+    printed = capsys.readouterr()
+    assert "passphrase from the game's profile" in printed.err
+    assert SECRET not in printed.out + printed.err + out.read_text()
