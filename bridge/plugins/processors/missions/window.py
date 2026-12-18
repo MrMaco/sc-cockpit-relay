@@ -2,7 +2,8 @@
 
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/missions/... to
 Window, which it makes once per window: also while the bridge is stopped. What it reads: missions.json
-(data.py; python -m bridge.scdata), Game.log and the logs in logbackups/ (owned.py). What it writes:
+(data.py; python -m bridge.scdata), Game.log and the logs in logbackups/ (owned.py), and this game
+session's contracts from Game.log (session: the tab "This session"). What it writes:
 cache/blueprints.json (cache/blueprints-PTU.json …), the blueprints the logs say you got and your ticks, and
 cache/reputation.json, the reputation you set per faction (rep.py).
 """
@@ -13,6 +14,15 @@ from pathlib import Path
 
 from . import data, owned, rep
 
+ENDED = {"Contract Complete": "completed", "Contract Failed": "failed", "Contract Withdrawn": "withdrawn",
+         "Contract Abandoned": "abandoned"}
+MISSION_STATES = {"MISSION_STATE_COMPLETED": "completed", "MISSION_STATE_FAILED": "failed",
+                  "MISSION_STATE_WITHDRAWN": "withdrawn", "MISSION_STATE_ABANDONED": "abandoned"}
+
+
+def _seconds(stamp: str) -> int:
+    return owned._seconds(stamp[:19]) if stamp else 0
+
 
 class Window:
     def __init__(self, setup) -> None:
@@ -20,11 +30,15 @@ class Window:
         self._data: tuple | None = None
         self._stores: dict[str, owned.Store] = {}
         self._reps: dict[str, rep.RepStore] = {}
+        self._titles: tuple | None = None   # (the game data it is for, data.Titles)
+        self._session: dict = {}            # Game.log path -> ((size, mtime), what it said)
 
     # ------------------------------------------------------------ /api/missions/...
     def get(self, path: str, query: dict) -> dict:
         if path in ("", "owned"):
             return self.state(query.get("channel"), owned_only=path == "owned")
+        if path == "session":
+            return self.session(query.get("channel"))
         raise LookupError(path)
 
     def post(self, path: str, body: dict) -> dict:
@@ -104,6 +118,79 @@ class Window:
                 "blueprints": game.get("blueprints") or {}, "ticks": dict(store.data["ticks"]),
                 "unknown": store.unknown(game), "reps": game.get("reps") or {},
                 "reputation": self.reputation(ch, game, store)}
+
+    def session(self, channel) -> dict:
+        """This game session's contracts, from the channel's Game.log (it starts again with every game start):
+        {"log": whether there is one, "started", "contracts": [{"title", "accepted", "state" (open, completed,
+        failed, withdrawn, abandoned), "ended", "ids": the contracts of the game data its title fits, "got":
+        blueprints right after it was completed}], "blueprints": [[time, name]]}, the latest first. Only the
+        notifications' own text is read (bridge/gamefiles.py): no handle, nothing of other players."""
+        from .... import gamefiles
+
+        ch = self.setup.kb_channel(channel)
+        folder = self.channel_dir(ch)
+        path = Path(folder) / "Game.log" if folder else None
+        try:
+            st = path.stat() if path else None
+        except OSError:
+            st = None
+        if st is None:
+            return {"channel": ch, "log": False, "contracts": [], "blueprints": []}
+        game = self.game_data(ch) or {}
+        key = (st.st_size, st.st_mtime_ns, id(game))
+        known = self._session.get(str(path))
+        if known and known[0] == key:
+            return known[1]
+        titles = self.titles(game)
+        contracts: list[dict] = []
+        got: list[list[str]] = []
+        open_by: dict[str, dict] = {}
+        every: dict[str, dict] = {}          # mission id -> its row, open or ended
+        for stamp, kind, text, mission in gamefiles.contracts_in(path):
+            if kind == "Contract Accepted":
+                k = mission or text.lower()
+                if k in open_by:                  # the same contract again (accepted once more): one row
+                    continue
+                c = {"title": text, "accepted": stamp, "state": "open", "ended": "", "got": [],
+                     "ids": [game["contracts"][i]["id"] for i in titles.find(text)] if titles else []}
+                contracts.append(c)
+                open_by[k] = c
+                if mission:
+                    every[mission] = c
+            elif kind == "Mission Ended":           # no notification of its own: only a mission of yours
+                c = every.get(mission)
+                if c is not None and c["state"] == "open":
+                    open_by.pop(mission, None)
+                    c["state"], c["ended"] = MISSION_STATES.get(text, "ended"), stamp
+            elif kind in ENDED:
+                k = mission if mission in open_by else next(
+                    (k for k, c in open_by.items() if c["title"].lower() == text.lower()), None)
+                c = open_by.pop(k, None) if k is not None else every.get(mission)
+                if c is None:                     # just ended by its MissionEnded line, by title
+                    c = next((x for x in reversed(contracts) if x["title"].lower() == text.lower() and x["ended"]
+                              and 0 <= _seconds(stamp) - _seconds(x["ended"]) <= 120), None)
+                if c is None:                     # accepted before this game session
+                    c = {"title": text, "accepted": "", "state": "open", "got": [],
+                         "ids": [game["contracts"][i]["id"] for i in titles.find(text)] if titles else []}
+                    contracts.append(c)
+                c["state"], c["ended"] = ENDED[kind], stamp
+            elif kind == "Received Blueprint" and text:
+                got.append([stamp, text])
+                last = next((c for c in reversed(contracts) if c["state"] == "completed"), None)
+                if last and 0 <= _seconds(stamp) - _seconds(last["ended"]) <= owned.FROM_S:
+                    last["got"].append(text)
+        out = {"channel": ch, "log": True, "started": gamefiles.log_started(path),
+               "contracts": contracts[::-1], "blueprints": got[::-1]}
+        self._session[str(path)] = (key, out)
+        return out
+
+    def titles(self, game: dict):
+        """The game data's titles, to find a contract by the title Game.log gives it (data.Titles)."""
+        if not game.get("contracts"):
+            return None
+        if self._titles is None or self._titles[0] is not game:
+            self._titles = (game, data.Titles(game["contracts"]))
+        return self._titles[1]
 
     def set_rep(self, body: dict) -> dict:
         """Your reputation with one faction: rep (a number), standing (a name of its ladder) or null (forget)."""

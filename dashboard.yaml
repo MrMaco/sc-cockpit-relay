@@ -70,6 +70,9 @@ language: en
 #             reputation you set in the missions window lets you take), rows 5/3/8/12/20, detail short/full,
 #             filters shown/hidden (the switches in the block), keyboard auto/on/off (keys on the screen);
 #             the switches in the block change it on one device, the edit mode for the screen
+#             missions_input has only the search and its switches (show … can, filters, keyboard),
+#             missions_result only what it found (rows, detail): on different screens what you search
+#             on one shows on the other
 #   switches  the buttons from "views" below
 #   compass   the heading as a tape like the HUD's, with N/NE/E …; the game sends no pitch, roll or
 #             bearing to a target, only where the nose points (plugin compass)
@@ -124,6 +127,15 @@ screens:
     foot:
       - [contract, missions]
       - [facts]
+  missions:
+    title: Missions
+    widths: [1, 1.3]
+    columns:                      # the search and what it found apart: type on one screen (a phone),
+      - [missions_input, contract]  # read what it found on another one that shows missions_result
+      - [missions_result]
+    foot:
+      - [missions_input, contract]
+      - [missions_result]
   model:
     title: Ship model
     widths: [1.6, 1]

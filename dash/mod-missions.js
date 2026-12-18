@@ -10,6 +10,11 @@
 // hidden) and keyboard (auto / on / off). The switches in the block change show, list, kind, system and can on
 // this device only; "screen" takes the screen's again. Every mission says what standing it needs: ✓ you have
 // it, or how much reputation you still need (the reputation you set in the missions window).
+//
+// Three blocks share one search: "missions" has both halves, "missions_input" only the search box, the keys
+// and the switches (mod-missions_input.js), "missions_result" only what it found (mod-missions_result.js).
+// What you search goes to the other screens too, through the bridge (share=1 → sc_missions_search for
+// every panel): type on the phone, read the answer on another screen.
 "use strict";
 
 (() => {
@@ -20,7 +25,7 @@
   const SYSTEMS = ["any", "here", "stanton", "pyro", "nyx"];
   const OWN = ["show", "list", "kind", "system", "can"];    // what the block's switches set on this device
   const OSK = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
-  const MARKUP = `
+  const TOP = `
     <div class="ms-top">
       <input type="search" class="ms-q" data-ms-q autocomplete="off" spellcheck="false" maxlength="60"
              placeholder="Blueprint or mission" data-i18n-attr="placeholder:missions.search;aria-label:missions.search">
@@ -34,19 +39,35 @@
       <label class="ms-sel"><span data-i18n="missions.kind">Kind</span><select data-ms-sel="kind"></select></label>
       <label class="ms-sel"><span data-i18n="missions.system">System</span><select data-ms-sel="system"></select></label>
       <button type="button" class="ms-reset" data-ms-reset data-i18n="missions.screen" hidden>screen</button>
-    </div>
+    </div>`;
+  const RESULTS = `
     <ol class="ms-results" data-ms-results></ol>
     <p class="ms-note" data-ms-note></p>`;
+  const MARKUP = {
+    missions: TOP + RESULTS,
+    missions_input: TOP,
+    missions_result: `<p class="ms-echo" data-ms-echo aria-hidden="true"></p>${RESULTS}`,
+  };
   const roots = [];
-  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {} };
+  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {},
+    shared: null,            // the switches of the screen that searched, while showing its search
+    sent: "",                // the search this screen last sent to the others (as the bridge writes it)
+    seen: null,              // sc_missions_search last taken from the bridge
+    typedAt: 0 };            // when this screen last typed or switched: an older search may still come
   let cx = null;
 
   // ------------------------------------------------------------------ options: this device, else the screen
   function opt(el, k) {
+    if (state.shared && OWN.indexOf(k) >= 0) return state.shared[k] || DEFAULTS[k];
     const mine = OWN.indexOf(k) >= 0 ? P.store.get("missions." + k, "") : "";
     return mine || el.dataset[k] || DEFAULTS[k];
   }
+  function mine() {                    // this screen types or switches: its own search again
+    state.shared = null;
+    state.typedAt = Date.now();
+  }
   function own(k, v) {
+    mine();
     P.store.set("missions." + k, v);
     ask();
   }
@@ -55,7 +76,7 @@
   }
 
   // ------------------------------------------------------------------ asking the bridge
-  function query(el) {
+  function query(el, share) {
     const q = new URLSearchParams();
     if (state.q.trim()) q.set("q", state.q.trim());
     for (const k of ["show", "list", "kind", "system", "can", "rows"]) {
@@ -63,19 +84,21 @@
       if (v !== DEFAULTS[k] || k === "rows") q.set(k, v);
     }
     if (opt(el, "detail") === "full") q.set("rows", String(Math.max(Number(opt(el, "rows")) || 5, 3)));
+    if (share && !cx.readonly && P.$("[data-ms-q]", el)) q.set("share", "1");   // the other screens follow
     return q.toString();
   }
 
-  async function ask() {
+  async function ask(share = true) {
     const el = shown();
     if (!el) return;
-    const q = query(el);
+    const q = query(el, share && !state.shared);
     state.asked = q;
     try {
       const r = await fetch(`missions?${q}`);
       const answer = r.ok ? await r.json() : { ready: false, off: r.status === 404 };
       if (state.asked !== q) return;              // a newer question is on its way
       state.answer = answer;
+      if (typeof answer.shared === "string") state.sent = answer.shared;
     } catch (_err) {
       state.answer = null;
     }
@@ -143,20 +166,31 @@
   }
 
   function type(text) {
+    mine();
     state.q = text.slice(0, 60);
     for (const el of roots) {
       const input = P.$("[data-ms-q]", el);
-      if (input.value !== state.q) input.value = state.q;
+      if (input && input.value !== state.q) input.value = state.q;
+    }
+    for (const el of roots) {                           // what was searched, above what it found
+      const echo = P.$("[data-ms-echo]", el);
+      if (echo) echo.textContent = echoText(el);
     }
     later();
   }
 
-  function mount(el, ctx) {
-    el.innerHTML = MARKUP;
+  function mount(el, ctx, kind = "missions") {
+    el.innerHTML = MARKUP[kind] || "";
+    el.classList.add("ms-" + kind.replace("missions_", "").replace("missions", "both"));
     I18N.apply(el);
     roots.push(el);
     cx = ctx;
+    if (roots.length === 1) setTimeout(() => ask(false), 0);
     const input = P.$("[data-ms-q]", el);
+    if (!input) {                      // only what it found: nothing to type in
+      render();
+      return;
+    }
     input.value = state.q;
     input.addEventListener("input", () => type(input.value));
     // typed keys stay in the search (elsewhere the digits pick a screen)
@@ -168,17 +202,19 @@
     });
     for (const sel of P.$$("[data-ms-sel]", el)) sel.addEventListener("change", () => own(sel.dataset.msSel, sel.value));
     P.$("[data-ms-reset]", el).addEventListener("click", () => {
+      mine();
       for (const k of OWN) P.store.set("missions." + k, "");
       ask();
     });
-    P.$("[data-ms-results]", el).addEventListener("click", (e) => {
-      const li = e.target.closest("li[data-id]");
-      if (!li) return;
-      state.open[li.dataset.id] = !state.open[li.dataset.id];
-      render();
-    });
-    if (roots.length === 1) setTimeout(ask, 0);
   }
+
+  // a result row opens and closes (more missions, the names): in either block that shows results
+  document.addEventListener("click", (e) => {
+    const li = e.target.closest && e.target.closest("[data-ms-results] li[data-id]");
+    if (!li) return;
+    state.open[li.dataset.id] = !state.open[li.dataset.id];
+    render();
+  });
 
   // ------------------------------------------------------------------ drawing
   function pct(p) {
@@ -257,12 +293,22 @@
     return li;
   }
 
+  function echoText(el) {
+    const what = cx.t(`missions.show.${opt(el, "show")}`);
+    return state.q.trim() ? `${what}: “${state.q.trim()}”` : what;
+  }
+
   function render() {
     if (!cx) return;
     const a = state.answer;
     for (const el of roots) {
-      const filters = opt(el, "filters") !== "hidden";
-      P.$("[data-ms-filters]", el).hidden = !filters;
+      const echo = P.$("[data-ms-echo]", el);
+      if (echo) echo.textContent = echoText(el);       // only what it found: what was searched, above it
+      const input = P.$("[data-ms-q]", el);
+      if (input && input.value !== state.q && document.activeElement !== input) input.value = state.q;
+      const filterBox = P.$("[data-ms-filters]", el);
+      const filters = !!filterBox && opt(el, "filters") !== "hidden";
+      if (filterBox) filterBox.hidden = !filters;
       if (filters) {
         chips(P.$('[data-ms-group="show"]', el), "show", ["blueprints", "missions"], el);
         chips(P.$('[data-ms-group="list"]', el), "list", ["missing", "all", "owned"], el);
@@ -274,14 +320,17 @@
       }
       const kbd = opt(el, "keyboard");
       const kbdBtn = P.$("[data-ms-kbd]", el);
-      kbdBtn.hidden = kbd === "off";
-      if (kbd === "on" && !el.dataset.oskShown) {
-        el.dataset.oskShown = "1";
-        keyboard(el).hidden = false;
-        kbdBtn.setAttribute("aria-pressed", "true");
+      if (kbdBtn) {
+        kbdBtn.hidden = kbd === "off";
+        if (kbd === "on" && !el.dataset.oskShown) {
+          el.dataset.oskShown = "1";
+          keyboard(el).hidden = false;
+          kbdBtn.setAttribute("aria-pressed", "true");
+        }
       }
       const full = opt(el, "detail") === "full";
       const box = P.$("[data-ms-results]", el);
+      if (!box) continue;
       box.replaceChildren();
       const results = (a && a.results) || [];
       for (const r of results) box.append(a.show === "missions" ? hitMission(r, full) : hitBlueprint(r, full));
@@ -296,14 +345,40 @@
     }
   }
 
+  // A search from another screen (or this one's, coming back): show it, with the switches set there. Asked
+  // again without share, so two screens do not answer each other.
+  function follow(V) {
+    if (V.sc_missions_search === undefined) return false;
+    const text = String(V.sc_missions_search || "");
+    if (text === state.seen) return false;
+    const first = state.seen === null;
+    state.seen = text;
+    if (text === state.sent || Date.now() - state.typedAt < 1500 || (first && !text)) return false;
+    const got = new URLSearchParams(text);
+    state.q = (got.get("q") || "").slice(0, 60);
+    state.shared = {};
+    for (const k of OWN) state.shared[k] = got.get(k) || "";
+    clearTimeout(state.timer);
+    ask(false);
+    return true;
+  }
+
   function update(V) {
+    if (!roots.length) return;
+    if (follow(V)) return;
     // a new blueprint, another place (system: here) or another screen with other options: ask again
     const el = shown();
     const opts = el ? ["show", "list", "kind", "system", "can", "rows", "detail"].map((k) => opt(el, k)).join(",") : "";
     const sig = `${V.sc_bp_owned || ""}|${V.sc_location || ""}|${opts}`;
-    if (state.owned !== null && sig !== state.owned) later();
+    if (state.owned !== null && sig !== state.owned) {
+      clearTimeout(state.timer);
+      state.timer = setTimeout(() => ask(false), 250);
+    }
     state.owned = sig;
   }
 
-  PanelModules.register({ name: "missions", mount, update, relabel: render, layout: () => ask() });
+  // the two blocks of their own share this search (mod-missions_input.js, mod-missions_result.js)
+  window.MissionBlocks = { mount, relabel: render };
+  PanelModules.register({ name: "missions", mount: (el, ctx) => mount(el, ctx, "missions"), update, relabel: render,
+    layout: () => ask(false) });
 })();

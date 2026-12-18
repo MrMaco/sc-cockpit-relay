@@ -3,6 +3,8 @@
 
 .msearch { background: var(--well); border-radius: 4px; padding: 12px 14px; display: grid; gap: 10px; }
 .ms-top { display: flex; gap: 8px; align-items: stretch; }
+/* only what it found (missions_result): what was searched, above it */
+.ms-echo { margin: 0 0 6px; color: var(--faint); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-q {
   flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; color: var(--engrave); background: var(--panel);
   border: 1px solid var(--rim); border-radius: 4px; padding: 8px 10px;

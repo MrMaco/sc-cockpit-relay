@@ -223,7 +223,7 @@ def test_layout_vehicle_view_adapts(cfg):
 def test_screens_from_dashboard_yaml(cfg):
     layout = dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))
     screens = {s["id"]: s for s in layout["screens"]}
-    assert list(screens) == ["all", "instruments", "ship", "buttons", "scan", "alerts", "model"]
+    assert list(screens) == ["all", "instruments", "ship", "buttons", "scan", "alerts", "missions", "model"]
     assert screens["buttons"]["columns"] == [["switches"]]
     assert screens["all"]["widths"] == [1.05, 0.9, 1.5]
     assert screens["model"]["foot"] == [["gear"], ["readouts", "body", "facts"]]

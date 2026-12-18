@@ -165,3 +165,59 @@ def test_the_panel_search_knows_your_reputation(plugin, tmp_path):
     plugin.mission_note(1797530000.0, "Contract Complete", "Intercept Vanduul Fleet", "", 0.0)
     a = plugin.dash_get("missions", "show=missions&can=now")[1]
     assert "Intercept Vanduul Fleet" in [r["title"] for r in a["results"]]
+
+
+def test_what_you_search_goes_to_every_panel(plugin):
+    """share=1: the search (its words and switches, not rows or detail) goes to every panel, not to
+    Companion, so a search typed on the phone shows on another screen; the answer says it as sent."""
+    from bridge.plugins.processors.missions import share_text
+
+    panel = []
+    plugin.host.to_panel = panel.append
+    a = plugin.dash_get("missions", "q=++corbel+%20helmet&show=missions&list=all&rows=8&share=1")[1]
+    assert panel == [{"sc_missions_search": "q=corbel+helmet&show=missions&list=all"}]
+    assert a["shared"] == panel[-1]["sc_missions_search"] and a["show"] == "missions"
+    plugin.dash_get("missions", "q=corbel")                                     # a screen that follows
+    assert len(panel) == 1 and "shared" not in plugin.dash_get("missions", "")[1]
+    assert share_text({"q": "", "show": "blueprints"}) == "show=blueprints" and share_text({}) == ""
+
+
+def test_this_sessions_contracts_from_game_log(tmp_path):
+    """The missions window's tab "This session": the contracts of the channel's Game.log, open or how they
+    ended, with the contracts of the game data their title fits and the blueprints they gave."""
+    import types
+
+    from bridge.plugins.processors.missions.window import Window
+
+    live = tmp_path / "LIVE"
+    live.mkdir()
+    note = '<{t}.100Z> [Notice] <SHUDEvent_OnNotification> Added notification "{k}: {x}: " [7] to queue. New queue size: 1, MissionId: [{m}], ObjectiveId: [] [Team_x]'
+    ended = '<{t}.200Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id {m} - mission_state {s} [Team_x]'
+    lines = ["<2026-12-18T09:00:00.000Z> Log started on Fri Dec 18 09:00:00 2026",
+             note.format(t="2026-12-18T09:01:00", k="Contract Accepted", x=" Claim #15719: Origin 890 Jump Salvage Rights", m="aaaa-1"),
+             note.format(t="2026-12-18T09:02:00", k="Contract Accepted", x=" Intercept Vanduul Fleet", m="bbbb-2"),
+             note.format(t="2026-12-18T09:02:30", k="Contract Accepted", x=" Intercept Vanduul Fleet", m="bbbb-2"),
+             ended.format(t="2026-12-18T09:20:00", m="bbbb-2", s="MISSION_STATE_COMPLETED"),
+             note.format(t="2026-12-18T09:20:01", k="Contract Complete", x="Intercept Vanduul Fleet", m="bbbb-2"),
+             note.format(t="2026-12-18T09:20:03", k="Received Blueprint", x="Skarnov “Raider Camo” Rifle", m="0000"),
+             note.format(t="2026-12-18T09:25:00", k="Contract Accepted", x=" Deliver Boxes", m="cccc-3"),
+             ended.format(t="2026-12-18T09:40:00", m="cccc-3", s="MISSION_STATE_FAILED"),
+             ended.format(t="2026-12-18T09:41:00", m="dddd-4", s="MISSION_STATE_COMPLETED"),     # not yours
+             note.format(t="2026-12-18T09:45:00", k="Contract Abandoned", x="Unknown Thing", m="eeee-5")]
+    (live / "Game.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    setup = types.SimpleNamespace(project=tmp_path, kb_channel=lambda c: "LIVE", cfg=lambda: {},
+                                  channels=lambda cfg: [{"name": "LIVE", "dir": live}], language=lambda: "en")
+    w = Window(setup)
+    w.game_data = lambda ch: DATA
+    s = w.session(None)
+    assert s["log"] and s["started"] == "2026-12-18T09:00:00Z"
+    got = [(c["title"], c["state"], c["ids"], c["got"]) for c in s["contracts"]]
+    assert got == [("Unknown Thing", "abandoned", [], []),                        # the latest first
+                   ("Deliver Boxes", "failed", ["c3"], []),
+                   ("Intercept Vanduul Fleet", "completed", ["c2"], ["Skarnov “Raider Camo” Rifle"]),
+                   ("Claim #15719: Origin 890 Jump Salvage Rights", "open", ["c1"], [])]
+    assert s["blueprints"] == [["2026-12-18T09:20:03Z", "Skarnov “Raider Camo” Rifle"]]
+    assert w.session(None) is s                                                  # read once until it changes
+    assert Window(types.SimpleNamespace(project=tmp_path, kb_channel=lambda c: "LIVE", cfg=lambda: {},
+                                        channels=lambda cfg: [{"name": "LIVE", "dir": tmp_path / "none"}],
+                                        language=lambda: "en")).session(None)["log"] is False

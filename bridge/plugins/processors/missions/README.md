@@ -54,11 +54,25 @@ more), *past* (your standing is above the highest: the game no longer offers it)
 nothing for that faction; a contract anyone can take from the start counts as *can*). The window marks
 missions with it and filters on it; the panel's block too (`can: now`).
 
+## This session
+
+The missions window's first tab lists the contracts of this game session: `window.py` reads the
+channel's `Game.log` (`gamefiles.contracts_in`: only the contract and blueprint notifications and the
+`<MissionEnded>` line of a mission you accepted, by its mission id) and gives per contract its state
+(open, completed, failed, withdrawn, abandoned), when it was accepted and ended, the contracts of the
+game data its title fits and the blueprints that came in right after it was completed. The page adds
+what it pays and the chance of a new blueprint, the same way as for the panel. `GET
+/api/missions/session?channel=LIVE`; read again when `Game.log` changed.
+
 ## Searching on the panel
 
 The block **missions** (on the screen *Warnings and mission*, or put it on a screen of your own in the
 panel's edit mode) searches the game data against the blueprints you have, here and on the panel on
-other screens:
+other screens. Its halves can go on different screens: **missions_input** has only the search box, the
+keys and the switches, **missions_result** only what it found (with what was searched above it); the
+screen *Missions* has both. What you search on one screen goes to every panel (`share=1` →
+`sc_missions_search`, to the panel only, not to Companion), so you type on the phone and read the
+answer on another screen; a screen that only shows takes the switches of the one that searched.
 
 - **Blueprints:** type a name ("corbel") and see which missions give it, with your chance, the giver,
   where and from what standing; with nothing typed, the blueprints you miss that you have the best

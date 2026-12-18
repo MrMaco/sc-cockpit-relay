@@ -148,6 +148,39 @@ def notes_in(path: Path, kinds: tuple[str, ...] = NOTE_KINDS) -> list[tuple[str,
     return out
 
 
+def contracts_in(path: Path) -> list[tuple[str, str, str, str]]:
+    """The contracts and blueprints of one log, in order: [(time, kind, text, mission id or "")] for the
+    kinds of NOTE_KINDS, and ("Mission Ended", its state: MISSION_STATE_COMPLETED …) for a mission that ends
+    without a notification of its own. As notes_in: only the notification's own text and the mission's id."""
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if "<MissionEnded>" in line:
+                e, t = MISSION_ENDED.search(line), re.match(r"<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", line)
+                if e and t:
+                    out.append((t.group(1) + "Z", "Mission Ended", e.group(2), e.group(1).lower()))
+                continue
+            if "Added notification" not in line:
+                continue
+            m = HISTORY.match(line)
+            if not m or m.group(2) not in NOTE_KINDS:
+                continue
+            n = NOTE.search(line)
+            mission = n.group(3).lower() if n and not NO_MISSION.match(n.group(3)) else ""
+            out.append((m.group(1) + "Z", m.group(2), m.group(3).strip()[:MAX_TEXT], mission))
+    return out
+
+
+def log_started(path: Path) -> str:
+    """When a log began ("YYYY-MM-DDTHH:MM:SSZ"), from its first line; '' when not known."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            m = re.match(r"<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", fh.readline())
+    except OSError:
+        return ""
+    return m.group(1) + "Z" if m else ""
+
+
 class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 

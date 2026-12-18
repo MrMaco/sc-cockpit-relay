@@ -269,6 +269,12 @@ with **Missions** at the top of the setup window, from the tray icon or with the
 part of the plugin [`missions`](bridge/plugins/processors/missions/README.md) (on by default); while that is off,
 the window is not there.
 
+- **This session:** the contracts of this game session's `Game.log`: open ones first, then how the
+  others ended (completed, failed, withdrawn, abandoned) and when. Per contract what it pays
+  (aUEC, reputation, items), how many of the blueprints it can give are not yours yet, and your
+  chance that completing it gives you one of those; a completed one also says which blueprints it
+  gave you. The window reads only the contracts' and blueprints' notifications (and the game's own
+  *mission ended* line for a contract that ends without one), and looks again while the tab is open.
 - **Blueprints:** every blueprint that makes an item, with a lamp: green is yours, a green ring one
   everyone starts with. Search on a name ("corbel", "deltamax"), pick a kind (armor, FPS weapon, ship
   component …) and star systems, and show only the ones that are not yours yet. Pick one to see the

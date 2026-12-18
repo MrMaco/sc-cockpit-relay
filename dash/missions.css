@@ -65,6 +65,12 @@ body.mspage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .bplamp[data-s="on"] { background: var(--on); box-shadow: 0 0 6px var(--on); }
 .bplamp[data-s="start"] { background: none; box-shadow: inset 0 0 0 2px var(--on); }
 .bplamp[data-s="none"] { visibility: hidden; }
+/* this session's contracts: an open one lit, a completed one a ring, the rest dark; the state above the detail */
+.row.now-failed .name b, .row.now-withdrawn .name b, .row.now-abandoned .name b { color: var(--faint); }
+.nowstate { margin: 0; }
+.nowstate b { color: var(--on); }
+.nowstate.now-failed b, .nowstate.now-withdrawn b, .nowstate.now-abandoned b { color: var(--caution); }
+.got { color: var(--on); }
 .event { color: var(--caution); }
 
 /* ---------------------------------------------------------------- the detail */

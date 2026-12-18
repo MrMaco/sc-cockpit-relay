@@ -74,6 +74,19 @@ def mtime(p: Path | None) -> float:
         return 0.0
 
 
+SHARED = ("q", "show", "list", "kind", "system", "can")
+
+
+def share_text(q: dict) -> str:
+    """A search as every panel gets it (sc_missions_search): its words and switches as a query string, the
+    same for the same search, so the screen that typed it knows its own when it comes back."""
+    from urllib.parse import urlencode
+
+    words = " ".join(str(q.get("q") or "").split())[:80]
+    return urlencode([(k, words if k == "q" else str(q.get(k) or "")) for k in SHARED
+                      if (words if k == "q" else q.get(k))])
+
+
 class Reward:
     """The game data and the blueprints you have, and what a contract gives against them."""
 
@@ -125,6 +138,20 @@ class Reward:
         return ", ".join(shown) + (f" +{rest}" if rest > 0 else "")
 
 
+# what a screen can set on the search block (dashboard.yaml or the panel's edit mode); the first is the default
+OPTIONS = {
+    "show": ("blueprints", "missions"),                     # what it searches
+    "list": ("missing", "all", "owned"),                    # not yours yet, all, yours
+    "kind": ("any", "armor", "fps", "ship_weapon", "component", "mining", "other"),
+    "system": ("any", "here", "stanton", "pyro", "nyx"),    # here: where you are (5.0)
+    "can": ("any", "now"),                                  # now: only missions your reputation allows
+    "rows": ("5", "3", "8", "12", "20"),                    # how many results
+    "detail": ("short", "full"),                            # full: more missions per blueprint, the names
+    "filters": ("shown", "hidden"),                         # the switches in the block (per device)
+    "keyboard": ("auto", "on", "off"),                      # the keys on the screen for typing
+}
+
+
 class Missions(Plugin):
     name = "missions"
     title = "Missions and blueprints"
@@ -133,21 +160,14 @@ class Missions(Plugin):
     variables = VARIABLES
     pages = {"missions": "Missions"}
     page_files = ("missions.js", "missions.css")
-    blocks = ("missions",)                       # the panel's search block (dash/mod-missions.js)
+    # the panel's search block (dash/mod-missions.js), and its halves: only the search, only what it found
+    blocks = ("missions", "missions_input", "missions_result")
     wants = {"log.mission": 1}                   # contracts and blueprints from Game.log (plugin gamelog)
     dash_paths = ("missions",)                   # GET /dash/missions: search.py
-    # what a screen can set on the block (dashboard.yaml or the panel's edit mode); the first is the default
-    block_options = {"missions": {
-        "show": ("blueprints", "missions"),                     # what it searches
-        "list": ("missing", "all", "owned"),                    # not yours yet, all, yours
-        "kind": ("any", "armor", "fps", "ship_weapon", "component", "mining", "other"),
-        "system": ("any", "here", "stanton", "pyro", "nyx"),    # here: where you are (5.0)
-        "can": ("any", "now"),                                  # now: only missions your reputation allows
-        "rows": ("5", "3", "8", "12", "20"),                    # how many results
-        "detail": ("short", "full"),                            # full: more missions per blueprint, the names
-        "filters": ("shown", "hidden"),                         # the switches in the block (per device)
-        "keyboard": ("auto", "on", "off"),                      # the keys on the screen for typing
-    }}
+    block_options = {"missions": OPTIONS,
+        "missions_input": {k: v for k, v in OPTIONS.items() if k in ("show", "list", "kind", "system", "can",
+                                                                       "filters", "keyboard")},
+        "missions_result": {k: v for k, v in OPTIONS.items() if k in ("rows", "detail")}}
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -354,11 +374,16 @@ class Missions(Plugin):
             rows = int(q.get("rows") or 5)
         except ValueError:
             rows = 5
+        shared = share_text(q) if q.get("share") == "1" else None
+        if shared is not None:              # what you search goes to every panel (not to Companion)
+            self.host.to_panel({"sc_missions_search": shared})
         out = search.search(self._index[1], self.owned(), q.get("q", "")[:80],
                             q.get("show") if q.get("show") in search.SHOWS else "blueprints",
                             q.get("list") if q.get("list") in search.LISTS else "missing",
                             q.get("kind", "any"), system, rows, self.reputation(), q.get("can", "any"))
         out["system"] = system
+        if shared is not None:
+            out["shared"] = shared
         return 200, out
 
     def status(self) -> dict:

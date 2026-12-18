@@ -2,7 +2,9 @@
 // have. A page of the plugin missions (bridge/plugins/processors/missions/), served by the setup (bridge/setup.py,
 // /missions) only while that plugin is on; its API is the plugin's window.py. The missions come from your
 // own game files (python -m bridge.scdata → cache/sc/missions.json, data.py); the blueprints you have from
-// Game.log and logbackups/ and what you tick here (cache/blueprints.json, owned.py).
+// Game.log and logbackups/ and what you tick here (cache/blueprints.json, owned.py). The tab "This session"
+// shows the contracts of the game session's Game.log (window.py: session): open, completed, failed …, with
+// what each pays and your chance of a new blueprint.
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -61,7 +63,9 @@ const day = (iso) => {
 // ------------------------------------------------------------------ state
 const S = {
   channel: new URLSearchParams(location.search).get("channel") || "",
-  view: "bp",                 // bp: blueprints, ms: missions
+  view: "bp",                 // now: this session's contracts, bp: blueprints, ms: missions, rep: reputation
+  session: null,              // the answer of /api/missions/session
+  byContract: new Map(),      // contract id -> the row (group) it is in
   sel: null,                  // {kind: "bp" | "ms", id}
   shown: PAGE,
   systems: new Set(),
@@ -94,6 +98,8 @@ function prepare(d) {
     if (c.max && (!g.max || (c.max.rep ?? 0) > (g.max.rep ?? 0))) g.max = c.max;
   }
   S.groups = [...groups.values()];
+  S.byContract = new Map();
+  for (const g of S.groups) for (const c of g.contracts) S.byContract.set(c.id, g);
   S.byBp = new Map();
   for (const g of S.groups) {
     const miss = new Map();                       // blueprint -> chance of not getting it from this mission
@@ -148,8 +154,99 @@ async function load() {
   renderOwnedLamp();
   renderList();
   if (S.sel) renderDetail();
+  loadSession();
   if (d.scan && d.scan.new && !first) toast(t("ms.found_new", { n: d.scan.new }));
   if (d.unknown && d.unknown.length) console.info("Blueprints in your logs that this game version does not have:", d.unknown);
+}
+
+// ------------------------------------------------------------------ this session (Game.log)
+async function loadSession(quiet = true) {
+  if (!S.data || document.hidden) return;
+  try {
+    const d = await api(`/api/missions/session?channel=${encodeURIComponent(S.channel)}`);
+    const before = JSON.stringify(S.session);
+    S.session = d;
+    if (S.view === "now" && JSON.stringify(d) !== before) {
+      renderList();
+      if (S.sel && S.sel.kind === "now") renderDetail();
+    }
+  } catch (err) {
+    if (!quiet) toast(err.message, true);
+  }
+}
+
+// What a contract of the log can give: its rows (a title can fit several contracts), the blueprints of them
+// all, the ones not yours yet, and the best chance (0-1) that completing it gives you one of those.
+function gives(c) {
+  const groups = [...new Set((c.ids || []).map((id) => S.byContract.get(id)).filter(Boolean))];
+  const bps = [...new Set(groups.flatMap((g) => g.bps))];
+  let best = 0;
+  for (const id of c.ids || []) {
+    const con = (S.byContract.get(id) || { contracts: [] }).contracts.find((x) => x.id === id);
+    if (!con) continue;
+    let none = 1;
+    for (const p of con.blueprints) {
+      const entries = S.data.pools[p.pool] || [];
+      const total = entries.reduce((a, [, w]) => a + w, 0) || 1;
+      const missing = entries.filter(([b]) => !has(b)).reduce((a, [, w]) => a + w, 0);
+      none *= 1 - p.chance * missing / total;
+    }
+    best = Math.max(best, 1 - none);
+  }
+  return { groups, bps, miss: bps.filter((b) => !has(b)).length, chance: best };
+}
+
+const clock = (iso) => {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit" });
+};
+const STATE_ORDER = { open: 0, completed: 1, failed: 2, withdrawn: 2, abandoned: 2, ended: 2 };
+
+function nowRows() {
+  const q = fold($("#search").value.trim());
+  const rows = [];
+  ((S.session || {}).contracts || []).forEach((c, i) => {
+    const gv = gives(c);
+    const g = gv.groups[0];
+    if (q && !q.split(/\s+/).every((w) => fold(`${c.title} ${g ? g.text : ""}`).includes(w))) return;
+    rows.push({ c, i, gv, g });
+  });
+  rows.sort((a, z) => (STATE_ORDER[a.c.state] - STATE_ORDER[z.c.state]) || (a.i - z.i));
+  return rows;
+}
+
+function nowRow({ c, i, gv, g }) {
+  const sel = S.sel && S.sel.kind === "now" && S.sel.id === String(i);
+  const when = c.ended ? t(`ms.now.state.${c.state}`) + " " + clock(c.ended)
+    : c.accepted ? t("ms.now.since", { time: clock(c.accepted) }) : t(`ms.now.state.${c.state}`);
+  const sub = [g ? g.faction : t("ms.now.unknown_short"), when].filter(Boolean).join(" · ");
+  const pay = g ? (g.auec ? t("ms.pay.auec", { n: g.auec }) : (g.rep || []).length ? t("ms.pay.rep", { n: g.rep[0].amount, faction: g.rep[0].faction || g.faction }) : "") : "";
+  return el("li", { role: "option", "aria-selected": String(!!sel) },
+    el("button", { type: "button", class: `row now-${c.state}`, onclick: () => select("now", String(i)) },
+      el("i", { class: "bplamp", "data-s": c.state === "open" ? "on" : c.state === "completed" ? "start" : "off", "aria-hidden": "true" }),
+      el("span", { class: "name" }, el("b", { text: c.title }), el("small", { text: sub })),
+      el("span", { class: "side" },
+        gv.bps.length ? el("b", { text: t("ms.new_of", { n: gv.miss, all: gv.bps.length }) }) : el("b", { text: "—" }),
+        el("small", { text: gv.miss ? t("ms.now.chance", { p: pct(gv.chance) }) : pay }))));
+}
+
+function nowDetail(c) {
+  const gv = gives(c);
+  const state = c.ended ? `${t(`ms.now.state.${c.state}`)} ${clock(c.ended)}` : t(`ms.now.state.${c.state}`);
+  const head = [
+    el("p", { class: `nowstate now-${c.state}` }, el("b", { text: state }),
+      c.accepted ? el("small", { text: " · " + t("ms.now.accepted", { time: clock(c.accepted) }) }) : null),
+  ];
+  if (c.got && c.got.length) head.push(el("p", { class: "small got", text: t("ms.now.got", { names: c.got.join(", ") }) }));
+  if (gv.miss) head.push(el("p", { class: "small", text: t("ms.now.chance_long", { p: pct(gv.chance), n: gv.miss, all: gv.bps.length }) }));
+  if (!gv.groups.length) {
+    return [el("div", { class: "dhead" }, el("div", {}, el("h2", { text: c.title }))), ...head,
+      el("p", { class: "small", text: t("ms.now.unknown") })];
+  }
+  const out = msDetail(gv.groups[0]);
+  out.splice(1, 0, ...head);
+  if (gv.groups.length > 1) out.splice(1 + head.length, 0, el("p", { class: "small", text: t("ms.now.fits", { n: gv.groups.length }) }));
+  return out;
 }
 
 async function refreshOwned() {
@@ -245,6 +342,7 @@ function fillFilters() {
 function setView(v) {
   S.view = v;
   S.shown = PAGE;
+  $("#tabNow").setAttribute("aria-selected", String(v === "now"));
   $("#tabBp").setAttribute("aria-selected", String(v === "bp"));
   $("#tabMs").setAttribute("aria-selected", String(v === "ms"));
   $("#tabRep").setAttribute("aria-selected", String(v === "rep"));
@@ -253,8 +351,9 @@ function setView(v) {
   $("#mtab").hidden = v !== "ms";
   $("#withBpWrap").hidden = v !== "ms";
   $("#can").hidden = v !== "ms";
-  $("#have").hidden = v === "rep";
-  $("#systems").hidden = v === "rep";
+  $("#have").hidden = v === "rep" || v === "now";
+  $("#systems").hidden = v === "rep" || v === "now";
+  if (v === "now") loadSession(false);
   renderList();
 }
 
@@ -336,11 +435,17 @@ function lamp(rec) {
 function renderList() {
   if (!S.data) return;
   const box = $("#rows");
-  const rows = S.view === "bp" ? bpRows() : S.view === "ms" ? msRows() : repRows();
-  const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : S.view === "ms" ? msRow(r) : repRow(r));
+  const rows = S.view === "bp" ? bpRows() : S.view === "ms" ? msRows() : S.view === "now" ? nowRows() : repRows();
+  const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : S.view === "ms" ? msRow(r)
+    : S.view === "now" ? nowRow(r) : repRow(r));
   box.replaceChildren(...items);
-  if (!rows.length) box.append(el("li", { class: "empty-note", text: t("ms.nothing") }));
+  if (!rows.length) {
+    const none = S.view !== "now" ? t("ms.nothing") : !S.session ? "…" : !S.session.log ? t("ms.now.no_log")
+      : $("#search").value.trim() ? t("ms.nothing") : t("ms.now.none");
+    box.append(el("li", { class: "empty-note", text: none }));
+  }
   $("#count").textContent = S.view === "rep" ? t("ms.rep.count", { n: rows.length })
+    : S.view === "now" ? (S.session && S.session.started ? t("ms.now.count", { n: rows.length, time: clock(S.session.started) }) : "")
     : t(S.view === "bp" ? "ms.count_bp" : "ms.count_ms", { n: rows.length });
   $("#more").hidden = rows.length <= S.shown;
 }
@@ -429,6 +534,9 @@ function renderDetail() {
   if (S.sel.kind === "bp") {
     const b = S.data.blueprints[S.sel.id];
     if (b) box.replaceChildren(...bpDetail(S.sel.id, b));
+  } else if (S.sel.kind === "now") {
+    const c = ((S.session || {}).contracts || [])[Number(S.sel.id)];
+    if (c) box.replaceChildren(...nowDetail(c));
   } else if (S.sel.kind === "rep") {
     const r = (S.data.reps || {})[S.sel.id];
     if (r) box.replaceChildren(...repDetail(S.sel.id, r));
@@ -637,6 +745,7 @@ function msDetail(g) {
 
 // ------------------------------------------------------------------ start
 function wire() {
+  $("#tabNow").addEventListener("click", () => setView("now"));
   $("#tabBp").addEventListener("click", () => setView("bp"));
   $("#tabMs").addEventListener("click", () => setView("ms"));
   $("#tabRep").addEventListener("click", () => setView("rep"));
@@ -652,3 +761,4 @@ function wire() {
 wire();
 load().catch((err) => showNotice(err.message, false));
 setInterval(refreshOwned, OWNED_EVERY_MS);
+setInterval(() => { if (S.view === "now") loadSession(); }, 8000);
