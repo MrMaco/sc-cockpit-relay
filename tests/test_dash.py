@@ -443,3 +443,16 @@ def test_scan_route(cfg, monkeypatch):
     finally:
         b.stop()
         made.dashboard.close()
+
+
+def test_the_buttons_of_a_block_on_a_screen_may_be_pressed():
+    """The power distribution draws its own -, +, MIN, MAX and RESET: a panel on another screen may press them
+    where the block is on a screen (a phone got 403 'not a button on the panel' before, 18-12-2026)."""
+    base = {"views": [{"id": "vehicle", "groups": [{"buttons": [{"action": "gear"}]}]}], "tablets": []}
+    without = dict(base, screens=[{"id": "all", "columns": [["readouts"]], "foot": [["gear"]]}])
+    assert dash.layout_actions(without) == {"gear"}
+    on_foot_only = dict(base, screens=[{"id": "x", "columns": [["readouts"]], "foot": [["pips"]]}])
+    with_pips = dict(base, screens=[{"id": "ship", "columns": [["pips", "systems"]], "foot": [["gear"]]}])
+    for layout in (with_pips, on_foot_only):
+        got = dash.layout_actions(layout)
+        assert {"gear", "pwr_wpn_up", "pwr_shd_max", "pwr_eng_min", "pwr_reset"} <= got

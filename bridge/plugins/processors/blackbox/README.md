@@ -40,7 +40,9 @@ hangar wall 133 → 19 m/s, into an object in space 990 → 247 m/s), or the G m
 SCM at 794 m/s braked up to 552 m/s² and showed 58 G, but every frame about as hard as the one before.
 Spacebrake stays under 140 m/s², and speed gained (boost) never counts. From 5.0 shields or hull
 dropping while the HIT lamp stays off lowers the bar. Quantum travel, a change of seat or vehicle and
-gaps in the stream are left out.
+gaps in the stream are left out. From 5.0 the time between frames comes from the game's own clock: the
+stream delivers frames unevenly, and by the time they arrived an Anvil Arrow braking smoothly looked
+like 45-215 m/s² (three false candidates on PTU, 18-12-2026).
 
 A collision shows on the panel (a short message and the red border), goes into the log and into the
 death recap ("Crash: 133 → 5 m/s"), as a bump (under 10 m/s lost), a collision (10-40 m/s) or a crash

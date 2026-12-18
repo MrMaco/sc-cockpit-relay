@@ -18,6 +18,9 @@ From 5.0 shields or hull dropping while the HIT lamp stays off lowers the bar fo
 
 What is left out: quantum travel (and a few seconds after it), a change of seat or vehicle, gaps in
 the stream, and speeds above 1500 m/s.
+The time between two frames: from 5.0 the game's own clock (header.game_time_unix_ms). The stream
+delivers frames unevenly, so with the time they arrived a smooth braking curve looks jagged: an Anvil
+Arrow braking at 70-120 m/s² showed as 45-215 m/s² (PTU 18-12-2026, three false candidates).
 
 Each event gets a size from the speed lost around it: bump (under 10 m/s), collision (10-40 m/s) or
 crash (above 40 m/s). A spike that does not stand alone, or a G reading well above the ship's limit,
@@ -115,7 +118,11 @@ class CollisionDetector:
         self.spike: Spike | None = None                        # waits for the next frame
 
     def feed(self, frame: dict, t: float) -> dict | None:
-        """One frame. Returns {'kind': 'bump'|'collision'|'crash', ...} or {'kind': 'candidate', ...} or None."""
+        """One frame. Returns {'kind': 'bump'|'collision'|'crash', ...} or {'kind': 'candidate', ...} or None.
+        t: when it arrived; a 5.0 frame's own game time is used instead (the docstring above)."""
+        game_ms = _num(_get(frame, "header", "game_time_unix_ms"))
+        if game_ms:
+            t = game_ms / 1000.0
         s = sample(frame, t)
         name = str(_get(frame, "vehicle", "state", "name") or "")
         qt = str(_get(frame, "vehicle", "state", "quantum_travel", "state") or "")

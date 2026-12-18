@@ -178,3 +178,29 @@ def test_black_box_by_hand_and_empty(tmp_path):
     bb.mark(5.1, "down")
     bb.flush()                                                 # stopping: still written
     assert len(list(tmp_path.glob("*down.jsonl.gz"))) == 1
+
+
+def test_5_0_uses_the_game_clock_not_the_time_frames_arrive():
+    """PTU 18-12-2026: an Arrow braking smoothly, but the frames came unevenly, so by arrival time it looked like
+    45-215 m/s² and was saved as a candidate three times. The same frames without the game's clock do that."""
+    det = CollisionDetector()
+    events, speed, game_ms, arrive = [], 300.0, 1_797_593_000_000, 100.0
+    for i in range(80):
+        f = frame(speed, g=9.0, g_max=15.3, name="ANVL_Arrow")
+        f["header"] = {"sequence": str(i), "game_time_unix_ms": str(game_ms)}
+        ev = det.feed(f, arrive)
+        if ev:
+            events.append(ev)
+        speed -= 7.0                                # 140 m/s² over 50 ms of game time: hard, but smooth
+        game_ms += 50
+        arrive += 0.02 if i % 3 else 0.11           # bursts: by arrival the same 7 m/s is lost in 20 or 110 ms
+    assert events == []
+    by_arrival, speed, arrive = [], 300.0, 100.0
+    det = CollisionDetector()
+    for i in range(80):                             # 4.x frames have no game clock: the arrival time it is
+        ev = det.feed(frame(speed, g=9.0, g_max=15.3, name="ANVL_Arrow"), arrive)
+        if ev:
+            by_arrival.append(ev["kind"])
+        speed -= 7.0
+        arrive += 0.02 if i % 3 else 0.11
+    assert "candidate" in by_arrival

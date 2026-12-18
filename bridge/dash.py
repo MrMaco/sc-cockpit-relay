@@ -443,11 +443,35 @@ def load_tablets(data: Any, views: list[dict], actions: dict, can_game, problems
     return out
 
 
+def block_actions() -> dict[str, tuple[str, ...]]:
+    """Buttons a block draws itself (not in dashboard.yaml's views): the power distribution's -, +, MIN,
+    MAX and RESET (dash/mod-pips.js)."""
+    from .shippower import ACTIONS as PIP_ACTIONS
+
+    return {"pips": tuple(PIP_ACTIONS)}
+
+
+def placed_blocks(layout: dict) -> set[str]:
+    """The blocks on any screen of the layout, in a vehicle or on foot."""
+    found = set()
+    for screen in layout.get("screens", []) or []:
+        for part in ("columns", "foot"):
+            for column in screen.get(part) or []:
+                if isinstance(column, list):
+                    found |= {b for b in column if isinstance(b, str)}
+    return found
+
+
 def layout_actions(layout: dict) -> set[str]:
-    """Every action a button of the layout can send: the views and the tablet screens."""
+    """Every action a button of the layout can send: the views, the tablet screens, and the buttons of the
+    blocks on a screen (the power distribution's)."""
     found = {b["action"] for v in layout.get("views", []) for g in v.get("groups", []) for b in g.get("buttons", [])}
     found |= {b["action"] for s in layout.get("tablets", []) for r in s.get("rows", [])
               for b in r.get("buttons", [])}
+    placed = placed_blocks(layout)
+    for block, actions in block_actions().items():
+        if block in placed:
+            found |= set(actions)
     return found
 
 

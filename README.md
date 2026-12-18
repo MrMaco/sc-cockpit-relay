@@ -506,7 +506,8 @@ came from the panel or from Companion.
    which actions the game can run itself (`ListTriggerableActions`). A tap then goes straight to the
    game: no key, no joystick button, no focus needed. If an action is not in that list or the game
    refuses it, it goes one of the two ways below. The log says "Actions through the game: N" on
-   connect and "The game refuses …" when it falls back. Turn it off with
+   connect and "The game refuses …" when it falls back; the list itself goes to
+   `cache/sc-<CHANNEL>/game-actions.tsv` (category, action, holdable). Turn it off with
    `game_actions: {enabled: false}` in `config.yaml`. Press-and-hold (`/down` and `/up`) always goes
    through the keyboard or the joystick.
 2. **The virtual joystick "SC Bridge"** (js3 in the game; Linux: uinput, Windows: vJoy): 56 buttons

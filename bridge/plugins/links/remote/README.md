@@ -26,6 +26,9 @@ only offers the panel, for devices you pair once.
 Per device the setup window says whether it may press buttons; **Allow buttons** / **View only**
 changes that at any time, **Remove** locks a device out at once. A view-only screen shows no buttons
 and no screens that only have buttons, and the bridge refuses a key from it. A TV starts as view only.
+A device with buttons may press the buttons of the panel's views and those a block draws itself where
+that block is on a screen (the power distribution's -, +, MIN, MAX and RESET); any other key is refused
+with a line in the log.
 **Pair with a code** is the other way round: the window shows a 6-digit code to type on the device
 (choose **Type a code instead** there). If a firewall is on (ufw or firewalld), the setup window shows
 the one command that lets your home network reach the port. On Windows the firewall may ask once,

@@ -18,6 +18,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 log = logging.getLogger("bridge.gameactions")
 
@@ -46,7 +47,7 @@ def supported(schema) -> bool:
 
 class GameActions:
     def __init__(self, schema, address: str, enabled: bool = True, timeout_s: float = 1.0,
-                 channel_factory=None, passphrase=None):
+                 channel_factory=None, passphrase=None, list_file=None):
         self.schema = schema
         self.address = address
         self.timeout_s = timeout_s
@@ -61,6 +62,9 @@ class GameActions:
         self.count = 0
         self._failed_logged: set[tuple[str, str]] = set()
         self.on_count = None   # main.py: pass the count on to the panel
+        # where the list the game offers is written (cache/sc-<CHANNEL>/game-actions.tsv): game data, so the
+        # buttons can be checked against it without the game running
+        self.list_file = Path(list_file) if list_file else None
         if self.enabled:
             pool = schema.pool
             from google.protobuf import message_factory
@@ -148,10 +152,26 @@ class GameActions:
             with self._lock:
                 self.actions, self.count = found, len(resp.actions)
                 self._notify()
+            self._save([(a.category, a.action_name, bool(a.holdable)) for a in resp.actions])
             cats = sorted({a.category for a in resp.actions if a.category})
             log.info("Actions through the game: %d (%s)", self.count, ", ".join(cats[:12]) + (" …" if len(cats) > 12 else ""))
             return self.count
         return 0
+
+    def _save(self, rows: list[tuple[str, str, bool]]) -> None:
+        """The actions the game offers, as a table (category, action, holdable), when they changed."""
+        if self.list_file is None:
+            return
+        text = "category\taction\tholdable\n" + "".join(
+            f"{c}\t{n}\t{int(h)}\n" for c, n, h in sorted(rows))
+        try:
+            if self.list_file.exists() and self.list_file.read_text(encoding="utf-8") == text:
+                return
+            self.list_file.parent.mkdir(parents=True, exist_ok=True)
+            self.list_file.write_text(text, encoding="utf-8")
+            log.info("The game's actions: %d, listed in %s", len(rows), self.list_file)
+        except OSError:
+            log.debug("Could not write %s", self.list_file, exc_info=True)
 
     def _notify(self) -> None:
         if self.on_count:

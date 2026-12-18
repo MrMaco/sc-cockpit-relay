@@ -250,7 +250,8 @@ class App:
 
             g = cfg["game_actions"]
             ga = GameActions(schema, cfg["telemetry"]["address"], bool(g["enabled"]), float(g["timeout_s"]),
-                             passphrase=self.passphrase)
+                             passphrase=self.passphrase,
+                             list_file=config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / "game-actions.tsv")
             if ga.enabled:
                 ga.on_count = lambda n: self.to_panel({"bridge_game_actions": n})
                 self.game_actions = ga

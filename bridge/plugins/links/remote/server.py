@@ -656,6 +656,7 @@ class RemoteServer:
                     return self._json(403, {"error": "this screen only shows the panel; allow buttons for it "
                                                      "in the setup window"})
                 if name not in panel_actions(remote.layout()) or not remote.runner.has(name):
+                    log.info("Button %s from %s refused: not a button on the panel", name, device["name"])
                     return self._json(403, {"error": f"'{name}' is not a button on the panel"})
                 hold = None
                 if "hold_ms" in query:

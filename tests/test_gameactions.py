@@ -165,3 +165,18 @@ def test_runner_without_game_unchanged():
     assert ("np_1", True) in kb.log
     r.trigger("no_route", wait=True)                    # 'off' and no game: nothing
     assert all(k != "pl_exit" for k, _ in kb.log)
+
+
+def test_the_list_the_game_offers_is_written_as_a_table(tmp_path):
+    """cache/sc-<CHANNEL>/game-actions.tsv: which buttons can go through the game, also without the game."""
+    schema = schema_50(tmp_path)
+    out = tmp_path / "cache" / "sc-PTU" / "game-actions.tsv"
+    ga = gameactions.GameActions(schema, "127.0.0.1:2942", channel_factory=FakeGame(schema, ACTIONS), list_file=out)
+    assert ga.refresh(tries=1) == 3
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "category\taction\tholdable"
+    assert lines[1:] == ["default\tpl_exit\t1", "lights_controller\tv_lights\t0",
+                         "spaceship_movement\tv_toggle_landing_system\t0"]
+    stamp = out.stat().st_mtime_ns
+    ga.refresh(tries=1)                                    # the same list: not written again
+    assert out.stat().st_mtime_ns == stamp
