@@ -311,6 +311,8 @@ class App:
     def on_frame(self, frame: dict, now: float) -> None:
         with self.lock:
             who = self.identity.take(frame)      # your handle out of the frame, before anything else sees it
+            if self.engine.repeated(frame):      # the same frame sent twice (5.0)
+                return
             up = self.engine.process(frame, now)
             if self._on_frame:                   # the black box, the recap, collisions
                 plugins.call(self._on_frame, "frame", frame, now)

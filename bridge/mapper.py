@@ -246,6 +246,8 @@ class FieldMap:
     def _faces(self, raw: Any, entry: dict) -> dict[str, Any]:
         names = self.options.get("shield_faces", ["front", "back", "left", "right"])
         faces = raw if isinstance(raw, list) else []
+        if len(faces) == 1:                # one bubble around the ship (the Arrow, PTU 18-12-2026): every side
+            faces = faces * len(names)
         out = {}
         for i, side in enumerate(names):
             out[f"sc_shield_{side}"] = pct(faces[i], self.options.get("shield_scale", "auto")) if i < len(faces) else ""

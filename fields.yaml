@@ -204,7 +204,7 @@ variables:
   sc_op_mode_game:  {path: actor.state.operator_mode, transform: "enum:operator_mode", status: "5.0"}  # sets sc_op_mode when the game reports it
 
   # --- New in 5.0 (5.0 PTU schema, not on LIVE yet): location, contract, quantum destination, performance ---
-  sc_location:      {path: actor.state.location.hierarchy,                  transform: names,  status: "5.0"}  # order not seen yet
+  sc_location:      {path: actor.state.location.hierarchy,                  transform: names,  status: "5.0"}  # system first, the place you are last (PTU 18-12-2026)
   sc_location_ids:  {path: actor.state.location.hierarchy,                  transform: ids,    status: "5.0"}  # the same places as ids (for links, not for people)
   sc_jurisdiction_id: {path: actor.state.location.jurisdiction.id,          transform: text,   status: "5.0"}
   sc_uec:           {path: actor.state.uec_balance,                         transform: number, round: 0, status: "5.0"}  # your aUEC

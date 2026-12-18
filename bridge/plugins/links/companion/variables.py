@@ -50,7 +50,7 @@ GROUPS = [
     ("scb-location", "SC · location, contract and performance (from 5.0)", [
         "sc_location", "sc_jurisdiction", "sc_armistice", "sc_crime_stat", "sc_contract_*", "sc_menu_open",
         "sc_uec", "sc_fps", "sc_ping", "sc_server_*", "sc_vram_*", "sc_shard", "sc_universe_time", "sc_frame_ms",
-        "sc_gpu_ms", "sc_main_thread_ms", "sc_render_thread_ms", "sc_packet_loss", "sc_net_*", "sc_frames_lost"]),
+        "sc_gpu_ms", "sc_main_thread_ms", "sc_render_thread_ms", "sc_packet_loss", "sc_net_*", "sc_stream_gaps"]),
     ("scb-companion", "SC · kept by Companion", list(COMPANION_VARIABLES)),
 ]
 OTHER = ("scb-other", "SC · other")

@@ -417,7 +417,7 @@ function applyNoData() {
 function renderTop() {
   const seated = is1(V.sc_seated);
 
-  // location (order of the list not seen yet: the last name large, the rest small)
+  // location: the system first, the place you are last (PTU 18-12-2026): the last name large, the rest small
   const parts = String(V.sc_location || "").split(" › ").filter(Boolean);
   $("#place").hidden = !parts.length;
   $("#placeName").textContent = parts.length ? parts[parts.length - 1] : "";

@@ -19,6 +19,7 @@ from .shippower import ACTIONS as PIP_ACTIONS, DESCRIPTIONS as POWER_DESCRIPTION
 from .weapons import DESCRIPTIONS as WEAPON_DESCRIPTIONS, weapon_variables
 
 log = logging.getLogger("bridge.engine")
+GAP_MS = 1000                        # a stream pause of more than this much game time counts (sc_stream_gaps)
 
 # Lamps for MASTER CAUTION, in a fixed order (hit, misl and qdrv have their own key).
 CAUTION_LAMPS = [
@@ -88,7 +89,8 @@ ENGINE_VARIABLES = {
     "sc_caution_flashing": "0/1 · the most severe warning is flashing",
     "sc_booting": "0/1 · just boarded, no alarm yet",
     "sc_last_event": "enter_seat/leave_seat/spawn/dead/downed/respawn or empty · the game's last event (5.0); sent again when it repeats",
-    "sc_frames_lost": "number · telemetry frames that did not arrive since the link came (5.0: header.sequence)",
+    "sc_stream_gaps": "number · times the stream paused for more than a second of game time since the link came "
+                      "(5.0: header.game_time_unix_ms)",
     "sc_has_shields": "0/1 · shield data available (from 5.0)",
     "sc_has_hull": "0/1 · hull data available (from 5.0)",
     "sc_cm_decoy_max": "count · highest number of decoys since boarding",
@@ -181,8 +183,10 @@ class Engine:
         self._caution: list[tuple[int, str, str, bool]] = []
         self._seated_since: float | None = None
         self._last_event = ""               # the game's last event (5.0): enter_seat, leave_seat, spawn …
-        self._seq: int | None = None        # header.sequence of the last frame, to count frames that got lost
-        self._lost = 0
+        self._game_ms: int | None = None    # header.game_time_unix_ms of the last frame, to count pauses
+        self._last_seq: str | None = None   # header.sequence of the last frame, to drop one sent twice
+        self._gaps = 0
+        self._contract: dict | None = None  # the tracked contract's details (5.0 sends them only when they change)
         self._cm_max = {"decoy": 0, "noise": 0}
         self._speeds: deque = deque(maxlen=64)
         self._page: int | None = None
@@ -278,16 +282,40 @@ class Engine:
     def set_link(self, up: bool, now: float) -> None:
         if up and not self.link_up:
             self.connected_at = None  # the first frame sets the time
-            self._seq, self._lost = None, 0
+            self._game_ms, self._gaps, self._contract, self._last_seq = None, 0, None, None
         self.link_up = up
 
     # ------------------------------------------------------------------ frames
+    def repeated(self, frame: dict) -> bool:
+        """The same frame again: 5.0 sends about one frame in ten twice, identical, with the same
+        header.sequence (PTU 18-12-2026). The bridge then skips it."""
+        seq = get_path(frame, "header.sequence")
+        if seq is MISSING or seq is None or str(seq) == "":
+            return False
+        if str(seq) == self._last_seq:
+            return True
+        self._last_seq = str(seq)
+        return False
+
+    def _keep_contract(self, frame: dict) -> None:
+        """5.0 sends a tracked contract's details only when they change (with a new revision); the frames in
+        between carry the revision alone (PTU 18-12-2026). So the last details stay until the game stops
+        sending tracked_contract (nothing tracked); they go into the frame, for the mapper and the plugins."""
+        tc = get_path(frame, "actor.state.tracked_contract")
+        if not isinstance(tc, dict):
+            self._contract = None
+        elif isinstance(tc.get("details"), dict):
+            self._contract = tc["details"]
+        elif self._contract is not None:
+            tc["details"] = self._contract
+
     def process(self, frame: dict, now: float) -> Update:
         self.frames += 1
         self.last_frame_at = now
         if self.connected_at is None:
             self.connected_at = now
         up = Update()
+        self._keep_contract(frame)
         mapped = self.fm.map(frame)
         v: dict[str, Any] = {k: val for k, val in mapped.items() if k not in INTERNAL}
         v.setdefault("sc_has_shields", 0)  # LIVE: no shield data in the schema
@@ -343,13 +371,15 @@ class Engine:
             if "leave_seat" in kinds and not seated:
                 self._seated_since = None
         v["sc_last_event"] = self._last_event
-        seq = get_path(frame, "header.sequence")
-        if isinstance(seq, (int, str)) and str(seq).isdigit():
-            seq = int(seq)
-            if self._seq is not None and seq > self._seq + 1:
-                self._lost += seq - self._seq - 1
-            self._seq = seq
-        v["sc_frames_lost"] = self._lost
+        # header.sequence counts the game's frames, and the stream sends about 20 a second, so numbers it
+        # skips are normal (PTU 18-12-2026: gaps of 1 to 3). A pause shows in the game time instead.
+        game_ms = get_path(frame, "header.game_time_unix_ms")
+        if isinstance(game_ms, (int, str)) and str(game_ms).isdigit():
+            game_ms = int(game_ms)
+            if self._game_ms is not None and game_ms - self._game_ms > GAP_MS:
+                self._gaps += 1
+            self._game_ms = game_ms
+        v["sc_stream_gaps"] = self._gaps
         ship_changed = ship_name != self._prev_ship
         if (seated and not self._prev_seated) or (ship_changed and ship_name) or enter_event:
             self._seated_since = now

@@ -247,20 +247,50 @@ def test_ship_maker_from_the_full_name(tmp_path):
     assert Ships({}, names=lambda: names).variables("MISC_Fury", False)["sc_ship_maker"] == ""
 
 
-def test_last_event_and_lost_frames(full_engine):
+def test_last_event_and_stream_gaps(full_engine):
+    """header.sequence skips by design (the game's frame counter, the stream sends ~20 a second): a gap in the
+    game time of more than a second counts as a pause instead."""
     f = ship_frame()
-    seat = dict(f, events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"}]}, header={"sequence": 10})
+    hdr = lambda seq, ms: {"sequence": str(seq), "game_time_unix_ms": str(ms)}
+    seat = dict(f, events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"}]}, header=hdr(10, 1000))
     out, once, t = run(full_engine, [seat])
-    assert out["sc_last_event"] == "enter_seat" and once["sc_last_event"] == "enter_seat" and out["sc_frames_lost"] == 0
-    out, once, t = run(full_engine, [dict(f, header={"sequence": 11}), dict(f, header={"sequence": 15})], start=t)
-    assert out["sc_last_event"] == "enter_seat" and "sc_last_event" not in once and out["sc_frames_lost"] == 3
-    leave = dict(foot_frame(), events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"}]}, header={"sequence": 16})
+    assert out["sc_last_event"] == "enter_seat" and once["sc_last_event"] == "enter_seat" and out["sc_stream_gaps"] == 0
+    out, once, t = run(full_engine, [dict(f, header=hdr(13, 1050)), dict(f, header=hdr(15, 1100))], start=t)
+    assert out["sc_last_event"] == "enter_seat" and "sc_last_event" not in once and out["sc_stream_gaps"] == 0
+    leave = dict(foot_frame(), events={"events": [{"type": "GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT"}]}, header=hdr(90, 3500))
     out, once, _ = run(full_engine, [leave], start=t)
-    assert out["sc_last_event"] == "leave_seat" and once["sc_last_event"] == "leave_seat"
+    assert out["sc_last_event"] == "leave_seat" and once["sc_last_event"] == "leave_seat" and out["sc_stream_gaps"] == 1
     full_engine.set_link(False, t)
     full_engine.set_link(True, t + 1)
-    out, _, _ = run(full_engine, [dict(f, header={"sequence": 3})], start=t + 2)
-    assert out["sc_frames_lost"] == 0                     # a new link counts again
+    out, _, _ = run(full_engine, [dict(f, header=hdr(3, 9000))], start=t + 2)
+    assert out["sc_stream_gaps"] == 0                     # a new link counts again
+
+
+def test_a_frame_sent_twice_is_skipped(full_engine):
+    f = dict(ship_frame(), header={"sequence": "40810", "game_time_unix_ms": "1797593215126"})
+    assert full_engine.repeated(f) is False
+    assert full_engine.repeated(dict(f)) is True          # the same sequence again (5.0 does this, ~1 in 10)
+    assert full_engine.repeated(dict(f, header={"sequence": "40811"})) is False
+    assert full_engine.repeated(ship_frame()) is False    # no header (4.x): never skipped
+
+
+def test_the_tracked_contract_stays_between_revisions(full_engine):
+    """5.0 sends a contract's details only when they change; the frames in between carry the revision alone."""
+    details = {"contract_id": "aa5a2f0c", "title": "NEW HIRE: Locate Missing Person", "giver_name": "Hockrow Agency",
+               "current_objective": {"text": "Go To a wreck site in the Keeger Belt"}, "objectives_total": 1}
+    def frame(tc):
+        f = ship_frame()
+        f["actor"]["state"]["tracked_contract"] = tc
+        return f
+    out, _, t = run(full_engine, [frame({"revision": 1, "details": dict(details)})])
+    assert out["sc_contract_title"] == "NEW HIRE: Locate Missing Person"
+    out, _, t = run(full_engine, [frame({"revision": 1}) for _ in range(5)], start=t)
+    assert out["sc_contract_title"] == "NEW HIRE: Locate Missing Person" and out["sc_contract_giver"] == "Hockrow Agency"
+    assert out["sc_contract_goal"] == "Go To a wreck site in the Keeger Belt" and out["sc_contract_total"] == 1
+    out, _, t = run(full_engine, [ship_frame()], start=t)                    # nothing tracked any more
+    assert out["sc_contract_title"] == ""
+    out, _, _ = run(full_engine, [frame({"revision": 2})], start=t)          # a revision without details: unknown
+    assert out["sc_contract_title"] == ""
 
 
 def test_the_heading_only_near_a_planet(full_engine):

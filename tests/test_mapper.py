@@ -78,6 +78,8 @@ def test_shield_faces_and_auto_scale():
     assert out["p"] == 80
     assert (out["sc_shield_front"], out["sc_shield_back"], out["sc_shield_left"]) == (100, 50, "")
     assert m.map({"s": {"level": 73.0}})["p"] == 73
+    one = m.map({"s": {"level": 0.9, "faces": [0.9]}})                 # one bubble (Anvil Arrow, PTU 18-12-2026)
+    assert [one[f"sc_shield_{side}"] for side in ("front", "back", "left", "right")] == [90, 90, 90, 90]
 
 
 def test_schema_check(fields_spec, live_schema):

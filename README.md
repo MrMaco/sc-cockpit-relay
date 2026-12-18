@@ -806,8 +806,9 @@ and the outside temperature, your aUEC (`sc_uec`), the contract's id and revisio
 location and quantum destination, the game's state and mode (`sc_game_state` menu/loading/in_game,
 `sc_game_mode`), more of the debug info (frame, GPU and thread times, packet loss, network in and out,
 server hitches and frame times, shard id, the server's clock), the game's last event (`sc_last_event`:
-enter_seat, leave_seat, spawn, dead, downed, respawn) and how many frames got lost on the way
-(`sc_frames_lost`, from the frame numbers). Many of these already come on LIVE (seen on 12-12-2026: the heading in degrees, gravity in G,
+enter_seat, leave_seat, spawn, dead, downed, respawn) and how often the stream paused for more than a
+second (`sc_stream_gaps`, from the game time; the frame numbers skip by design: the game counts its own
+frames and the stream sends about 20 a second). Many of these already come on LIVE (seen on 12-12-2026: the heading in degrees, gravity in G,
 pressure in atm, the outside temperature in °C, the tops of the vitals, the IFCS and HUD settings, aUEC);
 location, contract, quantum destination, the game's state and most debug info only on the 5.0 PTU. A field
 the running game does not send stays empty or 0. `python -m bridge --list-variables` lists them all. Every call carries the passphrase (see *Turn on the
