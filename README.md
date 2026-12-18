@@ -47,6 +47,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
 | [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
 | [Compass](bridge/plugins/processors/compass/README.md) (`compass`) | the heading as a tape like the HUD's | yes | compass |
+| [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | party |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window) | yes | |
 | [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | |
@@ -61,7 +62,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `models`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `party`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -678,6 +679,14 @@ The heading as a tape like the one at the top of the HUD, with the degrees and t
 E …), on the panel's block `compass`. The game sends only the heading: no pitch, roll or bearing to a
 target. Plugin `compass`, on from the start (`plugins.compass`).
 [Full description](bridge/plugins/processors/compass/README.md).
+
+### Party
+
+Whether you are in a party in the game, how many are in it (at least: the log has no member list),
+whether you lead it and what just happened (someone joined or left, an invite, a launch), on the panel's
+block `party` and in Companion (`sc_party`, `sc_party_members`, `sc_party_lead`, `sc_party_event`). All
+of it from `Game.log`; no names are kept and nothing leaves this PC. Plugin `party`, on from the start
+(`plugins.party`). [Full description](bridge/plugins/processors/party/README.md).
 
 ### Missions and blueprints
 

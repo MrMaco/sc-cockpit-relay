@@ -51,7 +51,7 @@ def test_on_and_off(cfg):
     # the defaults: everything on but the panel in the home network
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
         "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
-        "missions": True, "crafting": True, "fleet": False, "hangarxplor": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "sticks": True,
+        "missions": True, "crafting": True, "fleet": False, "hangarxplor": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "party": True, "sticks": True,
         "discord": False, "rsi": False, "webhook": False}                 # links to the outside start off
 
 

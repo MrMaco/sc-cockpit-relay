@@ -883,12 +883,14 @@ def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
     kinds = [p["kind"] for p in got]
     assert kinds == sorted(kinds, key=["source", "processor", "link", "tool"].index)      # grouped, in this order
     by = {p["id"]: p for p in got}
-    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.respawn", "log.vehicles"]
+    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.party", "log.respawn",
+                                                                                 "log.vehicles"]
     assert by["missions"]["wants"] == ["log.mission"] and by["missions"]["missing"] == []
     st.set_plugin("gamelog", False)
     by = {p["id"]: p for p in st.plugins(st.cfg())}
     assert by["missions"]["missing"] == [{"kind": "log.mission", "could": ["The game's log"]}]
     assert {"kind": "log.respawn", "could": ["The game's log"]} in by["blackbox"]["missing"]
+    assert by["party"]["missing"] == [{"kind": "log.party", "could": ["The game's log"]}]
 
 
 # ------------------------------------------------------------------ the fleet page

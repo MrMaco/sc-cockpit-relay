@@ -13,7 +13,8 @@ and helmet, a respawn, the game's HUD notifications, and, while no telemetry com
   `Game.log`, and the old logs in `logbackups/` for the missions window) and `bridge/loadout.py` (the
   gear) stay in `bridge/`, because the setup window and `--check` read the logs too.
 - **Data it offers** ([offers and wants](../../../../docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)):
-  `log.notification`, `log.mission`, `log.respawn`, `log.vehicles`. It is a source: it keeps nothing of its own.
+  `log.notification`, `log.mission`, `log.respawn`, `log.vehicles`, `log.party`. It is a source: it keeps
+  nothing of its own.
 
 It reads `Game.log` of the channel in `config.yaml` (for LIVE
 `.../StarCitizen/LIVE/Game.log`); with `--demo` the gear comes from the demo, with `--replay` there is
@@ -52,7 +53,7 @@ The log also has a notification for every contract you accept, complete, fail or
 blueprint you get ("Received Blueprint: …", right after the contract that gave it). The plugin offers
 those (`log.mission`), with the contract's title, to the plugins that want them; the plugin
 [`missions`](../../processors/missions/README.md) shows what the contract you took can still give you. Only these
-notifications go on, so nothing of other players (a party invite, a shared contract's sender) does.
+notifications go on, so nothing of other players (a shared contract's sender) does.
 
 ## Your vehicles
 
@@ -60,6 +61,20 @@ When you log in, the game fetches your vehicles and logs how many it got ("Retri
 out of 30 vehicules"). The plugin offers that count (`log.vehicles`: the time, how many it listed, the
 total), no names and no account number; the plugin [`fleet`](../../processors/fleet/README.md) compares it
 with the ships in your fleet.
+
+## Your party
+
+The game logs every party change as a HUD notification: you joined or created a party, someone joined
+or left, came online or went offline, a new leader, an invite, a launch, the party disbanded, you were
+removed. Most of these hold a player's name, and they take two lines in the log (the title, then the
+text). The plugin turns each into a kind of event (`gamefiles.party_note`) and offers only that
+(`log.party`: the time, the kind and a number), never the name. Whether a new leader is you is worked
+out by comparing with your handle in memory.
+
+The game also logs a party marker for every member it loads for you, your own included, and none
+outside a party; each marker line carries that member's player id. The plugin passes on only how many
+are loaded (kind `markers`). The plugin [`party`](../../processors/party/README.md) shows the party on the
+panel and in Companion.
 
 ## Who you are
 
@@ -87,4 +102,5 @@ or the bridge is off.
 
 `Game.log` is not read by the bridge: the gear block is on no screen, the helmet only follows the HELMET
 key and the oxygen, the death recap does not see respawns or the "Incapacitated" notice (it still
-sees your health), and the bridge's log does not say why no telemetry comes.
+sees your health), the plugin `party` gets nothing (the party block says you are not in a party), and the
+bridge's log does not say why no telemetry comes.

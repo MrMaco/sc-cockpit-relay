@@ -8,6 +8,8 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
   plugins as mission_note (plugin missions); only those notifications, so no other player's name passes;
 - who you are (the login line): to the core, which keeps it in memory only (bridge/privacy.py);
 - how many vehicles the game lists for you at login (log.vehicles: two numbers, no names; plugin fleet);
+- the party: joined, members coming and going, the lead, invites, and how many party markers the game
+  has loaded (log.party: a kind and a number, no names and no player ids; plugin party);
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
 
@@ -33,7 +35,8 @@ class GameLogPlugin(Plugin):
     about = ("Reads Star Citizen's Game.log: your gear and helmet for the panel, respawns and HUD notifications "
              "for the death recap, and why the telemetry does not come.")
     blocks = ("gear",)                   # the panel's gear block: only Game.log fills it
-    offers = {"log.notification": 1, "log.mission": 1, "log.respawn": 1, "log.vehicles": 1}   # catalogue.py
+    offers = {"log.notification": 1, "log.mission": 1, "log.respawn": 1, "log.vehicles": 1,   # catalogue.py
+              "log.party": 1}
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -49,7 +52,9 @@ class GameLogPlugin(Plugin):
             if path is not None:
                 self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification,
                                                 identity=lambda handle: host.tell_identity(handle, "Game.log"),
-                                                notes=self.on_note, vehicles=self.on_vehicles)
+                                                notes=self.on_note, vehicles=self.on_vehicles,
+                                                party=self.on_party,
+                                                me=lambda: (host.identity() or {}).get("handle"))
         self._next = time.monotonic() + FIRST_S
         self._seen: tuple | None = None
         self._spawn_seen = 0.0
@@ -81,6 +86,11 @@ class GameLogPlugin(Plugin):
     def on_vehicles(self, when: float, listed: int, total: int) -> None:
         """How many vehicles the game lists for you: to the plugins that want it (fleet)."""
         self.offer("log.vehicles", [{"time": when, "listed": listed, "total": total}])
+
+    def on_party(self, when: float, kind: str, value: int) -> None:
+        """The party (gamefiles.party_note's kinds, the markers, a new log): to the plugins that want it
+        (party). A kind and a number only."""
+        self.offer("log.party", [{"time": when, "kind": kind, "value": value}])
 
     def check_respawn(self) -> None:
         """A new loadout in Game.log after going down: you respawned."""

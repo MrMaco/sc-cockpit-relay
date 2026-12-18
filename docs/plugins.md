@@ -31,6 +31,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`models`](../bridge/plugins/processors/models/README.md) | the ship's own shape: your `models/` or the game's, read from `Data.p4k` | `plugins.models.enabled` (on) | block `model`, `/dash/model` | `plugins/processors/models/`; `models.py`, `scgeom.py` (`scdata` uses them too) |
 | [`scan`](../bridge/plugins/processors/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/processors/scan/`; `signatures.py` (`scdata` writes the file) |
 | [`compass`](../bridge/plugins/processors/compass/README.md) | the heading as a tape like the HUD's | `plugins.compass.enabled` (on) | block `compass` | `plugins/processors/compass/` |
+| [`party`](../bridge/plugins/processors/party/README.md) | your party in the game from `Game.log`: in one, how many, whether you lead it; no names | `plugins.party.enabled` (on) | block `party`; `sc_party*` | `plugins/processors/party/` (`state.py`); the log lines in `gamefiles.py` |
 | [`missions`](../bridge/plugins/processors/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/processors/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `rep.py`, `window.py`, `search.py`) |
 | [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window) | `plugins.crafting.enabled` (on) | the setup window's page `/crafting` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `window.py`) |
 | [`fleet`](../bridge/plugins/processors/fleet/README.md) | your ships sorted into pledged, loaner and bought or earned in the game (the fleet page); notes the vehicles you sit in | `plugins.fleet.enabled` (off) | the setup window's page `/fleet` | `plugins/processors/fleet/` (all of it: `store.py`, `window.py`) |
@@ -66,7 +67,7 @@ library there that a hook could now carry (`scgeom.py` for `models`, `signatures
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
 | `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `sticks` |
-| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `models` |
+| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `party`, `models` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 
@@ -88,6 +89,7 @@ names only: the same name, or no link.
 | `log.mission` | time, kind, text, mission | game | `gamelog` | `missions` |
 | `log.respawn` | time, location | game | `gamelog` | `blackbox` |
 | `log.vehicles` | time, listed, total | game | `gamelog` | `fleet` |
+| `log.party` | time, kind, value | game | `gamelog` | `party` |
 | `org.main` | name, sid, rank | personal | `rsi` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 

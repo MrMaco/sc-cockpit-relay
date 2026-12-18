@@ -76,6 +76,8 @@ language: en
 #   switches  the buttons from "views" below
 #   compass   the heading as a tape like the HUD's, with N/NE/E …; the game sends no pitch, roll or
 #             bearing to a target, only where the nose points (plugin compass)
+#   party     your party in the game: in one or not, how many are in it (at least), whether you lead it
+#             and what just happened; from Game.log, which names no one here (plugin party)
 screens:
   all:
     title: All in one
@@ -123,10 +125,10 @@ screens:
     title: Warnings and mission
     columns:
       - [contract, missions]      # missions: search blueprints and missions (options: see below)
-      - [facts, lamps]
+      - [facts, party, lamps]     # party: in a party or not, how many, you lead (Game.log, no names)
     foot:
       - [contract, missions]
-      - [facts]
+      - [facts, party]
   missions:
     title: Missions
     widths: [1, 1.3]

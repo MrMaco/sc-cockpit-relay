@@ -1,0 +1,12 @@
+/* SC Cockpit Relay panel, module "party" (dash/mod-party.js): in a party or not, how many, you lead, what
+   just happened. Loads after dash.css and before the themes. */
+
+.pt { display: grid; gap: 4px; padding: 8px 10px 10px; background: var(--well); border-radius: 4px; }
+.pt p { margin: 0; }
+.pt-head { display: flex; align-items: center; gap: 8px; color: var(--engrave); font: 700 1.05rem/1.2 var(--sans); }
+.pt-count { color: var(--faint); font-size: .95rem; }
+.pt-count b { color: var(--engrave); font: 700 1.6rem/1 var(--sans); font-variant-numeric: tabular-nums; }
+.pt-lead { margin-left: 10px; padding: 1px 6px; border: 1px solid var(--on); border-radius: 3px; color: var(--on); font-size: .8rem; font-weight: 700; }
+.pt-here { color: var(--faint); font-size: .8rem; }
+.pt-event { color: var(--nav); font-size: .85rem; }
+.pt.pt-off .pt-head { color: var(--faint); }

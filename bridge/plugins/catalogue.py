@@ -52,6 +52,11 @@ KINDS: dict[str, Kind] = {k.name: k for k in (
     Kind("log.vehicles", 1, ("time", "listed", "total"), "game",
          "how many vehicles the game lists for you (Game.log at login: \"Retrieved 30 entitlements out of 30\"); "
          "no names"),
+    Kind("log.party", 1, ("time", "kind", "value"), "game",
+         "the party in Game.log: kind joined, created, left, member_joined, member_left, member_online, "
+         "member_offline, leader (value 1: you lead now), launch, launch_ask, invite, invite_expired, declined, "
+         "disbanded, kicked, markers (value: the party markers the game has loaded, yours included) or "
+         "log_start; no names, no player ids"),
     Kind("org.main", 1, ("name", "sid", "rank"), "personal",
          "your main org and your rank in it"),
     Kind("fleet.ship", 1, ("name", "code", "kind", "custom", "pledge"), "personal",

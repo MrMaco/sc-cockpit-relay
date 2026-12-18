@@ -88,14 +88,14 @@ defined under `screens:` in `dashboard.yaml`:
 | Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
 | Buttons | only the buttons, large and spread over the screen |
 | Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/processors/scan/README.md)) next to the gauges and fuel |
-| Warnings and mission | the contract, quantum and caution, and the lamps |
+| Warnings and mission | the contract, quantum and caution, your party (plugin [`party`](../bridge/plugins/processors/party/README.md)) and the lamps |
 | Missions | the missions search apart: what you search (with the contract) and what it found; put `missions_result` on another device's screen to read there what you type on the phone |
 | Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)) and the compass under it, next to the shields and numbers (on foot: the gear) |
 
 You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
 `arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan`, `scan_input`, `scan_result`,
-`missions`, `missions_input`, `missions_result`, `compass` and `switches` (the
-list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and `missions` and their halves, `gear`, `model`, `compass`)
+`missions`, `missions_input`, `missions_result`, `compass`, `party` and `switches` (the
+list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and `missions` and their halves, `gear`, `model`, `compass`, `party`)
 is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
 middle: the ship's own model seen from above, in its pose and with its glow and exhaust (the game's or your own, from the plugin
 [`models`](../bridge/plugins/processors/models/README.md)), else the outline of a ship. Until Star Citizen 5.0

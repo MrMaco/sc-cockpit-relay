@@ -116,6 +116,57 @@ HISTORY = re.compile(r'^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^>]*>.*<SHUDEvent_OnNo
                      r'([^:"]{2,60}): (.*?): "')
 MAX_TEXT = 120
 
+# The party. Its notifications take two lines: the title on the first, the text on the second, which ends
+# like the others (': " [7] to queue.'):
+#     <…> [Notice] <SHUDEvent_OnNotification> Added notification "New Member Joined
+#     <…> Some_Pilot has joined the party.: " [12] to queue. New queue size: 1, …
+# Most hold a player's name (an invite has it as its title), so party_note() turns them into a kind of
+# event and nothing else. The party markers give the size: one per member the game has loaded for you,
+# your own included; none at all outside a party. Their lines carry the member's player id
+# (TrackedEntityId), which stays in GameLog.
+PARTY_MARKER = re.compile(r"<CPartyMarkerComponent \w+> (Streamed in|Streaming out) party marker id (\d+)")
+PARTY_KINDS = ("joined", "created", "left", "member_joined", "member_left", "member_online", "member_offline",
+               "leader", "launch", "launch_ask", "invite", "invite_expired", "declined", "disbanded", "kicked")
+TAIL = re.compile(r': " \[\d+\] to queue\.')
+
+
+def party_note(title: str, text: str, me: str | None = None) -> tuple[str, int] | None:
+    """A party notification as (kind, value), or None when it is not about the party. value is 1 for
+    "leader" when you lead now, else 0. Names are only compared (with me, your handle), never returned."""
+    title, text = " ".join(title.split()), " ".join(text.split())
+
+    def mine(sentence: str, ending: str) -> bool:
+        who = sentence[: -len(ending)].split()
+        return bool(me and who and who[-1].lower() == me.lower())
+
+    if title in ("You have joined", "You have created") and text.lower() == "party":
+        return ("joined" if title == "You have joined" else "created"), 0
+    if title == "New Member Joined" and text.endswith(" has joined the party."):
+        return "member_joined", 0
+    if title == "Member Left" and text.endswith(" has left the party."):
+        return ("left" if mine(text, " has left the party.") else "member_left"), 0
+    if title == "Party" and text.endswith(" disconnected."):
+        return "member_offline", 0
+    if title == "Party" and text.endswith(" connected."):
+        return "member_online", 0
+    if title == "New Party Leader" and text.endswith(" is now party leader."):
+        return "leader", int(mine(text, " is now party leader."))
+    if title == "Party Launch":
+        return "launch", 0
+    if text.startswith("Party Launching:"):
+        return "launch_ask", 0
+    if text.startswith("Party Invite Received"):
+        return "invite", 0
+    if title == "Invite Expired":
+        return "invite_expired", 0
+    if title == "Invitation Declined" and "invitation to group" in text:
+        return "declined", 0
+    if title == "Party Disbanded":
+        return "disbanded", 0
+    if title == "You have been kicked from the party.":
+        return "kicked", 0
+    return None
+
 
 def old_logs(channel_dir: Path) -> list[Path]:
     """Game.log and the logs the game moved to logbackups/ of a channel's folder, the oldest first.
@@ -184,7 +235,8 @@ def log_started(path: Path) -> str:
 class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 
-    def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None, vehicles=None):
+    def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None, vehicles=None,
+                 party=None, me=None):
         self.path = Path(path)
         self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
         self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
@@ -193,6 +245,12 @@ class GameLog:
         # state) and "Log Start" when a new Game.log begins; only these, so no other player's name passes
         self.notes = notes
         self.vehicles = vehicles          # vehicles(epoch, listed, total): how many vehicles the game lists
+        # party(epoch, kind, value): the party (party_note's kinds, "markers" with how many party markers
+        # are loaded, "log_start" when a new Game.log begins); no names, no player ids
+        self.party = party
+        self.me = me                      # me(): your handle or None, to tell whether a party note is about you
+        self._markers: set[str] = set()
+        self._pending: tuple[float, str] | None = None     # a two-line notification's first line: (epoch, title)
         self._head = None
         self._offset = 0
         self._rest = b""
@@ -201,6 +259,8 @@ class GameLog:
     def _clear(self) -> None:
         if getattr(self, "loadout", None) is not None:
             self.loadout.reset()
+        self._markers = set()
+        self._pending = None
         self.build = None
         self.registered = False
         self.no_services = False
@@ -215,8 +275,24 @@ class GameLog:
             return 0.0
 
     def _line(self, line: str) -> None:
+        if self._pending is not None:              # the second line of a two-line notification
+            when, title = self._pending
+            self._pending = None
+            self._party_note(when, title, re.sub(r"^<[^>]*> ?", "", line))
         if self.loadout is not None and "<AttachmentReceived>" in line:
             self.loadout.feed(line)
+            return
+        if self.party is not None and "<CPartyMarkerComponent" in line:
+            m = PARTY_MARKER.search(line)
+            if m:
+                before = len(self._markers)
+                (self._markers.add if m.group(1) == "Streamed in" else self._markers.discard)(m.group(2))
+                if len(self._markers) != before:
+                    self.party(self._when(line), "markers", len(self._markers))
+            return
+        if (self.party is not None and "<SHUDEvent_OnNotification> Added notification \"" in line
+                and '" [' not in line):            # a notification on two lines: the title now, the text next
+            self._pending = (self._when(line), line.split('Added notification "', 1)[1].strip())
             return
         if "<SHUDEvent_OnNotification>" in line and (self.notify is not None or self.notes is not None):
             m = NOTIFICATION.search(line)
@@ -256,6 +332,14 @@ class GameLog:
         elif any(c in line for c in CLOSED):
             self.closed = True
 
+    def _party_note(self, when: float, title: str, rest: str) -> None:
+        m = TAIL.search(rest)
+        if not m:                                  # not the end of a notification after all
+            return
+        note = party_note(title, rest[:m.start()], self.me() if self.me is not None else None)
+        if note is not None:
+            self.party(when, note[0], note[1])
+
     def poll(self, max_bytes: int = 32 << 20) -> dict:
         try:
             size = self.path.stat().st_size
@@ -266,6 +350,8 @@ class GameLog:
                     self._clear()
                     if self.notes is not None:
                         self.notes(time.time(), "Log Start", "", "")
+                    if self.party is not None:
+                        self.party(time.time(), "log_start", 0)
                 f.seek(self._offset)
                 chunk = f.read(max(0, min(size - self._offset, max_bytes)))
         except OSError:

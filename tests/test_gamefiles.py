@@ -136,3 +136,67 @@ def test_the_old_logs_and_their_notes(tmp_path):
     assert gamefiles.notes_in(old) == [("2026-11-01T10:00:00Z", "Contract Complete", "Deliver Boxes")]
     assert gamefiles.notes_in(game) == [("2026-11-02T10:00:00Z", "Received Blueprint", "Corbel Core")]
     assert gamefiles.notes_in(game, ("Contract Complete",)) == []
+
+
+def party_log(tmp_path, me_marker="9001"):
+    """A Game.log with a party: an invite, joining, members, the lead, markers; names and ids made up."""
+    def note(t, title, text, n=7):
+        return (f'<2026-12-17T{t}.100Z> [Notice] <SHUDEvent_OnNotification> Added notification "{title}\n'
+                f'<2026-12-17T{t}.100Z> {text}: " [{n}] to queue. New queue size: 1, MissionId: '
+                f'[00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]\n')
+
+    def marker(t, way, mid, tracked):
+        verb = "RWES> Streamed in" if way == "in" else "UFES> Streaming out"
+        return (f"<2026-12-17T{t}.200Z> [Notice] <CPartyMarkerComponent {verb} party marker id {mid}. "
+                f"TrackedEntityId: {tracked} [Team_GameServices][EntitySubscription]\n")
+
+    log = tmp_path / "Game.log"
+    log.write_text(
+        "<2026-12-17T20:00:00.000Z> Log started\n"
+        + note("20:06:20", "Some_Pilot", "Party Invite Received: Accept Invitation?", 21)
+        + note("20:06:23", "You have joined", "party")
+        + marker("20:06:23", "in", "201", "555000111")
+        + marker("20:06:24", "in", "202", me_marker)
+        + note("20:10:00", "New Member Joined", "Other_Pilot has joined the party.")
+        + marker("20:10:00", "in", "203", "555000222")
+        + note("20:11:00", "Party", "Other_Pilot disconnected.")
+        + note("20:12:00", "New Party Leader", "Manuel_W is now party leader.")
+        + note("20:13:00", "Member Left", "Other_Pilot has left the party.")
+        + marker("20:13:00", "out", "203", "555000222")
+        + note("20:14:00", "Member Left", "Some_Pilot left the channel 'Anvil Asgard : Some_Pilot'.")
+        + '<2026-12-17T20:15:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted: '
+          'Deliver Boxes: " [9] to queue. New queue size: 1, MissionId: [bd80c31a-8153-4f01-a670-e24bfd022165], ObjectiveId: []\n'
+        + note("20:16:00", "You have been kicked from the party.", "")
+        + marker("20:16:00", "out", "201", "555000111"), encoding="utf-8")
+    return log
+
+
+def test_the_party_from_two_line_notifications_and_markers(tmp_path):
+    """party(): every party notification as a kind and a number, the markers as how many are loaded; no name
+    and no player id ever passes. The two-line notifications do not reach notify (the death recap)."""
+    log = party_log(tmp_path)
+    got, titles, notes = [], [], []
+    g = gamefiles.GameLog(log, notify=lambda when, title: titles.append(title),
+                          notes=lambda when, kind, text, mission: notes.append(kind),
+                          party=lambda when, kind, value: got.append((kind, value)), me=lambda: "manuel_w")
+    g.poll()
+    assert got == [("log_start", 0), ("invite", 0), ("joined", 0), ("markers", 1), ("markers", 2),
+                   ("member_joined", 0), ("markers", 3), ("member_offline", 0), ("leader", 1),
+                   ("member_left", 0), ("markers", 2), ("kicked", 0), ("markers", 1)]
+    assert "Some_Pilot" not in repr(got) and "555000111" not in repr(got)
+    assert titles == ["Contract Accepted"]                         # the two-line ones are the party's only
+    assert notes == ["Log Start", "Contract Accepted"]
+
+
+def test_party_notes_one_by_one():
+    note = gamefiles.party_note
+    assert note("You have created", "party") == ("created", 0)
+    assert note("Party", "Some_Pilot connected.") == ("member_online", 0)
+    assert note("New Party Leader", "Some_Pilot is now party leader.", "manuel_w") == ("leader", 0)
+    assert note("New Party Leader", "Some_Pilot is now group 'X' leader.") is None      # a group, not the party
+    assert note("Member Left", "Manuel_W has left the party.", "Manuel_W") == ("left", 0)
+    assert note("Initiated by Some_Pilot", "Party Launching: Join Party In PU?") == ("launch_ask", 0)
+    assert note("Party Launch", "Initiated by party leader Some_Pilot.") == ("launch", 0)
+    assert note("Invite Expired", "Some_Pilot") == ("invite_expired", 0)
+    assert note("Party Disbanded", "The Some_Pilot has been disbanded.") == ("disbanded", 0)
+    assert note("Medical Bed", "Some text") is None
