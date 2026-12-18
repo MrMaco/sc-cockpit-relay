@@ -48,6 +48,8 @@ class Companion(Plugin):
         self.poller = None if host.dry_run else InputPoller(self.client, self.on_input,
                                                             float(c["fader_hz"]), float(c["input_hz"]))
         self.max_hz = float((host.cfg.get("dash") or {}).get("max_hz", 10))
+        self._page = None                          # the last sc_page, for the log
+        self._auto = None                          # Companion's sc_auto_page (MODE / AUTO), for the log
 
     @staticmethod
     def _kept() -> tuple[str, ...]:
@@ -71,17 +73,50 @@ class Companion(Plugin):
         self.client.stop()
 
     def on_input(self, name: str, value) -> None:
-        """A custom variable Companion keeps changed (a strip, the work mode)."""
+        """A custom variable Companion keeps changed (a strip, the work mode, the Razer's automatic)."""
+        if name == "sc_auto_page":
+            self._log_auto(value)
+            return
         used = self.host.set_input(name, value)
         if name == "sc_op_mode" and used != value:
             log.info("Companion still had %s = %r (old name); set to %r", name, value, used)
             self.client.send_once({name: used})
 
     def values(self, values: dict, once: bool) -> None:
+        if "sc_page" in values:
+            self._log_page(values["sc_page"])
         if once:
             self.client.send_once(values)
         else:
             self.client.update(values)
+
+    # -------------------------------------------------- the log: does the Razer follow?
+    # Companion switches the Razer's page itself (the trigger "SC: switch pages automatically"), so the
+    # bridge cannot see the page. It logs what it asks for and whether the automatic is on: when the Razer
+    # stays put, the log says whether the bridge asked (18-12-2026: NAV <-> SCM did not follow for a while).
+    def _page_name(self, page) -> str:
+        names = {v: k for k, v in (getattr(self.host.engine, "pages", None) or {}).items()}
+        return f"{names[page]} ({page})" if page in names else str(page)
+
+    def _log_page(self, page) -> None:
+        if page in (None, "") or page == self._page:
+            return
+        old, self._page = self._page, page
+        if old is None:
+            return
+        manual = " (the automatic is off: the Razer stays where it is until AUTO)" if self._auto is False else ""
+        log.info("Razer page: %s, was %s%s", self._page_name(page), self._page_name(old), manual)
+
+    def _log_auto(self, value) -> None:
+        on = str(value).strip() not in ("0", "", "false", "False")
+        if on == self._auto:
+            return
+        self._auto = on
+        if on:
+            log.info("Razer: automatic on, it follows the game%s",
+                     f" (page {self._page_name(self._page)})" if self._page is not None else "")
+        else:
+            log.info("Razer: automatic off (the MODE button): it stays on its page until you press AUTO or BACK")
 
     def status(self) -> dict:
         return {"companion_reachable": self.client.reachable,

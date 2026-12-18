@@ -90,6 +90,11 @@ position.
   and missile pages) selects the default operator mode of the master mode you fly in (the bridge
   looks at `sc_master_mode` when pressed: SCM = GUNS, NAV = QUANTUM; on foot or in a turret it sends
   nothing) and turns automatic back on. BACK on the work selector only turns automatic back on.
+- **When the Razer stays put:** Companion switches the page itself, so the bridge cannot see it. Its log
+  says every page it asks for (`Razer page: nav (3), was scm (2)`) and when the automatic goes off or
+  on (`Razer: automatic off (the MODE button) …`). The bridge asked and the automatic was on, but the
+  Razer did not move: look at the trigger "SC: switch pages automatically" in Companion (its event is
+  a change of `scb:sc_page`, its condition `$(custom:sc_auto_page) == 1`).
 - **Texts on the Razer** are in English, as in the game (SHLD | HULL, JETTISON, MISSILES, caution
   with the lamp names PWR, WPN, THR, SHLD …). The pages are called ON FOOT, SCM, NAV, TURRET,
   SALVAGE, MINING, MISSILES, REFUEL, WORK, SCAN, EMOTES 1-4 and GROUND.

@@ -220,3 +220,37 @@ def test_connection_state_in_companion():
     good, text = connection_state([{"label": "scb", "moduleId": "sc-cockpit-relay", "enabled": False}])
     assert not good and "switched off" in text
     assert connection_state([{"label": "scb", "moduleId": "sc-cockpit-relay", "enabled": True}])[0]
+
+
+def test_the_log_says_which_page_the_razer_should_show_and_whether_it_follows(cfg, caplog):
+    """18-12-2026: the Razer did not follow NAV <-> SCM for a while. Companion switches the page itself, so
+    the log says what the bridge asked for, and whether the automatic (MODE / AUTO) was on."""
+    import logging
+    import threading
+
+    from bridge.main import build_engine
+    from bridge.plugins import Host
+    from bridge.plugins.links.companion import Companion
+
+    host = Host(cfg=cfg, engine=build_engine(cfg, None), lock=threading.RLock(), publish=lambda *a: None,
+                set_input=lambda n, v: v, dry_run=True)
+    plugin = Companion(host)
+    pages = host.engine.pages
+    with caplog.at_level(logging.INFO, logger="bridge.companion"):
+        plugin.values({"sc_page": pages["scm"]}, once=False)        # the first: nothing to compare with
+        plugin.on_input("sc_auto_page", 1)
+        plugin.values({"sc_page": pages["nav"], "sc_speed": 3}, once=False)
+        plugin.values({"sc_page": pages["nav"]}, once=False)        # the same page: no line
+        plugin.on_input("sc_auto_page", 0)
+        plugin.values({"sc_page": pages["scm"]}, once=False)
+        plugin.on_input("sc_auto_page", "1")
+    lines = [r.getMessage() for r in caplog.records if r.name == "bridge.companion"]
+    assert lines == [
+        f"Razer: automatic on, it follows the game (page scm ({pages['scm']}))",
+        f"Razer page: nav ({pages['nav']}), was scm ({pages['scm']})",
+        "Razer: automatic off (the MODE button): it stays on its page until you press AUTO or BACK",
+        f"Razer page: scm ({pages['scm']}), was nav ({pages['nav']}) (the automatic is off: the Razer stays "
+        "where it is until AUTO)",
+        f"Razer: automatic on, it follows the game (page scm ({pages['scm']}))",
+    ]
+    plugin.hub.close()

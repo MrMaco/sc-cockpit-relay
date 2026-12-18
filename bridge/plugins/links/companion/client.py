@@ -268,10 +268,10 @@ _UNSET = _Unset()
 
 
 class InputPoller(threading.Thread):
-    """Reads the faders (~20x/s) and the mode variables (~2x/s) from Companion."""
+    """Reads the faders (~20x/s) and the mode variables and the Razer's automatic (~2x/s) from Companion."""
 
     FAST = ("sc_fader_left", "sc_fader_right")
-    SLOW = ("sc_op_mode", "sc_salvage_sub", "sc_mining_sub")
+    SLOW = ("sc_op_mode", "sc_salvage_sub", "sc_mining_sub", "sc_auto_page")   # sc_auto_page: only for the log
 
     def __init__(self, client: CompanionClient, on_input: Callable[[str, Any], None],
                  fast_hz: float = 20, slow_hz: float = 2):
