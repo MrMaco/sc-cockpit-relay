@@ -130,6 +130,9 @@ def test_the_panel_searches_blueprints_and_missions(plugin):
     assert plugin.dash_get("missions", "kind=armor")[1]["total"] == 0     # no kinds in this data
     assert search.fold("Hyūn “X”") == "hyun x"
     _json.dumps(plugin.dash_get("missions", "detail=full")[1])
+    one = plugin.dash_get("missions", "bp=" + rifle["id"])[1]              # one blueprint: the block "blueprint"
+    assert one["found"] and one["owned"] is False and one["missions"][0]["title"] == "Intercept Vanduul Fleet"
+    assert plugin.dash_get("missions", "bp=BP_CRAFT_nothing")[1]["found"] is False
     plugin.reward = None
     assert plugin.dash_get("missions", "")[1]["ready"] is False
 

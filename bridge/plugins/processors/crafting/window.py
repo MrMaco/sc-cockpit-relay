@@ -108,18 +108,8 @@ class Window:
         b = (game.get("blueprints") or {}).get(bp)
         if b is None:
             raise ValueError("That recipe is not in the game data: read the game files again.")
-        mine = self.store(ch).snapshot()
-        entry = next((it for it in mine["items"] if it["bp"] == bp), None)
-        on = shop.ticked(b["kind"], mine, entry["ticks"] if entry else None)
-        quality, _ = shop.quality_for(b["kind"], mine, entry)
-        slots = []
-        for s in b["slots"]:
-            live = [st["stat"] for st in s.get("stats") or [] if st.get("live")]
-            important = s.get("effect") != "none" and any(x in on for x in live)
-            q, why = shop.target(s, important, quality, shop.best_of(s, on))
-            slots.append({**s, "important": important, "quality": q, "why": why})
-        return {"bp": bp, **{k: v for k, v in b.items() if k != "slots"}, "slots": slots,
-                "on_list": any(it["bp"] == bp for it in mine["items"])}
+        slots, on_list = shop.recipe_slots({**b, "bp": bp}, self.store(ch).snapshot())
+        return {"bp": bp, **{k: v for k, v in b.items() if k != "slots"}, "slots": slots, "on_list": on_list}
 
     def _game(self, body: dict) -> tuple[str, dict]:
         ch = self.setup.kb_channel(body.get("channel"))

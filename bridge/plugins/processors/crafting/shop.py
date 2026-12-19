@@ -62,6 +62,11 @@ def _is_quality(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 1000
 
 
+def defaults() -> dict:
+    """The list and settings before you change anything."""
+    return {"version": VERSION, "quality": DEFAULT_QUALITY, "qualities": {}, "ticks": {}, "items": []}
+
+
 class ListStore:
     """cache/crafting-list[-CHANNEL].json: the items you want to craft, your quality and your ticks."""
 
@@ -71,7 +76,7 @@ class ListStore:
         self.data = self._load()
 
     def _load(self) -> dict:
-        out = {"version": VERSION, "quality": DEFAULT_QUALITY, "qualities": {}, "ticks": {}, "items": []}
+        out = defaults()
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -219,6 +224,21 @@ def target(slot: dict, important: bool, quality: int, best: int = 1000) -> tuple
     if z is None:
         return max(minq, CHECK_QUALITY), "check"
     return max(minq, z), "zero" if z >= minq else "min"
+
+
+def recipe_slots(b: dict, settings: dict) -> tuple[list[dict], bool]:
+    """One recipe's slots with the quality to look for in each (your ticks and qualities, else the 0-point),
+    and whether it is on your list: for the crafting window and the panel's blueprint block."""
+    entry = next((it for it in settings.get("items") or [] if it["bp"] == b.get("bp")), None)
+    on = ticked(b["kind"], settings, entry["ticks"] if entry else None)
+    quality, _ = quality_for(b["kind"], settings, entry)
+    slots = []
+    for s in b["slots"]:
+        live = [st["stat"] for st in s.get("stats") or [] if st.get("live")]
+        important = s.get("effect") != "none" and any(x in on for x in live)
+        q, why = target(s, important, quality, best_of(s, on))
+        slots.append({**s, "important": important, "quality": q, "why": why})
+    return slots, entry is not None
 
 
 def shopping(game: dict, settings: dict) -> dict:

@@ -2,7 +2,8 @@
 
 Every crafting recipe from your own game files, and a shopping list: how much of each material the items
 you want to craft need, and the quality to look for in every slot. It lives in the
-[crafting window](../../../../README.md#crafting-window).
+[crafting window](../../../../README.md#crafting-window), and on the panel in the block **blueprint**
+(see [On the panel](#on-the-panel)).
 
 - **Switch:** `plugins: {crafting: {enabled: false}}` in `config.yaml`, or the card **Crafting helper**
   under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
@@ -11,7 +12,8 @@ you want to craft need, and the quality to look for in every slot. It lives in t
 - **Code:** all of it is in `bridge/plugins/processors/crafting/`: `data.py` (its part of
   `python -m bridge.scdata`: `crafting.json`), `shop.py` (the shopping list and the quality per slot),
   `share.py` (sharing your list as a code or a file, and the lists others gave you), `window.py` (the
-  crafting window's side in the setup window; the page itself is `dash/crafting.*`) and `__init__.py`.
+  crafting window's side in the setup window; the page itself is `dash/crafting.*`), `panel.py` (the
+  panel's side: `GET /dash/recipe`; the block is `dash/mod-blueprint.js`) and `__init__.py`.
 
 ## What the game files hold
 
@@ -93,14 +95,43 @@ is checked and cut to size on the way in (at most 20 lists, 200 items and 200 li
 80 characters; a code may not unpack to more than 300 kB) and only ever shown as text. Kept in
 `cache/crafting-shared.json`, not in git, until they remove it.
 
+## On the panel
+
+Tap a blueprint in the missions search (plugin [`missions`](../missions/README.md)) and the block
+**blueprint** shows it in full, here and on the other screens (`share=1` → `sc_bp_pick`, to the panel
+only): type and tap on the phone, read it on the TV. It is on the screen *Missions*, next to what the
+search found; put it on any screen with `blueprint` in `dashboard.yaml` or in the panel's edit mode. On a
+narrow screen (a phone, one column) the block comes into view when you tap.
+
+- **What it is:** the kind, size and grade, the craft time, whether it is yours (from the plugin
+  `missions`) and whether it is on your shopping list.
+- **Materials:** per slot the material or item, how much, and the quality to look for (as in the crafting
+  window: your own quality for the stats you ticked, else the 0-point; a slot in bold has a stat you
+  ticked); then the materials added up, and when the game asks for fewer slots than the recipe has, how many.
+- **What quality changes:** per stat the item really has, the change with all its slots at the same
+  quality, at 0, 500 and 1,000: green is better than normal, amber worse (`−36 %` recoil is better). Hover
+  a stat for its slots and its 0-point. A stat that runs the wrong way in the game data is dimmed.
+- **From missions:** the missions that give it, best chance first (from the plugin `missions`; without it
+  this part stays away).
+
+The missions search also shows under every blueprint the materials its recipe takes ("Taranite 0.06 ·
+Iron 0.03 SCU · Hadanite 1 piece"). Both ask `GET /dash/recipe` (`panel.py`), also on the home-network
+panel: `?bp=BP_CRAFT_…` for one recipe in full (`&share=1`: every panel shows it), `?bps=a,b,c` for the
+materials of a few. It reads `crafting.json` and the crafting window's list and writes nothing.
+
+The block shows what quality does, not the item's own numbers (its damage, its protection): those are not
+in `crafting.json` yet.
+
 ## Later
 
 The helper sending back what they found, to take off your list; what you can craft with the blueprints you have (`blueprints.owned`, from the plugin
 [`missions`](../missions/README.md)), what you hold (a plugin `stock` of its own, filled in by you first)
-taken off the list, where a material comes in good quality, and a block on the panel.
+taken off the list, where a material comes in good quality, and the item's own numbers in the block
+**blueprint**.
 
 ## When it is off
 
-None of it runs: `python -m bridge.scdata` makes no `crafting.json`, and the setup window has no Crafting
-page (the tray no Crafting item). `cache/crafting-list.json` and `cache/crafting-shared.json` stay as they
+None of it runs: `python -m bridge.scdata` makes no `crafting.json`, the setup window has no Crafting
+page (the tray no Crafting item), the panel has no block **blueprint** and the missions search shows no
+materials (tapping a blueprint there only opens its row). `cache/crafting-list.json` and `cache/crafting-shared.json` stay as they
 are, for when you switch it on again.

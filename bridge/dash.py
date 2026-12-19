@@ -125,7 +125,7 @@ ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
 BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
-          "facts", "contract", "scan", "scan_input", "scan_result", "missions", "missions_input", "missions_result",
+          "facts", "contract", "scan", "scan_input", "scan_result", "missions", "missions_input", "missions_result", "blueprint",
           "switches", "compass", "party", "assists", "quantum", "surroundings",
           "settings", "perf")
 DEFAULT_SCREENS: dict[str, dict] = {
@@ -141,9 +141,9 @@ DEFAULT_SCREENS: dict[str, dict] = {
     "buttons": {"title": "Buttons", "columns": [["switches"]]},
     "alerts": {"title": "Warnings and mission", "columns": [["contract", "missions"], ["facts", "party", "lamps"]],
                "foot": [["contract", "missions"], ["facts", "party"]]},
-    "missions": {"title": "Missions", "widths": [1, 1.3],
-                 "columns": [["missions_input", "contract"], ["missions_result"]],
-                 "foot": [["missions_input", "contract"], ["missions_result"]]},
+    "missions": {"title": "Missions", "widths": [1, 1.15, 1.15],
+                 "columns": [["missions_input", "contract"], ["missions_result"], ["blueprint"]],
+                 "foot": [["missions_input", "contract"], ["missions_result"], ["blueprint"]]},
     "details": {"title": "Details", "widths": [1.15, 1, 1],
                 "columns": [["assists", "quantum"], ["surroundings", "perf"], ["settings"]],
                 "foot": [["surroundings", "facts"], ["perf"]]},

@@ -14,6 +14,9 @@ rows       how many to send (1 … 50)
 
 Every mission line has "state" (can / need / past / unknown) and "need" (the standing it needs).
 
+    GET /dash/missions?bp=BP_CRAFT_…   one blueprint: whether it is yours and every mission that gives it, best
+                                       chance first (the crafting plugin's block "blueprint")
+
 Without words: the blueprints you miss that you have the best chance of, and the missions with the most
 blueprints that are not yours yet. A mission here is every contract with the same title and giver.
 """
@@ -111,6 +114,17 @@ class Index:
         if chance is not None:
             out["chance"] = round(chance, 4)
         return out
+
+
+def blueprint(index: Index, owned: set[str], rec: str, rep=None, rows: int = 12) -> dict:
+    """One blueprint: what it is, whether it is yours, and the missions that give it (best chance first)."""
+    b = index.r.blueprints.get(rec)
+    if b is None:
+        return {"ready": True, "bp": rec, "found": False}
+    best = sorted(((index.chance(rec, g), g) for g in index.by_bp.get(rec, [])), key=lambda x: -x[0])
+    return {"ready": True, "bp": rec, "found": True, "name": b.get("name") or rec, "kind": b.get("kind") or "",
+            "size": b.get("size"), "owned": rec in owned, "count": len(best),
+            "missions": [index.mission_line(g, c, rep) for c, g in best[:max(1, min(MAX_ROWS, rows))]]}
 
 
 def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints", have: str = "missing",

@@ -45,7 +45,7 @@
 .ms-hit b { font-size: 1.05rem; overflow-wrap: anywhere; }
 .ms-hit small { grid-column: 2 / -1; color: var(--faint); font-size: .85rem; }
 .ms-hit .ms-where { color: var(--engrave); opacity: .85; }
-.ms-p { font: 700 1rem var(--mono); white-space: nowrap; justify-self: end; }
+.ms-p { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; justify-self: end; }
 .ms-lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); align-self: center; }
 .ms-lamp[data-s="on"] { background: var(--on); box-shadow: 0 0 6px var(--on); }
 .ms-hit.locked b { color: var(--faint); }
@@ -59,3 +59,8 @@
 [data-nogap] .ms-oskrow > * + * { margin-left: 5px; }
 [data-nogap] .ms-chips > * { margin: 0 4px 4px 0; }
 [data-nogap] .ms-filters > * { margin: 0 10px 6px 0; }
+
+/* a blueprint's materials (plugin crafting) and the one shown in the block "blueprint" */
+.ms-hit .ms-mat { color: var(--engrave); opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-hit .ms-mat.all { white-space: normal; }
+.ms-hit.picked { border-left-color: var(--on); background: var(--panel); }

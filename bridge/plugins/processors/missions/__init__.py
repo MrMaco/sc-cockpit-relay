@@ -365,6 +365,8 @@ class Missions(Plugin):
         if self._index[0] is not r:
             self._index = (r, search.Index(r))
         q = {k: v[-1] for k, v in parse_qs(query).items()}
+        if q.get("bp"):                     # one blueprint: the crafting plugin's block "blueprint"
+            return 200, search.blueprint(self._index[1], self.owned(), str(q["bp"])[:120], self.reputation())
         system = q.get("system", "any")
         if system == "here":
             with self.host.lock:

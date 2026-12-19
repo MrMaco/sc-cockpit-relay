@@ -63,6 +63,7 @@ class and label), empty; the module fills it. Shared pieces stay shared: the sma
 | `missions` | foot, vehicle | search blueprints or missions, with nine options (plugin `missions`; `can: now` only what your reputation allows) | `GET missions`, `sc_bp_owned`, `sc_location`, `sc_missions_search` | `GET missions?share=1` | `mod-missions.css` |
 | `missions_input` | foot, vehicle | only the search box, keys and switches of that search (shares `mod-missions.js`) | `GET missions` | `GET missions?share=1` | `mod-missions.css` |
 | `missions_result` | foot, vehicle | only what that search found, from this screen or another (shares `mod-missions.js`) | `GET missions`, `sc_missions_search` | | `mod-missions.css` |
+| `blueprint` | foot, vehicle | the blueprint tapped in the missions search, in full: materials, the quality to look for, what quality changes, the missions that give it (plugin `crafting`) | `GET recipe`, `GET missions?bp=`, `sc_bp_pick`, `sc_bp_owned` | | `mod-blueprint.css` |
 | `switches` | foot, vehicle | the buttons from dashboard.yaml | the layout, button states | `/key/<action>` | `mod-switches.css` |
 | `shields` | vehicle | the four shield faces, the hull in the middle (the ship from above) | `sc_shield_*`, `sc_hull_pct`, `sc_pwr_shields` | | `mod-shields.css` |
 | `fuel` | vehicle | hydrogen (fuel), quantum fuel, boost | `sc_h2_pct`, `sc_qt_fuel_pct`, `sc_boost_*` | | the kit (`.tape`) |

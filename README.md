@@ -50,7 +50,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [More readouts](bridge/plugins/processors/details/README.md) (`details`) | the rest of the telemetry on the panel: flight assists, the quantum drive, the surroundings, HUD and weapon settings, performance | yes | assists, quantum, surroundings, settings, perf |
 | [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | party |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
-| [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window) | yes | |
+| [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | blueprint |
 | [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | |
 | [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
@@ -717,7 +717,9 @@ with options for what it shows. Plugin `missions`, on from the start (`plugins.m
 
 Every recipe from your game files and a shopping list: per material how much at which quality, with your
 own quality for the stats you tick and the 0-point (from there nothing is below normal) for the rest, in
-the [crafting window](#crafting-window). Plugin `crafting`, on from the start (`plugins.crafting`).
+the [crafting window](#crafting-window). On the panel the block **blueprint** shows the blueprint you tap
+in the missions search in full (materials, the quality to look for, what quality changes), and the
+search shows every blueprint's materials. Plugin `crafting`, on from the start (`plugins.crafting`).
 [Full description](bridge/plugins/processors/crafting/README.md).
 
 ### Fleet

@@ -76,7 +76,9 @@ answer on another screen; a screen that only shows takes the switches of the one
 
 - **Blueprints:** type a name ("corbel") and see which missions give it, with your chance, the giver,
   where and from what standing; with nothing typed, the blueprints you miss that you have the best
-  chance of. Tap one for more missions.
+  chance of. Tap one for more missions. With the plugin [`crafting`](../crafting/README.md) on, every
+  blueprint also shows the materials its recipe takes, and the one you tap shows in full in the block
+  **blueprint** (materials, the quality to look for, what quality changes), here and on the other screens.
 - **Missions:** the missions with the most blueprints that are not yours yet, or the ones that fit
   what you type (a title, a giver, a place, or a blueprint it gives), with the chance of a new one.
 
@@ -100,6 +102,8 @@ For example `- {block: missions, show: missions, system: here, rows: 8, filters:
 `dashboard.yaml`. The block asks `GET /dash/missions` (`search.py`), which takes the same names:
 `?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&can=now&rows=5`. Every mission in the
 answer has `state` (`can`, `need`, `past`, `unknown`), `need` (the standing) and, for `need`, `more`.
+`?bp=BP_CRAFT_…` answers one blueprint: whether it is yours and every mission that gives it, best chance
+first (for the block **blueprint**).
 
 ## What it gives
 

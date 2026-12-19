@@ -15,6 +15,10 @@
 // and the switches (mod-missions_input.js), "missions_result" only what it found (mod-missions_result.js).
 // What you search goes to the other screens too, through the bridge (share=1 → sc_missions_search for
 // every panel): type on the phone, read the answer on another screen.
+//
+// With the plugin crafting on, a blueprint's row also shows the materials its recipe takes, and tapping it
+// shows it in full in the block "blueprint", here and on the other screens (mod-blueprint.js:
+// window.Blueprints).
 "use strict";
 
 (() => {
@@ -49,7 +53,7 @@
     missions_result: `<p class="ms-echo" data-ms-echo aria-hidden="true"></p>${RESULTS}`,
   };
   const roots = [];
-  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {},
+  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {}, mats: {}, pick: null,
     shared: null,            // the switches of the screen that searched, while showing its search
     sent: "",                // the search this screen last sent to the others (as the bridge writes it)
     seen: null,              // sc_missions_search last taken from the bridge
@@ -208,13 +212,31 @@
     });
   }
 
-  // a result row opens and closes (more missions, the names): in either block that shows results
+  // a result row opens and closes (more missions, the names): in either block that shows results. A
+  // blueprint's row also goes to the block "blueprint" (plugin crafting), here and on the other screens.
   document.addEventListener("click", (e) => {
     const li = e.target.closest && e.target.closest("[data-ms-results] li[data-id]");
     if (!li) return;
     state.open[li.dataset.id] = !state.open[li.dataset.id];
+    if (li.dataset.bp && window.Blueprints) {
+      window.Blueprints.pick(li.dataset.bp);
+      state.pick = li.dataset.bp;
+    }
     render();
   });
+
+  // the materials under the blueprints' rows (plugin crafting): asked once per blueprint
+  function wantMaterials(results) {
+    if (!window.Blueprints) return;
+    const ids = results.map((r) => r.id).filter((id) => !(id in state.mats));
+    if (!ids.length) return;
+    for (const id of ids) state.mats[id] = null;          // asked: not again
+    window.Blueprints.materials(ids).then((got) => {
+      if (!got) return;
+      Object.assign(state.mats, got);
+      render();
+    });
+  }
 
   // ------------------------------------------------------------------ drawing
   function pct(p) {
@@ -236,8 +258,9 @@
 
   function hitBlueprint(r, full) {
     const li = document.createElement("li");
-    li.className = "ms-hit" + (r.owned ? " owned" : "");
+    li.className = "ms-hit" + (r.owned ? " owned" : "") + (r.id === state.pick ? " picked" : "");
     li.dataset.id = r.id;
+    li.dataset.bp = r.id;
     const lamp = document.createElement("i");
     lamp.className = "ms-lamp";
     lamp.dataset.s = r.owned ? "on" : "off";
@@ -250,6 +273,13 @@
     meta.textContent = [cx.t(`ms.k.${r.kind}`) === `ms.k.${r.kind}` ? r.kind : cx.t(`ms.k.${r.kind}`),
       r.size !== null && r.size !== undefined ? `S${r.size}` : "", cx.t("missions.n_missions", { n: r.count })].filter(Boolean).join(" · ");
     li.append(lamp, name, p, meta);
+    const mats = state.mats[r.id] && window.Blueprints ? window.Blueprints.short(state.mats[r.id]) : "";
+    if (mats) {
+      const s = document.createElement("small");
+      s.className = "ms-mat" + (full || state.open[r.id] ? " all" : "");
+      s.textContent = mats;
+      li.append(s);
+    }
     const list = full || state.open[r.id] ? r.missions : r.missions.slice(0, 1);
     for (const m of list) {
       const s = document.createElement("small");
@@ -334,6 +364,7 @@
       box.replaceChildren();
       const results = (a && a.results) || [];
       for (const r of results) box.append(a.show === "missions" ? hitMission(r, full) : hitBlueprint(r, full));
+      if (a && a.show !== "missions") wantMaterials(results);
       let note = "";
       if (!a) note = cx.t("missions.no_bridge");
       else if (a.off) note = cx.t("missions.off");
@@ -365,6 +396,10 @@
 
   function update(V) {
     if (!roots.length) return;
+    if (V.sc_bp_pick !== undefined && V.sc_bp_pick !== state.pick && V.sc_bp_pick) {   // tapped on another screen
+      state.pick = String(V.sc_bp_pick);
+      render();
+    }
     if (follow(V)) return;
     // a new blueprint, another place (system: here) or another screen with other options: ask again
     const el = shown();

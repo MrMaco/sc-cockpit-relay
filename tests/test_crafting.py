@@ -404,3 +404,71 @@ def test_lists_from_others_are_kept_with_what_you_found(tmp_path):
         store.remove("l9")
     path.write_text("{broken")
     assert share.SharedStore(path).lists() == []
+
+
+# ---------------------------------------------------------------- the panel's block "blueprint"
+def test_the_panel_shows_one_recipe_in_full(game):
+    """GET /dash/recipe?bp=…: the slots with what to look for, the materials added up, and per stat what the
+    quality does with all its slots at the same quality (factors multiplied)."""
+    from bridge.plugins.processors.crafting import panel
+
+    r = panel.recipe(game, "BP_CRAFT_volt_sniper", shop.defaults())
+    assert r["found"] and (r["name"], r["kind"], r["time"]) == ("Zenith Laser Sniper Rifle", "fps_weapon", 155)
+    assert [(s["name"], s["what"], s["amount"], s["unit"]) for s in r["slots"]] == [
+        ("Frame", "Iron", 0.3, "scu"), ("Regulator", "Copper", 0.2, "scu"), ("Cabling", "Copper", 0.1, "scu")]
+    assert all("quality" in s and "why" in s for s in r["slots"])
+    assert r["materials"] == [{"what": "Iron", "amount": 0.3, "unit": "scu"}, {"what": "Copper", "amount": 0.3, "unit": "scu"}]
+    stats = {s["stat"]: s for s in r["stats"]}
+    dmg = stats["Weapon_Damage"]
+    assert dmg["at"] == [0.81, 0.98, 1.166] and dmg["slots"] == ["Regulator", "Cabling"] and not dmg["steps"]
+    assert stats["Weapon_Recoil_Kick"]["at"] == [1.4, 1.0, 0.6]
+    assert dmg["zero"] == crafting.zero_point([[[0, 1000, 0.9, 1.1, 0]], [[0, 1000, 0.9, 1.06, 0]]], 1)
+    assert panel.recipe(game, "BP_CRAFT_nothing", shop.defaults()) == {"ready": True, "bp": "BP_CRAFT_nothing", "found": False}
+    json.dumps(r)
+
+
+def test_the_missions_search_gets_the_materials_of_its_rows(game):
+    """GET /dash/recipe?bps=a,b: only the materials, for the rows of the missions search; unknown ones left out."""
+    from bridge.plugins.processors.crafting import panel
+
+    out = panel.short(game, ["BP_CRAFT_volt_sniper", "BP_CRAFT_nothing"])
+    assert list(out["recipes"]) == ["BP_CRAFT_volt_sniper"]
+    assert out["recipes"]["BP_CRAFT_volt_sniper"]["materials"][0] == {"what": "Iron", "amount": 0.3, "unit": "scu"}
+
+
+def test_the_recipe_endpoint_reads_the_files_and_shares_what_you_tap(game, tmp_path, monkeypatch):
+    """The plugin answers GET /dash/recipe from crafting.json, and share=1 sends the blueprint to every panel."""
+    from types import SimpleNamespace
+
+    import bridge.plugins.processors.crafting as plugin_mod
+    from bridge import config
+
+    path = crafting.write(game, tmp_path)
+    monkeypatch.setattr(plugin_mod, "data_file", lambda cfg: path)
+    monkeypatch.setattr(config, "PROJECT_DIR", tmp_path)
+    sent = []
+    host = SimpleNamespace(cfg={"channel": "LIVE"}, to_panel=lambda v, once=False: sent.append(v))
+    p = plugin_mod.Crafting(host)
+    code, r = p.dash_get("recipe", "bp=BP_CRAFT_volt_sniper&share=1")
+    assert code == 200 and r["found"] and sent == [{"sc_bp_pick": "BP_CRAFT_volt_sniper"}]
+    assert p.dash_get("recipe", "bp=BP_CRAFT_nothing&share=1")[1]["found"] is False and len(sent) == 1
+    assert list(p.dash_get("recipe", "bps=BP_CRAFT_volt_sniper,BP_CRAFT_core")[1]["recipes"]) == [
+        "BP_CRAFT_volt_sniper", "BP_CRAFT_core"]
+    assert p.dash_get("recipe", "")[0] == 400
+    monkeypatch.setattr(plugin_mod, "data_file", lambda cfg: tmp_path / "missing.json")
+    assert p.dash_get("recipe", "bp=BP_CRAFT_volt_sniper")[1] == {"ready": False}
+
+
+def test_the_blueprint_block_uses_known_keys():
+    """dash/mod-blueprint.js: every text key it uses is in the languages."""
+    import re
+    from pathlib import Path
+
+    from bridge.i18n import catalog
+
+    src = (Path(__file__).resolve().parent.parent / "dash" / "mod-blueprint.js").read_text(encoding="utf-8")
+    en = catalog("en")
+    keys = set(re.findall(r'\bt\("([a-z0-9_.]+)"', src)) | set(re.findall(r'data-i18n="([^"]+)"', src))
+    assert len(keys) > 15
+    assert [k for k in keys if k not in en and f"{k}.one" not in en] == []
+    assert [w for w in ("important", "best", "zero", "check", "min", "none") if f"cr.why.{w}" not in en] == []

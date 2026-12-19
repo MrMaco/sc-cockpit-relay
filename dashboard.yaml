@@ -73,6 +73,10 @@ language: en
 #             missions_input has only the search and its switches (show … can, filters, keyboard),
 #             missions_result only what it found (rows, detail): on different screens what you search
 #             on one shows on the other
+#   blueprint the blueprint you tap in the missions search, in full: per slot the material, how much
+#             and the quality to look for, the materials added up, what quality does to each stat (at
+#             0, 500 and 1,000) and the missions that give it (plugin crafting); tap on one screen, read
+#             it on another
 #   switches  the buttons from "views" below
 #   compass   the heading as a tape like the HUD's, with N/NE/E …; the game sends no pitch, roll or
 #             bearing to a target, only where the nose points (plugin compass)
@@ -137,13 +141,15 @@ screens:
       - [facts, party]
   missions:
     title: Missions
-    widths: [1, 1.3]
+    widths: [1, 1.15, 1.15]
     columns:                      # the search and what it found apart: type on one screen (a phone),
       - [missions_input, contract]  # read what it found on another one that shows missions_result
       - [missions_result]
+      - [blueprint]               # plugin crafting: the blueprint you tap in the results, in full
     foot:
       - [missions_input, contract]
       - [missions_result]
+      - [blueprint]
   details:
     title: Details
     widths: [1.15, 1, 1]
