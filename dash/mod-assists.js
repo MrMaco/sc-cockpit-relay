@@ -1,6 +1,6 @@
 // SC Cockpit Relay panel, module "assists" (plugin details): the flight assists as lamps, like the warning
 // lamps. Lit: on and working. A ring: switched on but not working now (G-safe only works while you pull G).
-// Dark: off. From 5.0 the game sends both, switched on and working; LIVE 4.x only sends some.
+// Dark: off. From 5.0 the game sends both, switched on and working; 4.x only sent some.
 "use strict";
 
 (() => {

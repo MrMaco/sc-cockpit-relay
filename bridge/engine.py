@@ -103,7 +103,7 @@ ENGINE_VARIABLES = {
     "sc_helmet": "0/1 · helmet on (from Game.log; outside without air from the oxygen; else the HELMET key)",
     "sc_flashlight": "0/1 · flashlight on, as the bridge counts the FLASHLIGHT presses (the game only has a toggle and does not report it)",
     "sc_ground": "0/1 · seated in a ground vehicle, gravlev bike or boat (the vehicle type the game reports, else ships.yaml ground_vehicles by the seat name)",
-    "sc_no_vehicle_data": "0/1 · seated for 3 s or more without vehicle data (Star Citizen 4.x sends none for wheeled ground vehicles, only the seat)",
+    "sc_no_vehicle_data": "0/1 · seated for 3 s or more without vehicle data (Star Citizen 4.x sent none for wheeled ground vehicles, only the seat)",
     "sc_speed_kmh": "speed in km/h, rounded (for ground vehicles)",
     "sc_strip_left": "0-256 · left strip after calibration (all the way up = 256), for the texts on the Razer",
     "sc_strip_right": "0-256 · right strip after calibration, for the texts on the Razer",
@@ -334,7 +334,7 @@ class Engine:
         ship_name = mapped.get("sc_ship_name", "") if in_vehicle else ""
         seated = int(mapped.get("sc_seated", 0))
 
-        # Wheeled ground vehicles: Star Citizen 4.x sends no vehicle block for them, only the seat
+        # Wheeled ground vehicles: Star Citizen 4.x sent no vehicle block for them (5.0 not tried yet), only the seat
         # (GRIN_ROC_DS_Turret_Mining_..., GRIN_MDC_SCItem_SeatDashboard_Pilot_...). The list in ships.yaml
         # says which seats belong to a ground vehicle. Gravlev bikes (Dragonfly) do send their data.
         seat = str(mapped.get("sc_seat_name") or "")

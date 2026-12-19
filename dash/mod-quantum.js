@@ -1,5 +1,5 @@
 // SC Cockpit Relay panel, module "quantum" (plugin details): the quantum drive. Spool and calibration as
-// tapes, then the state, where it goes, how far and when you arrive. All from 5.0; LIVE 4.x has only the state.
+// tapes, then the state, where it goes, how far and when you arrive. All from 5.0; 4.x had only the state.
 "use strict";
 
 (() => {

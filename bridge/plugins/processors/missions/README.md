@@ -114,8 +114,8 @@ answer has `state` (`can`, `need`, `past`, `unknown`), `need` (the standing) and
 | `sc_missions_open`, `sc_missions_bp_new` | your open contracts, and the new blueprints they can give together |
 | `sc_bp_last`, `sc_bp_owned`, `sc_bp_session` | the last blueprint you got, how many you have, how many this session |
 
-The panel's contract block shows them under the contract (on 4.x, which sends no contract in its
-telemetry, the block shows the contract from `Game.log` with only this line), and lights up when a new
+The panel's contract block shows them under the contract (with a recording from before 5.0, which has
+no contract in its telemetry, the block shows the contract from `Game.log` with only this line), and lights up when a new
 blueprint comes in. In Companion they are variables of the module's connection (named **scb**); a button
 with the text `BP $(scb:sc_mission_bp_new)/$(scb:sc_mission_bp_all)` shows "BP 3/12", and one with
 `$(scb:sc_mission_bp_chance)%` the chance.

@@ -54,7 +54,7 @@
   }
 
   function vehicle(el, V, ctx) {
-    // Star Citizen 4.x sends no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data):
+    // Star Citizen 4.x sent no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data):
     // the numbers step aside and a note says why
     const none = P.is1(V.sc_seated) && P.is1(V.sc_ground) && P.is1(V.sc_no_vehicle_data);
     P.setEmpty(el, ".ro", none);

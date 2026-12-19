@@ -7,7 +7,8 @@
 # status:
 #   confirmed  = seen in a recording (27-11-2026, LIVE 4.10.3, Hyun: landed + flight with boost and NAV)
 #   schema     = in sc.desc (LIVE), not yet seen changing in a recording
-#   5.0        = came with the newer schema (the 5.0 PTU; most of these are also on LIVE since 12-2026). A field
+#   5.0        = came with the newer schema (5.0: PTU from 12-2026, LIVE since 19-12-2026; some came in 4.10's last
+#                weeks). A field
 #                the running game's schema lacks is left out (empty or 0; for shields and hull sc_has_* = 0)
 #
 # transform:
@@ -169,12 +170,12 @@ variables:
   sc_pressure:      {path: actor.vitals.pressure,             transform: number, round: 2, status: "5.0"}  # air pressure around you, atm (1.0 in a station)
   sc_ext_temp:      {path: actor.environment.external_temperature, transform: number, round: 1, status: "5.0"}  # outside, °C
 
-  # --- Derived on LIVE (no field of its own) ---
-  # Master mode on LIVE: qdrv lamp NOMINAL + shield generators without power = NAV, otherwise SCM.
+  # --- Derived (4.x had no field of its own; 5.0 sends master mode and quantum state) ---
+  # Master mode in 4.x: qdrv lamp NOMINAL + shield generators without power = NAV, otherwise SCM.
   # Seen in recording 2: at 33.5 s qdrv OFF->NOMINAL, shld NOMINAL->OFF, shields without power,
   # wpn MINOR_ON; at 130.3 s exactly the other way round. Replaced by master_mode.mode in 5.0.
-  sc_master_mode:   {derive: "5.0: master_mode.mode; LIVE: NAV if qdrv != OFF and not power.shield_generators else SCM", status: confirmed}
-  # Quantum jump on LIVE (recording 3, 27-11): during the jump g_meter disappears (= 0) and
+  sc_master_mode:   {derive: "5.0: master_mode.mode; 4.x: NAV if qdrv != OFF and not power.shield_generators else SCM", status: confirmed}
+  # Quantum jump in 4.x (recording 3, 27-11): during the jump g_meter disappears (= 0) and
   # speed stays exactly the same (frozen at 485.5 m/s, ~10 s); on arrival speed 0, then qdrv OFF.
   sc_qt_travel:     {derive: "1 if NAV and g_meter missing and speed > 0 and unchanged for > 0.5 s else 0", status: confirmed}
   # Shooting the weapons empty (energy weapons, TOAG repeaters): ready_to_fire stayed true.
@@ -184,12 +185,12 @@ variables:
   # Power-up: after boarding ~7 s shld at MAJOR_ON and wpn at MAJOR/MINOR, H2 only > 0 after ~6 s.
   # No alarm in the first 10 s after ENTER_SEAT or until shld is NOMINAL.
 
-  # --- Not usable on LIVE ---
+  # --- Not usable in 4.x ---
   # events: ACTOR_ENTER_SEAT came through once (recording 3); on leaving the seat, EVA and death
   # nothing came (recording 2). Do not build on events; locomotion and the vehicle block are more reliable.
   # force_feedback and turret: not sent in these recordings.
 
-  # --- Only in 5.0 (not in the LIVE schema: the bridge then skips them and sets sc_has_* = 0) ---
+  # --- Only in 5.0 (not in a 4.x schema: the bridge then skips them and sets sc_has_* = 0) ---
   sc_has_shields:   {path: vehicle.state.shields,             transform: present, status: "5.0"}
   sc_shield_pct:    {path: vehicle.state.shields.level,       transform: pct_auto, status: "5.0"}
   sc_shield_faces:  {path: vehicle.state.shields.faces,       transform: shield_faces, status: "5.0"}  # order of the faces: config.yaml
@@ -203,7 +204,7 @@ variables:
   sc_qt_eta:        {path: vehicle.state.quantum_travel.eta_seconds,       transform: number, round: 0, status: "5.0"}
   sc_op_mode_game:  {path: actor.state.operator_mode, transform: "enum:operator_mode", status: "5.0"}  # sets sc_op_mode when the game reports it
 
-  # --- New in 5.0 (5.0 PTU schema, not on LIVE yet): location, contract, quantum destination, performance ---
+  # --- New in 5.0 (LIVE since 19-12-2026): location, contract, quantum destination, performance ---
   sc_location:      {path: actor.state.location.hierarchy,                  transform: names,  status: "5.0"}  # system first, the place you are last (PTU 18-12-2026)
   sc_location_ids:  {path: actor.state.location.hierarchy,                  transform: ids,    status: "5.0"}  # the same places as ids (for links, not for people)
   sc_jurisdiction_id: {path: actor.state.location.jurisdiction.id,          transform: text,   status: "5.0"}
@@ -223,7 +224,7 @@ variables:
   sc_qt_dist:       {path: vehicle.state.quantum_travel.remaining_distance_m,    transform: number, round: 0, status: "5.0"}
   sc_qt_dest_id:    {path: vehicle.state.quantum_travel.destination.id,          transform: text,   status: "5.0"}
 
-  # --- The ship (newer schema; heading also on LIVE, maker and transformation not seen there yet) ---
+  # --- The ship (newer schema; the heading came in 4.10's last weeks) ---
   sc_heading:       {path: vehicle.state.flight.instruments.heading, transform: degrees, status: "5.0"}  # 0..359 degrees; empty in space (engine: sc_heading_on)
   sc_heading_dir:   {path: vehicle.state.flight.instruments.heading, transform: compass, status: "5.0"}             # N, NE, E …
   sc_manufacturer:  {path: vehicle.state.manufacturer,               transform: text,   status: "5.0"}  # the maker as the game names it

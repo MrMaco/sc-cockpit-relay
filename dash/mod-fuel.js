@@ -1,5 +1,5 @@
 // SC Cockpit Relay panel, module "fuel": hydrogen (fuel in a ground vehicle), quantum fuel (from 5.0;
-// LIVE does not send it, so it steps aside) and boost, as tapes.
+// a recording from 4.x has none, so it steps aside) and boost, as tapes.
 "use strict";
 
 (() => {

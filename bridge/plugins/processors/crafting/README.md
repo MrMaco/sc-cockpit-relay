@@ -24,8 +24,8 @@ says which stats of the item the quality of that material moves, and how:
 - **steps:** a whole number is added at set qualities, for example a power plant's pips (one less below
   400, one more from 900).
 
-Outside the qualities a curve covers, the stat stays as it is. In LIVE 4.10 that is 1,633 recipes with
-26 materials. Research and optional costs are empty there.
+Outside the qualities a curve covers, the stat stays as it is. In 5.0 that is 1,720 recipes with 29
+materials (4.10 had 1,633 with 26, and empty research and optional costs).
 
 ## What quality does per slot
 

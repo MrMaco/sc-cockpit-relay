@@ -1,7 +1,7 @@
 """Hit and damage logic (rules 1-6 from phase 2 of the plan).
 
 Sources, most reliable first:
-1. the ship's hit annunciator, the only source on LIVE;
+1. the ship's hit annunciator, the only source before 5.0;
 2. dropping shields (only while the shields have power) and dropping hull (from 5.0).
 """
 from __future__ import annotations

@@ -76,7 +76,7 @@ def _actor(t: float, seated: bool, eva: bool = False) -> dict:
         actor["state"]["crew_role"] = "ACTOR_CREW_ROLE_PILOT"
         actor["state"]["seat_name"] = "DEMO_Pilot_Seat"
     if eva:
-        del actor["vitals"]["oxygen"]  # no air = field missing (as on LIVE)
+        del actor["vitals"]["oxygen"]  # no air = field missing (as the game does)
         health = _ramp(t, 91, 97, 100, 0)            # no helmet in vacuum: the death recap says why
         if health > 0:
             actor["vitals"]["health"]["current"] = health
@@ -201,7 +201,7 @@ def _frame_at(t: float) -> dict:
     if _between(t, 62, 66):
         ann["qdrv"] = A + "MINOR_FLASHING"
 
-    # Shields and hull (5.0 fields; missing on LIVE).
+    # Shields and hull (5.0 fields; missing in 4.x).
     shield = 100.0
     for h, drop in zip(hits, (12, 15, 20, 25)):
         if t >= h:
@@ -217,7 +217,7 @@ def _frame_at(t: float) -> dict:
     elif _between(t, 14, 17):
         speed = _ramp(t, 14, 17, 0, 60)
     elif _between(t, 50, 60):
-        speed = 485.5  # frozen during the jump, as on LIVE
+        speed = 485.5  # frozen during the jump, as 4.x did
     elif _between(t, 75, 80):
         speed = 150.0  # against the speed limiter
     elif _between(t, 80, 85.4):

@@ -6,7 +6,8 @@ for example, when you switch missile mode on with the stick, and back to SCM on 
 
 Which buttons: everything in your bindings/sticks.yaml that has a mode action (see FOLLOW); without that
 file nothing is watched (bindings/examples/ has one to start from).
-The game (LIVE 4.x) does not report the operator mode in the telemetry; hence this.
+The game did not report the operator mode in the telemetry before 5.0; hence this. From 5.0 it does,
+and the engine takes the game's mode (Engine.stick_toggle then returns None).
 
   python -m bridge.stickwatch    # test: shows which stick button you press (Ctrl+C stops)
 """

@@ -43,7 +43,7 @@ ships:
     modes: [mining]
     mining_modules: [Fracture, Extraction]
 
-# Ground vehicles, gravlev bikes and boats. Star Citizen 4.x sends no vehicle data for them: no name,
+# Ground vehicles, gravlev bikes and boats. Star Citizen 4.x sent no vehicle data for them (5.0 not tried yet): no name,
 # type, speed or fuel, only the seat you sit in (in a ROC-DS: GRIN_ROC_DS_Turret_Mining_930600597383).
 # The bridge knows the vehicle by how that seat name starts (case-insensitive, * = anything) and then
 # gives it the GROUND page and the ground view of the panel. A vehicle type the game does send always

@@ -253,7 +253,7 @@ class Expr:
 # ---------------------------------------------------------------- game frames
 def ship_frame(master: str = "SCM", role: str = "PILOT", speed: float = 100.0, thr: str = "NOMINAL",
                class_name: str = "GAMA_Hyun", vtype: str = "VEHICLE_TYPE_SPACESHIP") -> dict:
-    """Frame as LIVE 4.10.3 sends it: master mode follows from qdrv and shield power."""
+    """Frame as LIVE 4.10.3 sent it: master mode follows from qdrv and shield power."""
     nav = master == "NAV"
     ann = {k: A + "NOMINAL" for k in ("pwr", "wpn", "shld", "radr", "prox", "hit", "misl")}
     ann.update({"thr": A + thr, "cool": A + "OFF", "qdrv": A + ("NOMINAL" if nav else "OFF")})

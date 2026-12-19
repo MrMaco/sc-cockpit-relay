@@ -2,7 +2,7 @@
 
 0 = not available (not in NAV) · 1 = spooling · 2 = ready · 3 = problem · 4 = travelling
 
-LIVE 4.10.3 has no spooled field and no quantum block. There:
+LIVE 4.10.3 had no spooled field and no quantum block (5.0 has both). There:
 - travelling: the g-meter disappears and the speed freezes exactly (recording 3);
 - spooling: estimated, the first qt_spool_estimate_s seconds after switching to NAV.
 From 5.0, 'spooled' and quantum_travel.state come from the game itself.
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 @dataclass
 class LiveTravelDetector:
-    """Detects a quantum jump on LIVE: no g-meter and a frozen speed."""
+    """Detects a quantum jump without 5.0's quantum block (4.x): no g-meter and a frozen speed."""
 
     still_s: float = 0.5
     min_speed: float = 1.0

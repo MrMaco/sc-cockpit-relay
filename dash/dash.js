@@ -224,7 +224,7 @@ function applyFold(w, key) {
   $(".blk-head", w).setAttribute("aria-expanded", String(!shut));
 }
 
-// a block that hides itself (no contract, no shields on LIVE ...) takes its title bar along
+// a block that hides itself (no contract, no shields in a 4.x recording ...) takes its title bar along
 // a column of a screen-high view that has more below than fits gets a shadow along its bottom edge
 function markMore() {
   for (const col of $$(".view.on .col")) {
@@ -403,7 +403,7 @@ function applyOnly() {
   for (const el of $$("[data-only]")) el.hidden = el.dataset.only === "ground" ? !ground : ground;
 }
 
-// Star Citizen 4.x sends no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data): the blocks that
+// Star Citizen 4.x sent no data for wheeled ground vehicles, only the seat (sc_no_vehicle_data): the blocks that
 // would only show dashes (a module with needsData) step aside, and the readouts say why. The buttons stay.
 function applyNoData() {
   const none = is1(V.sc_seated) && is1(V.sc_ground) && is1(V.sc_no_vehicle_data);

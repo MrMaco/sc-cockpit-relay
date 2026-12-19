@@ -43,7 +43,8 @@ class Sticks(Plugin):
             if new is not None:
                 self.host.publish({"sc_op_mode": new}, once=True)
         if new is None:
-            log.info("Stick %s %s (%s): nothing changed (on foot, in a turret or another master mode)", side, inp, op)
+            log.info("Stick %s %s (%s): nothing changed (on foot, in a turret, another master mode, or the game "
+                     "reports the mode itself: 5.0)", side, inp, op)
         else:
             log.info("Stick %s %s: sc_op_mode -> %s", side, inp, new)
 

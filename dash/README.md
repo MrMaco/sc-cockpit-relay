@@ -35,7 +35,7 @@ look at it with `python -m bridge --demo --dry-run`.
     (from 5.0), fuel, boost and weapons; the parts that only fit a ship (altitude, G-force, quantum,
     countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear. As long as
     the game sends no data for the vehicle (Star Citizen 4.x: wheeled ground vehicles such as the ROC
-    and the MDC; gravlev bikes such as the Dragonfly do send it), every block that would only show
+    and the MDC, gravlev bikes such as the Dragonfly did send it; 5.0 not tried yet), every block that would only show
     dashes steps aside, the readouts say so, and the buttons get the room. Shields and hull only
     show in a ground vehicle once the game sends the hull (5.0).
 
@@ -43,7 +43,8 @@ look at it with `python -m bridge --demo --dry-run`.
   tall as the screen and scrolls by itself when it holds more (a shadow along the bottom edge then
   shows there is more). The gauges take what their column has left, so the digits grow, and the
   warning lamps grow up to 40 % of the screen. What has no data steps aside: altitude and vertical
-  speed in space (then speed and G are left, one above the other) and quantum fuel on LIVE. The top
+  speed in space (then speed and G are left, one above the other) and quantum fuel in a recording from
+  before 5.0. The top
   bar shows the ship's name as the game writes it ("Mustang Alpha", "C8R Pisces Rescue").
 - **Components and weapons:** the weapons by the game's own name ("CF-337 Panther Repeater"), with
   their size (S3), how many sit side by side and their state: ready, "2 of 4 ready", not ready, no
@@ -216,9 +217,9 @@ stands upright (an option of the block in the edit mode).
 
 How many segments the power plant makes and what each system can take comes from the game's own data
 (`python -m bridge.scdata` writes it to `cache/sc/power.json`). Where the pips are is an **estimate**:
-the telemetry does not report it, not on LIVE and not in the 5.0 PTU. The bridge starts them where the
-game starts them when you board (from the game's data: on LIVE each pool at half, in the 5.0 PTU at a
-fifth; when that is more than the plant makes, the system with the most to spare gives first) and
+the telemetry does not report it, not in 5.0 either. The bridge starts them where the game starts them
+when you board (from the game's data: in 5.0 each pool at a fifth, in 4.x at half; when that is more
+than the plant makes, the system with the most to spare gives first) and
 counts the pips it sends itself. What you change another way, in the game's power screen or with your
 own keys, it does not see: `RESET` (or F8 in the game) makes it right again. If a ship starts
 differently in the game than the estimate, write its start in `power.yaml` in the project folder (as the

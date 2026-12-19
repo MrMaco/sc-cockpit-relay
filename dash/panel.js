@@ -132,7 +132,7 @@ const Panel = (() => {
     }
   }
 
-  // a part without data (a gauge in space, quantum fuel on LIVE) steps aside; data-only still decides the rest
+  // a part without data (a gauge in space, quantum fuel in a 4.x recording) steps aside; data-only still decides the rest
   function setEmpty(root, sel, empty) {
     for (const el of $$(sel, root)) el.toggleAttribute("data-empty", empty);
   }

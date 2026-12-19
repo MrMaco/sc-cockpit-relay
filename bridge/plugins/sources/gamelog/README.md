@@ -90,9 +90,9 @@ change, in the bridge's log and on the panel's link lamp:
 - `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`: the game runs
   its telemetry service; data comes once your character has spawned (`<Initializing Game Telemetry>`).
 - `<GRPC Server> No services configured`: this game build starts no telemetry service at all, so
-  nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do this
-  (up to at least build 13340069 of 2 December). The bridge connects by itself as soon as a build
-  starts the service again.
+  nothing on your PC can get data out of it. Several 5.0 PTU builds of late November 2026 did this
+  (up to at least build 13340069 of 2 December); PTU build 13461600 and LIVE 5.0 (19 December) have
+  the service. The bridge connects by itself as soon as a build starts the service again.
 - the game was closed, or has not started yet.
 
 The setup window and `python -m bridge --check` read the same lines themselves, also while this plugin

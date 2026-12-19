@@ -1,8 +1,10 @@
 # Stick mode buttons (plugin `sticks`)
 
-Star Citizen 4.x does not report the operator mode (missiles, mining, scanning). When a button on
-one of your joysticks switches the game to such a mode, this plugin sees the press and sets the
-bridge's work mode (`sc_op_mode`) along with it, so Companion's page and the panel follow.
+Star Citizen 4.x did not report the operator mode (missiles, mining, scanning). When a button on
+one of your joysticks switched the game to such a mode, this plugin saw the press and set the
+bridge's work mode (`sc_op_mode`) along with it, so Companion's page and the panel followed. From 5.0
+the game reports the mode itself and the bridge takes it from there: the presses then change nothing
+(the log says so), and you can switch this plugin off.
 
 - **Switch:** `plugins: {sticks: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.

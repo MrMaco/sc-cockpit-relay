@@ -8,7 +8,7 @@ lamps, tapes and facts the other blocks use):
   perf          FPS, frame times, VRAM, ping, packet loss, network and the server
 
 It reads only values the bridge already has (fields.yaml); it adds no variables of its own and nothing
-leaves this PC. Most of these come with Star Citizen 5.0; on LIVE 4.x a block shows what it can.
+leaves this PC. They come with Star Citizen 5.0; with a recording from before 5.0 a block shows what it can.
 """
 from __future__ import annotations
 

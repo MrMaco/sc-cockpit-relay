@@ -421,11 +421,12 @@ After the game has started, `Game.log` in the same folder says whether it really
 telemetry service. `<Register Service> Service 'sc.game.telemetry.v1.GameTelemetryService' registered`
 means it runs; data comes once your character has spawned (`<Initializing Game Telemetry>`).
 `<GRPC Server> No services configured` means this game build starts no telemetry service at all:
-then nothing on your PC can get data out of it. Several 5.0 PTU builds since late November 2026 do
-this (up to at least build 13340069 of 2 December; the PTU patch notes of December still call the
-telemetry disabled). The setup window and `--check` read `Game.log` for you, and while the bridge
-waits the plugin [`gamelog`](bridge/plugins/sources/gamelog/README.md) says so in its log and on the panel;
-the bridge connects by itself as soon as a build starts the service again.
+then nothing on your PC can get data out of it. Several 5.0 PTU builds of late November 2026 did
+this (up to at least build 13340069 of 2 December); PTU build 13461600 (18 December) runs the service
+again, and LIVE 5.0 (build 13468618, 19 December) has the same schema. The setup window and `--check`
+read `Game.log` for you, and while the bridge waits the plugin
+[`gamelog`](bridge/plugins/sources/gamelog/README.md) says so in its log and on the panel; the bridge
+connects by itself as soon as a build starts the service again.
 
 Then extract the telemetry schema from your own `StarCitizen.exe` (the game may be closed):
 
@@ -579,8 +580,9 @@ The telemetry sends raw fields; the core turns them into values every plugin can
 bridge --list-variables` lists them all). Some it has to work out itself:
 
 - **The vehicle:** the telemetry has a vehicle type (spaceship, ground vehicle, gravlev bike or
-  boat), but Star Citizen 4.x sends no vehicle data at all for ground vehicles: no name, type, speed or
-  fuel, only the seat you sit in (a ROC-DS: `GRIN_ROC_DS_Turret_Mining_…`). The bridge therefore knows
+  boat), but Star Citizen 4.x sent no vehicle data at all for ground vehicles: no name, type, speed or
+  fuel, only the seat you sit in (a ROC-DS: `GRIN_ROC_DS_Turret_Mining_…`). Whether 5.0 does is not
+  tried yet, so the list below stays. The bridge therefore knows
   them by the start of that seat name, from the list `ground_vehicles` in `ships.yaml` (ROC, Cyclone,
   Ursa, Mule, CSV-SM, Nox, Dragonfly and the rest; `sc_no_vehicle_data` = 1 then). A vehicle type the
   game does send always counts, and `sc_ground` = 1 in any ground vehicle, gravlev bike or boat. A
@@ -591,9 +593,11 @@ bridge --list-variables` lists them all). Some it has to work out itself:
 - **The work mode** (`sc_op_mode`: none, missile, salvage, mining, refuel or scan): set by the Razer's
   work selector and the stick mode buttons (plugin [`sticks`](bridge/plugins/sources/sticks/README.md)). On a
   master mode change or when you leave the seat, the bridge sets it back to `none`. From 5.0 the
-  bridge takes the mode straight from the game.
-- **The master mode on LIVE 4.x:** `sc_master_mode` is NAV when the qdrv lamp is on and the shields
-  have no power; `sc_qt_phase` recognises the jump itself and estimates the spooling.
+  bridge takes the mode straight from the game (in NAV the game reports its quantum mode, `quantum`).
+- **The master mode:** from 5.0 the game sends it, with whether the switch has finished. Before 5.0
+  (4.x) `sc_master_mode` was NAV when the qdrv lamp was on and the shields had no power, and
+  `sc_qt_phase` recognised the jump itself and estimated the spooling; the bridge still does that when
+  the fields are missing (an old recording).
 - **The helmet:** the game does not report it. Where there is no air the oxygen gives it away (with a
   helmet the suit supplies oxygen, without one it drops); indoors the bridge keeps track through the
   HELMET key, and the plugin [`gamelog`](bridge/plugins/sources/gamelog/README.md) reads it from `Game.log`.
@@ -602,7 +606,8 @@ bridge --list-variables` lists them all). Some it has to work out itself:
   counts the FLASHLIGHT presses from the Razer and the panel (`sc_flashlight`); it starts at off.
   Switch the light with the game's own key and the count is wrong: press FLASHLIGHT twice to bring it
   back in step.
-- **Hits:** on LIVE only through the `hit` lamp (`sc_hit`, the red border); every hit goes in the log.
+- **Hits:** through the `hit` lamp (`sc_hit`, the red border) and, from 5.0, dropping shields and hull;
+  every hit goes in the log. Before 5.0 the lamp was the only source.
 - **Lamp debounce:** a warning lamp only counts after it has been on for 0.5 s
   (`lamp_debounce_s`). `shld` and `thr` flash to fault for 0.1-0.4 s during power-up; without this
   delay MASTER CAUTION would flash on every power change.
@@ -621,7 +626,8 @@ bridge --list-variables` lists them all). Some it has to work out itself:
   while the weapons are empty or reloading.
 - **System power:** besides `sc_pwr_main`, `_engines`, `_weapons`, `_shields`, `_emitters` and
   `_coolers` also `sc_pwr_life` (life support), `sc_pwr_sensors` (radar) and `sc_pwr_gravity`.
-- **`sc_in_turret`:** 1 for a turret block or the gunner role (LIVE does not send the turret block).
+- **`sc_in_turret`:** 1 for a turret block or the gunner role (4.x did not send the turret block; in 5.0
+  it is not seen yet either).
 
 ## The panel
 
@@ -790,7 +796,7 @@ and `crafting.json`: every recipe with its slots, their costs and what quality d
 Searching the archive: `python -m bridge.scdata --list <pattern>`. It needs Python 3.14 (zstd built
 in) or the `zstandard` package (the installer adds it).
 
-## PTU and 5.0
+## Channels and Star Citizen 5.0
 
 The bridge works per channel (`channel` in `config.yaml`). For a channel other than LIVE it looks
 for its own files and falls back to the LIVE ones if they are not there (yet):
@@ -819,22 +825,25 @@ location and quantum destination, the game's state and mode (`sc_game_state` men
 server hitches and frame times, shard id, the server's clock), the game's last event (`sc_last_event`:
 enter_seat, leave_seat, spawn, dead, downed, respawn) and how often the stream paused for more than a
 second (`sc_stream_gaps`, from the game time; the frame numbers skip by design: the game counts its own
-frames and the stream sends about 20 a second). Many of these already come on LIVE (seen on 12-12-2026: the heading in degrees, gravity in G,
-pressure in atm, the outside temperature in °C, the tops of the vitals, the IFCS and HUD settings, aUEC);
-location, contract, quantum destination, the game's state and most debug info only on the 5.0 PTU. A field
-the running game does not send stays empty or 0. `python -m bridge --list-variables` lists them all. Every call carries the passphrase (see *Turn on the
-game's telemetry*), read from the game's profile; 4.x has none and gets nothing extra. Buttons can go
-through the game itself (see [Three ways into the game](#three-ways-into-the-game)).
+frames and the stream sends about 20 a second). LIVE runs 5.0 since 19-12-2026 (build 13468618, the
+same schema as PTU build 13461600); some of these fields already came in the last weeks of 4.10 (from
+12-12-2026: the heading, gravity, pressure, the outside temperature, the tops of the vitals, the IFCS
+and HUD settings, aUEC). A field the running game does not send stays empty or 0. `python -m bridge
+--list-variables` lists them all. Every call carries the passphrase (see *Turn on the game's
+telemetry*), read from the game's profile; 4.x had none and got nothing extra. Buttons can go through
+the game itself (see [Three ways into the game](#three-ways-into-the-game)).
 
-## What LIVE 4.10 does and does not send
+## What 4.10 sent (before 5.0)
+
+LIVE runs 5.0 since 19-12-2026. This is what 4.10 sent, for recordings from before then and for the
+fallbacks the bridge keeps for them:
 
 - **Sent** (from recordings of 27-11-2026): power, warning lamps, gear/VTOL, lights, boost, H2,
   G-force, IFCS, countermeasures and weapons, plus the vital signs on foot.
 - **Derived:** `sc_master_mode`, `sc_qt_phase` and `sc_weapons_low` (see
   [What the bridge works out](#what-the-bridge-works-out)).
-- **Not sent:** shields, hull, quantum fuel and the real quantum state. Their fields are already in
-  `fields.yaml` and start working once the schema has them. Until then `sc_has_shields` and
-  `sc_has_hull` are 0 and `sc_qt_fuel_pct` stays empty.
+- **Not sent:** shields, hull, quantum fuel and the real quantum state; `sc_has_shields` and
+  `sc_has_hull` stay 0 and `sc_qt_fuel_pct` stays empty with such a recording. 5.0 sends them all.
 - **Hits:** only through the `hit` lamp.
 
 ## Tray icon

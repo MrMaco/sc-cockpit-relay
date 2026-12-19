@@ -1,6 +1,6 @@
 """Power pips: how a ship divides its power plant's segments, from the game's own data.
 
-Star Citizen 4.x gives a ship's power in segments ("pips"). The power plant makes a number of them
+Star Citizen gives a ship's power in segments ("pips"). The power plant makes a number of them
 (the Hyun's Diligence 19, the Arrow's Regulus 16); the weapons, engines (the flight controller) and
 shields take theirs from three pools, which you move with the Power Triangle keys (F5/F6/F7: tap
 for one more, Alt+tap for one less, hold for max or min, F8 resets them); coolers, radar, life support
@@ -11,10 +11,10 @@ and the quantum drive take a fixed share. All of that is in the game database:
   per vehicle (SItemPortContainerComponentParams.resourceNetworkPowerPools): the size of the
       weapons pool and how many shield generators share the shields pool
   for all (ItemResourceNetworkGlobal.defaultPowerDistributionParams): where the pools start
-      (LIVE 4.x: half of each; 5.0 PTU: a fifth) and the coolers' least share
+      (5.0: a fifth of each; 4.x: half) and the coolers' least share
 
 python -m bridge.scdata writes that per vehicle to cache/sc/power.json. The telemetry does not say
-where the pips are (LIVE nor 5.0: only whether a system has power), so the bridge keeps an estimate:
+where the pips are (4.x nor 5.0: only whether a system has power), so the bridge keeps an estimate:
 it starts where the game starts them, counts the pips the panel, Companion or the Razer moves, and
 is right again after Reset (F8 in the game does the same). What you change another way, in the
 game's power screen or with keys of your own, it does not see.

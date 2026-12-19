@@ -9,7 +9,7 @@ When that works, a button does not need to send a key or joystick button: the ga
 action itself, even when another window (the cockpit panel) has the focus, and regardless of the bindings.
 The bridge asks for the list as soon as the telemetry is connected. An action goes through the game
 when it is in that list; if that fails (status not OK), the bridge falls back to the normal
-route from razer_routes.yaml. On LIVE 4.10 this does not exist and nothing changes. Like the stream, every call carries the
+route from razer_routes.yaml. 4.x did not have this and nothing changes there. Like the stream, every call carries the
 passphrase from 5.0 (bridge/passphrase.py).
 """
 from __future__ import annotations
