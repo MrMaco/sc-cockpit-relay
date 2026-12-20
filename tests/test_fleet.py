@@ -284,7 +284,8 @@ def test_the_fleet_page_shows_the_loaners_of_your_pledges(tmp_path, monkeypatch)
     st = store.FleetStore(store.fleet_path(tmp_path))
     st.replace("hangarxplor", [{"name": "Pioneer", "code": "CNOU_Pioneer", "kind": "pledged"},
                                {"name": "Crucible", "code": "ANVL_Crucible", "kind": "pledged"},
-                               {"name": "Carrack Expedition", "code": "", "kind": "pledged"}])
+                               {"name": "Carrack Expedition", "code": "", "kind": "pledged"},
+                               {"name": "Carrack w/ C8X", "code": "", "kind": "pledged"}])
     st.add("Nomad", "bought")
     store.SeenStore(store.seen_path(tmp_path)).saw("DRAK_Caterpillar", 1797537600)    # flown, not in your fleet
     w = Window(setup)
@@ -300,7 +301,8 @@ def test_the_fleet_page_shows_the_loaners_of_your_pledges(tmp_path, monkeypatch)
     assert lent["Carrack Expedition"] == ["C8 Pisces", "URSA Rover"] and lent["Nomad"] is None   # bought
     given = {r["name"]: r for r in d["loaners"]["ships"]}
     assert given["Nomad"]["owned"] and given["Caterpillar"]["from"] == ["Pioneer"]
-    assert d["counted"] == before["counted"] + 4                    # Caterpillar, Andromeda, C8, URSA; not Nomad
+    assert given["URSA Rover"]["from"] == ["Carrack Expedition", "Carrack w/ C8X"]   # two pledges, one loaner
+    assert d["counted"] == before["counted"] + 5        # Caterpillar, Andromeda, C8, C8X, URSA once; not Nomad
     assert json.loads(store.loaners_path(tmp_path).read_text())["source"] == "loaners"
     assert [(a["name"], a["hint"]) for a in d["ask"]] == [("Caterpillar", "loaner")]
 

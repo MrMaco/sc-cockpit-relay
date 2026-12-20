@@ -109,18 +109,34 @@ function sourceText(s) {
   return t("fl.src.import", { name: src ? src.title : s.source });
 }
 
-// the loaners a pledge gives (RSI's list), under it: one row each, a note when you own that ship as well
-function lentRows(s) {
+// Loaners do not stack: a ship two pledges give is one loaner. It shows under the first of them (by name, as
+// the list shows them); under the others it is marked as that same one.
+function firstGivers() {
+  const first = {};
+  const pledges = S.data.ships.filter((s) => s.loaners && s.loaners.length)
+    .sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
+  for (const s of pledges) for (const name of s.loaners) if (!(name in first)) first[name] = s;
+  return first;
+}
+
+// the loaners a pledge gives (RSI's list), under it: one row each, a note when you own that ship as well or
+// when another pledge gives the same one
+function lentRows(s, first) {
   if (!s.loaners || !s.loaners.length) return null;
   const owned = new Set(((S.data.loaners && S.data.loaners.ships) || []).filter((r) => r.owned).map((r) => r.name));
   return el("ul", { class: "lentlist", "aria-label": t("fl.loan.of", { name: s.custom || s.name }) },
-    ...s.loaners.map((name) => el("li", { class: "lent" },
-      el("b", { text: name }),
-      el("em", { class: "stamp", text: kindName("loaner") }),
-      owned.has(name) ? el("small", { text: t("fl.loan.owned") }) : null)));
+    ...s.loaners.map((name) => {
+      const by = first[name];
+      const again = by && by !== s;
+      return el("li", { class: "lent" + (again ? " again" : "") },
+        el("b", { text: name }),
+        el("em", { class: "stamp", text: kindName("loaner") }),
+        owned.has(name) ? el("small", { text: t("fl.loan.owned") })
+          : again ? el("small", { text: t("fl.loan.same", { name: by.custom || by.name }) }) : null);
+    }));
 }
 
-function shipRow(s) {
+function shipRow(s, first = {}) {
   const editable = s.source === "you" || s.source === "game";
   const sub = [s.pledge, sourceText(s)].filter(Boolean).join(" · ");
   return el("li", { class: "ship" + (s.loaners && s.loaners.length ? " lends" : "") },
@@ -136,7 +152,7 @@ function shipRow(s) {
       el("button", { type: "button", class: "key remove", title: t("fl.remove", { name: s.name }),
         "aria-label": t("fl.remove", { name: s.name }), onclick: () => changeShip({ op: "remove", id: s.id }) }, "×"))
       : null,
-    lentRows(s));
+    lentRows(s, first));
 }
 
 function renderFleet() {
@@ -157,13 +173,14 @@ function renderFleet() {
     box.replaceChildren(el("p", { class: "empty-note", text: t("fl.empty") }));
     return;
   }
+  const first = firstGivers();
   box.replaceChildren(...d.kinds.map((k) => {
     const mine = rows.filter((s) => s.kind === k).sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
     if (!mine.length) return null;
     return el("section", { class: "group", data: { kind: k, stays: String(stays.has(k)) } },
       el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length) }),
         el("em", { text: stays.has(k) ? t("fl.stays") : k === "others" ? "" : t("fl.goes") })),
-      el("ul", { class: "ships" }, ...mine.map(shipRow)));
+      el("ul", { class: "ships" }, ...mine.map((s) => shipRow(s, first))));
   }).filter(Boolean));
 }
 

@@ -66,6 +66,7 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .lentlist .stamp { font: 700 .66rem var(--code); font-style: normal; letter-spacing: .04em; padding: 0 6px;
   border: 1px solid var(--on); border-radius: 3px; color: var(--on); }
 .lentlist small { color: var(--faint); font-size: .78rem; }
+.lentlist li.again b, .lentlist li.again .stamp { opacity: .5; }
 .seenlist .name small.lent { color: var(--on); }
 .loankeys { display: flex; flex-wrap: wrap; gap: 8px; }
 .addform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }

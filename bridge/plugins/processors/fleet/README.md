@@ -51,9 +51,11 @@ loaner list** (it asks RSI's support site once) and **Pick a saved copy** (that 
 browser). The list is kept in `cache/fleet-loaners.json` with the date and game version RSI gave it and when
 you got it. Every pledged ship on the list has its loaners right under it (a Pioneer: *Caterpillar* and
 *Nomad*, each marked *Loaner*), with a note when you own that ship as well; searching for a loaner finds the
-pledge it comes with. They count with what the game lists for you (one you own as well only once: loaners
-do not stack), the line above the groups says how many your pledges give, and a ship you flew that is one
-of them is asked with *Loaner* lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
+pledge it comes with. Loaners do not stack: a ship that two pledges give (a Starfarer for an Endeavor and a
+Vulcan) is one loaner. It shows under the first of them by name, and under the others dimmed as *the same
+one as for your Endeavor*. They count once with what the game lists for you (and not at all when you own
+that ship), the line above the groups says how many your pledges give, and a ship you flew that is one of
+them is asked with *Loaner* lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
 
 ## Not in the game yet
 

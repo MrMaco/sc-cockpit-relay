@@ -373,8 +373,9 @@ window, from the tray icon or with the command above. It is part of the plugin
 - **Loaners:** **Get the loaner list** asks RSI's support site once for its loaner list (plugin
   [`loaners`](bridge/plugins/sources/loaners/README.md), off by default), or pick a saved copy of that
   page. Every pledge on the list has the ships you fly for it right under it, each marked *Loaner*
-  (with a note when you own that ship as well); they count with what the game lists, and a ship you flew
-  that is one of them is asked with *Loaner* lit.
+  (with a note when you own that ship as well). Loaners do not stack: a ship two pledges give is one
+  loaner, marked under the second as the same one, and counted once with what the game lists. A ship you
+  flew that is one of them is asked with *Loaner* lit.
 - **Add a ship by hand:** for anything an export does not hold; you can change the kind of
   those or take them out again.
 - **Only what a wipe keeps** hides what you bought, earned or rented in the game.
