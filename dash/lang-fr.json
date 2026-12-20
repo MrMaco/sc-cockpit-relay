@@ -1163,5 +1163,13 @@
   "cr.make.made_done.other": "{n} lots modifiés.",
   "cr.hold.enough": "vous l'avez",
   "cr.hold.short": "il manque {amount}",
-  "cr.hold.all": "Vous en avez {amount} en tout"
+  "cr.hold.all": "Vous en avez {amount} en tout",
+  "cr.material": "Matériau",
+  "cr.material_all": "Tous les matériaux",
+  "cr.materials_group": "Matériaux",
+  "cr.items_group": "Objets",
+  "cr.mine_only": "Seulement mes plans",
+  "cr.mine": "plan",
+  "st.used_in.one": "dans {n} recette",
+  "st.used_in.other": "dans {n} recettes"
 }

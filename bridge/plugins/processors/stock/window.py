@@ -33,8 +33,8 @@ class Window:
         return self._stores[str(p)]
 
     def names(self, ch: str | None = None) -> dict:
-        """The materials and items the recipes use, from crafting.json: {"materials": [{id, name}],
-        "items": [{id, name}]}; empty without the game data."""
+        """The materials and items the recipes use, from crafting.json: {"materials": [{id, name, used}],
+        "items": [{id, name, used}]} (used: in how many recipes); empty without the game data."""
         from ....config import per_channel
 
         own = Path(self.setup.project) / per_channel("cache/sc", ch or self.channel()) / "crafting.json"
@@ -48,15 +48,20 @@ class Window:
                 game = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 game = {}
-            mats = sorted(({"id": k, "name": (v or {}).get("name") or k}
-                           for k, v in (game.get("materials") or {}).items()), key=lambda r: r["name"].lower())
+            used: dict[str, set] = {}               # "m:Copper" / "i:salvage_part_01" -> the recipes that take it
             items: dict[str, str] = {}
-            for b in (game.get("blueprints") or {}).values():
+            for bp, b in (game.get("blueprints") or {}).items():
                 for s in b.get("slots") or []:
-                    if s.get("item") and not s.get("material"):
+                    if s.get("material"):
+                        used.setdefault(f"m:{s['material']}", set()).add(bp)
+                    elif s.get("item"):
                         items.setdefault(s["item"], s.get("item_name") or s["item"])
-            self._names = (key, {"materials": mats, "items": sorted(({"id": k, "name": v} for k, v in items.items()),
-                                                                     key=lambda r: r["name"].lower())})
+                        used.setdefault(f"i:{s['item']}", set()).add(bp)
+            mats = sorted(({"id": k, "name": (v or {}).get("name") or k, "used": len(used.get(f"m:{k}", ()))}
+                           for k, v in (game.get("materials") or {}).items()), key=lambda r: r["name"].lower())
+            self._names = (key, {"materials": mats, "items": sorted(
+                ({"id": k, "name": v, "used": len(used.get(f"i:{k}", ()))} for k, v in items.items()),
+                key=lambda r: r["name"].lower())})
         return self._names[1]
 
     def get(self, path: str, query: dict) -> dict:

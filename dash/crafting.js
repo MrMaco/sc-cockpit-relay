@@ -76,6 +76,7 @@ const S = {
   shareFile: null,          // the last list made to share, for Save as a file
   make: null,               // What I can make: your blueprints against what you hold (make.py)
   makeShown: PAGE,
+  mat: new URLSearchParams(location.search).get("material") || "",   // a material to start on (the inventory page)
 };
 
 // ------------------------------------------------------------------ loading
@@ -104,6 +105,8 @@ async function load() {
   S.settings = d.settings;
   $("#made").textContent = t("ms.made", { date: d.made || "?", build: d.build || d.channel });
   fillKinds();
+  fillMaterials();
+  $("#mineKey").hidden = !d.owned;
   renderRecipes();
   renderList();
   renderMatters();
@@ -186,10 +189,42 @@ function onList(bp) {
   return S.list ? S.list.items.find((it) => it.bp === bp) : null;
 }
 
+// a material or item a recipe takes: "m:Copper", "i:salvage_part_01" (window.py uses())
+const useKey = (u) => `${u[0]}:${u[1]}`;
+const useName = (u) => (u[0] === "m" ? ((S.data.materials[u[1]] || {}).name || u[1]) : (S.data.items[u[1]] || u[1]));
+
+function fillMaterials() {
+  const count = {};
+  const named = {};
+  for (const r of S.data.recipes) {
+    for (const u of r.uses) {
+      count[useKey(u)] = (count[useKey(u)] || 0) + 1;
+      named[useKey(u)] = useName(u);
+    }
+  }
+  const sel = $("#mat");
+  const keep = sel.value || S.mat;
+  S.mat = "";
+  const keys = Object.keys(count).sort((a, z) => named[a].localeCompare(named[z], I18N.locale));
+  const group = (prefix, label) => {
+    const g = el("optgroup", { label });
+    g.append(...keys.filter((k) => k.startsWith(prefix)).map((k) => el("option", { value: k, text: `${named[k]} (${count[k]})` })));
+    return g;
+  };
+  sel.replaceChildren(el("option", { value: "", text: t("cr.material_all") }),
+    group("m:", t("cr.materials_group")), group("i:", t("cr.items_group")));
+  // the inventory page links with the key, or with a bare material or item id
+  const hit = count[keep] ? keep : keys.find((k) => k.slice(2) === keep) || "";
+  sel.value = hit;
+}
+
 function renderRecipes() {
   const words = fold($("#search").value).split(/\s+/).filter(Boolean);
   const kind = $("#kind").value;
-  const rows = S.data.recipes.filter((r) => (!kind || r.kind === kind) && words.every((w) => r.text.includes(w)));
+  const mat = $("#mat").value;
+  const mine = S.data.owned && $("#mineOnly").checked;
+  const rows = S.data.recipes.filter((r) => (!kind || r.kind === kind) && (!mine || r.mine)
+    && (!mat || r.uses.some((u) => useKey(u) === mat)) && words.every((w) => r.text.includes(w)));
   rows.sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
   $("#count").textContent = t("cr.count", { n: rows.length, all: S.data.recipes.length });
   const box = $("#rows");
@@ -202,9 +237,13 @@ function renderRecipes() {
     const have = onList(r.bp);
     const sub = [kindName(r.kind), r.size != null ? t("cr.size", { n: r.size }) : "", r.none ? t("cr.no_quality") : ""]
       .filter(Boolean).join(" · ");
+    const u = mat ? r.uses.find((x) => useKey(x) === mat) : null;
+    const takes = u ? `${useName(u)} ${u[0] === "m" ? scu(u[2]) : t("cr.pieces", { n: u[2] })}${u[3] > 0 ? ` ${qualityText(u[3])}` : ""}` : "";
     return el("li", { "aria-current": S.recipe && S.recipe.bp === r.bp ? "true" : null },
       el("button", { type: "button", class: "row", onclick: () => showRecipe(r.bp) },
-        el("span", { class: "name" }, el("b", { text: r.name }), el("small", { text: sub }))),
+        el("span", { class: "name" }, el("b", { text: r.name },
+          S.data.owned && r.mine ? el("span", { class: "mine", text: t("cr.mine") }) : null),
+        el("small", { text: sub }), takes ? el("small", { class: "takes", text: takes }) : null)),
       el("button", {
         type: "button", class: "add", "aria-label": t("cr.add_one", { name: r.name }), title: t("cr.add_one", { name: r.name }),
         onclick: () => addItem(r.bp),
@@ -616,6 +655,8 @@ function wire() {
   $("#tabMatters").addEventListener("click", () => setView("matters"));
   $("#search").addEventListener("input", () => { S.shown = PAGE; renderRecipes(); });
   $("#kind").addEventListener("change", () => { S.shown = PAGE; renderRecipes(); });
+  $("#mat").addEventListener("change", () => { S.shown = PAGE; renderRecipes(); });
+  $("#mineOnly").addEventListener("change", () => { S.shown = PAGE; renderRecipes(); });
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderRecipes(); });
   $("#readGame").addEventListener("click", readGame);
   $("#clear").addEventListener("click", () => {

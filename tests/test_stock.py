@@ -105,8 +105,8 @@ def test_the_page_groups_lots_and_offers_the_names(game, tmp_path):
     assert st["totals"] == [
         {"kind": "material", "what": "Copper", "name": "Copper", "amount": 0.75, "best": 900, "lots": 2},
         {"kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3.0, "best": 0, "lots": 1}]
-    assert [m["id"] for m in st["materials"]] == ["Aslarite", "Copper", "Iron", "Titanium"]
-    assert st["items"] == [{"id": "salvage_part_01", "name": "Salvage Part"}]
+    assert [(m["id"], m["used"]) for m in st["materials"]] == [("Aslarite", 2), ("Copper", 2), ("Iron", 4), ("Titanium", 2)]
+    assert st["items"] == [{"id": "salvage_part_01", "name": "Salvage Part", "used": 1}]
     one = st["lots"][1]["id"]
     st = w.post("lot", {"op": "change", "id": one, "quality": 350})
     assert st["lots"][1]["quality"] == 350 and st["lots"][1]["amount"] == 0.25
@@ -210,6 +210,30 @@ def test_plugins_give_what_they_keep_to_another_page(game, tmp_path):
     assert name == "missions" and {r["blueprint"]: r["how"] for r in got} == {
         "BP_CRAFT_core": "start", "BP_CRAFT_volt_sniper": "tick"}
     assert plugins.provided("nothing.such", setup) is None
+
+
+def test_searching_recipes_on_a_material(game, tmp_path, monkeypatch):
+    """The crafting window's recipes carry what they take (window.uses), for the material filter, and which are
+    your blueprints (plugin missions) for Only my blueprints."""
+    from bridge import keybinds
+    from bridge.plugins.processors.crafting.window import Window as CraftingWindow, uses
+    from bridge.plugins.processors.missions import data as missions
+
+    assert uses(game["blueprints"]["BP_CRAFT_volt_sniper"]) == [["m", "Iron", 0.3, 0], ["m", "Copper", 0.3, 0]]
+    assert uses(game["blueprints"]["BP_CRAFT_ionwave"]) == [["m", "Copper", 1.0, 0], ["m", "Titanium", 2.0, 500]]
+    assert uses(game["blueprints"]["BP_CRAFT_legs"]) == [["m", "Iron", 0.2, 0], ["i", "salvage_part_01", 2.0, 0]]
+    monkeypatch.setattr(keybinds, "channels", lambda cfg: {"LIVE": None})
+    crafting.write(game, tmp_path / "cache" / "sc")
+    w = CraftingWindow(FakeSetup(tmp_path))
+    state = w.state(None)
+    assert state["owned"] is False and not any(r["mine"] for r in state["recipes"])
+    assert state["items"] == {"salvage_part_01": "Salvage Part"}
+    copper = sorted(r["bp"] for r in state["recipes"] if any(u[:2] == ["m", "Copper"] for u in r["uses"]))
+    assert copper == ["BP_CRAFT_ionwave", "BP_CRAFT_volt_sniper"]
+    missions.write({"version": missions.VERSION, "blueprints": {"BP_CRAFT_core": {"name": "Explorer Core"}},
+                    "defaults": ["BP_CRAFT_core"]}, tmp_path / "cache" / "sc")
+    state = w.state(None)
+    assert state["owned"] is True and [r["bp"] for r in state["recipes"] if r["mine"]] == ["BP_CRAFT_core"]
 
 
 def test_the_crafting_window_counts_from_your_lots(game, tmp_path):

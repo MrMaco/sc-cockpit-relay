@@ -1163,5 +1163,13 @@
   "cr.make.made_done.other": "{n} Posten geändert.",
   "cr.hold.enough": "hast du",
   "cr.hold.short": "{amount} fehlen",
-  "cr.hold.all": "Du hast insgesamt {amount} davon"
+  "cr.hold.all": "Du hast insgesamt {amount} davon",
+  "cr.material": "Material",
+  "cr.material_all": "Alle Materialien",
+  "cr.materials_group": "Materialien",
+  "cr.items_group": "Gegenstände",
+  "cr.mine_only": "Nur meine Blueprints",
+  "cr.mine": "Blueprint",
+  "st.used_in.one": "in {n} Rezept",
+  "st.used_in.other": "in {n} Rezepten"
 }

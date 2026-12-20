@@ -1163,5 +1163,13 @@
   "cr.make.made_done.other": "{n} lots changed.",
   "cr.hold.enough": "you hold it",
   "cr.hold.short": "{amount} short",
-  "cr.hold.all": "You hold {amount} of it in all"
+  "cr.hold.all": "You hold {amount} of it in all",
+  "cr.material": "Material",
+  "cr.material_all": "All materials",
+  "cr.materials_group": "Materials",
+  "cr.items_group": "Items",
+  "cr.mine_only": "Only my blueprints",
+  "cr.mine": "blueprint",
+  "st.used_in.one": "in {n} recipe",
+  "st.used_in.other": "in {n} recipes"
 }

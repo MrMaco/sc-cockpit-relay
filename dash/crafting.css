@@ -184,3 +184,12 @@ body.crpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .make[data-can="false"] .name .detail { color: var(--caution); opacity: 1; }
 .make .keys { display: flex; gap: 6px; }
 @media (max-width: 760px) { .make { grid-template-columns: 2.8em minmax(0, 1fr); } .make .keys { grid-column: 2; } }
+
+/* searching on a material: what the recipe takes of it, and your own blueprints marked */
+.row .name small.takes { color: var(--engrave); }
+.row .name .mine { margin-left: 8px; padding: 0 6px; border: 1px solid var(--on); border-radius: 3px; color: var(--on);
+  font-size: .7rem; font-weight: 600; vertical-align: 1px; }
+@media (max-width: 760px) {
+  .tabs { overflow-x: auto; }
+  .tab { white-space: nowrap; padding: 6px 10px; }
+}

@@ -102,9 +102,18 @@ function render() {
   $("#summary").textContent = d.lots.length ? t("st.summary", { n: d.totals.length, lots: d.lots.length }) : "";
   $("#groups").replaceChildren(...totals.map((x) => el("section", { class: "group" },
     el("h3", {}, el("span", { text: x.name }),
-      el("small", { text: t("st.total", { amount: amount(x), q: x.best, n: x.lots }) })),
+      el("small", { text: t("st.total", { amount: amount(x), q: x.best, n: x.lots }) }), usedIn(x)),
     el("ul", { class: "lots" }, ...groups[`${x.kind}|${x.what}`]
       .sort((a, z) => z.quality - a.quality).map(lotRow)))));
+}
+
+// in how many recipes the game uses it: a link to the crafting window, on that material
+function usedIn(x) {
+  const list = x.kind === "material" ? S.data.materials : S.data.items;
+  const hit = list.find((m) => m.id === x.what) || (x.kind === "item" && list.find((m) => fold(m.name) === fold(x.name)));
+  if (!hit || !hit.used) return null;
+  const key = `${x.kind === "material" ? "m" : "i"}:${hit.id}`;
+  return el("a", { class: "used", href: `/crafting?material=${encodeURIComponent(key)}` }, t("st.used_in", { n: hit.used }));
 }
 
 function lotRow(r) {

@@ -1163,5 +1163,13 @@
   "cr.make.made_done.other": "{n} partijen aangepast.",
   "cr.hold.enough": "heb je",
   "cr.hold.short": "{amount} tekort",
-  "cr.hold.all": "Je hebt er in totaal {amount} van"
+  "cr.hold.all": "Je hebt er in totaal {amount} van",
+  "cr.material": "Materiaal",
+  "cr.material_all": "Alle materialen",
+  "cr.materials_group": "Materialen",
+  "cr.items_group": "Items",
+  "cr.mine_only": "Alleen mijn blueprints",
+  "cr.mine": "blueprint",
+  "st.used_in.one": "in {n} recept",
+  "st.used_in.other": "in {n} recepten"
 }

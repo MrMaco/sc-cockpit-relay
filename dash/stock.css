@@ -24,6 +24,7 @@ body.stpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .group { margin-top: 14px; }
 .group h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 1rem; }
 .group h3 small { color: var(--faint); font-weight: 400; font-size: .82rem; }
+.group h3 .used { margin-left: auto; font-weight: 400; font-size: .82rem; color: var(--on); }
 .lots { list-style: none; margin: 0; padding: 0; }
 .lot {
   display: grid; grid-template-columns: 7em 5.5em minmax(0, 1fr) auto; gap: 12px; align-items: center;

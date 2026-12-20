@@ -52,6 +52,17 @@ stats, the quality of their materials does nothing. The data says per slot:
 Which way is better for a stat is the way most of its curves go as the quality rises: up for damage,
 down for recoil and quantum fuel use.
 
+## Finding recipes
+
+The window's recipe list searches on name, kind and category, with two filters beside it:
+
+- **Material:** every material and item a recipe takes, with in how many recipes ("Copper (143)"). Pick
+  one and the list shows only the recipes that take it, each with how much over all its slots and the
+  highest minimum quality ("Copper 0.3 SCU 500+"). The inventory page (plugin `stock`) links here per
+  material: `/crafting?material=m:Copper` (an item: `i:<its class>`).
+- **Only my blueprints:** with the plugin `missions` on, only the blueprints you have; those are marked
+  in the list either way.
+
 ## The shopping list
 
 Per slot one quality to look for:

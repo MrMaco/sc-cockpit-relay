@@ -30,7 +30,9 @@ and nothing here reads the game or a website.
 | Where | a station or ship, if you like (up to 60 characters) |
 
 The same material at another quality, or in another place, is another lot. The page groups them per
-material, with the total and the best quality. **Edit** changes a lot, **×** removes it.
+material, with the total and the best quality. **Edit** changes a lot, **×** removes it. Next to each
+material it says in how many recipes the game uses it (from `crafting.json`); that opens the crafting
+window on just those recipes.
 
 When you tell the crafting window you made something (**Made one**), it takes what that craft used off
 the lots; a lot that runs out goes. Up to 500 lots.

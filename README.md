@@ -330,7 +330,8 @@ with **Crafting** at the top of the setup window, from the tray icon or with the
 part of the plugin [`crafting`](bridge/plugins/processors/crafting/README.md) (on by default); while that is
 off, the window is not there.
 
-- **Recipes:** search on a name or a kind, pick one to see its slots: what each costs (a material in SCU
+- **Recipes:** search on a name or a kind, or pick a material to see every recipe that takes it (how
+  much, at which quality); **Only my blueprints** keeps the ones you have. Pick one to see its slots: what each costs (a material in SCU
   or items), the minimum quality, which stats the quality of that material changes (×0.8 at 0, ×1.0 at
   500, ×1.2 at 1,000), and its 0-point: from that quality nothing is below normal. A stat the item does
   not have is struck through: the quality of all 29 backpacks' materials does nothing. **+** puts an item
@@ -368,7 +369,8 @@ the game shares your materials and their quality nowhere the bridge can read the
 
 What you hold, filled in by you: per lot the material or item, how much (SCU or pieces), its quality and
 where it is. The same material at another quality or in another place is another lot; the page groups
-them per material with the total and the best quality. Open it with **Inventory** at the top of the setup
+them per material with the total and the best quality, and in how many recipes it is used (a link to
+those recipes in the crafting window). Open it with **Inventory** at the top of the setup
 window, from the tray icon, from **Your inventory** in the crafting window or with the command above. It
 is part of the plugin [`stock`](bridge/plugins/processors/stock/README.md) (on by default); while that is
 off, the page is not there.

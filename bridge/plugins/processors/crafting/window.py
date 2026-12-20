@@ -13,6 +13,20 @@ import datetime as dt
 from . import data, share, shop
 
 
+def uses(b: dict) -> list[list]:
+    """What one recipe takes, per material or item: [["m", "Copper", 0.3, 500], ["i", "salvage_part_01", 2, 0]]
+    (kind, id, SCU or pieces over all its slots, the highest minimum quality), for searching on a material."""
+    out: dict[tuple, list] = {}
+    for s in b.get("slots") or []:
+        k = ("m", s["material"]) if s.get("material") else ("i", s.get("item") or "")
+        if not k[1]:
+            continue
+        row = out.setdefault(k, [k[0], k[1], 0.0, 0])
+        row[2] = round(row[2] + (float(s.get("scu") or 0) if k[0] == "m" else float(s.get("count") or 1)), 4)
+        row[3] = max(row[3], int(s.get("min") or 0))
+    return list(out.values())
+
+
 def _is_tick(v) -> bool:
     """true, false or null; not 1 or 0 (which equal True and False in Python)."""
     return v is True or v is False or v is None
@@ -95,13 +109,27 @@ class Window:
             return out
         made = game.get("made")
         mine = self.store(ch).snapshot()
+        got = self.owned(ch)
+        owned = got[1] if got else None
         recipes = [{"bp": k, "name": b["name"], "kind": b["kind"], "size": b.get("size"), "grade": b.get("grade"),
-                    "category": b.get("category") or "", "none": all(s["effect"] == "none" for s in b["slots"])}
+                    "category": b.get("category") or "", "none": all(s["effect"] == "none" for s in b["slots"]),
+                    "uses": uses(b), "mine": owned is not None and k in owned}
                    for k, b in (game.get("blueprints") or {}).items()]
+        items = {s["item"]: s.get("item_name") or s["item"] for b in (game.get("blueprints") or {}).values()
+                 for s in b["slots"] if s.get("item") and not s.get("material")}
         return {**out, "build": game.get("build") or "",
                 "made": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if made else None,
                 "recipes": recipes, "stats": game.get("stats") or {}, "materials": game.get("materials") or {},
+                "items": items, "owned": owned is not None,
                 "settings": self.settings(game, mine), "list": self.listed(ch, game, mine)}
+
+    def owned(self, ch: str) -> tuple[str, set[str]] | None:
+        """The blueprints you have and the plugin that knows them (missions), or None when that is off or has
+        no data."""
+        from .... import plugins
+
+        got = plugins.provided("blueprints.owned", self.setup, ch)
+        return (got[0], {r["blueprint"] for r in got[1]}) if got else None
 
     # ------------------------------------------------------------ what you hold (plugin stock)
     def lots(self, ch: str) -> tuple[str | None, list[dict]]:
@@ -125,7 +153,6 @@ class Window:
     def make(self, channel, every: bool = False) -> dict:
         """What I can make: your blueprints (plugin missions; every recipe with every=True or without it)
         against what you hold (plugin stock)."""
-        from .... import plugins
         from . import make
 
         ch = self.setup.kb_channel(channel)
@@ -133,11 +160,10 @@ class Window:
         if game is None:
             raise ValueError("No crafting data yet: read the game files first.")
         source, lots = self.lots(ch)
-        owned = None if every else plugins.provided("blueprints.owned", self.setup, ch)
-        mine = {r["blueprint"] for r in owned[1]} if owned else None
-        rows = make.plan(game, lots, mine)
+        owned = None if every else self.owned(ch)
+        rows = make.plan(game, lots, owned[1] if owned else None)
         return {"channel": ch, "stock": source, "lots": len(lots), "owned": owned[0] if owned else None,
-                "every": mine is None, "rows": rows}
+                "every": owned is None, "rows": rows}
 
     def recipe(self, channel, bp: str) -> dict:
         """One recipe in full: its slots, what each costs and what quality does there."""
