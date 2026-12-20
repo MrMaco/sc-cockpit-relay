@@ -43,6 +43,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`discord`](../bridge/plugins/links/discord/README.md) | your status in Discord (Rich Presence, through the Discord app on this PC) | `plugins.discord.enabled` (off) | | `plugins/links/discord/`; `plugins/share.py` |
 | [`rsi`](../bridge/plugins/sources/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/sources/rsi/` |
 | [`hangarxplor`](../bridge/plugins/sources/hangarxplor/README.md) | your pledged ships from a HangarXPLOR export, imported on the fleet page (`imports`) | `plugins.hangarxplor.enabled` (off) | | `plugins/sources/hangarxplor/` |
+| [`loaners`](../bridge/plugins/sources/loaners/README.md) | RSI's loaner list for the fleet page: asked when you press its button (`fetches`), or a saved copy (`imports`) | `plugins.loaners.enabled` (off) | | `plugins/sources/loaners/` |
 | [`webhook`](../bridge/plugins/links/webhook/README.md) | chosen moments to an address of yours | `plugins.webhook.enabled` (off) | | `plugins/links/webhook/`; `plugins/share.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
@@ -67,7 +68,7 @@ library there that a hook could now carry (`scgeom.py` for `models`, `signatures
 
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
-| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `sticks` |
+| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
 | `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
@@ -93,6 +94,7 @@ names only: the same name, or no link.
 | `log.party` | time, kind, value | game | `gamelog` | `party` |
 | `org.main` | name, sid, rank | personal | `rsi` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
+| `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |
 
 What the bus (`catalogue.Bus`) holds to:
 - **fields:** only the fields the catalogue lists get through; the rest is dropped first;
@@ -112,6 +114,13 @@ The page hands the file to `plugins.import_file(kind, name, text, cfg)`, which t
 on and keeps only the catalogue's fields. The file itself is not kept; what the page keeps of it is that
 plugin's cache (the fleet page: `cache/fleet.json`). The setup window takes up to 4 MB on
 `POST /api/<plugin>/import`, 64 KB on its other endpoints.
+
+**Something fetched on a button press.** A source can get something from outside when you press a button
+on another plugin's page: `Plugin.fetches` says for which data kind and from where
+(`{"fleet.loaner": "the Loaner Ship Matrix on RSI's support site"}`), and the class method `fetch(kind)`
+returns the records (a `ValueError` says why it could not). The page calls `plugins.fetch_data(kind, cfg)`,
+which asks the sources that are on and keeps only the catalogue's fields. Such a source is `outbound`: off
+until you switch it on, and it asks nothing by itself.
 
 A want that no plugin that is on offers shows in `--check` (*Data between plugins*) with the plugins
 that could; `GET /status` has `data`: per kind, the plugin whose records count now.

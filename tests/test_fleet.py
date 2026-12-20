@@ -198,3 +198,119 @@ def test_the_page_uses_known_keys():
     assert [k for k in store.KINDS if f"fl.kind.{k}" not in en] == []
     assert [k for k in store.ANSWERS if f"fl.answer.{k}" not in en] == [] and "tray.fleet" in en
     assert re.findall(r'const ANSWERS = \[([^\]]+)\]', src)[0].replace('"', "").split(", ") == list(store.ANSWERS)
+
+
+# ---------------------------------------------------------------- RSI's loaner list (plugin loaners)
+MATRIX = """<html><body><h1>Loaner Ship Matrix</h1>
+<p><strong>Last Updated:</strong> December 16th, 2026 | 4.10.3-live.13165946</p>
+<table><tbody>
+<tr><td><strong>YOUR SHIP</strong></td><td><strong>OUR LOANER(S)</strong></td></tr>
+<tr><td>600i Explorer and Executive</td><td>Cyclone</td></tr>
+<tr><td><p>Carrack / Carrack Expedition</p></td><td>C8 Pisces, URSA&nbsp;Rover</td></tr>
+<tr><td>Carrack w/ C8X / Carrack Expedition w/C8X</td><td>C8X Pisces Expedition, URSA Rover</td></tr>
+<tr><td>Crucible</td><td>Constellation Andromeda</td></tr>
+<tr><td>Pioneer</td><td>Caterpillar, Nomad*</td></tr>
+<tr><td>X1 (+ Velocity, Force)</td><td>Mustang Alpha</td></tr>
+<tr><td></td><td>nothing</td></tr>
+</tbody></table></body></html>"""
+
+
+def test_the_loaner_list_is_read_from_rsis_page():
+    from bridge.plugins.sources import loaners
+
+    rows = loaners.parse(MATRIX)
+    assert [(r["ship"], r["loaners"]) for r in rows] == [
+        ("600i Explorer and Executive", ["Cyclone"]), ("Carrack / Carrack Expedition", ["C8 Pisces", "URSA Rover"]),
+        ("Carrack w/ C8X / Carrack Expedition w/C8X", ["C8X Pisces Expedition", "URSA Rover"]),
+        ("Crucible", ["Constellation Andromeda"]), ("Pioneer", ["Caterpillar", "Nomad"]),
+        ("X1 (+ Velocity, Force)", ["Mustang Alpha"])]
+    assert {(r["updated"], r["build"]) for r in rows} == {("December 16th, 2026", "4.10.3-live.13165946")}
+    assert loaners.parse("<p>no table</p>") == [] and loaners.Loaners.read_file("fleet.loaner", "x.html", "<p/>") is None
+    assert loaners.Loaners.read_file("fleet.ship", "x.html", MATRIX) is None
+
+
+def test_the_loaner_list_is_asked_only_through_the_help_centre(monkeypatch):
+    """fetch: the help centre's API first (its body is the article), else the article's page; neither: a
+    message that says to save the page."""
+    import io
+    import urllib.error
+
+    from bridge.plugins.sources import loaners
+
+    asked = []
+
+    def opener(answers):
+        def open_(req, timeout):
+            asked.append((req.full_url, req.get_header("User-agent")))
+            got = answers.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            return io.BytesIO(got.encode())
+        return open_
+
+    rows = loaners.fetch(opener([json.dumps({"article": {"body": MATRIX}})]))
+    assert len(rows) == 6 and asked[0][0] == loaners.API and "SC-Cockpit-Relay" in asked[0][1]
+    asked.clear()
+    rows = loaners.fetch(opener([urllib.error.HTTPError(loaners.API, 403, "no", {}, None), MATRIX]))
+    assert len(rows) == 6 and [u for u, _ in asked] == [loaners.API, loaners.PAGE]
+    with pytest.raises(ValueError, match="Save the page"):
+        loaners.fetch(opener([json.dumps({"article": {}}), "<html>cloudflare</html>"]))
+
+
+def test_a_pledge_finds_its_row_by_any_of_its_names():
+    rows = [{"ship": r} for r in ("600i Explorer and Executive", "Carrack / Carrack Expedition",
+                                  "Carrack w/ C8X / Carrack Expedition w/C8X", "Dragonfly", "X1 (+ Velocity, Force)",
+                                  "Constellation Phoenix", "Constellation Phoenix Emerald")]
+    row = lambda *names: (store.loaner_row(rows, list(names)) or {}).get("ship")       # noqa: E731
+    assert row("600i Executive") == "600i Explorer and Executive"
+    assert row("Carrack Expedition") == "Carrack / Carrack Expedition"
+    assert row("Carrack Expedition w/C8X") == "Carrack w/ C8X / Carrack Expedition w/C8X"
+    assert row("Dragonfly Star Kitten Edition") == "Dragonfly"                 # the longest it starts with
+    assert row("X1 Force") == "X1 (+ Velocity, Force)"
+    assert row("Constellation Phoenix Emerald") == "Constellation Phoenix Emerald"   # the same name first
+    assert row("My ship", "Constellation Phoenix") == "Constellation Phoenix"        # any of its names
+    assert row("Hornet", "") is None
+
+
+def test_the_fleet_page_shows_the_loaners_of_your_pledges(tmp_path, monkeypatch):
+    """The page's button: a source that is on fetches the list (kept in cache/fleet-loaners.json); every pledge
+    on it shows its loaners, the loaners they give show once in the group Loaner (not one you own as well),
+    count with what the game lists, and a ship you flew that is one of them is asked with a hint."""
+    from bridge.plugins.processors.fleet.window import Window
+    from bridge.plugins.sources import loaners
+
+    cfg = {"plugins": {"fleet": True, "loaners": True}}
+    setup = SimpleNamespace(project=tmp_path, cfg=lambda: cfg, language=lambda: "en")
+    st = store.FleetStore(store.fleet_path(tmp_path))
+    st.replace("hangarxplor", [{"name": "Pioneer", "code": "CNOU_Pioneer", "kind": "pledged"},
+                               {"name": "Crucible", "code": "ANVL_Crucible", "kind": "pledged"},
+                               {"name": "Carrack Expedition", "code": "", "kind": "pledged"}])
+    st.add("Nomad", "bought")
+    store.SeenStore(store.seen_path(tmp_path)).saw("DRAK_Caterpillar", 1797537600)    # flown, not in your fleet
+    w = Window(setup)
+    before = w.state()
+    assert before["loaners"]["can"] and before["loaners"]["rows"] == 0
+    assert not any(s.get("loaners") for s in before["ships"])
+
+    monkeypatch.setattr(loaners, "fetch", lambda: loaners.parse(MATRIX))
+    d = w.post("loaners", {})
+    assert d["loaned"] == 6 and d["loaners"]["updated"] == "December 16th, 2026"
+    lent = {s["name"]: s.get("loaners") for s in d["ships"]}
+    assert lent["Pioneer"] == ["Caterpillar", "Nomad"] and lent["Crucible"] == ["Constellation Andromeda"]
+    assert lent["Carrack Expedition"] == ["C8 Pisces", "URSA Rover"] and lent["Nomad"] is None   # bought
+    given = {r["name"]: r for r in d["loaners"]["ships"]}
+    assert given["Nomad"]["owned"] and given["Caterpillar"]["from"] == ["Pioneer"]
+    assert d["counted"] == before["counted"] + 4                    # Caterpillar, Andromeda, C8, URSA; not Nomad
+    assert json.loads(store.loaners_path(tmp_path).read_text())["source"] == "loaners"
+    assert [(a["name"], a["hint"]) for a in d["ask"]] == [("Caterpillar", "loaner")]
+
+    page = w.post("import", {"kind": "fleet.loaner", "name": "matrix.html", "text": MATRIX.replace("Nomad*", "Cutter")})
+    assert next(s for s in page["ships"] if s["name"] == "Pioneer")["loaners"] == ["Caterpillar", "Cutter"]
+    with pytest.raises(ValueError, match="empty"):
+        w.post("import", {"kind": "fleet.loaner", "name": "x.html", "text": " "})
+
+    cfg["plugins"]["loaners"] = False                               # off: no button, the list stays
+    off = w.state()
+    assert not off["loaners"]["can"] and off["loaners"]["off"][0]["id"] == "loaners" and off["loaners"]["rows"] == 6
+    with pytest.raises(ValueError, match="Plugins"):
+        w.post("loaners", {})

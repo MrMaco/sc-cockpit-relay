@@ -150,6 +150,8 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: false                       # on or off; the bridge restarts to apply it
   hangarxplor:
     enabled: false                       # on or off; reads only the file you import on the fleet page
+  loaners:
+    enabled: false                       # on or off; asks RSI's support site only when you press Get the loaner list
   webhook:
     enabled: false                       # on or off; the bridge restarts to apply it
     url: ''                              # the address; a secret like a password, never in the log

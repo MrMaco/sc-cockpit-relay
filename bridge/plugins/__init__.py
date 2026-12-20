@@ -102,6 +102,8 @@ class Plugin:
     wants: dict[str, int] = {}                # the data kinds it takes (on_data): kind -> version
     imports: dict[str, str] = {}              # files you import through a page (a source): kind -> what file,
     #                                           e.g. {"fleet.ship": "shiplist.json from HangarXPLOR"} (read_file)
+    fetches: dict[str, str] = {}              # what it gets from outside when you press a button on a page (a
+    #                                           source): kind -> from where (fetch; outbound, off until you switch it on)
     pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
     #                                           dash/<name>.html; also the tray menu and --page)
     page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
@@ -182,6 +184,12 @@ class Plugin:
     def read_file(cls, kind: str, name: str, text: str) -> list[dict] | None:
         """A file you import on a page (Plugin.imports): its records of that kind, or None when it is not a
         file this plugin reads. Records of the catalogue's fields only; it keeps nothing of the file."""
+        return None
+
+    @classmethod
+    def fetch(cls, kind: str) -> list[dict] | None:
+        """You pressed the button on a page (Plugin.fetches): its records of that kind, fetched now; None when
+        it does not fetch that kind. ValueError: why it could not (shown on the page)."""
         return None
 
     @classmethod
@@ -268,6 +276,35 @@ def import_file(kind: str, name: str, text: str, cfg: dict | None = None) -> tup
         if records is not None:
             return cls.name, clean(DATA[kind], records)
     raise ValueError(f"None of {', '.join(c.title for c in readers)} reads this file.")
+
+
+def fetchers(kind: str, cfg: dict | None = None) -> list[type[Plugin]]:
+    """The plugins (that are on, with cfg) that fetch this data kind on a button press (Plugin.fetches)."""
+    return [cls for _, cls in sorted(known().items()) if kind in cls.fetches and (cfg is None or on(cfg, cls))]
+
+
+def fetch_data(kind: str, cfg: dict | None = None) -> tuple[str, list[dict]]:
+    """A button pressed on a page: (the plugin that fetched, its records with only the catalogue's fields).
+    ValueError when no plugin that is on fetches it, or with the last one's reason when none got it."""
+    from .catalogue import KINDS as DATA, clean
+
+    found = fetchers(kind, cfg)
+    if not found:
+        raise ValueError("No plugin that gets this is on: switch one on under Plugins.")
+    why = ""
+    for cls in found:
+        try:
+            records = cls.fetch(kind)
+        except ValueError as err:
+            why = str(err)
+            continue
+        except Exception as err:  # noqa: BLE001  (one plugin must not stop the others)
+            log.warning("Plugin %s could not fetch %s: %s", cls.name, kind, err)
+            why = f"{cls.title} failed; see the log."
+            continue
+        if records:
+            return cls.name, clean(DATA[kind], records)
+    raise ValueError(why or "Nothing came.")
 
 
 def switch_of(cls: type[Plugin]) -> tuple[str, str]:

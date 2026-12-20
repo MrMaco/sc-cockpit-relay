@@ -137,6 +137,7 @@ DEFAULTS: dict = {
         "crafting": True,         # recipes from the game files and a shopping list (the crafting window)
         "fleet": False,           # your ships: pledged, loaner, bought in-game (the fleet page)
         "hangarxplor": False,     # pledged ships from a HangarXPLOR export, imported on the fleet page
+        "loaners": False,         # RSI's loaner list for the fleet page (asks a website, only when you press its button)
         "discord": False,         # your status in Discord (a link to the outside: off until you switch it on)
         "rsi": False,             # your org and rank from your public RSI page (asks a website)
         "webhook": False,         # chosen moments to an address of yours (sends to the internet)
@@ -260,7 +261,7 @@ OLD = {                                          # older places, and where they 
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
 PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "party", "missions", "crafting", "fleet",
-                "keybinds", "sticks", "remote", "discord", "rsi", "hangarxplor", "webhook")
+                "keybinds", "sticks", "remote", "discord", "rsi", "hangarxplor", "loaners", "webhook")
 OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
 
 

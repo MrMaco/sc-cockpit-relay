@@ -334,3 +334,80 @@ def read_seen(path: Path) -> dict:
     seen = {str(k): v for k, v in (d.get("seen") or {}).items() if isinstance(v, dict)}
     listed = d.get("listed") if isinstance(d.get("listed"), dict) else {}
     return {"seen": seen, "listed": listed}
+
+
+# ---------------------------------------------------------------- RSI's loaner list (the plugin loaners)
+def loaners_path(project: Path) -> Path:
+    return Path(project) / "cache" / "fleet-loaners.json"
+
+
+def write_loaners(path: Path, source: str, rows: list[dict]) -> dict:
+    """The loaner list as a source plugin got it (fleet.loaner records), with when and from which plugin."""
+    clean = []
+    for r in rows[:400]:
+        ship = _text(r.get("ship"), 120)
+        loaners = [_text(x, 120) for x in (r.get("loaners") or []) if _text(x, 120)][:12]
+        if ship and loaners:
+            clean.append({"ship": ship, "loaners": loaners})
+    first = rows[0] if rows else {}
+    data = {"version": VERSION, "fetched": now_iso(), "source": _text(source), "updated": _text(first.get("updated"), 60),
+            "build": _text(first.get("build"), 40), "rows": clean}
+    _save(Path(path), data)
+    return data
+
+
+def read_loaners(path: Path) -> dict | None:
+    d = _load(path)
+    if not d or not isinstance(d.get("rows"), list):
+        return None
+    return d
+
+
+def ship_words(name: str) -> tuple[str, ...]:
+    """A ship's name as words to compare with the list: "w/" is "with" (Carrack w/ C8X)."""
+    return words(re.sub(r"\bw\s*/\s*", "with ", str(name or ""), flags=re.IGNORECASE))
+
+
+def alternatives(cell: str) -> list[tuple[str, ...]]:
+    """The ship names one cell of the list stands for, as words():
+      "Carrack / Carrack Expedition"    → carrack · carrack expedition
+      "600i Explorer and Executive"     → 600i explorer · 600i executive (the shorter side takes the rest's start)
+      "X1 (+ Velocity, Force)"          → x1 · x1 velocity · x1 force
+    Other brackets ("(Concept)") are left out."""
+    out: list[tuple[str, ...]] = []
+    cell = re.sub(r"\bw\s*/\s*", "with ", str(cell or ""), flags=re.IGNORECASE)
+    for part in cell.split("/"):
+        extra: list[str] = []
+        m = re.search(r"\(\s*\+\s*([^)]*)\)", part)
+        if m:
+            extra = [x for x in (y.strip() for y in m.group(1).split(",")) if x]
+        part = re.sub(r"\([^)]*\)", " ", part)
+        sides = [words(x) for x in re.split(r"\band\b|&", part)]
+        sides = [x for x in sides if x]
+        if not sides:
+            continue
+        first = sides[0]
+        for side in sides:
+            name = side if len(side) >= len(first) or side is first else first[:len(first) - len(side)] + side
+            out.append(name)
+            out += [name + words(e) for e in extra]
+    return list(dict.fromkeys(out))
+
+
+def loaner_row(rows: list[dict], names: list[str]) -> dict | None:
+    """The row of the list for a ship you own (by any of its names): the same name first, else the longest
+    one its name starts with ("Dragonfly" for "Dragonfly Star Kitten Edition")."""
+    mine = [ship_words(n) for n in names if ship_words(n)]
+    best, score = None, 0
+    for r in rows:
+        for alt in alternatives(r.get("ship", "")):
+            for w in mine:
+                if w == alt:
+                    s = 1000 + len(alt)
+                elif len(alt) < len(w) and w[:len(alt)] == alt:
+                    s = len(alt)
+                else:
+                    continue
+                if s > score:
+                    best, score = r, s
+    return best

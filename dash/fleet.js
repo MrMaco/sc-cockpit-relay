@@ -2,7 +2,9 @@
 // can see what a wipe keeps. A page of the plugin fleet (bridge/plugins/processors/fleet/), served by the
 // setup (bridge/setup.py, /fleet) only while that plugin is on; its API is the plugin's window.py. Pledges
 // come from a hangar export read by a source plugin that is on (hangarxplor); ships you flew come from the
-// bridge (cache/fleet-seen.json); the page keeps cache/fleet.json.
+// bridge (cache/fleet-seen.json); the page keeps cache/fleet.json. The loaners of your pledges come from RSI's
+// loaner list, which a source plugin that is on (loaners) gets when you press Get the loaner list, or from a
+// saved copy of that page (cache/fleet-loaners.json).
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -72,6 +74,7 @@ function show(d) {
   renderFleet();
   renderAsk();
   renderImport();
+  renderLoaners();
 }
 
 function fillKinds(kinds) {
@@ -114,7 +117,8 @@ function shipRow(s) {
     el("span", { class: "name" },
       el("b", {}, s.custom ? `${s.custom}` : s.name,
         s.in_game === false ? el("em", { class: "concept", title: t("fl.concept_title") }, t("fl.concept")) : null),
-      el("small", { text: s.custom ? `${s.name} · ${sub}` : sub })),
+      el("small", { text: s.custom ? `${s.name} · ${sub}` : sub }),
+      s.loaners && s.loaners.length ? el("small", { class: "lent", text: t("fl.loan.for", { names: s.loaners.join(", ") }) }) : null),
     editable ? el("span", { class: "edit" },
       el("select", { "aria-label": t("fl.kind_of", { name: s.name }),
         onchange: (e) => changeShip({ op: "kind", id: s.id, kind: e.target.value }) },
@@ -140,14 +144,25 @@ function renderFleet() {
     box.replaceChildren(el("p", { class: "empty-note", text: t("fl.empty") }));
     return;
   }
+  // the loaners your pledges give (RSI's list): with the loaners, not stored, one of each
+  const lent = ((d.loaners && d.loaners.ships) || []).filter((r) => !r.owned
+    && words.every((w) => fold(`${r.name} ${r.from.join(" ")}`).includes(w)));
   box.replaceChildren(...d.kinds.map((k) => {
     const mine = rows.filter((s) => s.kind === k).sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
-    if (!mine.length) return null;
+    const given = k === "loaner" ? lent : [];
+    if (!mine.length && !given.length) return null;
     return el("section", { class: "group", data: { kind: k, stays: String(stays.has(k)) } },
-      el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length) }),
+      el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length + given.length) }),
         el("em", { text: stays.has(k) ? t("fl.stays") : k === "others" ? "" : t("fl.goes") })),
-      el("ul", { class: "ships" }, ...mine.map(shipRow)));
+      el("ul", { class: "ships" }, ...mine.map(shipRow), ...given.map(lentRow)));
   }).filter(Boolean));
+}
+
+function lentRow(r) {
+  return el("li", { class: "ship given" },
+    el("i", { class: "flown", data: { s: "off" } }),
+    el("span", { class: "name" }, el("b", { text: r.name }),
+      el("small", { text: t("fl.loan.from", { names: r.from.join(", ") }) })));
 }
 
 // ------------------------------------------------------------------ seen in the game (right)
@@ -163,9 +178,37 @@ function renderAsk() {
   const ask = S.data.ask;
   $("#askBox").hidden = !ask.length;
   $("#seenList").replaceChildren(...ask.map((a) => el("li", {},
-    el("span", { class: "name" }, el("b", { text: a.name }), el("small", { text: t("fl.ask.seen", { date: day(a.last || a.first) }) })),
+    el("span", { class: "name" }, el("b", { text: a.name }), el("small", { text: t("fl.ask.seen", { date: day(a.last || a.first) }) }),
+      a.hint === "loaner" ? el("small", { class: "lent", text: t("fl.loan.hint") }) : null),
     el("span", { class: "answers", role: "group", "aria-label": t("fl.ask.how", { name: a.name }) },
-      ...ANSWERS.map((k) => el("button", { type: "button", class: "key small-key", onclick: () => answer(a.key, k) }, t(`fl.answer.${k}`)))))));
+      ...ANSWERS.map((k) => el("button", { type: "button", class: "key small-key" + (a.hint === k ? " go" : ""),
+        onclick: () => answer(a.key, k) }, t(`fl.answer.${k}`)))))));
+}
+
+// ------------------------------------------------------------------ the loaner list (right)
+function renderLoaners() {
+  const L = S.data.loaners || {};
+  const can = !!L.can;
+  $("#loanAbout").textContent = can ? t("fl.loan.about", { from: L.sources.map((s) => s.from).join(", ") })
+    : t("fl.loan.off", { names: (L.off || []).map((s) => s.title).join(", ") || "—" });
+  $("#loanGet").hidden = !can;
+  $("#loanKey").hidden = !can;
+  $("#loanState").textContent = !L.rows ? (can ? t("fl.loan.none") : "")
+    : t("fl.loan.state", { n: L.rows, updated: L.updated || "?", build: L.build || "?", date: day(L.fetched) });
+}
+
+async function getLoaners(body, path) {
+  const b = $("#loanGet");
+  b.disabled = true;
+  try {
+    const d = await api(path, body);
+    show(d);
+    toast(t("fl.loan.done", { n: d.loaned }));
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    b.disabled = false;
+  }
 }
 
 // ------------------------------------------------------------------ import
@@ -201,6 +244,14 @@ async function importFile(f) {
 function wire() {
   $("#search").addEventListener("input", renderFleet);
   $("#wipe").addEventListener("change", renderFleet);
+  $("#loanGet").addEventListener("click", () => getLoaners({}, "/api/fleet/loaners"));
+  $("#loanFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (f.size > 4 * 1024 * 1024) { toast(t("fl.import.too_big"), true); return; }
+    await getLoaners({ kind: "fleet.loaner", name: f.name, text: await f.text() }, "/api/fleet/import");
+  });
   $("#importFile").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";

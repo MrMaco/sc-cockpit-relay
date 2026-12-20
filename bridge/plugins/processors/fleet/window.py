@@ -3,8 +3,10 @@
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/fleet/... to
 Window, made once per window: also while the bridge is stopped. What it reads: cache/fleet.json (its own),
 cache/fleet-seen.json (what the plugin saw while the bridge ran), the game's vehicle names (global.ini
-from python -m bridge.scdata) and which vehicles are in the game at all (vehicles.json, the same run). What it writes: cache/fleet.json only. An import goes through the source
-plugins that are on (Plugin.imports, read_file): the file itself is not kept.
+from python -m bridge.scdata) and which vehicles are in the game at all (vehicles.json, the same run). What it writes: cache/fleet.json and cache/fleet-loaners.json (RSI's loaner list).
+An import goes through the source plugins that are on (Plugin.imports, read_file): the file itself is not
+kept. The loaner list comes from a source plugin that is on, only when you press its button (Plugin.fetches,
+fetch: the plugin loaners asks RSI's support site), or from a saved copy of that page you import.
 """
 from __future__ import annotations
 
@@ -28,7 +30,9 @@ class Window:
 
     def post(self, path: str, body: dict) -> dict:
         if path == "import":
-            return self.import_file(body)
+            return self.import_loaners(body) if body.get("kind") == "fleet.loaner" else self.import_file(body)
+        if path == "loaners":
+            return self.fetch_loaners()
         if path == "ship":
             return self.change_ship(body)
         if path == "answer":
@@ -100,6 +104,8 @@ class Window:
                 return None
             return any(c in vehicles or any(k.startswith(c + "_") for k in vehicles) for c in found)
 
+        lent = store.read_loaners(store.loaners_path(self.setup.project))
+        rows = (lent or {}).get("rows") or []
         ships = []
         mine_all: list[tuple[str, set[str]]] = []   # (game class, names) of your ships
         for s in mine["ships"]:
@@ -108,8 +114,13 @@ class Window:
             own = {store.norm(s["name"]), store.norm(s["custom"])} - {""}
             mine_all.append((game, own))
             flew = any(same(k, game, own) for k in flown)
-            ships.append({**s, "game": game, "flown": flew,
-                          "in_game": in_game(flew, game, s["code"].strip().lower(), names.match("", s["name"]))})
+            ship = {**s, "game": game, "flown": flew,
+                    "in_game": in_game(flew, game, s["code"].strip().lower(), names.match("", s["name"]))}
+            if rows and s["kind"] == "pledged":          # a pledge the list names: what you fly for it
+                row = store.loaner_row(rows, [s["name"], s["custom"], (names.label_of(game) if game else "") or ""])
+                if row:
+                    ship["loaners"] = row["loaners"]
+            ships.append(ship)
 
         def in_fleet(key: str, label: str) -> bool:
             names_of = called.get(key) or ({store.norm(label)} - {""})
@@ -121,20 +132,43 @@ class Window:
             ships.append({"id": "g:" + key, "name": self.label(key, seen), "code": key, "kind": kind,
                           "custom": "", "pledge": "", "source": "game", "game": key, "flown": key in flown,
                           "in_game": True})
+        # the loaners your pledges give (they do not stack: one of each), and which pledges give them
+        lent_ships: dict[str, dict] = {}
+        owned_words = {store.ship_words(s["name"]) for s in ships if s["kind"] != "others"}
+        for s in ships:
+            for name in s.get("loaners") or []:
+                row = lent_ships.setdefault(store.norm(name), {"name": name, "from": [], "owned": False})
+                row["from"].append(s["custom"] or s["name"])
+                row["owned"] = row["owned"] or store.ship_words(name) in owned_words
+        loaner_ships = sorted(lent_ships.values(), key=lambda r: r["name"].lower())
+        lent_words = {store.ship_words(r["name"]) for r in loaner_ships}
         ask = []
         for key, v in sorted(seen["seen"].items()):
             label = self.label(key, seen)
             if key in mine["answers"] or in_fleet(key, label):
                 continue
-            ask.append({"key": key, "name": label, "first": v.get("first") or "", "last": v.get("last") or ""})
-        # what the game lists for you: the vehicles that are in it (not a concept you pledged for)
+            hint = "loaner" if store.ship_words(label) in lent_words else ""
+            ask.append({"key": key, "name": label, "first": v.get("first") or "", "last": v.get("last") or "",
+                        "hint": hint})
+        # what the game lists for you: the vehicles that are in it (not a concept you pledged for), and the
+        # loaners your pledges give that you do not own as well
         counted = sum(1 for s in ships if s["kind"] in store.COUNTED and s["in_game"] is not False)
+        counted += sum(1 for r in loaner_ships if not r["owned"])
         concepts = sum(1 for s in ships if s["in_game"] is False)
         sources = [{"id": c.name, "title": c.title, "file": c.imports["fleet.ship"]}
                    for c in plugins.importers("fleet.ship", self.setup.cfg())]
         off = [{"id": c.name, "title": c.title} for c in plugins.importers("fleet.ship")
                if c.name not in {s["id"] for s in sources}]
+        fetchers = [{"id": c.name, "title": c.title, "from": c.fetches["fleet.loaner"]}
+                    for c in plugins.fetchers("fleet.loaner", self.setup.cfg())]
+        loaners = {"can": bool(fetchers), "sources": fetchers,
+                   "off": [{"id": c.name, "title": c.title} for c in plugins.fetchers("fleet.loaner")
+                           if c.name not in {f["id"] for f in fetchers}],
+                   "fetched": (lent or {}).get("fetched") or "", "updated": (lent or {}).get("updated") or "",
+                   "build": (lent or {}).get("build") or "", "rows": len(rows),
+                   "ships": loaner_ships}
         return {"language": self.setup.language(), "ships": ships, "ask": ask, "listed": seen["listed"],
+                "loaners": loaners,
                 "counted": counted, "concepts": concepts, "vehicles": vehicles is not None, "imported": mine["imported"], "sources": sources, "sources_off": off,
                 "kinds": list(store.KINDS), "stays": list(store.STAYS), "names": bool(names.classes)}
 
@@ -159,6 +193,26 @@ class Window:
         unknown = sum(1 for r in records if not r.get("code"))
         added = self.store().replace(source, records)
         return {"source": source, "added": added, "unknown": unknown, **self.state()}
+
+    def fetch_loaners(self) -> dict:
+        """Get the loaner list button: a source plugin that is on fetches it now (the plugin loaners asks RSI's
+        support site); it replaces the list from before."""
+        from .... import plugins
+
+        source, records = plugins.fetch_data("fleet.loaner", self.setup.cfg())
+        data = store.write_loaners(store.loaners_path(self.setup.project), source, records)
+        return {"loaned": len(data["rows"]), **self.state()}
+
+    def import_loaners(self, body: dict) -> dict:
+        """A saved copy of the loaner list's page, read by a source plugin that is on."""
+        from .... import plugins
+
+        text, name = body.get("text"), str(body.get("name") or "")[:200]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("That file is empty.")
+        source, records = plugins.import_file("fleet.loaner", name, text, self.setup.cfg())
+        data = store.write_loaners(store.loaners_path(self.setup.project), source, records)
+        return {"loaned": len(data["rows"]), **self.state()}
 
     def change_ship(self, body: dict) -> dict:
         """op add (name, kind), kind (id, kind), remove (id; only ships you added)."""

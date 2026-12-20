@@ -62,6 +62,9 @@ KINDS: dict[str, Kind] = {k.name: k for k in (
     Kind("fleet.ship", 1, ("name", "code", "kind", "custom", "pledge"), "personal",
          "a ship of yours: its name, the code it has (a game class name when the source knows one), kind "
          "(pledged, loaner, bought, earned, rented), the name you gave it, the pledge it came in"),
+    Kind("fleet.loaner", 1, ("ship", "loaners", "updated", "build"), "game",
+         "a row of RSI's Loaner Ship Matrix: the ship you own as RSI writes it, the ships you fly for it, and "
+         "the date and game version the list says it is from"),
 )}
 
 

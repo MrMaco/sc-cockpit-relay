@@ -58,6 +58,10 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .filekey { position: relative; justify-self: start; cursor: pointer; }
 .filekey input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .filekey:focus-within { outline: 2px solid var(--caution); outline-offset: 2px; }
+/* the loaners of a pledge (RSI's loaner list), and the loaners it gives in the group Loaner */
+.ship .name small.lent, .seenlist .name small.lent { color: var(--on); }
+.ship.given .name b { font-weight: 600; }
+.loankeys { display: flex; flex-wrap: wrap; gap: 8px; }
 .addform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .addform label { display: grid; gap: 4px; color: var(--faint); font-size: .85rem; }
 .addform input { width: 14em; }

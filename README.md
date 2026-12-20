@@ -59,10 +59,11 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
 | [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
 | [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | |
+| [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | |
 | [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
-something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `sticks`), **processors** work out what you see
+something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
 (`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
@@ -369,13 +370,19 @@ window, from the tray icon or with the command above. It is part of the plugin
   off by default). An import replaces the ships of the import before; your own stay.
 - **Seen in the game:** a vehicle you sat in that is not in your fleet is asked once: pledged, loaner,
   bought, earned, rented, someone else's or ignore. A lamp on a ship means you flew it.
-- **Add a ship by hand:** for loaners and anything an export does not hold; you can change the kind of
+- **Loaners:** **Get the loaner list** asks RSI's support site once for its loaner list (plugin
+  [`loaners`](bridge/plugins/sources/loaners/README.md), off by default), or pick a saved copy of that
+  page. Every pledge on the list shows the ships you fly for it, and those show once in the group
+  *Loaner* (not one you own as well); they count with what the game lists, and a ship you flew that is
+  one of them is asked with *Loaner* lit.
+- **Add a ship by hand:** for anything an export does not hold; you can change the kind of
   those or take them out again.
 - **Only what a wipe keeps** hides what you bought, earned or rented in the game.
 
 At the top the page says how many vehicles the game lists for you (from `Game.log`), and how many of
 those your fleet does not have yet. The fleet is kept in `cache/fleet.json`, the vehicles you sat in in
-`cache/fleet-seen.json`; neither goes into git. Nothing here reads your RSI account.
+`cache/fleet-seen.json`, the loaner list in `cache/fleet-loaners.json`; none goes into git. Nothing here
+reads your RSI account.
 
 ## Turn on the game's telemetry
 
@@ -761,6 +768,13 @@ Your pledged ships from the file the HangarXPLOR browser extension saves (`shipl
 imported on the [fleet page](#fleet-page): only name, ship code, your name for it and the pledge are
 kept, and it reads nothing on its own. Plugin `hangarxplor`, **off** from the start.
 [Full description](bridge/plugins/sources/hangarxplor/README.md).
+
+### RSI loaner list
+
+RSI's loaner list (the Loaner Ship Matrix on its support site) for the [fleet page](#fleet-page): which
+ship you fly while one you pledged for is not in the game yet. It asks only when you press **Get the
+loaner list** there, without an account or anything about you; or you pick a saved copy of the page.
+Plugin `loaners`, **off** from the start. [Full description](bridge/plugins/sources/loaners/README.md).
 
 ### Webhook
 

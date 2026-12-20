@@ -8,7 +8,8 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
   **Plugins** in the setup window (the bridge restarts to apply it). Off by default.
 - **Needs:** for your pledges a plugin that reads a hangar export (the data kind `fleet.ship`): the plugin
   [`hangarxplor`](../../sources/hangarxplor/README.md). For how many vehicles the game lists for you
-  the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). The game's
+  the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). For the loaners
+  of your pledges the plugin [`loaners`](../../sources/loaners/README.md) (the data kind `fleet.loaner`). The game's
   names for the ships and which ships are in the game at all come from the game data (`global.ini` and
   `vehicles.json`, from `python -m bridge.scdata`). Without any
   of them the page still works: you add your ships by hand.
@@ -22,7 +23,8 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
 | --- | --- | --- |
 | a hangar export | pledged | **Pick the export file** on the page; the plugin that reads it hands over name, code, your name for the ship and the pledge |
 | the ships you fly | you say: pledged, loaner, bought, earned, rented or someone else's | while the bridge runs this plugin notes every vehicle you sit in (the telemetry's class name, `GAMA_Hyun`); one that is not in your fleet is asked once on the page |
-| you | any kind | **Add a ship by hand**, for loaners and anything an export does not hold |
+| you | any kind | **Add a ship by hand**, for anything an export does not hold |
+| RSI's loaner list | loaner | **Get the loaner list** (plugin [`loaners`](../../sources/loaners/README.md), or a saved copy of the page): the ships your pledges give you to fly; shown, not stored as ships |
 
 A ship from an import counts as one you flew when its code (`ANVL_Hornet_F7C`) is a vehicle class of the
 game or the class the telemetry sent (HangarXPLOR's `ANVL_C8R_Pisces` is what the game sends, though its
@@ -42,6 +44,16 @@ one bought in the game that you did not fly yet.
 
 **Only what a wipe keeps** hides the bought, earned and rented ships.
 
+## Loaners
+
+With the plugin [`loaners`](../../sources/loaners/README.md) on, the box *Loaners* on the page has **Get the
+loaner list** (it asks RSI's support site once) and **Pick a saved copy** (that page saved from your
+browser). The list is kept in `cache/fleet-loaners.json` with the date and game version RSI gave it and when
+you got it. Every pledged ship on the list shows *Loaner: Caterpillar, Nomad*; the loaners show once in the
+group *Loaner*, with the pledges that give them (one you own as well is left out: loaners do not stack).
+They count with what the game lists for you, and a ship you flew that is one of them is asked with *Loaner*
+lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
+
 ## Not in the game yet
 
 A ship you pledged for that is not in your game files gets *not in the game yet*: a concept, or a ship
@@ -58,6 +70,7 @@ files again after a patch that brings a ship in. The vehicles the game lists for
 | --- | --- | --- |
 | `cache/fleet.json` | the fleet page | the ships (name, code, kind, your name for it, the pledge, where it came from), your answers per vehicle class, when you last imported |
 | `cache/fleet-seen.json` | this plugin, while the bridge runs | the vehicle classes you sat in (first and last time), how many vehicles the game lists for you |
+| `cache/fleet-loaners.json` | the fleet page | RSI's loaner list: per row the ship and its loaners, the date and game version RSI gave it, when you got it and from which plugin |
 
 One writer per file, so the page and the bridge never overwrite each other. Neither holds your handle,
 prices or anything else of an export file, and neither goes into git. Nothing here reads your RSI
@@ -66,4 +79,4 @@ account or the RSI site.
 ## When it is off
 
 The fleet page is not there (not in the setup window, not in the tray menu, not with `--page fleet`) and
-the bridge notes no vehicles. The two files stay as they are.
+the bridge notes no vehicles. The three files stay as they are.
