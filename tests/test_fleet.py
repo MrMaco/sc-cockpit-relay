@@ -81,11 +81,15 @@ def test_a_file_goes_to_the_import_plugins_that_are_on(cfg):
 def test_the_game_log_gives_how_many_vehicles_you_have(tmp_path):
     log = tmp_path / "Game.log"
     log.write_text("<2026-12-17T20:00:00.000Z> [Notice] <VehicleListQuery> Fetching vehicle list for player "
-                   "201234567 completed. Retrieved 30 entitlements out of 31 vehicules. [Team_CoreGameplay]\n",
+                   "201234567 completed. Retrieved 30 entitlements out of 31 vehicules. [Team_CoreGameplay]\n"
+                   # 5.0 (LIVE 20-12-2026): the request between "completed" and the count
+                   "<2026-12-20T02:00:00.258Z> [Notice] <VehicleListQuery> Fetching vehicle list for player "
+                   "201234567 completed (vehicle info request [47d43691-de47-a795-0327-3b57d93007a8]). Retrieved 29 "
+                   "entitlements out of 29 vehicules. [Team_GameServices][ASOP][Entitlement][Insurance]\n",
                    encoding="utf-8")
     got = []
     gamefiles.GameLog(log, vehicles=lambda when, listed, total: got.append((when, listed, total))).poll()
-    assert len(got) == 1 and got[0][1:] == (30, 31) and got[0][0] > 1.7e9         # the number, no account id
+    assert [g[1:] for g in got] == [(30, 31), (29, 29)] and got[0][0] > 1.7e9      # the number, no account id
 
 
 # ---------------------------------------------------------------- matching and the files

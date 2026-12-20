@@ -108,9 +108,10 @@ MISSION_ENDED = re.compile(r"<MissionEnded> Received MissionEnded push message f
 NO_MISSION = re.compile(r"^[0-]*$")
 LOGIN = re.compile(r"<AccountLoginCharacterStatus_Character>.* - name (\S+) - state STATE_CURRENT")
 # how many vehicles the game lists for you (at login and at a vehicle terminal); no names, and the account
-# number in the line is not passed on
-VEHICLES = re.compile(r"<VehicleListQuery> Fetching vehicle list for player \d+ completed\. Retrieved (\d+) "
-                      r"entitlements out of (\d+) vehicules")
+# number in the line is not passed on. 5.0 puts the request between "completed" and the count:
+#     … completed (vehicle info request [47d43691-…]). Retrieved 29 entitlements out of 29 vehicules.
+VEHICLES = re.compile(r"<VehicleListQuery> Fetching vehicle list for player \d+ completed(?: \([^)]*\))?\. "
+                      r"Retrieved (\d+) entitlements out of (\d+) vehicules")
 # a notification with its time, for reading the old logs (history): time to the second, kind, text
 HISTORY = re.compile(r'^<(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)[^>]*>.*<SHUDEvent_OnNotification> Added notification "'
                      r'([^:"]{2,60}): (.*?): "')
