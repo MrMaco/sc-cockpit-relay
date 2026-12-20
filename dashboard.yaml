@@ -67,7 +67,8 @@ language: en
 #                detail: full, filters: hidden, keyboard: on}
 #             show blueprints/missions, list missing/all/owned, kind any/armor/fps/ship_weapon/component/
 #             mining/other, system any/here/stanton/pyro/nyx, can any/now (now: only missions the
-#             reputation you set in the missions window lets you take), rows 5/3/8/12/20, detail short/full,
+#             reputation you set in the missions window lets you take), rows 5/3/8/12/20 (per page:
+#             Previous and Next turn the pages, on every screen), detail short/full,
 #             filters shown/hidden (the switches in the block), keyboard auto/on/off (keys on the screen);
 #             the switches in the block change it on one device, the edit mode for the screen
 #             missions_input has only the search and its switches (show … can, filters, keyboard),

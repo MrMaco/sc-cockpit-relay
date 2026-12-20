@@ -16,6 +16,9 @@
 // What you search goes to the other screens too, through the bridge (share=1 → sc_missions_search for
 // every panel): type on the phone, read the answer on another screen.
 //
+// More than one page (rows per page): Previous and Next under the switches and under what it found, in each of
+// the three blocks. The page goes to the other screens as well, from whichever block you turn it in.
+//
 // With the plugin crafting on, a blueprint's row also shows the materials its recipe takes, and tapping it
 // shows it in full in the block "blueprint", here and on the other screens (mod-blueprint.js:
 // window.Blueprints).
@@ -44,16 +47,22 @@
       <label class="ms-sel"><span data-i18n="missions.system">System</span><select data-ms-sel="system"></select></label>
       <button type="button" class="ms-reset" data-ms-reset data-i18n="missions.screen" hidden>screen</button>
     </div>`;
+  const PAGER = `
+    <div class="ms-pager" data-ms-pager hidden>
+      <button type="button" class="ms-pg" data-ms-turn="-1"><span aria-hidden="true">‹</span> <span data-i18n="missions.prev">Previous</span></button>
+      <span class="ms-pgn" data-ms-pgn aria-live="polite"></span>
+      <button type="button" class="ms-pg" data-ms-turn="1"><span data-i18n="missions.next">Next</span> <span aria-hidden="true">›</span></button>
+    </div>`;
   const RESULTS = `
     <ol class="ms-results" data-ms-results></ol>
     <p class="ms-note" data-ms-note></p>`;
   const MARKUP = {
-    missions: TOP + RESULTS,
-    missions_input: TOP,
-    missions_result: `<p class="ms-echo" data-ms-echo aria-hidden="true"></p>${RESULTS}`,
+    missions: TOP + RESULTS + PAGER,
+    missions_input: TOP + PAGER,
+    missions_result: `<p class="ms-echo" data-ms-echo aria-hidden="true"></p>${RESULTS}${PAGER}`,
   };
   const roots = [];
-  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {}, mats: {}, pick: null,
+  const state = { q: "", answer: null, asked: "", timer: 0, owned: null, open: {}, mats: {}, pick: null, page: 0,
     shared: null,            // the switches of the screen that searched, while showing its search
     sent: "",                // the search this screen last sent to the others (as the bridge writes it)
     seen: null,              // sc_missions_search last taken from the bridge
@@ -72,15 +81,27 @@
   }
   function own(k, v) {
     mine();
+    state.page = 0;
     P.store.set("missions." + k, v);
     ask();
+  }
+  // Previous / Next: from any of the three blocks, also one that only shows another screen's search (its
+  // switches stay), and it goes to the other screens too
+  function turn(d) {
+    const a = state.answer;
+    if (!a || !a.pages) return;
+    const p = Math.max(0, Math.min(a.pages - 1, (a.page || 0) + d));
+    if (p === (a.page || 0)) return;
+    state.page = p;
+    state.typedAt = Date.now();
+    ask(true, true);
   }
   function shown() {                   // the block on the screen now (one per view: the visible one)
     return roots.filter((el) => el.offsetParent !== null)[0] || roots[0];
   }
 
   // ------------------------------------------------------------------ asking the bridge
-  function query(el, share) {
+  function query(el, share, any) {
     const q = new URLSearchParams();
     if (state.q.trim()) q.set("q", state.q.trim());
     for (const k of ["show", "list", "kind", "system", "can", "rows"]) {
@@ -88,20 +109,23 @@
       if (v !== DEFAULTS[k] || k === "rows") q.set(k, v);
     }
     if (opt(el, "detail") === "full") q.set("rows", String(Math.max(Number(opt(el, "rows")) || 5, 3)));
-    if (share && !cx.readonly && P.$("[data-ms-q]", el)) q.set("share", "1");   // the other screens follow
+    if (state.page > 0) q.set("page", String(state.page));
+    // the other screens follow: what you type, or a page you turn (also from a block without the search box)
+    if (share && !cx.readonly && (any || P.$("[data-ms-q]", el))) q.set("share", "1");
     return q.toString();
   }
 
-  async function ask(share = true) {
+  async function ask(share = true, turned = false) {
     const el = shown();
     if (!el) return;
-    const q = query(el, share && !state.shared);
+    const q = query(el, turned || (share && !state.shared), turned);
     state.asked = q;
     try {
       const r = await fetch(`missions?${q}`);
       const answer = r.ok ? await r.json() : { ready: false, off: r.status === 404 };
       if (state.asked !== q) return;              // a newer question is on its way
       state.answer = answer;
+      if (typeof answer.page === "number") state.page = answer.page;      // past the last page: the last
       if (typeof answer.shared === "string") state.sent = answer.shared;
     } catch (_err) {
       state.answer = null;
@@ -171,6 +195,7 @@
 
   function type(text) {
     mine();
+    state.page = 0;
     state.q = text.slice(0, 60);
     for (const el of roots) {
       const input = P.$("[data-ms-q]", el);
@@ -207,10 +232,17 @@
     for (const sel of P.$$("[data-ms-sel]", el)) sel.addEventListener("change", () => own(sel.dataset.msSel, sel.value));
     P.$("[data-ms-reset]", el).addEventListener("click", () => {
       mine();
+      state.page = 0;
       for (const k of OWN) P.store.set("missions." + k, "");
       ask();
     });
   }
+
+  // Previous / Next, in whichever block
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".msearch [data-ms-turn]");
+    if (b) turn(Number(b.dataset.msTurn));
+  });
 
   // a result row opens and closes (more missions, the names): in either block that shows results. A
   // blueprint's row also goes to the block "blueprint" (plugin crafting), here and on the other screens.
@@ -358,6 +390,14 @@
           kbdBtn.setAttribute("aria-pressed", "true");
         }
       }
+      const pager = P.$("[data-ms-pager]", el);
+      const pages = (a && a.pages) || 1, page = (a && a.page) || 0;
+      if (pager) {
+        pager.hidden = pages < 2;
+        P.$("[data-ms-pgn]", el).textContent = cx.t("missions.page", { n: page + 1, all: pages });
+        P.$('[data-ms-turn="-1"]', el).disabled = page <= 0;
+        P.$('[data-ms-turn="1"]', el).disabled = page >= pages - 1;
+      }
       const full = opt(el, "detail") === "full";
       const box = P.$("[data-ms-results]", el);
       if (!box) continue;
@@ -370,7 +410,10 @@
       else if (a.off) note = cx.t("missions.off");
       else if (a.ready === false) note = cx.t("missions.not_ready");
       else if (!results.length) note = cx.t(state.q.trim() ? "missions.nothing" : "missions.all_yours");
-      else if (a.total > results.length) note = cx.t("missions.more", { n: results.length, all: a.total });
+      else if (a.total > results.length) {
+        const from = (a.page || 0) * (a.rows || results.length) + 1;
+        note = cx.t("missions.range", { from, to: from + results.length - 1, all: a.total });
+      }
       if (a && a.system && a.system !== "any" && opt(el, "system") === "here") note = [note, cx.t(`missions.system.${a.system}`)].filter(Boolean).join(" · ");
       P.$("[data-ms-note]", el).textContent = note;
     }
@@ -387,6 +430,7 @@
     if (text === state.sent || Date.now() - state.typedAt < 1500 || (first && !text)) return false;
     const got = new URLSearchParams(text);
     state.q = (got.get("q") || "").slice(0, 60);
+    state.page = Math.max(0, Number(got.get("page")) || 0);
     state.shared = {};
     for (const k of OWN) state.shared[k] = got.get(k) || "";
     clearTimeout(state.timer);

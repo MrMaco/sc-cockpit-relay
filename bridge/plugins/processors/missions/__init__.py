@@ -74,7 +74,7 @@ def mtime(p: Path | None) -> float:
         return 0.0
 
 
-SHARED = ("q", "show", "list", "kind", "system", "can")
+SHARED = ("q", "show", "list", "kind", "system", "can", "page")
 
 
 def share_text(q: dict) -> str:
@@ -376,13 +376,17 @@ class Missions(Plugin):
             rows = int(q.get("rows") or 5)
         except ValueError:
             rows = 5
+        try:
+            page = max(0, int(q.get("page") or 0))
+        except ValueError:
+            page = 0
         shared = share_text(q) if q.get("share") == "1" else None
         if shared is not None:              # what you search goes to every panel (not to Companion)
             self.host.to_panel({"sc_missions_search": shared})
         out = search.search(self._index[1], self.owned(), q.get("q", "")[:80],
                             q.get("show") if q.get("show") in search.SHOWS else "blueprints",
                             q.get("list") if q.get("list") in search.LISTS else "missing",
-                            q.get("kind", "any"), system, rows, self.reputation(), q.get("can", "any"))
+                            q.get("kind", "any"), system, rows, self.reputation(), q.get("can", "any"), page)
         out["system"] = system
         if shared is not None:
             out["shared"] = shared

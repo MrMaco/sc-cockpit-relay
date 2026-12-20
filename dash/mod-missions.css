@@ -64,3 +64,13 @@
 .ms-hit .ms-mat { color: var(--engrave); opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-hit .ms-mat.all { white-space: normal; }
 .ms-hit.picked { border-left-color: var(--on); background: var(--panel); }
+
+/* more than one page: Previous and Next (in the search part and under what it found) */
+.ms-pager { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-gap: 8px; gap: 8px; align-items: center; }
+.ms-pg {
+  min-height: 40px; padding: 6px 14px; font: inherit; font-size: .95rem; color: var(--engrave); background: var(--panel);
+  border: 1px solid var(--rim); border-radius: 4px; box-shadow: inset 0 2px 0 var(--cap-hi), inset 0 -3px 0 var(--cap-lo); cursor: pointer;
+}
+.ms-pg:active:not(:disabled) { transform: translateY(2px); }
+.ms-pg:disabled { opacity: .35; cursor: default; }
+.ms-pgn { text-align: center; color: var(--faint); font-size: .9rem; font-variant-numeric: tabular-nums; }

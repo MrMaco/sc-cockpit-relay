@@ -10,7 +10,8 @@ kind       any, armor, fps, ship_weapon, component, mining or other (blueprints)
 system     any, stanton, pyro, nyx, or here: the system you are in (5.0 telemetry), else any
 can        any, or now: only missions your reputation lets you take (rep.py; one you set nothing for that
            anyone can take from the start counts as one you can)
-rows       how many to send (1 … 50)
+rows       how many to send (1 … 50): one page
+page       which page, from 0 (a page past the last gives the last); the answer says page, pages and rows
 
 Every mission line has "state" (can / need / past / unknown) and "need" (the standing it needs).
 
@@ -128,9 +129,15 @@ def blueprint(index: Index, owned: set[str], rec: str, rep=None, rows: int = 12)
 
 
 def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints", have: str = "missing",
-           kind: str = "any", system: str = "any", rows: int = 5, rep=None, can: str = "any") -> dict:
+           kind: str = "any", system: str = "any", rows: int = 5, rep=None, can: str = "any", page: int = 0) -> dict:
     words = fold(q).split()
     rows = max(1, min(MAX_ROWS, int(rows or 5)))
+
+    def paged(found: list, show: str) -> dict:
+        pages = max(1, -(-len(found) // rows))
+        p = max(0, min(pages - 1, int(page or 0)))
+        return {"ready": True, "show": show, "total": len(found), "rows": rows, "page": p, "pages": pages,
+                "results": found[p * rows:(p + 1) * rows]}
     system = system if system in SYSTEMS else ""
     now_only = can == "now"
 
@@ -152,7 +159,7 @@ def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints",
             found.append({**index.mission_line(g, rep=rep), "new": new, "all": every, "chance": round(gv["chance"], 4),
                           "names": r.names(gv["new"]) if new else ""})
         found.sort(key=lambda x: (-x["new"], -x["chance"], x["title"]))
-        return {"ready": True, "show": "missions", "total": len(found), "results": found[:rows]}
+        return paged(found, "missions")
     found = []
     for rec, b in r.blueprints.items():
         mine = rec in owned
@@ -173,4 +180,4 @@ def search(index: Index, owned: set[str], q: str = "", show: str = "blueprints",
         found.sort(key=lambda x: (x["owned"], x["name"].lower()))
     else:
         found.sort(key=lambda x: (x["owned"], -x["best"], x["name"].lower()))
-    return {"ready": True, "show": "blueprints", "total": len(found), "results": found[:rows]}
+    return paged(found, "blueprints")

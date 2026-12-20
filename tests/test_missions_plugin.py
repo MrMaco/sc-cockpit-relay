@@ -127,6 +127,11 @@ def test_the_panel_searches_blueprints_and_missions(plugin):
     a = plugin.dash_get("missions", "show=missions&q=arclight")[1]          # a mission by a blueprint it gives
     assert [r["title"] for r in a["results"]] == ["Claim #[Claim Number]: [Ship] Salvage Rights"]
     assert plugin.dash_get("missions", "rows=1")[1]["total"] == 3
+    pages = [plugin.dash_get("missions", f"rows=1&page={n}")[1] for n in range(3)]     # one per page
+    assert [(a["page"], a["pages"], a["rows"], a["results"][0]["name"]) for a in pages] == [
+        (0, 3, 1, 'Skarnov “Raider Camo” Rifle'), (1, 3, 1, "Arclight"), (2, 3, 1, "Corbel Core")]
+    assert plugin.dash_get("missions", "rows=1&page=9")[1]["page"] == 2              # past the last: the last
+    assert plugin.dash_get("missions", "rows=2&page=x")[1]["page"] == 0
     assert plugin.dash_get("missions", "kind=armor")[1]["total"] == 0     # no kinds in this data
     assert search.fold("Hyūn “X”") == "hyun x"
     _json.dumps(plugin.dash_get("missions", "detail=full")[1])
@@ -183,6 +188,8 @@ def test_what_you_search_goes_to_every_panel(plugin):
     plugin.dash_get("missions", "q=corbel")                                     # a screen that follows
     assert len(panel) == 1 and "shared" not in plugin.dash_get("missions", "")[1]
     assert share_text({"q": "", "show": "blueprints"}) == "show=blueprints" and share_text({}) == ""
+    plugin.dash_get("missions", "q=corbel&rows=1&page=1&share=1")             # a page turned: it goes along
+    assert panel[-1] == {"sc_missions_search": "q=corbel&page=1"}
 
 
 def test_this_sessions_contracts_from_game_log(tmp_path):

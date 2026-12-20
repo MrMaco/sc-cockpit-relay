@@ -82,6 +82,10 @@ answer on another screen; a screen that only shows takes the switches of the one
 - **Missions:** the missions with the most blueprints that are not yours yet, or the ones that fit
   what you type (a title, a giver, a place, or a blueprint it gives), with the chance of a new one.
 
+More than fit (`rows`, 5 at first): **Previous** and **Next** page through them, under the switches and
+under what it found (in all three blocks). Turn a page on one screen and the others turn with it, from
+whichever block you press. A new search starts at page 1 again.
+
 A keyboard button opens keys on the screen (for a panel without a keyboard). The switches in the block
 (what it searches, which ones, the kind, the star system, the standing) change it on that device only; *as the screen
 says* takes the screen's again. What the screen sets comes from `dashboard.yaml` or the edit mode:
@@ -93,14 +97,15 @@ says* takes the screen's again. What the screen sets comes from `dashboard.yaml`
 | `kind` | `any`, `armor` (with undersuits and clothing), `fps` (weapons and attachments), `ship_weapon`, `component`, `mining` (with salvage), `other` |
 | `system` | `any`, `here` (where you are; 5.0), `stanton`, `pyro`, `nyx` |
 | `can` | `any`, `now` (only missions the reputation you set lets you take) |
-| `rows` | `5`, `3`, `8`, `12`, `20` |
+| `rows` | `5`, `3`, `8`, `12`, `20` (per page) |
 | `detail` | `short` (the best mission per blueprint), `full` (three, and the names per mission) |
 | `filters` | `shown`, `hidden` (only the search box) |
 | `keyboard` | `auto` (a button), `on` (the keys open), `off` |
 
 For example `- {block: missions, show: missions, system: here, rows: 8, filters: hidden}` in
 `dashboard.yaml`. The block asks `GET /dash/missions` (`search.py`), which takes the same names:
-`?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&can=now&rows=5`. Every mission in the
+`?q=corbel&show=blueprints&list=missing&kind=armor&system=pyro&can=now&rows=5&page=1` (`page` from 0;
+the answer has `page`, `pages` and `rows`). Every mission in the
 answer has `state` (`can`, `need`, `past`, `unknown`), `need` (the standing) and, for `need`, `more`.
 `?bp=BP_CRAFT_…` answers one blueprint: whether it is yours and every mission that gives it, best chance
 first (for the block **blueprint**).
