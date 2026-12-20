@@ -2,8 +2,8 @@
 
 RSI's [Loaner Ship Matrix](https://support.robertsspaceindustries.com/hc/en-us/articles/360003093114-Loaner-Ship-Matrix)
 for the [fleet page](../../../../README.md#fleet-page): which ship you get to fly while a ship you pledged for
-is not in the game yet (a Pioneer gives a Caterpillar and a Nomad). The fleet page shows them under your
-pledges and in the group *Loaner*.
+is not in the game yet (a Pioneer gives a Caterpillar and a Nomad). The fleet page shows them under the
+pledge they come with.
 
 - **Switch:** `plugins: {loaners: {enabled: true}}` in `config.yaml`, or the card **RSI loaner list** under
   **Plugins** in the setup window (the bridge restarts to apply it). Off by default: it is a part of the

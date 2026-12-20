@@ -372,9 +372,9 @@ window, from the tray icon or with the command above. It is part of the plugin
   bought, earned, rented, someone else's or ignore. A lamp on a ship means you flew it.
 - **Loaners:** **Get the loaner list** asks RSI's support site once for its loaner list (plugin
   [`loaners`](bridge/plugins/sources/loaners/README.md), off by default), or pick a saved copy of that
-  page. Every pledge on the list shows the ships you fly for it, and those show once in the group
-  *Loaner* (not one you own as well); they count with what the game lists, and a ship you flew that is
-  one of them is asked with *Loaner* lit.
+  page. Every pledge on the list has the ships you fly for it right under it, each marked *Loaner*
+  (with a note when you own that ship as well); they count with what the game lists, and a ship you flew
+  that is one of them is asked with *Loaner* lit.
 - **Add a ship by hand:** for anything an export does not hold; you can change the kind of
   those or take them out again.
 - **Only what a wipe keeps** hides what you bought, earned or rented in the game.

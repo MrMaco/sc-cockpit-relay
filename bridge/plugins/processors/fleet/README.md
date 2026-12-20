@@ -24,7 +24,7 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
 | a hangar export | pledged | **Pick the export file** on the page; the plugin that reads it hands over name, code, your name for the ship and the pledge |
 | the ships you fly | you say: pledged, loaner, bought, earned, rented or someone else's | while the bridge runs this plugin notes every vehicle you sit in (the telemetry's class name, `GAMA_Hyun`); one that is not in your fleet is asked once on the page |
 | you | any kind | **Add a ship by hand**, for anything an export does not hold |
-| RSI's loaner list | loaner | **Get the loaner list** (plugin [`loaners`](../../sources/loaners/README.md), or a saved copy of the page): the ships your pledges give you to fly; shown, not stored as ships |
+| RSI's loaner list | loaner | **Get the loaner list** (plugin [`loaners`](../../sources/loaners/README.md), or a saved copy of the page): the ships your pledges give you to fly, under the pledge; shown, not stored as ships |
 
 A ship from an import counts as one you flew when its code (`ANVL_Hornet_F7C`) is a vehicle class of the
 game or the class the telemetry sent (HangarXPLOR's `ANVL_C8R_Pisces` is what the game sends, though its
@@ -49,10 +49,11 @@ one bought in the game that you did not fly yet.
 With the plugin [`loaners`](../../sources/loaners/README.md) on, the box *Loaners* on the page has **Get the
 loaner list** (it asks RSI's support site once) and **Pick a saved copy** (that page saved from your
 browser). The list is kept in `cache/fleet-loaners.json` with the date and game version RSI gave it and when
-you got it. Every pledged ship on the list shows *Loaner: Caterpillar, Nomad*; the loaners show once in the
-group *Loaner*, with the pledges that give them (one you own as well is left out: loaners do not stack).
-They count with what the game lists for you, and a ship you flew that is one of them is asked with *Loaner*
-lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
+you got it. Every pledged ship on the list has its loaners right under it (a Pioneer: *Caterpillar* and
+*Nomad*, each marked *Loaner*), with a note when you own that ship as well; searching for a loaner finds the
+pledge it comes with. They count with what the game lists for you (one you own as well only once: loaners
+do not stack), the line above the groups says how many your pledges give, and a ship you flew that is one
+of them is asked with *Loaner* lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
 
 ## Not in the game yet
 

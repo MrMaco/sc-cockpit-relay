@@ -58,9 +58,15 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .filekey { position: relative; justify-self: start; cursor: pointer; }
 .filekey input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .filekey:focus-within { outline: 2px solid var(--caution); outline-offset: 2px; }
-/* the loaners of a pledge (RSI's loaner list), and the loaners it gives in the group Loaner */
-.ship .name small.lent, .seenlist .name small.lent { color: var(--on); }
-.ship.given .name b { font-weight: 600; }
+/* the loaners a pledge gives (RSI's loaner list), under it */
+.lentlist { grid-column: 2 / -1; list-style: none; margin: 2px 0 0; padding: 0 0 0 4px; border-left: 2px solid #3a4247;
+  display: grid; gap: 2px; }
+.lentlist li { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 2px 10px; min-width: 0; }
+.lentlist b { font-weight: 600; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lentlist .stamp { font: 700 .66rem var(--code); font-style: normal; letter-spacing: .04em; padding: 0 6px;
+  border: 1px solid var(--on); border-radius: 3px; color: var(--on); }
+.lentlist small { color: var(--faint); font-size: .78rem; }
+.seenlist .name small.lent { color: var(--on); }
 .loankeys { display: flex; flex-wrap: wrap; gap: 8px; }
 .addform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .addform label { display: grid; gap: 4px; color: var(--faint); font-size: .85rem; }

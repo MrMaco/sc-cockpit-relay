@@ -109,23 +109,34 @@ function sourceText(s) {
   return t("fl.src.import", { name: src ? src.title : s.source });
 }
 
+// the loaners a pledge gives (RSI's list), under it: one row each, a note when you own that ship as well
+function lentRows(s) {
+  if (!s.loaners || !s.loaners.length) return null;
+  const owned = new Set(((S.data.loaners && S.data.loaners.ships) || []).filter((r) => r.owned).map((r) => r.name));
+  return el("ul", { class: "lentlist", "aria-label": t("fl.loan.of", { name: s.custom || s.name }) },
+    ...s.loaners.map((name) => el("li", { class: "lent" },
+      el("b", { text: name }),
+      el("em", { class: "stamp", text: kindName("loaner") }),
+      owned.has(name) ? el("small", { text: t("fl.loan.owned") }) : null)));
+}
+
 function shipRow(s) {
   const editable = s.source === "you" || s.source === "game";
   const sub = [s.pledge, sourceText(s)].filter(Boolean).join(" · ");
-  return el("li", { class: "ship" },
+  return el("li", { class: "ship" + (s.loaners && s.loaners.length ? " lends" : "") },
     el("i", { class: "flown", data: { s: s.flown ? "on" : "off" }, title: s.flown ? t("fl.flown") : t("fl.not_flown") }),
     el("span", { class: "name" },
       el("b", {}, s.custom ? `${s.custom}` : s.name,
         s.in_game === false ? el("em", { class: "concept", title: t("fl.concept_title") }, t("fl.concept")) : null),
-      el("small", { text: s.custom ? `${s.name} · ${sub}` : sub }),
-      s.loaners && s.loaners.length ? el("small", { class: "lent", text: t("fl.loan.for", { names: s.loaners.join(", ") }) }) : null),
+      el("small", { text: s.custom ? `${s.name} · ${sub}` : sub })),
     editable ? el("span", { class: "edit" },
       el("select", { "aria-label": t("fl.kind_of", { name: s.name }),
         onchange: (e) => changeShip({ op: "kind", id: s.id, kind: e.target.value }) },
       ...S.data.kinds.map((k) => el("option", { value: k, text: kindName(k), selected: k === s.kind }))),
       el("button", { type: "button", class: "key remove", title: t("fl.remove", { name: s.name }),
         "aria-label": t("fl.remove", { name: s.name }), onclick: () => changeShip({ op: "remove", id: s.id }) }, "×"))
-      : null);
+      : null,
+    lentRows(s));
 }
 
 function renderFleet() {
@@ -133,36 +144,27 @@ function renderFleet() {
   const words = fold($("#search").value).split(/\s+/).filter(Boolean);
   const wipe = $("#wipe").checked;
   const stays = new Set(d.stays);
-  const rows = d.ships.filter((s) => (!wipe || stays.has(s.kind))
-    && words.every((w) => fold(`${s.name} ${s.custom} ${s.pledge} ${s.code}`).includes(w)));
+  const rows = d.ships.filter((s) => (!wipe || stays.has(s.kind))     // a pledge is also found by its loaners
+    && words.every((w) => fold(`${s.name} ${s.custom} ${s.pledge} ${s.code} ${(s.loaners || []).join(" ")}`).includes(w)));
   const total = d.ships.filter((s) => s.kind !== "others").length;
   const kept = d.ships.filter((s) => stays.has(s.kind)).length;
+  const lent = ((d.loaners && d.loaners.ships) || []).filter((r) => !r.owned).length;
   $("#summary").textContent = !total ? ""
-    : t("fl.wipe_keeps", { kept, total }) + (d.concepts ? ` ${t("fl.concepts", { n: d.concepts })}` : "");
+    : t("fl.wipe_keeps", { kept, total }) + (d.concepts ? ` ${t("fl.concepts", { n: d.concepts })}` : "")
+      + (lent ? ` ${t("fl.loan.n", { n: lent })}` : "");
   const box = $("#groups");
   if (!d.ships.length) {
     box.replaceChildren(el("p", { class: "empty-note", text: t("fl.empty") }));
     return;
   }
-  // the loaners your pledges give (RSI's list): with the loaners, not stored, one of each
-  const lent = ((d.loaners && d.loaners.ships) || []).filter((r) => !r.owned
-    && words.every((w) => fold(`${r.name} ${r.from.join(" ")}`).includes(w)));
   box.replaceChildren(...d.kinds.map((k) => {
     const mine = rows.filter((s) => s.kind === k).sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
-    const given = k === "loaner" ? lent : [];
-    if (!mine.length && !given.length) return null;
+    if (!mine.length) return null;
     return el("section", { class: "group", data: { kind: k, stays: String(stays.has(k)) } },
-      el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length + given.length) }),
+      el("h3", {}, el("span", { text: kindName(k) }), el("small", { text: String(mine.length) }),
         el("em", { text: stays.has(k) ? t("fl.stays") : k === "others" ? "" : t("fl.goes") })),
-      el("ul", { class: "ships" }, ...mine.map(shipRow), ...given.map(lentRow)));
+      el("ul", { class: "ships" }, ...mine.map(shipRow)));
   }).filter(Boolean));
-}
-
-function lentRow(r) {
-  return el("li", { class: "ship given" },
-    el("i", { class: "flown", data: { s: "off" } }),
-    el("span", { class: "name" }, el("b", { text: r.name }),
-      el("small", { text: t("fl.loan.from", { names: r.from.join(", ") }) })));
 }
 
 // ------------------------------------------------------------------ seen in the game (right)
