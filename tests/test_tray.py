@@ -106,7 +106,7 @@ def test_menu_against_a_fake_bridge(qt_mods):
         t.timer.stop()
         texts = [a.text() for a in t.menu.actions() if not a.isSeparator()]
         assert texts == ["Telemetrie actief", "In Hyun", "Companion verbonden", "Kanaal LIVE", "Paneel tonen of verbergen",
-                         "Paneel openen in browser", "Toetsen…", "Crafting…", "Missies…",
+                         "Paneel openen in browser", "Toetsen…", "Crafting…", "Missies…", "Inventaris…",
                          "Instellingen…", "Brug herstarten", "Dit pictogram sluiten"]
         assert not t.menu.actions()[0].isEnabled()                    # the state lines are not buttons
         assert t.state["state"] == "live" and "Hyun" in t.icon.toolTip()

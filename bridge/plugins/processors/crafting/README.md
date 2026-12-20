@@ -8,10 +8,13 @@ you want to craft need, and the quality to look for in every slot. It lives in t
 - **Switch:** `plugins: {crafting: {enabled: false}}` in `config.yaml`, or the card **Crafting helper**
   under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
 - **Needs:** the game data (`crafting.json`, from `python -m bridge.scdata` or **Read the game files** in
-  the setup window). Nothing from other plugins.
+  the setup window). For the tab **What I can make** and what you hold on the list: what you hold (the data
+  kind `stock.lot`, from the plugin [`stock`](../stock/README.md)) and the blueprints you have
+  (`blueprints.owned`, from the plugin [`missions`](../missions/README.md)). Without them the rest works.
 - **Code:** all of it is in `bridge/plugins/processors/crafting/`: `data.py` (its part of
   `python -m bridge.scdata`: `crafting.json`), `shop.py` (the shopping list and the quality per slot),
-  `share.py` (sharing your list as a code or a file, and the lists others gave you), `window.py` (the
+  `share.py` (sharing your list as a code or a file, and the lists others gave you), `make.py` (what you
+  can make with what you hold), `window.py` (the
   crafting window's side in the setup window; the page itself is `dash/crafting.*`), `panel.py` (the
   panel's side: `GET /dash/recipe`; the block is `dash/mod-blueprint.js`) and `__init__.py`.
 
@@ -77,6 +80,27 @@ two of their three) is marked; the list counts all its slots.
 Kept in `cache/crafting-list.json` (`crafting-list-PTU.json` for PTU), not in git: the items and how many,
 your qualities (general, per kind, per item), the ticks you changed per kind and per item.
 
+## What I can make
+
+The window's tab **What I can make** puts your blueprints (from the plugin `missions`; without it, or with
+**Every recipe** ticked, every recipe) against what you hold (from the plugin `stock`):
+
+- **×3**: you can make it three times from your lots (at most ×99), with the quality one craft gets per
+  slot. The best lots go into one craft; the count takes the lowest lots that are good enough, so better
+  material is not spent where worse will do.
+- **—**: what is missing for one craft, per material or item: how much more at the quality the slot asks
+  (its minimum), and how much you hold below that.
+- **Recipe** opens it in the tab Recipe; **Made one** takes what one craft used off your lots (it asks
+  first). A lot that runs out goes.
+
+A slot takes its material from lots of that material at its minimum quality or better, from more than one
+lot when needed. What the game really does with mixed lots is not in its files; this is a plan, not a
+promise.
+
+With the plugin `stock` on, the shopping list shows per quality whether what you hold covers it, or how
+much is short (the highest quality first, so one lot is not counted twice). A list you share never carries
+what you hold.
+
 ## Sharing your list
 
 Someone else can look for your materials. **Share** on the shopping list makes a share code: one line of
@@ -124,14 +148,13 @@ in `crafting.json` yet.
 
 ## Later
 
-The helper sending back what they found, to take off your list; what you can craft with the blueprints you have (`blueprints.owned`, from the plugin
-[`missions`](../missions/README.md)), what you hold (a plugin `stock` of its own, filled in by you first)
-taken off the list, where a material comes in good quality, and the item's own numbers in the block
-**blueprint**.
+The helper sending back what they found, to take off your list; where a material comes in good quality,
+and the item's own numbers in the block **blueprint**.
 
 ## When it is off
 
 None of it runs: `python -m bridge.scdata` makes no `crafting.json`, the setup window has no Crafting
 page (the tray no Crafting item), the panel has no block **blueprint** and the missions search shows no
-materials (tapping a blueprint there only opens its row). `cache/crafting-list.json` and `cache/crafting-shared.json` stay as they
+materials (tapping a blueprint there only opens its row). The inventory page (plugin `stock`) still
+works, without names for the materials. `cache/crafting-list.json` and `cache/crafting-shared.json` stay as they
 are, for when you switch it on again.

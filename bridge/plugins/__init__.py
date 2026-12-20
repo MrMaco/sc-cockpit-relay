@@ -104,6 +104,8 @@ class Plugin:
     #                                           e.g. {"fleet.ship": "shiplist.json from HangarXPLOR"} (read_file)
     fetches: dict[str, str] = {}              # what it gets from outside when you press a button on a page (a
     #                                           source): kind -> from where (fetch; outbound, off until you switch it on)
+    provides: dict[str, str] = {}             # what it keeps that another plugin's page may read (provide):
+    #                                           kind -> what, e.g. {"stock.lot": "what you hold, as you filled it in"}
     pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
     #                                           dash/<name>.html; also the tray menu and --page)
     page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
@@ -190,6 +192,12 @@ class Plugin:
     def fetch(cls, kind: str) -> list[dict] | None:
         """You pressed the button on a page (Plugin.fetches): its records of that kind, fetched now; None when
         it does not fetch that kind. ValueError: why it could not (shown on the page)."""
+        return None
+
+    @classmethod
+    def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:
+        """Another plugin's page asks what this one keeps (Plugin.provides), for a channel (None: the one the
+        setup window follows); None when it has nothing of that kind (no file yet)."""
         return None
 
     @classmethod
@@ -305,6 +313,23 @@ def fetch_data(kind: str, cfg: dict | None = None) -> tuple[str, list[dict]]:
         if records:
             return cls.name, clean(DATA[kind], records)
     raise ValueError(why or "Nothing came.")
+
+
+def provided(kind: str, setup, channel: str | None = None) -> tuple[str, list[dict]] | None:
+    """What a plugin that is on keeps of this data kind, for another plugin's page: (that plugin, its records
+    with only the catalogue's fields), or None when none that is on has it."""
+    from .catalogue import KINDS as DATA, clean
+
+    cfg = setup.cfg()
+    for cls in (c for _, c in sorted(known().items()) if kind in c.provides and on(cfg, c)):
+        try:
+            records = cls.provide(kind, setup, channel)
+        except Exception as err:  # noqa: BLE001  (one plugin must not stop the page)
+            log.warning("Plugin %s could not give %s: %s", cls.name, kind, err)
+            continue
+        if records is not None:
+            return cls.name, clean(DATA[kind], records)
+    return None
 
 
 def switch_of(cls: type[Plugin]) -> tuple[str, str]:

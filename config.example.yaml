@@ -130,6 +130,8 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: true                        # on or off; the bridge restarts to apply it
   crafting:
     enabled: true                        # on or off; the bridge restarts to apply it
+  stock:
+    enabled: true                        # on or off; the bridge restarts to apply it
   fleet:
     enabled: false                       # on or off; the bridge restarts to apply it
   keybinds:

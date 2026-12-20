@@ -893,6 +893,48 @@ def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
     assert by["party"]["missing"] == [{"kind": "log.party", "could": ["The game's log"]}]
 
 
+# ------------------------------------------------------------------ the inventory page (plugin stock)
+def test_inventory_page_keeps_lots_for_what_i_can_make(server, env):
+    """/stock keeps your lots (on by default); the crafting window counts from them and Made one takes a
+    craft off; with the plugin off the page is gone and the crafting window counts nothing."""
+    from bridge.plugins.processors.crafting import data as crafting
+    from test_crafting import LABELS, FakeCore
+
+    code, _, body = call(server, "/stock")
+    assert code == 200 and server.token.encode() in body and b"stock.js" in body
+    assert call(server, "/stock.js")[0] == 200 and call(server, "/stock.css")[0] == 200
+    state = json.loads(call(server, "/api/stock/state")[2])
+    assert state["lots"] == [] and state["materials"] == [] and state["channel"] == "LIVE"
+    tok = {"X-Setup-Token": server.token}
+    lot = {"op": "add", "kind": "material", "what": "Copper", "name": "Copper", "amount": 0.6, "quality": 950}
+    assert call(server, "/api/stock/lot", lot)[0] == 403                                  # the token, as everywhere
+    for bad in ({"op": "add", "what": "Copper", "amount": -1}, {"op": "add", "what": "", "amount": 1},
+                {"op": "remove", "id": "nope"}, {"op": "eat"}):
+        assert call(server, "/api/stock/lot", bad, tok)[0] == 400, bad
+    assert call(server, "/api/stock/lot", lot, tok)[0] == 200
+    code, _, body = call(server, "/api/stock/lot", {**lot, "what": "Iron", "name": "Iron", "amount": 1.0}, tok)
+    assert code == 200 and len(json.loads(body)["lots"]) == 2
+    assert (env["project"] / "cache" / "stock.json").exists()
+
+    assert call(server, "/api/crafting/make")[0] == 400                                   # no game data yet
+    crafting.write(crafting.extract(FakeCore(), LABELS, "4.10"), env["project"] / "cache" / "sc")
+    assert [m["id"] for m in json.loads(call(server, "/api/stock/state")[2])["materials"]][:2] == ["Aslarite", "Copper"]
+    made = json.loads(call(server, "/api/crafting/make?all=1")[2])
+    assert made["stock"] == "stock" and made["lots"] == 2 and made["every"] is True
+    rifle = next(r for r in made["rows"] if r["bp"] == "BP_CRAFT_volt_sniper")
+    assert rifle["times"] == 2 and rifle["missing"] == []
+    code, _, body = call(server, "/api/stock/use", {"used": rifle["uses"], "channel": made["channel"]}, tok)
+    assert code == 200 and json.loads(body)["changed"] == 2
+    left = {r["what"]: r["amount"] for r in json.loads(call(server, "/api/stock/state")[2])["lots"]}
+    assert left == {"Copper": pytest.approx(0.3), "Iron": pytest.approx(0.7)}
+    assert call(server, "/api/stock/use", {"used": "all"}, tok)[0] == 400
+
+    text = env["cfg"].read_text()
+    env["cfg"].write_text(text.replace("  stock:\n    enabled: true", "  stock:\n    enabled: false"))
+    assert call(server, "/stock")[0] == 404 and call(server, "/api/stock/state")[0] == 404
+    assert json.loads(call(server, "/api/crafting/make?all=1")[2])["stock"] is None
+
+
 # ------------------------------------------------------------------ the fleet page
 def test_fleet_page_imports_and_asks_about_ships_you_flew(server, env):
     """/fleet only while the plugin is on; an import goes through hangarxplor; a vehicle you sat in that is

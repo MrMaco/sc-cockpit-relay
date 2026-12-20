@@ -34,7 +34,8 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`details`](../bridge/plugins/processors/details/README.md) | the rest of the telemetry on the panel: flight assists, quantum drive, surroundings, settings, performance | `plugins.details.enabled` (on) | blocks `assists`, `quantum`, `surroundings`, `settings`, `perf` | `plugins/processors/details/`; `dash/mod-assists.js` … |
 | [`party`](../bridge/plugins/processors/party/README.md) | your party in the game from `Game.log`: in one, how many, whether you lead it; no names | `plugins.party.enabled` (on) | block `party`; `sc_party*` | `plugins/processors/party/` (`state.py`); the log lines in `gamefiles.py` |
 | [`missions`](../bridge/plugins/processors/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/processors/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `rep.py`, `window.py`, `search.py`) |
-| [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window); the blueprint tapped in the missions search in full | `plugins.crafting.enabled` (on) | the setup window's page `/crafting`; block `blueprint`; `GET /dash/recipe` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `window.py`, `panel.py`); `dash/mod-blueprint.js` |
+| [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window); the blueprint tapped in the missions search in full | `plugins.crafting.enabled` (on) | the setup window's page `/crafting`; block `blueprint`; `GET /dash/recipe` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `make.py`, `window.py`, `panel.py`); `dash/mod-blueprint.js` |
+| [`stock`](../bridge/plugins/processors/stock/README.md) | what you hold, filled in by you (the inventory page), for the crafting window's What I can make | `plugins.stock.enabled` (on) | the setup window's page `/stock` | `plugins/processors/stock/` (all of it: `store.py`, `window.py`) |
 | [`fleet`](../bridge/plugins/processors/fleet/README.md) | your ships sorted into pledged, loaner and bought or earned in the game (the fleet page); notes the vehicles you sit in | `plugins.fleet.enabled` (off) | the setup window's page `/fleet` | `plugins/processors/fleet/` (all of it: `store.py`, `window.py`) |
 | [`remote`](../bridge/plugins/links/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/links/remote/` |
 | [`panelwin`](../bridge/plugins/tools/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/tools/panelwin/`; the tool `panel.py`, `displays.py` |
@@ -69,7 +70,7 @@ library there that a hook could now carry (`scgeom.py` for `models`, `signatures
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
 | `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
-| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models` |
+| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 
@@ -95,6 +96,8 @@ names only: the same name, or no link.
 | `org.main` | name, sid, rank | personal | `rsi` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 | `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |
+| `stock.lot` | id, what, kind, name, amount, quality, where | personal | `stock` (asked by a page) | `crafting` |
+| `blueprints.owned` | blueprint, how | personal | `missions` (asked by a page) | `crafting` |
 
 What the bus (`catalogue.Bus`) holds to:
 - **fields:** only the fields the catalogue lists get through; the rest is dropped first;
@@ -122,6 +125,13 @@ returns the records (a `ValueError` says why it could not). The page calls `plug
 which asks the sources that are on and keeps only the catalogue's fields. Such a source is `outbound`: off
 until you switch it on, and it asks nothing by itself.
 
+**Asked by another plugin's page.** A plugin can hand what it keeps to another plugin's page when that
+page asks: `Plugin.provides` says which data kind (`{"stock.lot": "what you hold …"}`), and the class
+method `provide(kind, setup, channel)` returns the records from its own cache. The page calls
+`plugins.provided(kind, setup, channel)`, which asks the plugins that are on and keeps only the
+catalogue's fields; it returns the plugin's name and the records, or `None` when no plugin that is on
+provides it (the crafting window then counts every recipe, or shows no "you hold").
+
 A want that no plugin that is on offers shows in `--check` (*Data between plugins*) with the plugins
 that could; `GET /status` has `data`: per kind, the plugin whose records count now.
 
@@ -137,6 +147,7 @@ that could; `GET /status` has `data`: per kind, the plugin whose records count n
 | its settings | `plugins: {<name>: {<key>: ...}}` | inside they are the section `<name>` (`cfg["<name>"]`), unless `bridge/config.py` says otherwise (`SECTIONS`, `SPECIAL`); a line for each in `bridge/settings.py` (a test checks it) |
 | needs | `Plugin.requires` | made after those; off (with a line in the log) when one of them is off |
 | data | `Plugin.offers`, `Plugin.wants` | the data kinds it hands on and takes (above); `self.offer()`, `on_data()`, `self.ask()` |
+| for another page | `Plugin.provides`, `provide()` | what it keeps, handed to another plugin's page that asks (above: *Asked by another plugin's page*) |
 | files you import | `Plugin.imports`, `read_file()` | a source that reads a file you pick on another plugin's page, for a data kind (above: *A file you import*) |
 | panel | `Plugin.blocks`, `Plugin.block_options`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), what a screen can set on them (`{block: {option: (default, …)}}`, also in the panel's edit mode), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | its values | `Plugin.variables` | name → what it is, for what it publishes: Companion's variable list and `--list-variables` (`plugins.variables(cfg)`; the engine gets them in `build_engine`) |

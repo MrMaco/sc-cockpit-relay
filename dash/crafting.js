@@ -74,6 +74,8 @@ const S = {
   open: new Set(),          // items on the list with their slots shown
   shared: [],               // lists others gave you (share.py)
   shareFile: null,          // the last list made to share, for Save as a file
+  make: null,               // What I can make: your blueprints against what you hold (make.py)
+  makeShown: PAGE,
 };
 
 // ------------------------------------------------------------------ loading
@@ -159,11 +161,13 @@ function renderListLamp() {
 // ------------------------------------------------------------------ views
 function setView(v) {
   S.view = v;
-  for (const [id, name] of [["tabList", "list"], ["tabRecipe", "recipe"], ["tabMatters", "matters"], ["tabOthers", "others"]]) {
+  for (const [id, name] of [["tabList", "list"], ["tabRecipe", "recipe"], ["tabMake", "make"], ["tabMatters", "matters"], ["tabOthers", "others"]]) {
     $(`#${id}`).setAttribute("aria-selected", String(name === v));
   }
   $("#viewList").hidden = v !== "list";
   $("#viewRecipe").hidden = v !== "recipe";
+  $("#viewMake").hidden = v !== "make";
+  if (v === "make") loadMake().catch((err) => toast(err.message, true));
   $("#viewMatters").hidden = v !== "matters";
   $("#viewOthers").hidden = v !== "others";
 }
@@ -250,6 +254,7 @@ function qualityCell(q, whyText, tag = "td") {
 }
 
 function renderTotals() {
+  const hold = !!S.list.stock;               // the plugin stock keeps what you hold: per quality, how much of it
   const head = el("thead", {}, el("tr", {},
     el("th", { text: t("cr.col.what") }), el("th", { class: "num", text: t("cr.col.total") }),
     el("th", { text: t("cr.col.by_quality") })));
@@ -261,7 +266,10 @@ function renderTotals() {
       el("td", {}, el("ul", { class: "byq" }, ...r.by.map((b) => el("li", {
         title: b.for.join(", "),
       }, el("span", { class: "qchip", data: { q: b.quality >= 900 ? "high" : b.quality > 0 ? "mid" : "any" }, text: qualityText(b.quality) }),
-      el("span", { class: "num", text: amount(b.amount) }))))));
+      el("span", { class: "num", text: amount(b.amount) }),
+      hold ? el("span", { class: "hold", data: { ok: String(b.have >= b.amount - 1e-6) },
+        title: t("cr.hold.all", { amount: amount(r.have_all) }),
+        text: b.have >= b.amount - 1e-6 ? t("cr.hold.enough") : t("cr.hold.short", { amount: amount(Math.round((b.amount - b.have) * 10000) / 10000) }) }) : null)))));
   });
   $("#totals").replaceChildren(head, el("tbody", {}, ...rows));
 }
@@ -536,8 +544,73 @@ function renderOthers() {
   }));
 }
 
+// ------------------------------------------------------------------ What I can make (make.py)
+async function loadMake() {
+  const all = $("#makeAll").checked ? "&all=1" : "";
+  S.make = await api(`/api/crafting/make?channel=${encodeURIComponent(S.channel)}${all}`);
+  renderMake();
+}
+
+function makeLine(m) {
+  const what = m.unit === "scu" ? `${m.what} ${scu(m.amount)}` : `${m.what} ${t("cr.pieces", { n: m.amount })}`;
+  const q = m.min > 0 ? ` ${qualityText(m.min)}` : "";
+  const below = m.below > 0 ? ` (${t("cr.make.below", { amount: m.unit === "scu" ? scu(m.below) : t("cr.pieces", { n: m.below }) })})` : "";
+  return what + q + below;
+}
+
+function renderMake() {
+  const d = S.make;
+  if (!d) return;
+  const can = d.rows.filter((r) => r.times > 0);
+  $("#makeBadge").textContent = can.length ? String(can.length) : "";
+  $("#makeAbout").textContent = [
+    d.every ? t("cr.make.every", { n: d.rows.length }) : t("cr.make.yours", { n: d.rows.length }),
+    d.stock ? t("cr.make.lots", { n: d.lots }) : t("cr.make.no_stock"),
+    !d.every || d.owned ? "" : $("#makeAll").checked ? "" : t("cr.make.no_owned"),
+  ].filter(Boolean).join(" ");
+  $("#toStock").hidden = !d.stock;
+  const words = fold($("#makeSearch").value).split(/\s+/).filter(Boolean);
+  const rows = d.rows.filter((r) => words.every((w) => fold(`${r.name} ${kindName(r.kind)} ${r.missing.map((m) => m.what).join(" ")}`).includes(w)));
+  const empty = !d.rows.length ? (d.every ? t("cr.make.no_recipes") : t("cr.make.no_blueprints"))
+    : !d.lots && d.stock ? t("cr.make.empty") : "";
+  $("#makeEmpty").textContent = empty;
+  $("#makeEmpty").hidden = !empty;
+  const shown = rows.slice(0, S.makeShown);
+  $("#makes").replaceChildren(...shown.map(makeRow));
+  $("#makeMore").hidden = rows.length <= shown.length;
+}
+
+function makeRow(r) {
+  const meta = [kindName(r.kind), r.size !== null && r.size !== undefined ? `S${r.size}` : "", duration(r.time)].filter(Boolean).join(" · ");
+  const detail = r.times > 0
+    ? t("cr.make.quality", { list: r.quality.map((x) => `${x.slot} ${x.quality}`).join(" · ") })
+    : t("cr.make.missing", { what: r.missing.map(makeLine).join(" · ") });
+  return el("li", { class: "make", data: { can: String(r.times > 0) } },
+    el("span", { class: "times", text: r.times > 0 ? `×${r.times}` : "—", title: r.times > 0 ? t("cr.make.times", { n: r.times }) : "" }),
+    el("span", { class: "name" }, el("b", { text: r.name }), el("small", { text: meta }), el("small", { class: "detail", text: detail })),
+    el("span", { class: "keys" },
+      el("button", { type: "button", class: "key small-key", onclick: () => showRecipe(r.bp) }, t("cr.make.recipe")),
+      r.times > 0 && S.make.stock ? el("button", { type: "button", class: "key small-key go", onclick: () => madeOne(r) }, t("cr.make.made")) : null));
+}
+
+async function madeOne(r) {
+  if (!window.confirm(t("cr.make.made_ask", { name: r.name }))) return;
+  try {
+    const d = await api("/api/stock/use", { used: r.uses, channel: S.make.channel });
+    toast(t("cr.make.made_done", { n: d.changed }));
+    await loadMake();
+    await load();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
 // ------------------------------------------------------------------ start
 function wire() {
+  $("#tabMake").addEventListener("click", () => setView("make"));
+  $("#makeAll").addEventListener("change", () => { S.makeShown = PAGE; loadMake().catch((err) => toast(err.message, true)); });
+  $("#makeSearch").addEventListener("input", () => { S.makeShown = PAGE; renderMake(); });
+  $("#makeMore").addEventListener("click", () => { S.makeShown += PAGE; renderMake(); });
   $("#tabList").addEventListener("click", () => setView("list"));
   $("#tabRecipe").addEventListener("click", () => setView("recipe"));
   $("#tabMatters").addEventListener("click", () => setView("matters"));

@@ -31,6 +31,8 @@ class Window:
             return self.state(query.get("channel"))
         if path == "recipe":
             return self.recipe(query.get("channel"), str(query.get("bp") or ""))
+        if path == "make":
+            return self.make(query.get("channel"), str(query.get("all") or "") == "1")
         raise LookupError(path)
 
     def post(self, path: str, body: dict) -> dict:
@@ -99,7 +101,43 @@ class Window:
         return {**out, "build": game.get("build") or "",
                 "made": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if made else None,
                 "recipes": recipes, "stats": game.get("stats") or {}, "materials": game.get("materials") or {},
-                "settings": self.settings(game, mine), "list": shop.shopping(game, mine)}
+                "settings": self.settings(game, mine), "list": self.listed(ch, game, mine)}
+
+    # ------------------------------------------------------------ what you hold (plugin stock)
+    def lots(self, ch: str) -> tuple[str | None, list[dict]]:
+        """What you hold, from the plugin that keeps it (stock), or (None, []) when that is off."""
+        from .... import plugins
+
+        got = plugins.provided("stock.lot", self.setup, ch)
+        return (got[0], got[1]) if got else (None, [])
+
+    def listed(self, ch: str, game: dict, mine: dict) -> dict:
+        """The shopping list worked out, with what you hold of each row (not in a shared list)."""
+        out = shop.shopping(game, mine)
+        source, lots = self.lots(ch)
+        if source:
+            from . import make
+
+            out["totals"] = make.have(out["totals"], lots)
+            out["stock"] = source
+        return out
+
+    def make(self, channel, every: bool = False) -> dict:
+        """What I can make: your blueprints (plugin missions; every recipe with every=True or without it)
+        against what you hold (plugin stock)."""
+        from .... import plugins
+        from . import make
+
+        ch = self.setup.kb_channel(channel)
+        game = self.game_data(ch)
+        if game is None:
+            raise ValueError("No crafting data yet: read the game files first.")
+        source, lots = self.lots(ch)
+        owned = None if every else plugins.provided("blueprints.owned", self.setup, ch)
+        mine = {r["blueprint"] for r in owned[1]} if owned else None
+        rows = make.plan(game, lots, mine)
+        return {"channel": ch, "stock": source, "lots": len(lots), "owned": owned[0] if owned else None,
+                "every": mine is None, "rows": rows}
 
     def recipe(self, channel, bp: str) -> dict:
         """One recipe in full: its slots, what each costs and what quality does there."""
@@ -146,7 +184,7 @@ class Window:
             store.clear()
         else:
             raise ValueError("op must be add, count, tick, quality or clear.")
-        return {"list": shop.shopping(game, store.snapshot())}
+        return {"list": self.listed(ch, game, store.snapshot())}
 
     def make_share(self, body: dict) -> dict:
         """A share code (and the JSON for a file) of your list as it is now, under the name you typed."""
@@ -194,4 +232,4 @@ class Window:
         else:
             raise ValueError("Send quality, kind with quality, or kind with stat and value.")
         mine = store.snapshot()
-        return {"settings": self.settings(game, mine), "list": shop.shopping(game, mine)}
+        return {"settings": self.settings(game, mine), "list": self.listed(ch, game, mine)}

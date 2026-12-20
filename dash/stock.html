@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay inventory</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="stock.css">
+</head>
+<body class="stpage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="st.title">inventory</span></h1>
+  <p class="ann" id="annLots" data-s="off"><i></i><span data-i18n="st.lots">Lots</span><small id="annLotsText">…</small></p>
+  <p class="where" id="chan"></p>
+  <a class="key back" href="/crafting" id="toCrafting" data-i18n="st.to_crafting">What can I make?</a>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<main class="stmain" id="main">
+  <section class="plate stock" aria-labelledby="stockHead">
+    <h2 id="stockHead" data-i18n="st.your">What you hold</h2>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Material or item" autocomplete="off"
+             data-i18n-attr="placeholder:st.search;aria-label:st.search">
+    </div>
+    <p class="small" id="summary"></p>
+    <p class="empty-note" id="empty" data-i18n="st.empty">Nothing yet. Add what you hold on the right: the game does not tell it.</p>
+    <div class="groups" id="groups"></div>
+  </section>
+
+  <section class="plate side" aria-labelledby="addHead">
+    <section class="box">
+      <h3 id="addHead" data-i18n="st.add_title">Add a lot</h3>
+      <p class="small" data-i18n="st.about">The game does not tell what you hold, so you keep it here: per lot the material or item, how much, its quality and where it is. The crafting window shows what you can make with it.</p>
+      <form class="lotform" id="lotForm">
+        <div class="kinds" role="radiogroup" aria-label="Material or item" data-i18n-attr="aria-label:st.kind">
+          <label class="check"><input type="radio" name="kind" value="material" checked> <span data-i18n="st.kind.material">Material</span></label>
+          <label class="check"><input type="radio" name="kind" value="item"> <span data-i18n="st.kind.item">Item</span></label>
+        </div>
+        <label class="wide"><span data-i18n="st.what">What</span>
+          <input type="text" id="what" list="whatList" maxlength="80" autocomplete="off" required>
+          <datalist id="whatList"></datalist></label>
+        <label><span id="amountLabel" data-i18n="st.scu">SCU</span>
+          <input type="number" id="amount" min="0" step="any" required></label>
+        <label><span data-i18n="st.quality">Quality</span>
+          <input type="number" id="quality" min="0" max="1000" step="1" placeholder="0–1000"></label>
+        <label class="wide"><span data-i18n="st.where">Where</span>
+          <input type="text" id="where" maxlength="60" autocomplete="off" placeholder="Station or ship (if you like)"
+                 data-i18n-attr="placeholder:st.where_ph"></label>
+        <div class="formkeys wide">
+          <button type="submit" class="key go" id="save" data-i18n="st.add">Add</button>
+          <button type="button" class="key" id="cancel" hidden data-i18n="st.cancel">Cancel</button>
+        </div>
+      </form>
+      <p class="small warn" id="noNames" hidden data-i18n="st.no_names">Read the game files in the setup window for the names of the materials.</p>
+    </section>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="stock.js"></script>
+</body>
+</html>

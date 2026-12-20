@@ -163,6 +163,7 @@ class Missions(Plugin):
     # the panel's search block (dash/mod-missions.js), and its halves: only the search, only what it found
     blocks = ("missions", "missions_input", "missions_result")
     wants = {"log.mission": 1}                   # contracts and blueprints from Game.log (plugin gamelog)
+    provides = {"blueprints.owned": "the blueprints you have (the logs, your ticks, the ones you start with)"}
     dash_paths = ("missions",)                   # GET /dash/missions: search.py
     block_options = {"missions": OPTIONS,
         "missions_input": {k: v for k, v in OPTIONS.items() if k in ("show", "list", "kind", "system", "can",
@@ -410,6 +411,24 @@ class Missions(Plugin):
         from .window import Window
 
         return Window(setup)
+
+    @classmethod
+    def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:
+        """blueprints.owned for another page (the crafting window: what you can make): from cache/blueprints.json
+        as the bridge and the missions window keep it, against missions.json of the channel."""
+        if kind != "blueprints.owned":
+            return None
+        from . import data, owned
+
+        ch = channel or setup.cfg().get("channel")
+        f = data.file_for(setup.project, ch)
+        if not f.exists():
+            return None
+        game = data.load(f)
+        if game is None:
+            return None
+        mine = owned.Store(owned.store_path(setup.project, ch)).owned(game)
+        return [{"blueprint": rec, "how": v.get("how", "")} for rec, v in sorted(mine.items())]
 
     @classmethod
     def check(cls, cfg: dict, report) -> None:

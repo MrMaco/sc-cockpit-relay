@@ -161,3 +161,26 @@ body.crpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
   .strip .where { margin-left: 0; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* What you hold (plugin stock) next to each quality on the list, and the What I can make tab */
+.byq .hold { font-size: .78rem; color: var(--caution); }
+.byq .hold[data-ok="true"] { color: var(--on); }
+.maketools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 6px 0 4px; }
+.maketools input[type="search"] {
+  flex: 1 1 220px; min-width: 0; font: inherit; color: var(--engrave); background: var(--well);
+  border: 1px solid #000; border-radius: 4px; padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5);
+}
+.maketools .key { text-decoration: none; }
+.makes { list-style: none; margin: 8px 0 0; padding: 0; }
+.make {
+  display: grid; grid-template-columns: 3.4em minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid #2b3236;
+}
+.make .times { font: 700 1.05rem var(--code); text-align: right; color: var(--faint); }
+.make[data-can="true"] .times { color: var(--on); }
+.make .name { display: grid; gap: 2px; min-width: 0; }
+.make .name small { color: var(--faint); }
+.make .name .detail { color: var(--engrave); opacity: .8; }
+.make[data-can="false"] .name .detail { color: var(--caution); opacity: 1; }
+.make .keys { display: flex; gap: 6px; }
+@media (max-width: 760px) { .make { grid-template-columns: 2.8em minmax(0, 1fr); } .make .keys { grid-column: 2; } }

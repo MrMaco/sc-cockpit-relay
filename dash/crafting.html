@@ -42,6 +42,8 @@
         <span data-i18n="cr.tab.list">Shopping list</span> <b class="badge" id="listBadge"></b></button>
       <button type="button" role="tab" class="tab" id="tabRecipe" aria-selected="false" aria-controls="viewRecipe"
               data-i18n="cr.tab.recipe">Recipe</button>
+      <button type="button" role="tab" class="tab" id="tabMake" aria-selected="false" aria-controls="viewMake">
+        <span data-i18n="cr.tab.make">What I can make</span> <b class="badge" id="makeBadge"></b></button>
       <button type="button" role="tab" class="tab" id="tabMatters" aria-selected="false" aria-controls="viewMatters"
               data-i18n="cr.tab.matters">What matters</button>
       <button type="button" role="tab" class="tab" id="tabOthers" aria-selected="false" aria-controls="viewOthers">
@@ -86,6 +88,19 @@
 
     <div class="view" id="viewRecipe" role="tabpanel" aria-labelledby="tabRecipe" hidden>
       <p class="empty-note" data-i18n="cr.recipe.pick">Pick a recipe on the left.</p>
+    </div>
+
+    <div class="view" id="viewMake" role="tabpanel" aria-labelledby="tabMake" hidden>
+      <p class="small" id="makeAbout"></p>
+      <div class="maketools">
+        <input type="search" id="makeSearch" placeholder="Item or material" autocomplete="off"
+               data-i18n-attr="placeholder:cr.make.search;aria-label:cr.make.search">
+        <label class="check"><input type="checkbox" id="makeAll"> <span data-i18n="cr.make.all">Every recipe, not only your blueprints</span></label>
+        <a class="key" href="/stock" id="toStock" data-i18n="cr.make.edit">Your inventory</a>
+      </div>
+      <p class="empty-note" id="makeEmpty" hidden></p>
+      <ul class="makes" id="makes"></ul>
+      <button type="button" class="key more" id="makeMore" hidden data-i18n="ms.more">Show more</button>
     </div>
 
     <div class="view" id="viewMatters" role="tabpanel" aria-labelledby="tabMatters" hidden>

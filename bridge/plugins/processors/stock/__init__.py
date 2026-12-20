@@ -1,0 +1,44 @@
+"""Plugin "stock": what you hold, kept by you on the inventory page, for the crafting window (what you can make
+with it, and what your shopping list still needs).
+
+  store.py    cache/stock.json (cache/stock-PTU.json for PTU): your lots of materials and items
+  window.py   the inventory page, a page of the setup window (/stock, dash/stock.*; page_api)
+
+The game does not tell what you hold: its telemetry has no inventory, and Game.log only names a thing when you
+move it, without an amount or a quality. So you fill it in, per lot: the material (or item), how much (SCU, or
+pieces), its quality and where it is. The crafting window takes a craft off it when you say you made one.
+Nothing leaves this PC.
+"""
+from __future__ import annotations
+
+from ... import Plugin
+
+
+class Stock(Plugin):
+    name = "stock"
+    title = "Inventory"
+    about = ("What you hold, filled in by you per lot (material, SCU, quality, where): the crafting window shows "
+             "what you can make with it and what your shopping list still needs.")
+    default = True
+    pages = {"stock": "Inventory"}
+    page_files = ("stock.js", "stock.css")
+    provides = {"stock.lot": "what you hold, as you filled it in on the inventory page"}
+
+    @classmethod
+    def page_api(cls, setup):
+        from .window import Window
+
+        return Window(setup)
+
+    @classmethod
+    def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:
+        """stock.lot for another page (the crafting window); the lots keep their id for Made one."""
+        if kind != "stock.lot":
+            return None
+        from . import store
+
+        ch = channel or setup.cfg().get("channel")
+        return store.StockStore(store.store_path(setup.project, ch)).lots()
+
+
+PLUGIN = Stock

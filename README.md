@@ -51,6 +51,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | party |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | blueprint |
+| [Inventory](bridge/plugins/processors/stock/README.md) (`stock`) | what you hold, filled in by you (the inventory page), so the crafting window shows what you can make with it | yes | |
 | [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | |
 | [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
@@ -64,7 +65,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -343,6 +344,11 @@ off, the window is not there.
   damage and fire rate on for FPS weapons and the like for armour, components and ship weapons from the
   start. Where a stat is at its most below your quality the list asks no more: a power plant has all its
   pips from 900.
+- **What I can make:** your blueprints against what you hold (the
+  [inventory page](#inventory-page)): ×3 when your lots cover it three times, with the quality one craft
+  gets per slot, or what is missing for one. **Every recipe** lists all of them, not only your blueprints.
+  **Made one** takes what a craft used off your lots. The shopping list shows per quality whether what you
+  hold covers it.
 - **Sharing:** **Share** makes a code of your list (or a file) that you paste into Discord, so someone
   else can look for your materials; their **From others** tab shows it, with a box per line to mark what
   they found. The code holds the list's name, the items and the materials with their qualities, never your
@@ -351,8 +357,26 @@ off, the window is not there.
 The recipes come from your own game files (`crafting.json`, see
 [Default profile from the game](#default-profile-from-the-game-datap4k)), so they match your patch;
 without them the window offers **Read the game files**. The list is kept in `cache/crafting-list.json`
-(`crafting-list-PTU.json` for PTU), not in git. What you hold is not taken off yet: the game shares your
-materials and their quality nowhere the bridge can read them.
+(`crafting-list-PTU.json` for PTU), not in git. What you hold you fill in yourself on the inventory page:
+the game shares your materials and their quality nowhere the bridge can read them.
+
+## Inventory page
+
+```sh
+.venv/bin/python -m bridge.setup --page stock
+```
+
+What you hold, filled in by you: per lot the material or item, how much (SCU or pieces), its quality and
+where it is. The same material at another quality or in another place is another lot; the page groups
+them per material with the total and the best quality. Open it with **Inventory** at the top of the setup
+window, from the tray icon, from **Your inventory** in the crafting window or with the command above. It
+is part of the plugin [`stock`](bridge/plugins/processors/stock/README.md) (on by default); while that is
+off, the page is not there.
+
+The game does not tell what you hold (its telemetry has no inventory, `Game.log` names a thing only when
+you move it, without an amount or a quality), so the bridge cannot fill this in. The form offers the names
+the recipes use. Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git, and never in a list
+you share.
 
 ## Fleet page
 
@@ -729,6 +753,13 @@ the [crafting window](#crafting-window). On the panel the block **blueprint** sh
 in the missions search in full (materials, the quality to look for, what quality changes), and the
 search shows every blueprint's materials. Plugin `crafting`, on from the start (`plugins.crafting`).
 [Full description](bridge/plugins/processors/crafting/README.md).
+
+### Inventory
+
+What you hold, per lot (material or item, SCU or pieces, quality, where), filled in by you on the
+[inventory page](#inventory-page): the game does not tell it. The crafting window's tab **What I can make**
+counts your blueprints against it. Plugin `stock`, on from the start (`plugins.stock`).
+[Full description](bridge/plugins/processors/stock/README.md).
 
 ### Fleet
 
