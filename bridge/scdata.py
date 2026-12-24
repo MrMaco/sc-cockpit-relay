@@ -19,8 +19,9 @@ What it makes (in cache/sc/, not in git):
   missions.json, every contract with what it pays and every blueprint (bridge/plugins/processors/missions/),
   the plugin crafting crafting.json, every recipe with its slots, costs and what quality does in each
   (bridge/plugins/processors/crafting/), the plugin fleet loadouts.json, every vehicle's factory
-  loadout with sizes and grades (bridge/plugins/processors/fleet/), and the plugin figure figure.json,
-  where the body's parts and every armour item's models are (bridge/plugins/processors/figure/)
+  loadout with sizes and grades (bridge/plugins/processors/fleet/), the plugin figure figure.json,
+  where the body's parts and every armour item's models are (bridge/plugins/processors/figure/), and the
+  plugin gamelog gear.json, which armour ports every undersuit and core has (bridge/plugins/sources/gamelog/)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.

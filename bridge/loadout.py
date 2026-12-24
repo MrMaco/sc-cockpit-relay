@@ -45,6 +45,10 @@ POCKETS = {"Armor_Torso": ("grenade_attach", "magazine_attach"),
            "Armor_Undersuit": ("magazine_attach", "utility_attach", "medPen_attach", "oxyPen_attach")}
 POCKETS_KEEP_S = 1.0
 EMPTY = "default"                        # 5.0: the class Game.log puts on a slot you emptied
+# The armour hangs on ports of the undersuit, the backpack on a port of the core (the game data, 25-12-2026):
+# what has no port on a new undersuit is taken off by the game without a line in Game.log
+WORN_ON_SUIT = (("Armor_Torso", "core"), ("Armor_Arms", "arms"), ("Armor_Legs", "legs"), ("Armor_Helmet", "helmet"))
+HOOK = "helmethook_attach"               # a helmet hung at the hip: not on your head
 SHORT_LIVED = re.compile(r"consumable|gren|_mag$|_mag_|vial", re.I)    # gone from the hand once used
 HAND_TTL_S = 15.0
 MAKERS = re.compile(r"^[a-z]{3,4}$")
@@ -99,9 +103,12 @@ def _when(stamp: str) -> float:
 class Loadout:
     """The slots of your character, kept up to date from AttachmentReceived lines."""
 
-    def __init__(self, names: Callable[[], dict[str, str]] | None = None, clock: Callable[[], float] = time.time):
+    def __init__(self, names: Callable[[], dict[str, str]] | None = None, clock: Callable[[], float] = time.time,
+                 ports_of: Callable[[str], set | None] | None = None):
         self.spawn_t = 0.0
         self.pockets_note: tuple[str, str, int] | None = None   # (port, "new"/"off", pockets dropped): for GL01
+        self.dropped_note: tuple[str, list[str]] | None = None  # (what, slots taken off without a line): for GL02
+        self._ports_of = ports_of or (lambda cls: None)           # an undersuit's or a core's ports (gear.json)
         self._names_fn = names
         self._names: dict[str, str] | None = None
         self.clock = clock
@@ -131,15 +138,21 @@ class Loadout:
             return True
         if cls.lower() == EMPTY:               # the slot is empty now (5.0): what was in it is gone
             gone = self.ports.pop(port, None)
-            if gone is not None:
-                self.items.pop(gone, None)
+            was = self.items.pop(gone, None) if gone is not None else None
             if port in POCKETS:
                 self._pockets(port, "off", t, keep_same_go=False)
+            if port == "Armor_Torso" and was and "backpack" in (self._ports_of(was["cls"]) or ()) and self._drop("backpack"):
+                self.dropped_note = ("core taken off", ["backpack"])
             return True
         old = self.items.get(item)
         again = old is not None and old["port"] == port and self.ports.get(port) == item   # named once more
         if old is not None and self.ports.get(old["port"]) == item:
             del self.ports[old["port"]]        # it moved away from where it was
+        if port == HOOK and "helmet" in cls.lower():
+            head = self.ports.get("Armor_Helmet")       # a helmet hung at the hip: your head is empty now
+            if head is not None and head != item:
+                self._drop("Armor_Helmet")
+            self.last_helmet = cls
         if not BODY_PORT.match(port):          # into a weapon, a helmet, a mobiGlas ...: not on you as such
             self.items.pop(item, None)
             return True
@@ -152,7 +165,28 @@ class Loadout:
             self.last_helmet = cls
         if port in POCKETS and not again:
             self._pockets(port, "new", t, keep_same_go=True)
+        if port == "Armor_Undersuit" and not again:
+            self._fit_undersuit(cls)
         return True
+
+    def _drop(self, port: str) -> bool:
+        gone = self.ports.pop(port, None)
+        if gone is None:
+            return False
+        self.items.pop(gone, None)
+        return True
+
+    def _fit_undersuit(self, cls: str) -> None:
+        """A new undersuit: the armour it has no port for is off now (a flight suit), and the backpack with the
+        core. What it has a port for stays: Game.log does not say whether it went over."""
+        has = self._ports_of(cls)
+        if has is None:
+            return
+        dropped = [slot for port, slot in WORN_ON_SUIT if port not in has and self._at(port) and self._drop(port)]
+        if "core" in dropped and self._drop("backpack"):
+            dropped.append("backpack")
+        if dropped:
+            self.dropped_note = (cls, dropped)
 
     def _pockets(self, port: str, why: str, t: float, keep_same_go: bool) -> None:
         """A piece with pockets came or went: its kind of pockets are counted again from what the log names

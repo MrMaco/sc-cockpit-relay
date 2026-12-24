@@ -284,7 +284,7 @@ def test_every_log_code_is_in_docs_log_codes():
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
     assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03",
-                                "FL01", "FL02", "FG01", "FG02", "FG03", "GL01"}
+                                "FL01", "FL02", "FG01", "FG02", "FG03", "GL01", "GL02"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01

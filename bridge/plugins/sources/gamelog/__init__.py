@@ -44,8 +44,14 @@ class GameLogPlugin(Plugin):
         from ....loadout import Loadout, load_names
         from ....main import game_texts
 
+        from pathlib import Path
+
+        from .... import config
+        from .gear import FILE, Ports
+
         ini = game_texts(host.cfg)
-        self.loadout = Loadout(names=lambda: load_names(ini))
+        gear = Path(config.PROJECT_DIR) / config.per_channel("cache/sc", host.cfg.get("channel")) / FILE
+        self.loadout = Loadout(names=lambda: load_names(ini), ports_of=Ports(gear))
         self.reader = None
         if not (host.replay or host.demo):
             path = gamefiles.game_log(host.cfg)
@@ -118,6 +124,13 @@ class GameLogPlugin(Plugin):
                 self.loadout.feed(line)
             self._demo_t = now
         self.check_respawn()
+        dropped, self.loadout.dropped_note = self.loadout.dropped_note, None
+        if dropped and not (self.host.replay or self.host.demo):
+            what, slots = dropped
+            if what == "core taken off":
+                log.info("GL02 OK - gear: core taken off: %s with it (no line in Game.log)", ", ".join(slots))
+            else:
+                log.info("GL02 OK - gear: %s has no place for %s: taken off (no line in Game.log)", what, ", ".join(slots))
         note, self.loadout.pockets_note = self.loadout.pockets_note, None
         if note and not (self.host.replay or self.host.demo):
             port, why, dropped = note
@@ -171,6 +184,16 @@ class GameLogPlugin(Plugin):
             report.ok(f"reads {path}")
         else:
             report.warn("no Game.log of this channel yet (it comes with the first start of the game)")
+
+    @classmethod
+    def game_data(cls, game) -> list[str]:
+        """python -m bridge.scdata: which armour ports every undersuit and core has → gear.json (gear.py)."""
+        from . import gear
+
+        data = gear.index(game.dc, game.build)
+        fewer = sum(1 for ports in data["ports"].values() if "Armor_Helmet" in ports and "Armor_Arms" not in ports)
+        return [f"armour ports of {len(data['ports'])} undersuits and cores ({fewer} with no place for arms: flight "
+                f"suits) → {gear.write(data, game.out_dir)}"]
 
 
 PLUGIN = GameLogPlugin

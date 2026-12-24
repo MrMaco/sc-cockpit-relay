@@ -74,6 +74,20 @@ When such a piece goes on or comes off, its pockets are counted again from what 
 (what came in the same go stays), with the line GL01 ([log codes](../../../../docs/log-codes.md)). In Star
 Citizen 5.0 a slot you empty gets the class `Default` in the log: that slot counts as empty.
 
+## What Game.log does not say you took off
+
+In the game the armour hangs on the undersuit (its ports for core, arms, legs and helmet) and the backpack on
+the core. A flight suit has fewer of those ports: the MRAI flight suit only one for the helmet, the Navy and
+BASL ones for the core and the helmet. When you put one on, the game takes off what has no place on it, but
+Game.log names only the new suit. **Read the game files** writes `cache/sc/gear.json` (which of those ports
+every undersuit and core has); with it, a new undersuit takes off what has no port on it, and a core taken off
+its backpack, with the line GL02. What the new undersuit does have a port for stays: Game.log does not say
+whether it went over. Without `gear.json` nothing is taken off this way.
+
+A helmet hung at your hip (`helmethook_attach`) means your head is empty, until a helmet comes on your head
+again (`Helmet: off` in the log). If you wear one helmet and hang another at your hip, the block says you
+have none: Game.log gives no way to tell.
+
 ## Your gear by class
 
 Besides the names on the gear block, the plugin offers what you wear by slot as the game's class names

@@ -185,3 +185,38 @@ def test_a_new_piece_counts_its_pockets_again():
     assert lo.pockets_note is None
     lo.feed(line("Default", "Armor_Torso", 303, t="2026-12-02T23:13:00.000Z"))
     assert lo.values()["gear_core"] == "" and lo.values()["gear_mags"] == 0 and lo.pockets_note == ("Armor_Torso", "off", 1)
+
+
+# ---------------------------------------------------------------- 5.0: what Game.log does not say you took off
+def test_a_flight_suit_takes_off_what_has_no_place_on_it():
+    """The armour hangs on the undersuit's ports (gear.json): the MRAI flight suit has only a helmet port, so core,
+    arms, legs and the backpack (on the core) are off; a suit with ports keeps them; unknown suits drop nothing."""
+    ports = {"mrai_flightsuit_01_05_01": {"Armor_Helmet"}, "rsi_explorer_undersuit_01_01_concierge":
+             {"Armor_Torso", "Armor_Arms", "Armor_Legs", "Armor_Helmet"}, "rrs_specialist_heavy_core_04_03_01": {"backpack"}}
+    lo = Loadout(names=lambda: NAMES, clock=lambda: 1796252000.0, ports_of=lambda c: ports.get(c.lower()))
+    for cls, port, item in SPAWN:
+        lo.feed(line(cls, port, item))
+    lo.feed(line("rsi_explorer_undersuit_01_01_concierge", "Armor_Undersuit", 400, t="2026-12-02T23:00:00.000Z"))
+    assert lo.dropped_note is None and lo.values()["gear_core"]                    # it has every port
+    lo.feed(line("Default", "Armor_Undersuit", 401, t="2026-12-02T23:01:00.000Z"))
+    lo.feed(line("mrai_flightsuit_01_05_01", "Armor_Undersuit", 402, t="2026-12-02T23:01:01.000Z"))
+    v = lo.values()
+    assert (v["gear_core"], v["gear_arms"], v["gear_legs"], v["gear_backpack"]) == ("", "", "", "")
+    assert v["gear_helmet_state"] == "on" and lo.dropped_note == ("mrai_flightsuit_01_05_01", ["core", "arms", "legs", "backpack"])
+    unknown = spawned()
+    unknown.feed(line("some_new_flightsuit", "Armor_Undersuit", 403, t="2026-12-02T23:02:00.000Z"))
+    assert unknown.values()["gear_core"] and unknown.dropped_note is None
+
+
+def test_a_core_taken_off_takes_its_backpack_and_a_hip_helmet_empties_the_head():
+    ports = {"rrs_specialist_heavy_core_04_03_01": {"backpack"}}
+    lo = Loadout(names=lambda: NAMES, clock=lambda: 1796252000.0, ports_of=lambda c: ports.get(c.lower()))
+    for cls, port, item in SPAWN:
+        lo.feed(line(cls, port, item))
+    lo.feed(line("Default", "Armor_Torso", 500, t="2026-12-02T23:00:00.000Z"))
+    assert lo.values()["gear_backpack"] == "" and lo.dropped_note == ("core taken off", ["backpack"])
+    lo.feed(line("mrai_flightsuit_helmet_01_05_01", "helmethook_attach", 501, t="2026-12-02T23:01:00.000Z"))
+    v = lo.values()
+    assert v["gear_helmet_state"] == "off" and lo.classes()["helmet"] == "" and v["gear_helmet"] == "Flightsuit Helmet"
+    lo.feed(line("rrs_specialist_heavy_helmet_04_04_01", "Armor_Helmet", 502, t="2026-12-02T23:02:00.000Z"))
+    assert lo.values()["gear_helmet_state"] == "on"
