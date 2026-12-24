@@ -18,8 +18,9 @@ What it makes (in cache/sc/, not in git):
   and what the plugins that are on make of the game files (Plugin.game_data): the plugin missions
   missions.json, every contract with what it pays and every blueprint (bridge/plugins/processors/missions/),
   the plugin crafting crafting.json, every recipe with its slots, costs and what quality does in each
-  (bridge/plugins/processors/crafting/), and the plugin fleet loadouts.json, every vehicle's factory
-  loadout with sizes and grades (bridge/plugins/processors/fleet/)
+  (bridge/plugins/processors/crafting/), the plugin fleet loadouts.json, every vehicle's factory
+  loadout with sizes and grades (bridge/plugins/processors/fleet/), and the plugin figure figure.json,
+  where the body's parts and every armour item's models are (bridge/plugins/processors/figure/)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
@@ -424,7 +425,9 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
             e = files.get("data/" + path.lower().replace("\\", "/"))
             return pak.read(e) if e else None
 
-        game = GameData(dc=dc, labels=labels, read=read_file, out_dir=out_dir, build=build)
+        game = GameData(dc=dc, labels=labels, read=read_file, out_dir=out_dir, build=build,
+                        entry=lambda path: files.get("data/" + path.lower().replace("\\", "/")),
+                        p4k_size=pak.path.stat().st_size)
         for cls in plugins_on:
             try:
                 notes += cls.game_data(game)

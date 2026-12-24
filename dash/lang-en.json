@@ -1239,5 +1239,8 @@
   "fl.type.TowingBeam": "Towing beam",
   "block.figure": "Body status",
   "figure.no_gear": "The figure lights up with your gear once the game log has it: when you spawn or change gear.",
-  "figure.temp": "Temperature"
+  "figure.temp": "Temperature",
+  "edit.option.body": "Figure",
+  "edit.option.body.male": "Man",
+  "edit.option.body.female": "Woman"
 }

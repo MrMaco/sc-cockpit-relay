@@ -1239,5 +1239,8 @@
   "fl.type.TowingBeam": "Rayon de remorquage",
   "block.figure": "État du corps",
   "figure.no_gear": "La silhouette s'allume avec ton équipement dès que le journal du jeu le mentionne : à l'apparition ou quand tu changes d'équipement.",
-  "figure.temp": "Température"
+  "figure.temp": "Température",
+  "edit.option.body": "Silhouette",
+  "edit.option.body.male": "Homme",
+  "edit.option.body.female": "Femme"
 }

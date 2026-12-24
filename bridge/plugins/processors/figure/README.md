@@ -7,10 +7,13 @@ intoxication.
 - **Switch:** `plugins: {figure: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window
   (the bridge restarts to apply it). On by default.
 - **Status:** not tried with Star Citizen 5.0 yet.
-- **Needs:** for the gear the plugin [`gamelog`](../../sources/gamelog/README.md) (it reads Game.log);
-  without it the figure stays grey and only the values show. The values come from the telemetry.
-- **Code:** `bridge/plugins/processors/figure/__init__.py` (the log lines); the block is
-  `dash/mod-figure.js` and `dash/mod-figure.css`.
+- **Needs:** for the gear the plugin [`gamelog`](../../sources/gamelog/README.md) (it reads Game.log and
+  offers what you wear by class, `log.gear`); without it the figure stays grey and only the values show.
+  For the shapes from the game: **Read the game files** once after every patch (`cache/sc/figure.json`).
+  The values come from the telemetry.
+- **Code:** `bridge/plugins/processors/figure/`: `__init__.py` (the plugin, `/dash/figure`, the log lines)
+  and `shapes.py` (figure.json and the silhouettes); the block is `dash/mod-figure.js` and
+  `dash/mod-figure.css`.
 
 ## What it shows
 
@@ -23,7 +26,29 @@ intoxication.
 | health, oxygen, temperature | `sc_health`, `sc_o2`, `sc_suit_temp` | with the colours of the big numbers (*readouts*) |
 | radiation, intoxication | `sc_radiation`, `sc_drugs` | with the colours of the facts block. Radiation comes only where there is some; intoxication was never seen in 5.0 so far (not in 103,512 frames of the black box, 24-12-2026): it shows — until it comes |
 
-The figure is a drawing of its own, not one from the game. It comes on the screens *All in one*,
+## The shapes from your game files
+
+The body and the armour you wear are drawn with the game's own shapes, as silhouettes seen from the front:
+
+- **Read the game files** writes `cache/sc/figure.json`: where in `Data.p4k` the body's parts are (torso,
+  arms, legs; a man's `male_v7` and a woman's `female_v2`) and, for every armour item (core, arms, legs,
+  helmet), which model it has for a man and for a woman.
+- While the bridge runs, each part becomes a silhouette once: its lightest model with enough detail, seen
+  from the front, its outline traced and made simpler. That goes into `cache/figure/` (not in git), so a
+  part is read from `Data.p4k` only once (0.2 s for a whole figure in a test on 24-12-2026).
+- When your armour changes, the shapes are made again in the background and the block fetches them
+  (`GET /dash/figure?body=male`).
+
+The game keeps the body in an A-pose (the arms half down), so the figure stands that way. Armour lies on
+the body in the same space. The head and the backpack stay the block's own shapes: the game's body has no
+head of its own, and the backpack's model has no place on the body yet. The undersuit is the body itself,
+filled. A part the reader cannot make (no Read the game files yet, a patch since, a model it does not
+know) is drawn with the block's own shape; FG03 says which.
+
+A man's figure is the default. A screen can show a woman's: `- {block: figure, body: female}` in
+`dashboard.yaml`, or *Figure* in the panel's edit mode. The bridge does not work it out from your data.
+
+The figure comes on the screens *All in one*,
 *Instruments*, *Components and weapons* and *Ship model*, above the gear; put it elsewhere with `figure` in
 `dashboard.yaml` or in the panel's edit mode.
 
@@ -35,8 +60,11 @@ The figure is a drawing of its own, not one from the game. It comes on the scree
   backpack`. Only the names of the zones, never the name of an item.
 - **FG02** once while the bridge runs, after 20 seconds on foot without a break: which of the values came.
   FAIL when health, oxygen or temperature did not.
+- **FG03** when the shapes were made again (at the start and when your armour changes): how many body parts
+  and which armour came from the game files, and how long it took. FAIL with why not.
 
 ## When it is off
 
-The block is left out of every screen (here and on other screens) and the lines are not written. The gear
+The block is left out of every screen (here and on other screens), no shapes are made and the lines are
+not written; `cache/figure/` and `cache/sc/figure.json` stay as they are. The gear
 block and the values in the other blocks are not this plugin's: they stay.

@@ -73,6 +73,8 @@ class GameData:
     read: Callable[[str], Any]                   # read("Objects/…"): a file under Data/ in Data.p4k, or None
     out_dir: Path                                # cache/sc (cache/sc-PTU …): where its files go, not in git
     build: str = ""                              # the game's version, e.g. 4.10.2
+    entry: Callable[[str], Any] = lambda path: None   # entry("Objects/…"): where that file is in Data.p4k (scdata.Entry)
+    p4k_size: int = 0                            # Data.p4k's size, to see later that it changed
 
 
 @dataclass

@@ -1239,5 +1239,8 @@
   "fl.type.TowingBeam": "Sleepstraal",
   "block.figure": "Lichaamsstatus",
   "figure.no_gear": "Het figuur licht op met je uitrusting zodra het spellog die noemt: bij het spawnen of als je iets wisselt.",
-  "figure.temp": "Temperatuur"
+  "figure.temp": "Temperatuur",
+  "edit.option.body": "Figuur",
+  "edit.option.body.male": "Man",
+  "edit.option.body.female": "Vrouw"
 }

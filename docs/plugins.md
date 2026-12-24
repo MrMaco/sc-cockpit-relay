@@ -32,7 +32,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`scan`](../bridge/plugins/processors/scan/README.md) | the scan signatures lookup | `plugins.scan.enabled` (on) | block `scan`, `/dash/scan` | `plugins/processors/scan/`; `signatures.py` (`scdata` writes the file) |
 | [`compass`](../bridge/plugins/processors/compass/README.md) | the heading as a tape like the HUD's | `plugins.compass.enabled` (on) | block `compass` | `plugins/processors/compass/` |
 | [`details`](../bridge/plugins/processors/details/README.md) | the rest of the telemetry on the panel: flight assists, quantum drive, surroundings, settings, performance | `plugins.details.enabled` (on) | blocks `assists`, `quantum`, `surroundings`, `settings`, `perf` | `plugins/processors/details/`; `dash/mod-assists.js` … |
-| [`figure`](../bridge/plugins/processors/figure/README.md) | body status on foot: a figure lit by your gear, its outline in the colour of your health, with the vitals; log lines FG01, FG02 | `plugins.figure.enabled` (on) | block `figure` | `plugins/processors/figure/`; `dash/mod-figure.js` |
+| [`figure`](../bridge/plugins/processors/figure/README.md) | body status on foot: a figure lit by your gear (the body and your armour as silhouettes from your game files), its outline in the colour of your health, with the vitals; log lines FG01, FG02, FG03 | `plugins.figure.enabled` (on) | block `figure`, `/dash/figure`; wants `log.gear`; `figure.json` from `scdata` | `plugins/processors/figure/` (`shapes.py`); `dash/mod-figure.js` |
 | [`party`](../bridge/plugins/processors/party/README.md) | your party in the game from `Game.log`: in one, how many, whether you lead it; no names | `plugins.party.enabled` (on) | block `party`; `sc_party*` | `plugins/processors/party/` (`state.py`); the log lines in `gamefiles.py` |
 | [`missions`](../bridge/plugins/processors/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/processors/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `rep.py`, `window.py`, `search.py`) |
 | [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window); the blueprint tapped in the missions search in full | `plugins.crafting.enabled` (on) | the setup window's page `/crafting`; block `blueprint`; `GET /dash/recipe` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `make.py`, `window.py`, `panel.py`); `dash/mod-blueprint.js` |
@@ -95,6 +95,7 @@ names only: the same name, or no link.
 | `log.respawn` | time, location | game | `gamelog` | `blackbox` |
 | `log.vehicles` | time, listed, total | game | `gamelog` | `fleet` |
 | `log.party` | time, kind, value | game | `gamelog` | `party` |
+| `log.gear` | slot, class | game | `gamelog` | `figure` |
 | `org.main` | name, sid, rank | personal | `rsi` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 | `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |

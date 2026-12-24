@@ -14,7 +14,7 @@ and helmet, a respawn, the game's HUD notifications, and, while no telemetry com
   `Game.log`, and the old logs in `logbackups/` for the missions window) and `bridge/loadout.py` (the
   gear) stay in `bridge/`, because the setup window and `--check` read the logs too.
 - **Data it offers** ([offers and wants](../../../../docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)):
-  `log.notification`, `log.mission`, `log.respawn`, `log.vehicles`, `log.party`. It is a source: it keeps
+  `log.notification`, `log.mission`, `log.respawn`, `log.vehicles`, `log.party`, `log.gear`. It is a source: it keeps
   nothing of its own.
 
 It reads `Game.log` of the channel in `config.yaml` (for LIVE
@@ -62,6 +62,13 @@ When you log in, the game fetches your vehicles and logs how many it got ("Retri
 out of 30 vehicules"). The plugin offers that count (`log.vehicles`: the time, how many it listed, the
 total), no names and no account number; the plugin [`fleet`](../../processors/fleet/README.md) compares it
 with the ships in your fleet.
+
+## Your gear by class
+
+Besides the names on the gear block, the plugin offers what you wear by slot as the game's class names
+(`log.gear`: helmet on your head, core, arms, legs, undersuit, backpack; empty when a slot is), each time
+it changes. The plugin [`figure`](../../processors/figure/README.md) uses it to find the models of your
+armour for the body status figure.
 
 ## Your party
 

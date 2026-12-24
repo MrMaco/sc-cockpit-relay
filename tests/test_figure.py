@@ -78,3 +78,142 @@ def test_fg02_once_after_twenty_seconds_on_foot(caplog):
     bad.tick(FG02_S)
     assert lines(caplog, "FG02") == ["FG02 FAIL - body status values after 20 s on foot: came: health; not yet: "
                                      "oxygen, temperature, radiation, intoxication"]
+
+
+# ---------------------------------------------------------------- the shapes from the game's models
+def test_a_silhouette_is_the_outline_seen_from_the_front():
+    """x right, z up in metres → an SVG path in mm with y = -z, on the CELL_MM grid; nothing: ''."""
+    from bridge.plugins.processors.figure import shapes
+
+    box = [(0, 0.3, 0.5), (0.2, 0.3, 0.5), (0.2, -0.1, 1.5), (0, -0.1, 1.5)]      # y (depth) does not matter
+    assert shapes.silhouette(box, [(0, 1, 2), (0, 2, 3)]) == "M0 -500 200 -500 200 -1500 0 -1500Z"
+    two = box + [(0.4, 0, 0.5), (0.5, 0, 0.5), (0.5, 0, 0.6), (0.4, 0, 0.6)]
+    assert shapes.silhouette(two, [(0, 1, 2), (0, 2, 3), (4, 5, 6), (4, 6, 7)]).count("M") == 2
+    assert shapes.silhouette(box, [(0, 1, 1)]) == ""                                # no area
+    tiny = [(0, 0, 1), (0.004, 0, 1), (0.004, 0, 1.004)]
+    assert shapes.silhouette(tiny, [(0, 1, 2)]) == ""                                # under MIN_RING_CELLS
+
+
+def test_the_loadout_names_its_classes_by_slot():
+    from test_loadout import spawned
+
+    got = spawned().classes()
+    assert got["helmet"] == "rrs_specialist_heavy_helmet_04_04_01" and got["core"] == "rrs_specialist_heavy_core_04_03_01"
+    assert set(got) == {"helmet", "core", "arms", "legs", "undersuit", "backpack"}
+
+
+class Core:
+    """Just enough of bridge.datacore.DataCore for shapes.index: entity records with a file, attach and geometry."""
+
+    struct_index = {"SAttachableComponentParams": 1, "SGeometryResourceParams": 2, "EntityClassDefinition": 3}
+
+    def __init__(self, items):
+        self.records, self.files, self.recs, self.attach, self.geo = [], [], [], [], []
+        for name, file, kind, paths in items:
+            comps = [{"_ptr": "SAttachableComponentParams", "_inst": len(self.attach)},
+                     {"_ptr": "SGeometryResourceParams", "_inst": len(self.geo)}]
+            self.attach.append({"AttachDef": {"Type": kind}})
+            self.geo.append({"Geometry": {"Geometry": {"Geometry": {"path": "Objects/crate.cgf"}}},
+                             "Tags": [{"Geometry": {"path": p}} for p in paths]})
+            self.records.append((0, len(self.files), 0, 3, b"", 0, 0))
+            self.files.append(file)
+            self.recs.append({"_record": f"EntityClassDefinition.{name}", "Components": comps})
+
+    def records_of(self, struct):
+        return list(range(len(self.records))) if struct == "EntityClassDefinition" else []
+
+    def text(self, off):
+        return self.files[off]
+
+    def record(self, i, depth=0):
+        return self.recs[i]
+
+    def instance(self, sidx, inst, depth=0):
+        return (self.attach if sidx == 1 else self.geo)[inst]
+
+
+SQUARE = [(-0.1, 0, 1.0), (0.1, 0, 1.0), (0.1, 0, 1.4), (-0.1, 0, 1.4)]
+WIDE = [(-0.3, 0, 1.0), (0.3, 0, 1.0), (0.3, 0, 1.5), (-0.3, 0, 1.5)]
+
+
+def game_files(tmp_path, monkeypatch):
+    """A Data.p4k with a man's body (five parts) and one core's models; figure.json from it (as scdata makes it)."""
+    from bridge import config, scdata
+    from bridge.plugins.processors.figure import shapes
+    from test_scdata import make_p4k
+    from test_scgeom import skinm
+
+    monkeypatch.setattr(config, "PROJECT_DIR", tmp_path)
+    live = tmp_path / "game" / "LIVE"
+    live.mkdir(parents=True)
+    idx = [0, 1, 2, 0, 2, 3]
+    files = {}
+    for part in shapes.PARTS:
+        files[f"Data\\Objects\\Characters\\Human\\male_v7\\body\\anatomy\\m_body_{part}.skinm"] = (skinm(SQUARE, idx), 0)
+    files["Data\\Objects\\Characters\\Human\\male_v7\\armor\\rrs\\m_core_04_lod1.skinm"] = (skinm(WIDE, idx), 0)
+    files["Data\\Objects\\Characters\\Human\\male_v7\\armor\\rrs\\m_core_04.skinm"] = (skinm(WIDE, idx), 0)
+    files["Data\\Objects\\Characters\\Human\\female_v2\\armor\\rrs\\f_core_04.skinm"] = (b"not a mesh", 0)
+    make_p4k(live / "Data.p4k", files)
+    core = Core([
+        ("rrs_core_04_01", "libs/foundry/records/entities/scitem/characters/human/armor/pu_armor/core/x.xml",
+         "Char_Armor_Torso", ["Objects/Characters/Human/female_v2/armor/rrs/f_core_04.skin",
+                              "Objects/Characters/Human/male_v7/armor/rrs/m_core_04.skin"]),
+        ("rrs_helmet_04_01", "libs/foundry/records/entities/scitem/characters/human/starwear/helmet/x.xml",
+         "Char_Armor_Helmet", ["Objects/Characters/Human/male_v7/armor/rrs/m_missing_helmet.skin"]),
+        ("some_gun", "libs/foundry/records/entities/scitem/weapons/x.xml", "WeaponPersonal", []),
+        ("food", "libs/foundry/records/entities/scitem/characters/human/food.xml", "Food", []),
+    ])
+    with scdata.P4K(live / "Data.p4k") as pak:
+        by = {e.name.lower().replace("\\", "/"): e for e in pak.entries}
+        data = shapes.index(core, lambda p: None, lambda p: by.get("data/" + p.lower()), (live / "Data.p4k").stat().st_size, "4.10")
+    sc = tmp_path / "cache" / "sc"
+    shapes.write(data, sc)
+    cfg = {"channel": "LIVE", "paths": {"wine_prefix": "", "game_root": str(tmp_path / "game")}}
+    return data, cfg, live
+
+
+def test_figure_json_says_where_the_body_and_the_armour_are(tmp_path, monkeypatch):
+    data, _cfg, _live = game_files(tmp_path, monkeypatch)
+    assert sorted(data["body"]["male"]) == ["arml", "armr", "legl", "legr", "torso"] and data["body"]["female"] == {}
+    assert data["armour"] == {"rrs_core_04_01": {"slot": "core", "male": "objects/characters/human/male_v7/armor/rrs/m_core_04.skin",
+                                                 "female": "objects/characters/human/female_v2/armor/rrs/f_core_04.skin"}}
+    assert [p[0].rsplit("\\", 1)[-1] for p in data["meshes"]["objects/characters/human/male_v7/armor/rrs/m_core_04.skin"]] == \
+        ["m_core_04_lod1.skinm", "m_core_04.skinm"]                                  # lightest first
+
+
+def test_the_block_gets_the_shapes_of_what_you_wear(tmp_path, monkeypatch, caplog):
+    """log.gear → the silhouettes in a thread, kept in cache/figure; GET /dash/figure; FG03 says what came."""
+    from bridge.plugins.processors.figure import shapes
+
+    _data, cfg, live = game_files(tmp_path, monkeypatch)
+    caplog.set_level(logging.INFO, logger="bridge.figure")
+    panel = []
+    fig = Figure(SimpleNamespace(replay=False, demo=False, cfg=cfg, to_panel=lambda v, once=False: panel.append(v)))
+    assert fig.dash_get("figure", "body=male")[0] == 404                            # nothing made yet
+
+    def wear(classes):
+        fig.on_data("log.gear", [{"slot": k, "class": v} for k, v in classes.items()], "gamelog")
+        fig._thread.join(10)
+
+    wear({"core": "RRS_Core_04_01", "arms": "", "legs": "", "helmet": "rrs_helmet_04_01"})
+    code, d = fig.dash_get("figure", "body=male")
+    assert code == 200 and d["view"] == list(shapes.VIEW) and sorted(d["body"]) == ["arml", "armr", "legl", "legr", "torso"]
+    assert d["body"]["torso"] == "M-100 -1000 100 -1000 100 -1400 -100 -1400Z" and list(d["armour"]) == ["core"]
+    assert d["armour"]["core"] == "M-300 -1000 300 -1000 300 -1500 -300 -1500Z" and panel[-1] == {"figure_rev": d["rev"]}
+    assert fig.dash_get("figure", "body=female")[0] == 404                          # no woman's body in these files
+    got = lines(caplog, "FG03")
+    assert len(got) == 1 and got[0].startswith("FG03 FAIL - body status shapes: body 5 of 5 parts; armour from the "
+                                               "game files: core; drawn: helmet (no model known) (")
+    assert len(list((tmp_path / "cache" / "figure").glob("*.json"))) == 7             # 5 body parts, the core for both (the woman's: kept empty)
+
+    caplog.clear()
+    wear({"core": "", "arms": "", "legs": "", "helmet": ""})
+    got = lines(caplog, "FG03")
+    assert len(got) == 1 and got[0].startswith("FG03 OK - body status shapes: body 5 of 5 parts; armour from the game files: none (")
+    assert fig.dash_get("figure", "")[1]["armour"] == {}
+
+    (live / "Data.p4k").write_bytes(b"patched")                                     # a patch: read the game files again
+    wear({"core": "x"})
+    assert lines(caplog, "FG03") == ["FG03 FAIL - body status shapes: Data.p4k changed since the game files were read "
+                                     "(a patch?): Read the game files"]
+    assert fig.dash_get("figure", "body=male")[0] == 404

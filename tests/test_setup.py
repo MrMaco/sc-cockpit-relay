@@ -884,7 +884,7 @@ def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
     kinds = [p["kind"] for p in got]
     assert kinds == sorted(kinds, key=["source", "processor", "link", "tool"].index)      # grouped, in this order
     by = {p["id"]: p for p in got}
-    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.mission", "log.notification", "log.party", "log.respawn",
+    assert by["gamelog"]["kind"] == "source" and by["gamelog"]["offers"] == ["log.gear", "log.mission", "log.notification", "log.party", "log.respawn",
                                                                                  "log.vehicles"]
     assert by["missions"]["wants"] == ["log.mission"] and by["missions"]["missing"] == []
     st.set_plugin("gamelog", False)

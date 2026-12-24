@@ -771,8 +771,10 @@ screen *Details*. Plugin `details`, on from the start (`plugins.details`).
 
 On foot, the panel's block `figure`: a figure that lights up with the gear you wear (helmet, core, arms,
 legs, backpack, undersuit, from `Game.log`), its outline in the colour of your health, and next to it
-health, oxygen, body temperature, radiation and intoxication. The game sends one health for the whole
-body, nothing per arm or leg. It comes above the gear on the screens with a gear block. Plugin `figure`,
+health, oxygen, body temperature, radiation and intoxication. The body and the armour you wear are
+silhouettes from your own game files (after **Read the game files**; kept in `cache/figure/`, not in git),
+a man's or a woman's figure per screen. The game sends one health for the whole body, nothing per arm or
+leg. It comes above the gear on the screens with a gear block. Plugin `figure`,
 on from the start (`plugins.figure`). [Full description](bridge/plugins/processors/figure/README.md).
 
 ### Party

@@ -153,6 +153,14 @@ class Loadout:
                 out.append(it)
         return out
 
+    def classes(self) -> dict[str, str]:
+        """The class name of what is in each armour slot (ARMOUR), '' when it is empty."""
+        out = {}
+        for key, port, _label in ARMOUR:
+            it = self._at(port)
+            out[key] = it["cls"] if it else ""
+        return out
+
     def helmet(self) -> str:
         """on (on your head), hand (in a hand), off (taken off, not in a hand) or none (no helmet seen)."""
         if self._at("Armor_Helmet"):

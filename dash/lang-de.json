@@ -1239,5 +1239,8 @@
   "fl.type.TowingBeam": "Schleppstrahl",
   "block.figure": "Körperstatus",
   "figure.no_gear": "Die Figur leuchtet mit deiner Ausrüstung auf, sobald das Spiel-Log sie nennt: beim Spawnen oder wenn du etwas wechselst.",
-  "figure.temp": "Temperatur"
+  "figure.temp": "Temperatur",
+  "edit.option.body": "Figur",
+  "edit.option.body.male": "Mann",
+  "edit.option.body.female": "Frau"
 }

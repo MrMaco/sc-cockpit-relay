@@ -36,7 +36,7 @@ class GameLogPlugin(Plugin):
              "for the death recap, and why the telemetry does not come.")
     blocks = ("gear",)                   # the panel's gear block: only Game.log fills it
     offers = {"log.notification": 1, "log.mission": 1, "log.respawn": 1, "log.vehicles": 1,   # catalogue.py
-              "log.party": 1}
+              "log.party": 1, "log.gear": 1}
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -59,6 +59,7 @@ class GameLogPlugin(Plugin):
         self._seen: tuple | None = None
         self._spawn_seen = 0.0
         self._gear_last: dict | None = None
+        self._classes_last: dict | None = None
         self._helmet_seen: str | None = None
         self._demo_t: float | None = None
 
@@ -117,6 +118,10 @@ class GameLogPlugin(Plugin):
                 self.loadout.feed(line)
             self._demo_t = now
         self.check_respawn()
+        classes = self.loadout.classes() if self.loadout.items else {}
+        if classes != self._classes_last:          # by class, for the plugins that want it (figure)
+            self._classes_last = classes
+            self.offer("log.gear", [{"slot": k, "class": c} for k, c in classes.items()])
         v = self.loadout.values()
         if v == self._gear_last:
             return
