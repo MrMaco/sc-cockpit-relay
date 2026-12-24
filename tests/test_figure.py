@@ -217,3 +217,20 @@ def test_the_block_gets_the_shapes_of_what_you_wear(tmp_path, monkeypatch, caplo
     assert lines(caplog, "FG03") == ["FG03 FAIL - body status shapes: Data.p4k changed since the game files were read "
                                      "(a patch?): Read the game files"]
     assert fig.dash_get("figure", "body=male")[0] == 404
+
+
+def test_the_worn_model_is_taken_and_one_out_of_place_is_not_used():
+    """A _prop (the item lying loose: the odyssey helmet's lies at the feet) comes after the worn model; a
+    silhouette that does not lie where its slot belongs is not used (FG03: not in place)."""
+    from bridge.plugins.processors.figure import shapes
+
+    core = Core([("odyssey_helmet", "libs/foundry/records/entities/scitem/characters/human/starwear/helmet/x.xml",
+                  "Char_Armor_Helmet", ["Objects/Characters/Human/male_v7/armor/rsi/m_helmet_01_prop.skin",
+                                        "Objects/Characters/Human/male_v7/armor/rsi/m_helmet_01.skin"])])
+    entry = lambda p: SimpleNamespace(name=p, offset=0, csize=1, usize=1, method=0) if p.endswith(".skinm") else None
+    data = shapes.index(core, lambda p: None, entry, 1, "")
+    assert data["armour"]["odyssey_helmet"]["male"] == "objects/characters/human/male_v7/armor/rsi/m_helmet_01.skin"
+    feet = "M-115 10 115 10 115 -295 -115 -295Z"
+    head = "M-110 -1540 110 -1540 110 -1830 -110 -1830Z"
+    assert not shapes.placed("helmet", feet) and shapes.placed("helmet", head) and not shapes.placed("legs", head)
+    assert shapes.placed("arms", "M-720 -1155 720 -1155 720 -1635 -720 -1635Z") and not shapes.placed("core", "")

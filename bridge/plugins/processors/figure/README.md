@@ -24,7 +24,7 @@ intoxication.
 | undersuit | `gear_undersuit` | the body under the armour is filled when you wear one |
 | outline | `sc_health`, `sc_health_max` | amber below 50 %, red below 25 % (the same as the big numbers). The game sends one health for the whole body, nothing per arm or leg |
 | health, oxygen, temperature | `sc_health`, `sc_o2`, `sc_suit_temp` | with the colours of the big numbers (*readouts*) |
-| radiation, intoxication | `sc_radiation`, `sc_drugs` | with the colours of the facts block. Radiation comes only where there is some; intoxication was never seen in 5.0 so far (not in 103,512 frames of the black box, 24-12-2026): it shows — until it comes |
+| radiation, intoxication | `sc_radiation`, `sc_drugs` | with the colours of the facts block. Radiation comes only where there is some. Intoxication did come in 5.0 (FG02, 24-12-2026), though not in 103,512 frames of older black box files: it shows — until it comes |
 
 ## The shapes from your game files
 
@@ -42,8 +42,10 @@ The body and the armour you wear are drawn with the game's own shapes, as silhou
 The game keeps the body in an A-pose (the arms half down), so the figure stands that way. Armour lies on
 the body in the same space. The head and the backpack stay the block's own shapes: the game's body has no
 head of its own, and the backpack's model has no place on the body yet. The undersuit is the body itself,
-filled. A part the reader cannot make (no Read the game files yet, a patch since, a model it does not
-know) is drawn with the block's own shape; FG03 says which.
+filled. The model an item is worn with is taken, not the one it lies loose with (a `_prop`). A part the
+reader cannot make (no Read the game files yet, a patch since, a model it does not know) or whose shape does
+not lie where that slot belongs (a helmet above the shoulders, a core around the chest, arms out to the
+sides, legs down to the feet) is drawn with the block's own shape; FG03 says which, and why.
 
 A man's figure is the default. A screen can show a woman's: `- {block: figure, body: female}` in
 `dashboard.yaml`, or *Figure* in the panel's edit mode. The bridge does not work it out from your data.

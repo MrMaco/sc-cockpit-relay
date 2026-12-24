@@ -153,3 +153,35 @@ def test_demo_writes_gear_lines():
         lo.feed(ln)
     assert lo.values()["gear_helmet_state"] == "on" and lo.values()["gear_back"] == "Rifle Energy"
     assert len(demo.gear_lines(119.0, 1.0)) > 10                  # the loop starts again: a new spawn
+
+
+# ---------------------------------------------------------------- 5.0: empty slots and pockets (24-12-2026)
+def test_a_slot_emptied_in_5_0_is_empty():
+    """Star Citizen 5.0 puts the class Default on a slot you emptied."""
+    lo = spawned()
+    assert lo.feed(line("Default", "Armor_Arms", 900, t="2026-12-02T22:55:00.000Z"))
+    assert lo.values()["gear_arms"] == "" and lo.classes()["arms"] == ""
+    assert lo.feed(line("Default", "weapon_attach_hand_right", 901, t="2026-12-02T22:55:01.000Z"))
+    assert lo.values()["gear_hands"] == ""
+
+
+def test_a_new_piece_counts_its_pockets_again():
+    """Game.log does not say what is in armour you put on, nor when you use a pen: a new core drops the grenades
+    and magazines counted before (not those that came with it in the same go), new legs the pens; GL01's note."""
+    lo = spawned()                                                    # spawn: 2 med pens, 1 oxy, 1 grenade, 2 mags
+    assert lo.pockets_note is None                                   # a spawn names them all: no note
+    later = "2026-12-02T23:10:00.000Z"
+    lo.feed(line("lbco_rifle_energy_01_mag", "magazine_attach_1", 300, t=later))     # same go as the new core
+    lo.feed(line("kap_combat_light_core_02_02_01", "Armor_Torso", 301, t=later))
+    v = lo.values()
+    assert (v["gear_grenades"], v["gear_mags"], v["gear_medpens"], v["gear_oxypens"]) == (0, 1, 2, 1)
+    assert lo.pockets_note == ("Armor_Torso", "new", 2)
+    lo.pockets_note = None
+    lo.feed(line("kap_combat_light_legs_02_02_01", "Armor_Legs", 302, t="2026-12-02T23:11:00.000Z"))
+    v = lo.values()                                                  # the pens and the multitool were in the legs' pockets
+    assert (v["gear_medpens"], v["gear_oxypens"], v["gear_tools"]) == (0, 0, "") and lo.pockets_note == ("Armor_Legs", "new", 4)
+    lo.pockets_note = None
+    lo.feed(line("kap_combat_light_legs_02_02_01", "Armor_Legs", 302, t="2026-12-02T23:12:00.000Z"))  # the same again
+    assert lo.pockets_note is None
+    lo.feed(line("Default", "Armor_Torso", 303, t="2026-12-02T23:13:00.000Z"))
+    assert lo.values()["gear_core"] == "" and lo.values()["gear_mags"] == 0 and lo.pockets_note == ("Armor_Torso", "off", 1)

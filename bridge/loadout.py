@@ -36,6 +36,15 @@ COUNTED = {"medPen_attach": "medpens", "oxyPen_attach": "oxypens", "grenade_atta
            "magazine_attach": "mags"}
 BODY_PORT = re.compile(r"^(Armor_\w+|backpack|weapon_attach_hand_(right|left)|wep_\w+|"
                        r"(medPen|oxyPen|grenade|magazine|utility)_attach_\d+)$")
+# Which armour piece holds which pockets (the game data's item ports, 24-12-2026: rrs specialist heavy and kap
+# combat light; the explorer and odyssey undersuits). Game.log names a pen or a grenade only when it goes in, not
+# when you use it, nor what is already in a piece you put on: a new piece counts its pockets again from what the
+# log names after it (POCKETS_KEEP_S: what came in the same go stays).
+POCKETS = {"Armor_Torso": ("grenade_attach", "magazine_attach"),
+           "Armor_Legs": ("medPen_attach", "oxyPen_attach", "utility_attach"),
+           "Armor_Undersuit": ("magazine_attach", "utility_attach", "medPen_attach", "oxyPen_attach")}
+POCKETS_KEEP_S = 1.0
+EMPTY = "default"                        # 5.0: the class Game.log puts on a slot you emptied
 SHORT_LIVED = re.compile(r"consumable|gren|_mag$|_mag_|vial", re.I)    # gone from the hand once used
 HAND_TTL_S = 15.0
 MAKERS = re.compile(r"^[a-z]{3,4}$")
@@ -92,6 +101,7 @@ class Loadout:
 
     def __init__(self, names: Callable[[], dict[str, str]] | None = None, clock: Callable[[], float] = time.time):
         self.spawn_t = 0.0
+        self.pockets_note: tuple[str, str, int] | None = None   # (port, "new"/"off", pockets dropped): for GL01
         self._names_fn = names
         self._names: dict[str, str] | None = None
         self.clock = clock
@@ -119,7 +129,15 @@ class Loadout:
             self.reset()
             self.spawn_t = t                   # for the death recap: a spawn after going down = respawn
             return True
+        if cls.lower() == EMPTY:               # the slot is empty now (5.0): what was in it is gone
+            gone = self.ports.pop(port, None)
+            if gone is not None:
+                self.items.pop(gone, None)
+            if port in POCKETS:
+                self._pockets(port, "off", t, keep_same_go=False)
+            return True
         old = self.items.get(item)
+        again = old is not None and old["port"] == port and self.ports.get(port) == item   # named once more
         if old is not None and self.ports.get(old["port"]) == item:
             del self.ports[old["port"]]        # it moved away from where it was
         if not BODY_PORT.match(port):          # into a weapon, a helmet, a mobiGlas ...: not on you as such
@@ -132,7 +150,25 @@ class Loadout:
         self.ports[port] = item
         if port == "Armor_Helmet" or "helmet" in cls.lower():
             self.last_helmet = cls
+        if port in POCKETS and not again:
+            self._pockets(port, "new", t, keep_same_go=True)
         return True
+
+    def _pockets(self, port: str, why: str, t: float, keep_same_go: bool) -> None:
+        """A piece with pockets came or went: its kind of pockets are counted again from what the log names
+        from now on (a new piece keeps what came in the same go). Not right after a spawn: that names them all."""
+        kinds = POCKETS[port]
+        before = t - POCKETS_KEEP_S if keep_same_go else float("inf")
+        dropped = 0
+        for p, i in list(self.ports.items()):
+            base, _, n = p.rpartition("_")
+            it = self.items.get(i)
+            if base in kinds and n.isdigit() and it is not None and it["t"] < before:
+                del self.ports[p]
+                self.items.pop(i, None)
+                dropped += 1
+        if t - self.spawn_t > 2.0:
+            self.pockets_note = (port, why, dropped)
 
     # -------------------------------------------------- what it adds up to
     def name(self, cls: str) -> str:

@@ -461,3 +461,24 @@ def test_scdata_gives_the_plugins_that_are_on_the_game_files(tmp_path, monkeypat
     notes = scdata.extract_game_data(Pak(), {"a": "b"}, tmp_path, "4.10", (Mine, Broken))
     assert seen == [("the database", {"a": "b"}, tmp_path, "4.10", None)]
     assert "mine → mine.json" in notes and any(n.startswith("broken_data: the game files could not be read") for n in notes)
+
+
+def test_game_log_says_gl01_when_pockets_are_counted_again(cfg, caplog):
+    """GL01 in bridge.log when a piece with pockets goes on or comes off (not in a replay or the demo)."""
+    import logging
+
+    from pluginhost import make
+
+    caplog.set_level(logging.INFO, logger="bridge.gamelog")
+    made, _ = make(cfg, "gamelog")
+    p = made[0]
+    p.host.offer = lambda source, kind, records: None
+    p.host.to_panel = lambda values, once=False: None
+    p.host.publish = lambda values, once=False: None
+    p.host.replay = p.host.demo = False
+    p.loadout.pockets_note = ("Armor_Legs", "new", 3)
+    p.check_gear()
+    p.check_gear()                                                    # said once
+    got = [r.getMessage() for r in caplog.records if r.getMessage().startswith("GL01")]
+    assert got == ["GL01 OK - gear: legs put on: its pockets counted again from what the log names (3 dropped)"]
+    assert p.loadout.pockets_note is None

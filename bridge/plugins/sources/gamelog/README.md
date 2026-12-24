@@ -63,6 +63,17 @@ out of 30 vehicules"). The plugin offers that count (`log.vehicles`: the time, h
 total), no names and no account number; the plugin [`fleet`](../../processors/fleet/README.md) compares it
 with the ships in your fleet.
 
+## Pens, grenades and magazines
+
+Neither the telemetry nor Game.log says what is in your pockets as such: Game.log names a pen, a grenade or
+a magazine when it goes in, not when you use it, and not what is already in a piece of armour you put on.
+The gear block shows them *as the log names them*. Which piece holds which pockets comes from the game data
+(the rrs specialist heavy and kap combat light sets, the explorer and odyssey undersuits, 24-12-2026): the
+core grenades and magazines, the legs med and oxy pens and tools, an undersuit magazines, tools and pens.
+When such a piece goes on or comes off, its pockets are counted again from what the log names from then on
+(what came in the same go stays), with the line GL01 ([log codes](../../../../docs/log-codes.md)). In Star
+Citizen 5.0 a slot you empty gets the class `Default` in the log: that slot counts as empty.
+
 ## Your gear by class
 
 Besides the names on the gear block, the plugin offers what you wear by slot as the game's class names

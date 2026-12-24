@@ -1242,5 +1242,6 @@
   "figure.temp": "Température",
   "edit.option.body": "Silhouette",
   "edit.option.body.male": "Homme",
-  "edit.option.body.female": "Femme"
+  "edit.option.body.female": "Femme",
+  "gear.pockets_note": "Stylos, grenades et chargeurs tels que le journal du jeu les nomme : il ne dit pas quand tu en utilises un, ni ce qui était déjà dans l'armure que tu as enfilée."
 }

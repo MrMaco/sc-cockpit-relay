@@ -92,7 +92,9 @@ def index(dc, read, entry, p4k_size: int, build: str = "") -> dict:
             if not slot:
                 continue
             g = json.dumps(dc.instance(si["SGeometryResourceParams"], ptrs["SGeometryResourceParams"], depth=6))
-            paths = CHAR_PATH.findall(g)
+            # the model worn on the body first: a _prop is the item lying loose (the odyssey helmet's lies at
+            # the feet, 24-12-2026); one that has only a _prop is kept and then fails placed() (drawn shape)
+            paths = sorted(CHAR_PATH.findall(g), key=lambda p: "_prop" in p.lower())
             item = {"slot": slot}
             for sex, word in (("male", "/male_v"), ("female", "/female_v")):
                 got = next((k for k in (skin_of(p) for p in paths if word in p.lower()) if k), "")
@@ -242,6 +244,27 @@ def silhouette(verts, tris) -> str:
         pts = [(FRAME[0] + x * CELL_MM, -(FRAME[1] + z * CELL_MM)) for x, z in r]
         out.append("M" + " ".join(f"{x} {y}" for x, y in pts) + "Z")
     return "".join(out)
+
+
+# where a slot's armour must lie on the figure (mm, z up; the body: legs 0-1035, torso 900-1560, arms out to
+# ±720 at 1150-1565, the head 1560-1840, a woman's a little smaller): a model elsewhere is not used
+def _box(d: str) -> tuple[int, int, int, int] | None:
+    nums = [int(n) for n in re.findall(r"-?\d+", d or "")]
+    xs, zs = nums[0::2], [-v for v in nums[1::2]]
+    return (min(xs), max(xs), min(zs), max(zs)) if xs and zs else None
+
+
+PLACE = {"helmet": lambda x0, x1, z0, z1: z0 > 1300 and z1 > 1600,
+         "core": lambda x0, x1, z0, z1: z0 < 1250 and z1 > 1400,
+         "arms": lambda x0, x1, z0, z1: x0 < -350 and x1 > 350 and z1 > 1000,
+         "legs": lambda x0, x1, z0, z1: z0 < 250 and z1 > 700}
+
+
+def placed(slot: str, d: str) -> bool:
+    """Does this silhouette lie where that slot's armour belongs?"""
+    box = _box(d)
+    test = PLACE.get(slot)
+    return bool(box) and (test is None or test(*box))
 
 
 def mesh_of(p4k: Path, places: list) -> tuple[list, list] | None:

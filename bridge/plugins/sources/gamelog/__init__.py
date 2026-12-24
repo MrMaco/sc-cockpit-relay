@@ -118,6 +118,12 @@ class GameLogPlugin(Plugin):
                 self.loadout.feed(line)
             self._demo_t = now
         self.check_respawn()
+        note, self.loadout.pockets_note = self.loadout.pockets_note, None
+        if note and not (self.host.replay or self.host.demo):
+            port, why, dropped = note
+            piece = {"Armor_Torso": "core", "Armor_Legs": "legs", "Armor_Undersuit": "undersuit"}.get(port, port)
+            log.info("GL01 OK - gear: %s %s: its pockets counted again from what the log names (%d dropped)",
+                     piece, "taken off" if why == "off" else "put on", dropped)
         classes = self.loadout.classes() if self.loadout.items else {}
         if classes != self._classes_last:          # by class, for the plugins that want it (figure)
             self._classes_last = classes

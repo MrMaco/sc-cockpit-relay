@@ -22,6 +22,7 @@
       <div data-gearrow><dt><i class="dot" data-gdot="tools"></i><span data-i18n="gear.tools">Tools</span></dt><dd data-g="tools">—</dd></div>
     </dl>
     <p class="hint" data-gear-none data-i18n="gear.none">The rest of your gear shows here once the game log has it: when you spawn or change gear.</p>
+    <p class="hint" data-gear-pockets hidden data-i18n="gear.pockets_note">Pens, grenades and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on.</p>
   ` };
   const HELMET = { on: ["helmet.on", "on"], hand: ["helmet.hand", "caution"], off: ["helmet.off", ""], none: ["helmet.none", ""] };
   const SLOTS = ["core", "arms", "legs", "undersuit", "backpack", "hands", "sidearm", "back", "tools"];
@@ -53,6 +54,7 @@
     const name = known ? String(V.gear_helmet || "") : "";
     for (const el of roots) {
       P.setHidden(el, "[data-gear-none]", known);
+      P.setHidden(el, "[data-gear-pockets]", !known);
       P.setHidden(el, "[data-gearrow]", !known);
       for (const g of P.$$('[data-g="helmet"]', el)) g.textContent = name || (state === "none" ? "—" : ctx.t("gear.helmet"));
       for (const g of P.$$('[data-g="helmet_state"]', el)) {

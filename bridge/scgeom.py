@@ -229,8 +229,7 @@ def mesh(cgam: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int,
             break
     if pos is None:
         raise GeometryError("no data streams found")
-    table = pos - SUBMESH_SIZE * ns
-    raw_subs = [struct.unpack_from("<HHIIIII", cgam, table + SUBMESH_SIZE * i) for i in range(ns)]
+    raw_subs = _submesh_table(cgam, start, pos, ns, nv, ni)
     streams: dict[int, tuple[int, int]] = {}
     while pos + 8 <= end:
         magic, size = struct.unpack_from("<II", cgam, pos)
@@ -274,6 +273,32 @@ def mesh(cgam: bytes) -> tuple[list[tuple[float, float, float]], list[tuple[int,
         subs.append((node, fv, nvx))
         tris.extend((seg[i] + base, seg[i + 1] + base, seg[i + 2] + base) for i in range(0, count - count % 3, 3))
     return verts, tris, subs
+
+
+def _submesh_table(cgam: bytes, start: int, pos: int, ns: int, nv: int, ni: int) -> list[tuple]:
+    """The submesh table: right before the first stream, or 8 bytes further away in some files (the kap
+    combat light arms and helmet: 8 bytes more between the table and the streams, proef 24-12-2026). Another
+    place is taken only when the usual one does not add up and that one does: every submesh inside the
+    mesh, a whole number of triangles, all of them together the mesh's indices."""
+    def read(table: int) -> list[tuple]:
+        return [struct.unpack_from("<HHIIIII", cgam, table + SUBMESH_SIZE * i) for i in range(ns)]
+
+    def adds_up(subs: list[tuple]) -> bool:
+        return bool(subs) and all(count and count % 3 == 0 and first + count <= ni and fv + nvx <= nv
+                                  for _m, _n, first, count, fv, _z, nvx in subs) \
+            and sum(s[3] for s in subs) == ni
+
+    usual = pos - SUBMESH_SIZE * ns
+    first = read(usual)
+    if adds_up(first):
+        return first
+    for shift in (-8, 8, -16, 16):
+        table = usual + shift
+        if table >= start + 72 and table + SUBMESH_SIZE * ns <= len(cgam):
+            other = read(table)
+            if adds_up(other):
+                return other
+    return first
 
 
 DAMAGED = re.compile(r"(_dmg|_damaged?|_destroyed)(_|\d|$)", re.I)   # what a part looks like when it is shot off

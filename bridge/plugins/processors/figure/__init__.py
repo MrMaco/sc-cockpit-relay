@@ -186,10 +186,13 @@ class Figure(Plugin):
                     continue
                 model = (armour_index.get(cls.lower()) or {}).get(sex) or ""
                 d = self.shapes.get(p4k, model, meshes.get(model) or []) if model else None
+                why = "" if d else "not read" if model else "no model known"
+                if d and not shapes.placed(slot, d):
+                    d, why = None, "not in place"
                 if d:
                     armour[slot] = d
                 if sex == "male":
-                    (came if d else missed).append(slot if d else f"{slot} ({'not read' if model else 'no model known'})")
+                    (came if d else missed).append(slot if d else f"{slot} ({why})")
             made[sex] = {"body": body, "armour": armour}
         with self._lock:
             self._made = made

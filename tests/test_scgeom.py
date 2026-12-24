@@ -529,3 +529,22 @@ def test_a_turned_leg_is_drawn_turned():
     turned = scgeom.GameModels._place(parts, hull, made, {}, {"hardpoint_leg": scgeom.turn_matrix([-90, 0, 0])})
     assert [round(v, 3) for v in plain[0][1][0]] == [10.0, 0.0, -1.0]
     assert [round(v, 3) for v in turned[0][1][0]] == [10.0, -1.0, 0.0]
+
+
+def test_a_submesh_table_further_from_the_streams_is_found():
+    """Some meshes have 8 more bytes between the submesh table and the streams (the kap combat light arms and
+    helmet, 24-12-2026): the table that adds up is taken; one that adds up where it always was stays."""
+    verts = [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]
+    idx = [0, 1, 2, 0, 2, 3]
+    good = skinm(verts, idx)
+    assert len(scgeom.mesh(good)[1]) == 2
+    head = bytearray(168)
+    struct.pack_into("<5I", head, 0, 0, 0, len(verts), len(idx), 1)
+    data = bytes(head) + struct.pack("<HHIIIII", 0, 3, 0, len(idx), 0, 0, len(verts)) + bytes(24) + bytes(8)
+    for magic, size, payload in ((scgeom.S_INDICES, 2, struct.pack(f"<{len(idx)}H", *idx)),
+                                 (scgeom.S_VERTS_F, 20, b"".join(struct.pack("<3f", *v) + bytes(8) for v in verts))):
+        data += struct.pack("<II", magic, size) + payload
+        data += bytes(-len(data) % 8)
+    shifted = ivo([(scgeom.CH_SKIN, data)])
+    v, t, subs = scgeom.mesh(shifted)
+    assert len(v) == 4 and t == [(0, 1, 2), (0, 2, 3)] and subs == [(3, 0, 4)]
