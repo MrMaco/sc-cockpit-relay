@@ -40,9 +40,11 @@ def load_vehicle_names(ini: Path) -> dict[str, str]:
 
 
 # Ground vehicles, gravlev bikes and boats, by how their class or seat name starts (case-insensitive,
-# * = anything). Star Citizen 4.x sent no vehicle data for them (5.0 not tried yet): no vehicle block at all, only the
-# seat you sit in (a ROC-DS, December 2026: GRIN_ROC_DS_Turret_Mining_930600597383). The list in
-# ships.yaml (ground_vehicles) replaces this one. A vehicle type the game does send always counts.
+# * = anything). For wheeled ground vehicles Star Citizen sends no vehicle data: no vehicle block at all, only
+# the seat you sit in. 4.x: a ROC-DS, December 2026 (GRIN_ROC_DS_Turret_Mining_930600597383); 5.0 (build
+# 13486822, 24-12-2026): the MTC, the MDC and the ROC. A gravlev bike (Dragonfly) did send its data in 4.x;
+# 5.0 and boats not tried yet. The list in ships.yaml (ground_vehicles) replaces this one. A vehicle type the
+# game does send always counts.
 # The MTC's driver seat is GRIN_MXC_... (5.0, 24-12-2026: Game.log gives GRIN_MTC as the vehicle).
 GROUND_VEHICLES = {
     "ground": ["GRIN_ROC*", "GRIN_PTV*", "GRIN_STV*", "GRIN_UTV*", "GRIN_MTC*", "GRIN_MXC*", "GRIN_MDC*",

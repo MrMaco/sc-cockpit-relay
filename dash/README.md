@@ -34,8 +34,9 @@ look at it with `python -m bridge --demo --dry-run`.
   - in a ground vehicle, a gravlev bike or a boat (`sc_ground` = 1): speed in km/h and m/s, hull
     (from 5.0), fuel, boost and weapons; the parts that only fit a ship (altitude, G-force, quantum,
     countermeasures, gear) step aside and the Drive buttons (horn, auto brake) appear. As long as
-    the game sends no data for the vehicle (Star Citizen 4.x: wheeled ground vehicles such as the ROC
-    and the MDC, gravlev bikes such as the Dragonfly did send it; 5.0 not tried yet), every block that would only show
+    the game sends no data for the vehicle (wheeled ground vehicles such as the ROC, the MDC and the
+    MTC, in 4.x and 5.0; gravlev bikes such as the Dragonfly did send it in 4.x, 5.0 not tried yet),
+    every block that would only show
     dashes steps aside, the readouts say so, and the buttons get the room. Shields and hull only
     show in a ground vehicle once the game sends the hull (5.0).
 

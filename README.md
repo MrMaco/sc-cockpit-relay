@@ -641,7 +641,8 @@ bridge --list-variables` lists them all). Some it has to work out itself:
 - **The vehicle:** the telemetry has a vehicle type (spaceship, ground vehicle, gravlev bike or
   boat), but Star Citizen 4.x sent no vehicle data at all for ground vehicles: no name, type, speed or
   fuel, only the seat you sit in (a ROC-DS: `GRIN_ROC_DS_Turret_Mining_…`). 5.0 (build 13486822) sends
-  none for the MTC either; its driver seat is `GRIN_MXC_…`. The bridge therefore knows
+  none for the MTC, the MDC and the ROC either (tried 24-12-2026); the MTC's driver seat is
+  `GRIN_MXC_…`. The bridge therefore knows
   them by the start of that seat name, from the list `ground_vehicles` in `ships.yaml` (ROC, Cyclone,
   Ursa, Mule, CSV-SM, Nox, Dragonfly and the rest; `sc_no_vehicle_data` = 1 then). A vehicle type the
   game does send always counts, and `sc_ground` = 1 in any ground vehicle, gravlev bike or boat. A

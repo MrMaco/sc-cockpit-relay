@@ -43,8 +43,10 @@ ships:
     modes: [mining]
     mining_modules: [Fracture, Extraction]
 
-# Ground vehicles, gravlev bikes and boats. Star Citizen 4.x sent no vehicle data for them (5.0 not tried yet): no name,
-# type, speed or fuel, only the seat you sit in (in a ROC-DS: GRIN_ROC_DS_Turret_Mining_930600597383).
+# Ground vehicles, gravlev bikes and boats. For wheeled ground vehicles Star Citizen sends no vehicle data: no name,
+# type, speed or fuel, only the seat you sit in. 4.x: a ROC-DS (GRIN_ROC_DS_Turret_Mining_930600597383); 5.0
+# (build 13486822, 24-12-2026): the MTC, the MDC and the ROC. A gravlev bike (Dragonfly) did send its data in 4.x;
+# 5.0 and boats not tried yet.
 # The bridge knows the vehicle by how that seat name starts (case-insensitive, * = anything) and then
 # gives it the GROUND page and the ground view of the panel. A vehicle type the game does send always
 # counts. A vehicle missing here? Sit in it: after 20 s logs/bridge.log says "SE01 FAIL - seated in <name>:

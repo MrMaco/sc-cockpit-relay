@@ -341,9 +341,10 @@ class Engine:
         ship_name = mapped.get("sc_ship_name", "") if in_vehicle else ""
         seated = int(mapped.get("sc_seated", 0))
 
-        # Wheeled ground vehicles: Star Citizen 4.x sent no vehicle block for them (5.0 not tried yet), only the seat
-        # (GRIN_ROC_DS_Turret_Mining_..., GRIN_MDC_SCItem_SeatDashboard_Pilot_...). The list in ships.yaml
-        # says which seats belong to a ground vehicle. Gravlev bikes (Dragonfly) do send their data.
+        # Wheeled ground vehicles: Star Citizen sends no vehicle block for them, only the seat (4.x, and 5.0 build
+        # 13486822: MTC, MDC, ROC) (GRIN_ROC_DS_Turret_Mining_..., GRIN_MDC_SCItem_SeatDashboard_Pilot_...). The list
+        # in ships.yaml says which seats belong to a ground vehicle. Gravlev bikes (Dragonfly) do send their data
+        # (4.x; 5.0 not tried yet).
         seat = str(mapped.get("sc_seat_name") or "")
         bare = seat if seated and not in_vehicle else ""
         if bare != self._bare_seat[0]:
@@ -589,9 +590,9 @@ class Engine:
             log.info("GS01 OK - game state: %s", state.replace("_", " "))
 
     def _log_ground(self, v: dict, seated: int, in_vehicle: bool, no_data: bool) -> None:
-        """GV01 (docs/log-codes.md): in a ground vehicle, whether the game sends its data (5.0 not confirmed;
-        4.x sent none for wheeled ones). OK when the vehicle block comes; FAIL once you sat 3 s with only the
-        seat name. Once per vehicle and state; again after you leave the seat."""
+        """GV01 (docs/log-codes.md): in a ground vehicle, whether the game sends its data (4.x and 5.0 build
+        13486822 send none for wheeled ones: MTC, MDC, ROC, 24-12-2026). OK when the vehicle block comes; FAIL
+        once you sat 3 s with only the seat name. Once per vehicle and state; again after you leave the seat."""
         if not seated:
             self._gv01 = None
             return
