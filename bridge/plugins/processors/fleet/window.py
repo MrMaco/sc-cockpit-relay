@@ -24,11 +24,16 @@ class Window:
         self._store: store.FleetStore | None = None
         self._names: tuple | None = None
         self._game = None                   # scgeom.GameModels on vehicles.json, for which ships are in the game
+        self._models = None                 # bridge.models.ModelCache for a ship's model (the plugin models on)
 
     # ------------------------------------------------------------ /api/fleet/...
     def get(self, path: str, query: dict) -> dict:
         if path == "":
             return self.state()
+        if path == "model":
+            return self.model(str(query.get("ship") or ""))
+        if path == "ship":
+            return self.ship(str(query.get("ship") or ""))
         raise LookupError(path)
 
     def post(self, path: str, body: dict) -> dict:
@@ -78,6 +83,76 @@ class Window:
         if self._game is None or self._game.index_file != index:
             self._game = GameModels(index, lambda: None)
         return self._game.classes()
+
+    def _cache_file(self, name: str) -> Path:
+        """A file in cache/sc of the channel, else LIVE's."""
+        from ....config import per_channel
+
+        project = Path(self.setup.project)
+        own = project / per_channel("cache/sc", self.setup.cfg().get("channel")) / name
+        return own if own.exists() else project / "cache" / "sc" / name
+
+    # ------------------------------------------------------------ a ship's model and what is known of it
+    def model(self, ship: str) -> dict:
+        """GET /api/fleet/model?ship=<class>: the ship's model as the panel's model block gets it (dash/model.js
+        asks it here when the fleet page sets ShipModel's base), from the same files (bridge/models.py: your own
+        in models/, else the game's own through vehicles.json, kept in cache/models/). Only while the plugin
+        models is on: off, nothing opens Data.p4k for a model. No model: LookupError (a 404)."""
+        from .... import config, plugins
+        from ....models import ModelCache
+        from ....scgeom import FILE, GameModels
+
+        cfg = self.setup.cfg()
+        if not ship or not plugins.is_on(cfg, "models"):
+            raise LookupError(ship)
+        if self._models is None:
+            project = Path(self.setup.project)
+
+            def data_p4k():
+                gdir = config.game_dir(cfg)
+                return config.find_ci(gdir, "Data.p4k") if gdir else None
+
+            own = project / ((cfg.get("dash") or {}).get("models") or "models")
+            self._models = ModelCache(own, project / "cache" / "models",
+                                      game=GameModels(self._cache_file(FILE), data_p4k))
+        try:
+            m = self._models.get(ship)
+        except Exception as err:  # noqa: BLE001 - a bad file must not break the page
+            raise LookupError(f"{ship}: {err}") from None
+        if m is None:
+            raise LookupError(ship)
+        return {"file": m["file"], "edges": m["edges"],
+                **{k: m[k] for k in ("source", "name", "parts", "nozzles", "poses") if m.get(k)}}
+
+    def ship(self, ship: str) -> dict:
+        """GET /api/fleet/ship?ship=<class>: what is known of a vehicle class: the game's name, kind and size
+        (vehicles.json), when you last sat in one and the weapons the telemetry named then (cache/fleet-seen.json),
+        and its factory loadout (cache/sc/loadouts.json; not what is on your own ship)."""
+        from .... import plugins
+        from ....loadout import load_names
+        from ....weapons import weapon_label, weapon_size
+        from . import loadouts
+
+        if not ship:
+            raise ValueError("Which ship?")
+        self.in_game()                                   # self._game on the vehicles.json of the channel
+        found = self._game.find(ship) if self._game is not None else None
+        cls, vehicle = (found[0], found[1]) if found else (ship, {})
+        seen = store.read_seen(store.seen_path(self.setup.project))["seen"]
+        entry = seen.get(cls.lower()) or seen.get(ship.lower()) or next(
+            (v for k, v in seen.items() if store.same_class(k, cls.lower())), {})
+        names = load_names(self._cache_file("global.ini"))
+        weapons = [{"name": weapon_label(w, names), "size": weapon_size(w), "count": int(n)}
+                   for w, n in entry.get("weapons") or [] if isinstance(w, str)]
+        lo = loadouts.load(self._cache_file(loadouts.FILE)) or {}
+        fitted = lo.get("vehicles") or {}           # the page asks by the fleet's class, in lower case
+        loadout = fitted.get(cls) or next((v for k, v in fitted.items() if k.lower() == cls.lower()), None)
+        return {"class": cls, "name": self.names().label_of(cls) or vehicle.get("name") or ship,
+                "kind": vehicle.get("kind") or "", "box": vehicle.get("box") or None,
+                "known": bool(found), "first": entry.get("first") or "", "last": entry.get("last") or "",
+                "weapons": weapons, "armed": entry.get("armed") or "",
+                "loadout": loadout, "loadouts": bool(lo), "build": lo.get("build") or "",
+                "model": plugins.is_on(self.setup.cfg(), "models")}
 
     # ------------------------------------------------------------ what the page asks
     def state(self) -> dict:

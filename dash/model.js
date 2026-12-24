@@ -244,10 +244,13 @@ const ShipModel = (() => {
     return out;
   }
 
+  let base = "";                              // where "model?ship=" is asked: the panel's own path, or another page's
+  function setBase(b) { base = String(b || ""); }   // the fleet page: "/api/fleet/" (its plugin serves the same model)
+
   async function loadOwn(cls) {
     loading = cls;
     try {
-      const r = await fetch(`model?ship=${encodeURIComponent(cls)}`);
+      const r = await fetch(`${base}model?ship=${encodeURIComponent(cls)}`);
       if (loading !== cls) return;
       if (r.status === 404) return;                    // none: asked again when you take that seat again
       if (!r.ok) throw new Error(`error ${r.status}`);
@@ -741,6 +744,6 @@ const ShipModel = (() => {
     loop();
   }
 
-  return { attach, attachPlan, update, relabel, onShape, GENERIC, pack };
+  return { attach, attachPlan, update, relabel, onShape, setBase, GENERIC, pack };
 })();
 window.ShipModel = ShipModel;      // a top-level const is not a property of window by itself

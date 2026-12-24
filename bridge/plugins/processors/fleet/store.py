@@ -7,8 +7,10 @@ cache/fleet.json, written only by the fleet page (window.py):
    "answers": {"gama_hyun": "bought"},            a ship seen in the game that is not in your hangar
    "imported": {"hangarxplor": "2026-12-17T21:00:00Z"}}
 cache/fleet-seen.json, written only by the plugin while the bridge runs (__init__.py):
-  {"version": 1, "seen": {"gama_hyun": {"class": "GAMA_Hyun", "first": "…", "last": "…"}},
+  {"version": 1, "seen": {"gama_hyun": {"class": "GAMA_Hyun", "first": "…", "last": "…",
+                          "weapons": [["TOAG_LaserRepeater_S3", 4]], "armed": "…"}},
    "listed": {"listed": 30, "total": 30, "time": "…"}}
+  weapons: what the telemetry named last time in that vehicle (class names without their serial numbers), armed: when
 Both hold ship names, kinds and the classes you sat in: no handle, no prices, nothing of an import file
 beyond the catalogue's fields. One writer per file, so the page and the bridge never overwrite each other.
 """
@@ -305,6 +307,7 @@ class SeenStore:
                      "seen": {str(k): v for k, v in (d.get("seen") or {}).items() if isinstance(v, dict)},
                      "listed": d.get("listed") if isinstance(d.get("listed"), dict) else {}}
         self._written: dict[str, float] = {}
+        self._armed: dict[str, float] = {}
 
     def saw(self, cls: str, now: float) -> bool:
         """You sit in a vehicle of this class; True when the file was written."""
@@ -321,6 +324,28 @@ class SeenStore:
         else:
             entry["last"] = stamp
         self._written[key] = now
+        _save(self.path, self.data)
+        return True
+
+    def armed(self, cls: str, weapons: list[str], now: float) -> bool:
+        """The weapons the telemetry names in a vehicle of this class (class names); written when they change,
+        else at most once an hour. True when the file was written."""
+        key = _text(cls, 120).lower()
+        entry = self.data["seen"].get(key)
+        if entry is None:
+            return False
+        counted: dict[str, int] = {}
+        for w in weapons:
+            w = _text(w, 120)
+            if w:
+                counted[w] = counted.get(w, 0) + 1
+        rows = sorted([w, n] for w, n in counted.items())
+        if not rows:
+            return False
+        if rows == entry.get("weapons") and now - self._armed.get(key, 0.0) < self.WRITE_AGAIN_S:
+            return False
+        entry["weapons"], entry["armed"] = rows, iso(now)
+        self._armed[key] = now
         _save(self.path, self.data)
         return True
 

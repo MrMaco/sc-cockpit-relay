@@ -55,7 +55,7 @@ const day = (iso) => {
 };
 const kindName = (k) => t(`fl.kind.${k}`);
 
-const S = { data: null };
+const S = { data: null, modelOn: false };
 
 // ------------------------------------------------------------------ loading
 async function load(first = false) {
@@ -145,6 +145,9 @@ function shipRow(s, first = {}) {
       el("b", {}, s.custom ? `${s.custom}` : s.name,
         s.in_game === false ? el("em", { class: "concept", title: t("fl.concept_title") }, t("fl.concept")) : null),
       el("small", { text: s.custom ? `${s.name} · ${sub}` : sub })),
+    s.game && s.in_game !== false ? el("button", { type: "button", class: "key model",
+      title: t("fl.model.of", { name: s.custom || s.name }), onclick: () => openShip(s.game, s.custom || s.name) },
+    t("fl.model.button")) : null,
     editable ? el("span", { class: "edit" },
       el("select", { "aria-label": t("fl.kind_of", { name: s.name }),
         onchange: (e) => changeShip({ op: "kind", id: s.id, kind: e.target.value }) },
@@ -153,6 +156,72 @@ function shipRow(s, first = {}) {
         "aria-label": t("fl.remove", { name: s.name }), onclick: () => changeShip({ op: "remove", id: s.id }) }, "×"))
       : null,
     lentRows(s, first));
+}
+
+// ------------------------------------------------------------------ a ship's model and what is known of it
+// The drawing is the panel's (dash/model.js); its model comes from this plugin (window.py: /api/fleet/model),
+// from the same files as on the panel, only while the plugin "Ship models" is on.
+async function openShip(cls, title) {
+  const dlg = $("#shipDlg");
+  $("#shipDlgName").textContent = title;
+  $("#shipInfo").replaceChildren(el("p", { class: "small", text: "…" }));
+  if (!dlg.open) dlg.showModal();
+  let d;
+  try {
+    d = await api(`/api/fleet/ship?ship=${encodeURIComponent(cls)}`);
+  } catch (err) {
+    $("#shipInfo").replaceChildren(el("p", { class: "small bad", text: err.message }));
+    return;
+  }
+  const canvas = $("#shipCanvas");
+  canvas.hidden = !d.model || !window.ShipModel;
+  $("#shipHint").textContent = d.model ? "" : t("fl.model.no_model");
+  if (!canvas.hidden) {
+    if (!S.modelOn) {
+      ShipModel.setBase("/api/fleet/");
+      ShipModel.attach(canvas, null, $("#shipHint"));
+      S.modelOn = true;
+    }
+    ShipModel.update({ sc_seated: "1", sc_ship: d.class, sc_vehicle_type: /ground/i.test(d.kind) ? "ground" : "ship" });
+  }
+  $("#shipInfo").replaceChildren(...shipInfo(d));
+}
+
+const sized = (r) => [r.size !== null && r.size !== undefined && r.size !== "" ? `S${r.size}` : "",
+  r.grade !== null && r.grade !== undefined ? t("fl.model.grade", { g: r.grade }) : ""].filter(Boolean).join(" · ");
+const typeName = (k) => (t(`fl.type.${k}`) === `fl.type.${k}` ? k : t(`fl.type.${k}`));
+
+function itemList(rows, withType) {
+  return el("ul", { class: "loadlist" }, ...rows.map((r) => el("li", {},
+    el("span", { class: "count", text: `${r.count}×` }),
+    el("span", { class: "what" }, el("b", { text: r.name }),
+      el("small", { text: [withType && r.type ? typeName(r.type) : "", sized(r), r.mount || ""].filter(Boolean).join(" · ") })))));
+}
+
+function shipInfo(d) {
+  const out = [];
+  if (!d.known) out.push(el("p", { class: "small", text: t("fl.model.unknown") }));
+  const box = Array.isArray(d.box) && d.box.length === 3 && d.box.every(Number.isFinite) ? d.box : null;
+  const fact = (label, text) => [el("dt", { text: label }), el("dd", { text })];
+  out.push(el("h3", { text: t("fl.model.game") }),
+    el("dl", { class: "facts" },
+      ...(d.kind ? fact(t("fl.model.kind"), d.kind) : []),
+      ...(box ? fact(t("fl.model.size"), t("fl.model.box", { x: box[0], y: box[1], z: box[2] })) : []),
+      ...fact(t("fl.model.last"), d.last ? day(d.last) : t("fl.model.never"))));
+  out.push(el("h3", { text: t("fl.model.weapons") }));
+  if (d.weapons && d.weapons.length) {
+    out.push(el("p", { class: "small", text: t("fl.model.weapons_at", { date: day(d.armed) }) }), itemList(d.weapons, false));
+  } else out.push(el("p", { class: "small", text: t("fl.model.weapons_none") }));
+  out.push(el("h3", { text: t("fl.model.loadout") }), el("p", { class: "small", text: t("fl.model.loadout_hint") }));
+  if (!d.loadouts) out.push(el("p", { class: "small", text: t("fl.model.loadouts_none") }));
+  else if (!d.loadout) out.push(el("p", { class: "small", text: t("fl.model.loadout_none") }));
+  else {
+    for (const [group, withType] of [["weapons", false], ["missiles", false], ["components", true], ["utility", true]]) {
+      const rows = d.loadout[group] || [];
+      if (rows.length) out.push(el("h4", { text: t(`fl.model.group.${group}`) }), itemList(rows, withType));
+    }
+  }
+  return out;
 }
 
 function renderFleet() {
@@ -286,6 +355,7 @@ function wire() {
     $("#addName").value = "";
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) load().catch(() => {}); });
+  $("#shipDlgClose").addEventListener("click", () => $("#shipDlg").close());
 }
 
 wire();

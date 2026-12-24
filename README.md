@@ -430,10 +430,15 @@ window, from the tray icon or with the command above. It is part of the plugin
 - **Add a ship by hand:** for anything an export does not hold; you can change the kind of
   those or take them out again.
 - **Only what a wipe keeps** hides what you bought, earned or rented in the game.
+- **Model:** every ship in the game has this button. It opens the ship's wireframe (with the plugin
+  [`models`](bridge/plugins/processors/models/README.md) on), its kind and size, when you last sat in one,
+  its weapons as last seen (from the telemetry, with the date) and its factory loadout from the game data,
+  marked as the standard one, not necessarily yours.
 
 At the top the page says how many vehicles the game lists for you (from `Game.log`), and how many of
 those your fleet does not have yet. The fleet is kept in `cache/fleet.json`, the vehicles you sat in in
-`cache/fleet-seen.json`, the loaner list in `cache/fleet-loaners.json`; none goes into git. Nothing here
+`cache/fleet-seen.json` (with the weapons as last seen), the loaner list in `cache/fleet-loaners.json`,
+the factory loadouts in `cache/sc/loadouts.json`; none goes into git. Nothing here
 reads your RSI account.
 
 ## Turn on the game's telemetry
@@ -797,7 +802,8 @@ counts your blueprints against it. Plugin `stock`, on from the start (`plugins.s
 
 Your ships sorted into pledged, loaner and bought, earned or rented in the game, on the
 [fleet page](#fleet-page): pledges from a hangar export, the ships you fly noted while the bridge runs,
-the rest by hand, and how many vehicles the game lists for you. Plugin `fleet`, **off** from the start
+the rest by hand, and how many vehicles the game lists for you; per ship its model, its weapons as last
+seen and its factory loadout. Plugin `fleet`, **off** from the start
 (`plugins.fleet`). [Full description](bridge/plugins/processors/fleet/README.md).
 
 ### Panel windows on this PC

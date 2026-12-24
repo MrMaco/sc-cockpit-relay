@@ -8,6 +8,7 @@ import pytest
 from bridge import gamefiles, plugins
 from bridge.plugins.processors.fleet import Fleet, store
 from bridge.plugins.sources import hangarxplor
+from bridge.weapons import weapon_pretty
 
 SHIPLIST = [
     {"ship_code": "ANVL_Hornet_F7C", "ship_name": "Hornet F7C", "manufacturer_code": "ANVL",
@@ -320,3 +321,163 @@ def test_the_fleet_page_shows_the_loaners_of_your_pledges(tmp_path, monkeypatch)
     assert not off["loaners"]["can"] and off["loaners"]["off"][0]["id"] == "loaners" and off["loaners"]["rows"] == 6
     with pytest.raises(ValueError, match="Plugins"):
         w.post("loaners", {})
+
+
+# ---------------------------------------------------------------- a ship's model, its weapons and factory loadout
+class FakeCore:
+    """Just enough of bridge.datacore.DataCore: records by name or reference, two component structs."""
+
+    struct_index = {"SAttachableComponentParams": 1, "SEntityComponentDefaultLoadoutParams": 2}
+
+    def __init__(self):
+        self.records, self.attach, self.loadouts, self.refs = {}, [], [], {}
+
+    def item(self, cls, kind, size, grade, loc="", entries=None, ref=""):
+        comps = [{"_ptr": "SAttachableComponentParams", "_inst": len(self.attach)}]
+        self.attach.append({"AttachDef": {"Type": kind, "Size": size, "Grade": grade, "Localization": {"Name": loc}}})
+        if entries is not None:
+            comps.append({"_ptr": "SEntityComponentDefaultLoadoutParams", "_inst": len(self.loadouts)})
+            self.loadouts.append({"loadout": {"entries": entries}})
+        self.records[cls] = {"_record": f"EntityClassDefinition.{cls}", "Components": comps}
+        if ref:
+            self.refs[ref] = self.records[cls]
+
+    def vehicle(self, cls, entries):
+        self.records[cls] = {"_record": f"EntityClassDefinition.{cls}",
+                             "Components": [{"_ptr": "SEntityComponentDefaultLoadoutParams", "_inst": len(self.loadouts)}]}
+        self.loadouts.append({"loadout": {"entries": entries}})
+
+    def find_name(self, name, depth=0):
+        return self.records.get(name.split(".", 1)[1])
+
+    def find(self, ref, depth=0):
+        return self.refs.get(ref.get("_ref") if isinstance(ref, dict) else ref)
+
+    def instance(self, sidx, inst, depth=0):
+        return (self.attach if sidx == 1 else self.loadouts)[inst]
+
+
+def test_the_factory_loadout_is_grouped_with_sizes_and_grades(tmp_path):
+    """loadouts.py: a mount is not listed but named with what is on it (its own loadout when the vehicle gives
+    none), the same items count up, a name comes from global.ini (else the class), and what has no slot,
+    no port or no record is left out."""
+    from bridge.plugins.processors.fleet import loadouts
+
+    dc = FakeCore()
+    dc.item("Gun_S3", "WeaponGun", 3, 1, "@item_NameGun", ref="g-1")
+    dc.item("Gimbal_S3", "WeaponMount", 3, 1, "@item_NameGimbal")
+    dc.item("Missile_S2", "Missile", 2, 1, "@item_NameMissile")
+    dc.item("Rack_S5", "MissileLauncher", 5, 1, "@item_NameRack",
+            entries=[{"itemPortName": "m1", "entityClassName": "Missile_S2"},
+                     {"itemPortName": "m2", "entityClassName": "Missile_S2"}])
+    dc.item("Power_S2", "PowerPlant", 2, 3, "@item_NamePower")
+    dc.item("Head_S2", "SalvageHead", 2, 1, "@item_NameHead")
+    dc.item("Arm", "ToolArm", 1, 1, "")
+    dc.records["Door"] = {"_record": "EntityClassDefinition.Door", "Components": []}
+    gun = {"itemPortName": "hp_gun", "entityClassName": "Gun_S3"}
+    arm = {"itemPortName": "hp_arm", "entityClassName": "Arm",
+           "loadout": {"entries": [{"itemPortName": "hp_head", "entityClassName": "Head_S2"}]}}
+    dc.vehicle("TEST_Ship", [
+        {"itemPortName": "hp_left", "entityClassName": "Gimbal_S3", "loadout": {"entries": [gun]}},
+        {"itemPortName": "hp_right", "entityClassName": "Gimbal_S3", "loadout": {"entries": [gun]}},
+        {"itemPortName": "hp_nose", "entityClassReference": {"_ref": "g-1"}},
+        {"itemPortName": "hp_rack", "entityClassName": "Rack_S5"},
+        {"itemPortName": "hp_power", "entityClassName": "Power_S2"},
+        arm, {**arm, "itemPortName": "hp_arm_2"},
+        {"itemPortName": "hp_empty", "entityClassName": ""},
+        {"itemPortName": "", "entityClassName": "Gun_S3"},
+        {"itemPortName": "hp_gone", "entityClassName": "Missing"},
+        {"itemPortName": "hp_door", "entityClassName": "Door"},
+    ])
+    labels = {"item_namegun": "Test Repeater", "item_namegimbal": "VariPuck S3", "item_namerack": "Test Rack",
+              "item_namepower": "Test Power", "item_namehead": "Test Head", "item_namemissile": "<= PLACEHOLDER =>"}
+    data = loadouts.extract(dc, labels, ["TEST_Ship", "TEST_Concept"], "4.10")
+    assert data["version"] == loadouts.VERSION and data["build"] == "4.10" and list(data["vehicles"]) == ["TEST_Ship"]
+    assert data["vehicles"]["TEST_Ship"] == {
+        "weapons": [{"name": "Test Repeater", "size": 3, "grade": 1, "count": 1},
+                    {"name": "Test Repeater", "size": 3, "grade": 1, "count": 2, "mount": "VariPuck S3"}],
+        "missiles": [{"name": "Missile_S2", "size": 2, "grade": 1, "count": 2, "mount": "Test Rack"}],
+        "components": [{"name": "Test Power", "size": 2, "grade": 3, "count": 1, "type": "PowerPlant"}],
+        "utility": [{"name": "Test Head", "size": 2, "grade": 1, "count": 2, "type": "SalvageHead"}]}
+    path = loadouts.write(data, tmp_path / "sc")
+    assert path.name == "loadouts.json" and loadouts.load(path) == data
+    path.write_text(json.dumps({**data, "version": 0}))
+    assert loadouts.load(path) is None and loadouts.load(tmp_path / "none.json") is None
+
+
+def test_the_weapons_you_fly_with_are_noted_when_they_change(tmp_path, monkeypatch):
+    """fleet-seen.json: the weapons the telemetry names in the vehicle you sit in (classes without their serial),
+    counted; written when they change, else once an hour; not in a turret, not for a vehicle not seen."""
+    from bridge import config
+
+    monkeypatch.setattr(config, "PROJECT_DIR", tmp_path)
+    engine = SimpleNamespace(last={})
+    fleet = Fleet(SimpleNamespace(replay=False, demo=False, engine=engine))
+    path = tmp_path / "cache" / "fleet-seen.json"
+    guns = {"weapons": {"weapons": [{"name": "GATS_BallisticGatling_S3_1005236992817", "is_powered": True},
+                                    {"name": "GATS_BallisticGatling_S3_1005236992818"},
+                                    {"name": "KLWE_LaserRepeater_S2_1005236992819"}, {"is_powered": True}]}}
+    fleet.frame(guns, 0.0)                                                  # no vehicle yet: nothing
+    assert not path.exists()
+    fleet.values({"sc_ship": "GAMA_Hyun"}, False)
+    fleet.frame(guns, 0.0)
+    entry = json.loads(path.read_text())["seen"]["gama_hyun"]
+    assert entry["weapons"] == [["GATS_BallisticGatling_S3", 2], ["KLWE_LaserRepeater_S2", 1]] and entry["armed"]
+    stamp = path.stat().st_mtime_ns
+    fleet.frame(guns, 0.0)                                                  # the same: not written again
+    assert path.stat().st_mtime_ns == stamp
+    engine.last["sc_in_turret"] = 1                                         # a turret's guns: not the ship's
+    fleet.frame({"weapons": {"weapons": [{"name": "Turret_Gun_S4_1005236992821"}]}}, 0.0)
+    assert json.loads(path.read_text())["seen"]["gama_hyun"]["weapons"] == entry["weapons"]
+    engine.last.clear()
+    fleet.frame({"weapons": {"weapons": [{"name": "GATS_BallisticGatling_S3_1005236992820"}]}}, 0.0)
+    assert json.loads(path.read_text())["seen"]["gama_hyun"]["weapons"] == [["GATS_BallisticGatling_S3", 1]]
+    seen = store.SeenStore(path)
+    assert not seen.armed("DRAK_Cutter", ["X_S1"], 0.0) and not seen.armed("GAMA_Hyun", [""], 0.0)
+
+
+def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path):
+    """window.py: /api/fleet/ship (the game's name, kind and size, last flown, weapons as last seen with their
+    names from global.ini, the factory loadout by class in any case) and /api/fleet/model (only while the plugin
+    models is on; your own model file first)."""
+    from bridge import scgeom
+    from bridge.plugins.processors.fleet import loadouts
+    from bridge.plugins.processors.fleet.window import Window
+
+    cfg = {"plugins": {"fleet": True, "models": False}}
+    setup = SimpleNamespace(project=tmp_path, cfg=lambda: cfg, language=lambda: "en")
+    sc = tmp_path / "cache" / "sc"
+    sc.mkdir(parents=True)
+    (sc / "global.ini").write_text(INI + "item_NameGATS_BallisticGatling_S3=Mantis GT-220 Gatling\n", encoding="utf-8")
+    scgeom.write({"version": scgeom.VERSION, "build": "4.10", "p4k_size": 1,
+                  "vehicles": {"GAMA_Hyun": {"geometry": "b", "name": "Hyun", "kind": "Spaceship", "box": [12.5, 22, 6]}},
+                  "files": {"b": [["objects/b.cga", 0, 1, 1, 0]]}}, sc)
+    seen = store.SeenStore(store.seen_path(tmp_path))
+    seen.saw("GAMA_Hyun", 1797537600)
+    seen.armed("GAMA_Hyun", ["GATS_BallisticGatling_S3", "GATS_BallisticGatling_S3", "KLWE_LaserRepeater_S2"], 1797537600)
+    w = Window(setup)
+    d = w.get("ship", {"ship": "gama_hyun"})
+    assert d["class"] == "GAMA_Hyun" and d["name"] == "Gatac Hyūn" and d["kind"] == "Spaceship" and d["box"] == [12.5, 22, 6]
+    assert d["known"] and d["last"] and d["armed"] and d["model"] is False
+    assert d["weapons"] == [{"name": "Mantis GT-220 Gatling", "size": 3, "count": 2},
+                            {"name": weapon_pretty("KLWE_LaserRepeater_S2"), "size": 2, "count": 1}]
+    assert d["loadout"] is None and d["loadouts"] is False                 # no loadouts.json yet
+    fitted = {"weapons": [{"name": "Yeng'tu Repeater", "size": 3, "grade": 1, "count": 4}]}
+    loadouts.write({"version": loadouts.VERSION, "build": "4.10", "made": 0, "vehicles": {"GAMA_Hyun": fitted}}, sc)
+    assert w.get("ship", {"ship": "gama_hyun"})["loadout"] == fitted
+    concept = w.get("ship", {"ship": "XYZ_New_Ship"})
+    assert not concept["known"] and concept["weapons"] == [] and concept["loadout"] is None and concept["last"] == ""
+    with pytest.raises(ValueError):
+        w.get("ship", {})
+
+    with pytest.raises(LookupError):                                        # models off: no model
+        w.get("model", {"ship": "GAMA_Hyun"})
+    cfg["plugins"]["models"] = True
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "GAMA_Hyun.obj").write_bytes(
+        b"v 0 0 0\nv 4 0 0\nv 4 2 0\nv 0 2 0\nv 0 0 1\nv 4 0 1\nv 4 2 1\nv 0 2 1\n"
+        b"f 1 2 3 4\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n")
+    m = w.get("model", {"ship": "GAMA_Hyun"})
+    assert m["file"] == "GAMA_Hyun.obj" and len(m["edges"]) == 72 and w.get("ship", {"ship": "gama_hyun"})["model"]
+    with pytest.raises(LookupError):                                        # no own file, no Data.p4k
+        w.get("model", {"ship": "DRAK_Cutter"})

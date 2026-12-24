@@ -12,11 +12,13 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
   the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). For the loaners
   of your pledges the plugin [`loaners`](../../sources/loaners/README.md) (the data kind `fleet.loaner`). The game's
   names for the ships and which ships are in the game at all come from the game data (`global.ini` and
-  `vehicles.json`, from `python -m bridge.scdata`). Without any
-  of them the page still works: you add your ships by hand.
+  `vehicles.json`, from `python -m bridge.scdata`), and so does a ship's factory loadout (`loadouts.json`,
+  which this plugin makes there). A ship's model needs the plugin [`models`](../../processors/models/README.md).
+  Without any of them the page still works: you add your ships by hand.
 - **Code:** all of it is in `bridge/plugins/processors/fleet/`: `store.py` (its files and matching a
   ship to the game's names), `window.py` (the fleet page's side in the setup window; the page itself is
-  `dash/fleet.*`) and `__init__.py` (what it notes while the bridge runs).
+  `dash/fleet.*`), `loadouts.py` (the factory loadouts from the game data) and `__init__.py` (what it notes
+  while the bridge runs, and its part of reading the game files).
 
 ## Where the ships come from
 
@@ -58,6 +60,27 @@ one as for your Endeavor*. They count once with what the game lists for you (and
 that ship), the line above the groups says how many your pledges give, and a ship you flew that is one of
 them is asked with *Loaner* lit. Without the plugin the list you got before stays and the page shows it; there is just no button.
 
+## A ship's model
+
+Every ship in the game has a button **Model**. It opens a window with:
+
+- the ship's wireframe, the same drawing as on the panel's ship block (your own model file in `models/`,
+  else the game's own), which you can turn with the mouse. Only while the plugin
+  [`models`](../../processors/models/README.md) is on; off, the window says so and opens nothing;
+- what the game says of the ship: its kind and its size: the game's bounding box in metres, width × length ×
+  height (the Cutlass Black's 26.5 × 37.5 × 11.5 is the width, length and height the
+  [Star Citizen Wiki](https://starcitizen.tools/Drake_Cutlass_Black) gives);
+- when you last sat in one;
+- the weapons as last seen: the ones the telemetry named while you sat in the pilot's seat, with the date.
+  The telemetry names your own weapons (with their serial, which is not kept), not other components;
+- the factory loadout: what the game fits the ship with from the factory, from the game data (weapons with
+  their mount, missiles, components, mining and salvage), with size and grade. That is the standard
+  loadout, not necessarily what is on your ship. The grade is the number the game keeps: 1 is what the game
+  shows as grade A (the Mirage shield); the other letters are not confirmed, so the window shows the number.
+
+**Read the game files** in the setup window makes the factory loadouts (`cache/sc/loadouts.json`), together
+with the rest of the game data.
+
 ## Not in the game yet
 
 A ship you pledged for that is not in your game files gets *not in the game yet*: a concept, or a ship
@@ -73,8 +96,9 @@ files again after a patch that brings a ship in. The vehicles the game lists for
 | File | Written by | Holds |
 | --- | --- | --- |
 | `cache/fleet.json` | the fleet page | the ships (name, code, kind, your name for it, the pledge, where it came from), your answers per vehicle class, when you last imported |
-| `cache/fleet-seen.json` | this plugin, while the bridge runs | the vehicle classes you sat in (first and last time), how many vehicles the game lists for you |
+| `cache/fleet-seen.json` | this plugin, while the bridge runs | the vehicle classes you sat in (first and last time), the weapons the telemetry named there as last seen (classes and how many, and when), how many vehicles the game lists for you |
 | `cache/fleet-loaners.json` | the fleet page | RSI's loaner list: per row the ship and its loaners, the date and game version RSI gave it, when you got it and from which plugin |
+| `cache/sc/loadouts.json` | this plugin, when the game files are read | per vehicle class the factory loadout: item names, sizes, grades and how many |
 
 One writer per file, so the page and the bridge never overwrite each other. Neither holds your handle,
 prices or anything else of an export file, and neither goes into git. Nothing here reads your RSI
@@ -83,4 +107,5 @@ account or the RSI site.
 ## When it is off
 
 The fleet page is not there (not in the setup window, not in the tray menu, not with `--page fleet`) and
-the bridge notes no vehicles. The three files stay as they are.
+the bridge notes no vehicles or weapons, and reading the game files makes no factory loadouts. The files
+stay as they are.

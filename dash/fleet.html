@@ -68,8 +68,23 @@
   </section>
 </main>
 
+<dialog class="shipdlg" id="shipDlg" aria-labelledby="shipDlgName">
+  <div class="dlghead">
+    <h2 id="shipDlgName"></h2>
+    <button type="button" class="key" id="shipDlgClose" data-i18n="fl.model.close">Close</button>
+  </div>
+  <div class="dlgbody">
+    <div class="dlgmodel">
+      <canvas id="shipCanvas" aria-label="Model" data-i18n-attr="aria-label:fl.model.button"></canvas>
+      <p class="small" id="shipHint"></p>
+    </div>
+    <div class="dlginfo" id="shipInfo"></div>
+  </div>
+</dialog>
+
 <p class="toast" id="toast" role="status" aria-live="polite"></p>
 <script src="i18n.js"></script>
+<script src="model.js"></script>
 <script src="fleet.js"></script>
 </body>
 </html>

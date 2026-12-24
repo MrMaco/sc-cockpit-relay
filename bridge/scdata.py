@@ -16,9 +16,10 @@ What it makes (in cache/sc/, not in git):
   power.json           every vehicle's power: segments of the power plant, and per system (weapons,
                        engines, shields, coolers ...) how many it takes (bridge/shippower.py)
   and what the plugins that are on make of the game files (Plugin.game_data): the plugin missions
-  missions.json, every contract with what it pays and every blueprint (bridge/plugins/processors/missions/)
-  and the plugin crafting crafting.json, every recipe with its slots, costs and what quality does in each
-  (bridge/plugins/processors/crafting/)
+  missions.json, every contract with what it pays and every blueprint (bridge/plugins/processors/missions/),
+  the plugin crafting crafting.json, every recipe with its slots, costs and what quality does in each
+  (bridge/plugins/processors/crafting/), and the plugin fleet loadouts.json, every vehicle's factory
+  loadout with sizes and grades (bridge/plugins/processors/fleet/)
 
 Data.p4k is a zip archive (ZIP64) in which most files are compressed with zstd.
 Nothing is written to the game folder. Run this again after every patch.
