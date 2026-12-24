@@ -98,6 +98,8 @@ class Checks(Plugin):
     def _frame(self, frame: dict, now: float) -> None:
         last = self.host.engine.last
         self._game_state(str(last.get("sc_game_state") or ""))
+        if getattr(self.host.engine, "out_reason", ""):
+            return     # out of the game a frame can still carry the seat or turret (the first menu frame, 20:12)
         seated = bool(last.get("sc_seated"))
         self._ground(frame, now, seated and last.get("sc_ground") == 1, last)
         self._unknown_seat(frame, now, seated)

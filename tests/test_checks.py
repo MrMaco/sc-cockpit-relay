@@ -441,3 +441,35 @@ def test_gs02_the_checks_end_a_ride_or_turret_at_once_with_the_reason(caplog):
     p.frame({}, 301.0)
     assert [r.getMessage() for r in caplog.records] == ["TU03 OK - left the turret (menu); light amplification seen on: no"]
     assert host.sent[-1]["code"] == "GS02" and host.sent[-1]["m"]["k"] == "chk.gs_out_menu"
+
+
+def test_gs02_the_first_menu_frame_still_has_the_turret_block(full_engine, caplog):
+    """24-12-2026 20:12: the first frame of the menu still carried the turret block, so TU01 came again and
+    the checks opened a second turret (a second TU03 without reason)."""
+    from conftest import run, ship_frame
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    f = ship_frame(class_name="DRAK_Cutlass_Red", name="DRAK_Cutlass_Red_1")
+    f["turret"] = {"light_amplification": False}
+    f["game"] = {"state": "GAME_STATE_IN_GAME"}
+    _, _, t = run(full_engine, [f] * 10)
+    menu = {"game": {"state": "GAME_STATE_FRONT_END"}, "turret": {"light_amplification": False}}
+    out, _, _ = run(full_engine, [menu] + [{"game": {"state": "GAME_STATE_FRONT_END"}}] * 5, start=t)
+    assert _codes(caplog, "TU01") == ["TU01 OK - turret: turret block received"]          # once, not again
+    assert _codes(caplog, "GS02") == ["GS02 OK - out of the game (menu): turret ended; Razer page on foot"]
+    assert out["sc_page"] == full_engine.pages["on_foot"] and full_engine.out_reason == "menu"
+
+
+def test_gs02_the_checks_open_no_turret_out_of_the_game(caplog):
+    caplog.set_level(logging.INFO, logger="bridge.checks")
+    p, host = _checks()
+    host.engine.left_game, host.engine.out_reason = (0, ""), ""
+    host.engine.last = {"sc_in_turret": 1, "sc_game_state": "in_game"}
+    p.frame({"turret": {}}, 100.0)
+    host.engine.left_game, host.engine.out_reason = (1, "menu"), "menu"       # the first menu frame: turret block still there
+    host.engine.last = {"sc_in_turret": 1, "sc_game_state": "menu"}
+    p.frame({"turret": {}}, 101.0)
+    host.engine.last = {"sc_in_turret": 0, "sc_game_state": "menu"}
+    p.frame({}, 101.4)
+    assert [r.getMessage() for r in caplog.records] == ["TU03 OK - left the turret (menu); light amplification seen on: no"]
+    assert [m["code"] for m in host.sent] == ["GS01", "TU01", "TU03", "GS02", "GS01"]

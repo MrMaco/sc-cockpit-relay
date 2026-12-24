@@ -203,6 +203,7 @@ class Engine:
         self._game_state = ""                 # GS01: the last game state logged (menu, loading, in_game)
         self._in_game = False                 # GS02: a frame in the game since you last went out of it
         self.left_game: tuple[int, str] = (0, "")   # GS02: how often you went out of the game, and why (plugin checks)
+        self.out_reason = ""                  # why you are out of the game now ('' in it); plugins read it (checks)
         self._bare_logged: set[str] = set()
         self.last: dict[str, Any] = {}
 
@@ -349,7 +350,9 @@ class Engine:
         # in ships.yaml says which seats belong to a ground vehicle. Gravlev bikes (Dragonfly) do send their data
         # (4.x; 5.0 not tried yet).
         seat = str(mapped.get("sc_seat_name") or "")
-        bare = seat if seated and not in_vehicle else ""
+        # Out of the game a frame can still carry the seat or the turret block (the first menu frame, 24-12-2026
+        # 20:12): it counts for no seat, turret or ground vehicle line.
+        bare = seat if seated and not in_vehicle and not out_of_game else ""
         if bare != self._bare_seat[0]:
             self._bare_seat = (bare, now)
         no_data = bool(bare) and now - self._bare_seat[1] >= NO_DATA_AFTER_S
@@ -442,7 +445,8 @@ class Engine:
 
         # Turret.
         v["sc_in_turret"] = int(bool(mapped.get("sc_in_turret_block")) or mapped.get("sc_role") == "gunner")
-        self._log_turret(bool(v["sc_in_turret"]), bool(mapped.get("sc_in_turret_block")), now)
+        if not out_of_game:
+            self._log_turret(bool(v["sc_in_turret"]), bool(mapped.get("sc_in_turret_block")), now)
 
         # Hits.
         if ship_changed:
@@ -531,7 +535,8 @@ class Engine:
 
         # Ground vehicles: their own page and panel view.
         v["sc_ground"] = 1 if aboard and str(v.get("sc_vehicle_type") or "") in GROUND_TYPES else 0
-        self._log_ground(v, seated, in_vehicle, no_data)
+        if not out_of_game:
+            self._log_ground(v, seated, in_vehicle, no_data)
         try:
             v["sc_speed_kmh"] = round(abs(float(v.get("sc_speed"))) * 3.6)
         except (TypeError, ValueError):
@@ -607,7 +612,7 @@ class Engine:
         GV01 and TU01 lines start again at the next boarding) and the Razer's page goes to on foot. Without it a
         game closed in a seat left the Razer on its page and the checks' ride open until the next start
         (24-12-2026: 14 minutes). Returns why you are out of the game, '' while you are in it."""
-        reason = self._out_reason(now)
+        reason = self.out_reason = self._out_reason(now)
         if not reason:
             if self.last_frame_at is not None:
                 self._in_game = True
