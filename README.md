@@ -10,13 +10,37 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. Nine come with the project and eight of them are on from the start, so after
+3D model and the rest. 22 come with the project and 14 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
 > Star Citizen® is a trademark of Cloud Imperium Rights LLC. The game's telemetry schema and
 > default key profile are not included in this repository: you extract them from your own
 > installation.
+
+## Screenshots
+
+Taken with `--demo` (made-up telemetry: a Gatac Hyūn at Hurston) and example data: no real player,
+fleet or inventory. The setup window shows an example game folder.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/01-panel-ship.png" alt="The cockpit panel in a ship: instruments, shields and hull, components and buttons"><br>The cockpit panel in a ship</td>
+<td width="50%"><img src="docs/screenshots/02-panel-on-foot.png" alt="The cockpit panel on foot: mission, vitals, gear and buttons"><br>The same panel on foot</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/04-setup-window.png" alt="The setup window: bridge, game and telemetry at a glance, the core and the plugins"><br>The setup window</td>
+<td><img src="docs/screenshots/05-crafting.png" alt="The crafting window: what you can make with what is in your inventory"><br>Crafting: what you can make with your inventory</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/06-inventory.png" alt="The inventory page: materials and items per lot, with quality and place"><br>Your inventory</td>
+<td><img src="docs/screenshots/07-fleet.png" alt="The fleet page: ships by how you have them, with the loaners of your pledges"><br>Your fleet, with the loaners of your pledges</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/08-missions.png" alt="The missions window: which missions give a blueprint, where and from what standing"><br>Missions: which ones give a blueprint</td>
+<td align="center"><img src="docs/screenshots/03-panel-phone.png" width="200" alt="The cockpit panel on a phone"><br>The panel on a phone</td>
+</tr>
+</table>
 
 ## How it is put together
 
