@@ -20,6 +20,7 @@ everyone. Never in a line: your handle, the ship's own name, a password, an addr
 | GV01 | core (`bridge/engine.py`, `_log_ground`) | `logs/bridge.log` | everyone | in a ground vehicle, the game sends its data | 3 s seated with only the seat name |
 | GV02 | plugin `checks` | `logs/bridge.log` | only with `checks` on | the first speed above 0 | you left without a speed |
 | GV03 | plugin `checks` | `logs/bridge.log` | only with `checks` on | you left: which parts of its data came | (none) |
+| SE01 | core (`bridge/engine.py`, `_note_unknown_seat`) | `logs/bridge.log` | everyone | (none) | 20 s seated without vehicle data in a seat that is not on the list of ground vehicles (`ships.yaml`); once per vehicle while the bridge runs |
 | TU01 | core (`bridge/engine.py`, `_log_turret`) | `logs/bridge.log` | everyone | in a turret, the game sends its turret block | 3 s in a turret with only the gunner role |
 | TU02 | plugin `checks` | `logs/bridge.log` | only with `checks` on | light amplification went on or off | (none) |
 | TU03 | plugin `checks` | `logs/bridge.log` | only with `checks` on | you left the turret: whether light amplification was seen on | (none) |

@@ -1191,5 +1191,6 @@
   "chk.part.power": "power",
   "chk.part.fuel": "fuel",
   "chk.part.doors": "doors",
-  "chk.part.lights": "lights (on)"
+  "chk.part.lights": "lights (on)",
+  "chk.se_no_data": "Seat {name}: no vehicle data from the game (not a known ground vehicle)"
 }

@@ -6,6 +6,8 @@ shows a short message on the panel, so that what you saw and what the log says c
 - Ground vehicle: on boarding, whether the game sends its data (as GV01 in the engine, here as a message);
   GV02 the first time a speed above 0 comes (or FAIL when you leave without one); GV03 when you leave: which
   parts of its data came at least once during the ride.
+- Another seat without vehicle data, not on the list of ground vehicles: SE01 (written by the core for
+  everyone, after 20 s, once per vehicle), here as a message at the same moment.
 - Turret: on boarding, whether the game sends its turret block (as TU01 in the engine, here as a message);
   TU02 when light amplification goes on or off; TU03 when you leave: whether it was seen on.
 - The loaner list on the fleet page (plugin fleet) adds LN02 and says more in its message while this is on.
@@ -23,6 +25,7 @@ import logging
 import time
 
 from ... import Plugin
+from ....engine import UNKNOWN_SEAT_S
 from ....i18n import msg
 from ....mapper import MISSING, get_path
 
@@ -57,13 +60,34 @@ class Checks(Plugin):
         super().__init__(host)
         self.ride: dict | None = None        # in a ground vehicle: its class, what came, since when
         self.turret: dict | None = None      # in a turret: since when, the block, light amplification
+        self.bare: tuple[str, float] = ("", 0.0)  # a seat without vehicle data, since when (as the engine)
+        self.seats_told: set[str] = set()     # SE01 once per vehicle while the bridge runs, as the engine
 
     # ------------------------------------------------------------------ every frame (after the engine)
     def frame(self, frame: dict, now: float) -> None:
         last = self.host.engine.last
         seated = bool(last.get("sc_seated"))
         self._ground(frame, now, seated and last.get("sc_ground") == 1, last)
+        self._unknown_seat(frame, now, seated)
         self._turret(frame, now, last.get("sc_in_turret") == 1)
+
+    def _unknown_seat(self, frame: dict, now: float, seated: bool) -> None:
+        """SE01's message: seated UNKNOWN_SEAT_S without vehicle data in a seat that is not on the list of
+        ground vehicles; the same moment and the same once per vehicle as the engine's line."""
+        seat = get_path(frame, "actor.state.seat_name")
+        seat = seat if isinstance(seat, str) else ""
+        vstate = get_path(frame, "vehicle.state")
+        bare = seat if seated and not (isinstance(vstate, dict) and vstate) else ""
+        if bare != self.bare[0]:
+            self.bare = (bare, now)
+        ships = self.host.engine.ships
+        if not bare or ships.ground_type(bare) or now - self.bare[1] < UNKNOWN_SEAT_S:
+            return
+        name = ships.vehicle_from_seat(bare)
+        if name and name not in self.seats_told:
+            self.seats_told.add(name)
+            self._say("SE01", False, msg("chk.se_no_data", name=name),
+                      f"Seat {name}: no vehicle data from the game (not a known ground vehicle)")
 
     def _ground(self, frame: dict, now: float, aboard: bool, last: dict) -> None:
         ride = self.ride

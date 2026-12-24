@@ -43,8 +43,9 @@ def load_vehicle_names(ini: Path) -> dict[str, str]:
 # * = anything). Star Citizen 4.x sent no vehicle data for them (5.0 not tried yet): no vehicle block at all, only the
 # seat you sit in (a ROC-DS, December 2026: GRIN_ROC_DS_Turret_Mining_930600597383). The list in
 # ships.yaml (ground_vehicles) replaces this one. A vehicle type the game does send always counts.
+# The MTC's driver seat is GRIN_MXC_... (5.0, 24-12-2026: Game.log gives GRIN_MTC as the vehicle).
 GROUND_VEHICLES = {
-    "ground": ["GRIN_ROC*", "GRIN_PTV*", "GRIN_STV*", "GRIN_UTV*", "GRIN_MTC*", "GRIN_MDC*",
+    "ground": ["GRIN_ROC*", "GRIN_PTV*", "GRIN_STV*", "GRIN_UTV*", "GRIN_MTC*", "GRIN_MXC*", "GRIN_MDC*",
                "TMBL_Cyclone*", "TMBL_Nova*", "TMBL_Storm*", "TMBL_Ranger*",
                "RSI_Ursa*", "RSI_Lynx*", "ANVL_Ballista*", "ANVL_Centurion*", "ANVL_Spartan*",
                "DRAK_Mule*", "ARGO_CSV*", "ORIG_G12*"],

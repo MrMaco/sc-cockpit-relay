@@ -1191,5 +1191,6 @@
   "chk.part.power": "énergie",
   "chk.part.fuel": "carburant",
   "chk.part.doors": "portes",
-  "chk.part.lights": "feux (allumés)"
+  "chk.part.lights": "feux (allumés)",
+  "chk.se_no_data": "Siège {name} : aucune donnée du véhicule du jeu (pas un véhicule terrestre connu)"
 }

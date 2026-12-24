@@ -139,7 +139,9 @@ def test_tu01_turret_block_or_only_the_gunner_role(full_engine, caplog):
 # ---------------------------------------------------------------- the plugin checks: GV02, GV03, TU02, TU03 and the panel
 class _Host:
     def __init__(self):
-        self.engine = SimpleNamespace(last={})
+        from bridge.ships import Ships
+
+        self.engine = SimpleNamespace(last={}, ships=Ships({}))
         self.sent = []
 
     def to_panel(self, values, once=False):
@@ -281,4 +283,57 @@ def test_every_log_code_is_in_docs_log_codes():
         in_code |= set(re.findall(r'"([A-Z]{2}\d{2}) (?:OK|FAIL) - ', f.read_text(encoding="utf-8")))
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
-    assert in_code == table == {"LN01", "LN02", "GV01", "GV02", "GV03", "TU01", "TU02", "TU03"}
+    assert in_code == table == {"LN01", "LN02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03"}
+
+
+# ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01
+def test_the_mtc_seat_is_a_ground_vehicle_and_gives_gv01(full_engine, caplog):
+    """5.0 (13486822): the MTC's driver seat is GRIN_MXC_... and the game sends no vehicle data for it."""
+    from bridge.ships import GROUND_VEHICLES
+    from conftest import foot_frame, run
+
+    assert "GRIN_MXC*" in GROUND_VEHICLES["ground"]
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    seat = _seat_only("GRIN_MXC_Seat_Driver_1234567890")
+    run(full_engine, [foot_frame()], start=100)
+    out, _, _ = run(full_engine, [seat] * 40, start=101)                 # 4 s
+    assert out["sc_ground"] == 1 and out["sc_no_vehicle_data"] == 1
+    assert _codes(caplog, "GV01") == ["GV01 FAIL - ground vehicle GRIN_MXC: no vehicle data from the game (seat name only)"]
+    assert _codes(caplog, "SE01") == []                                  # a known ground vehicle: no SE01
+
+
+def test_se01_unknown_seat_once_after_20_s(full_engine, caplog):
+    from conftest import foot_frame, run
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    seat = _seat_only("ARGO_ATLS_Seat_1022062822198")
+    run(full_engine, [foot_frame()], start=100)
+    run(full_engine, [seat] * 195, start=101)                            # 19.5 s: not yet
+    assert _codes(caplog, "SE01") == []
+    run(full_engine, [seat] * 20, start=120.6)
+    assert _codes(caplog, "SE01") == [
+        "SE01 FAIL - seated in ARGO_ATLS: no vehicle data from the game, not a known ground vehicle "
+        "(if it is one, add ARGO_ATLS* to ground_vehicles in ships.yaml)"]
+    run(full_engine, [foot_frame()], start=130)                         # again: once per vehicle while it runs
+    run(full_engine, [seat] * 25, start=131, dt=1.0)
+    assert len(_codes(caplog, "SE01")) == 1
+
+
+def test_se01_message_at_the_same_moment(full_engine):
+    """The plugin's message for SE01: after 20 s, once per vehicle, not for a known ground vehicle."""
+    p, host = _checks()
+    host.engine = SimpleNamespace(last={"sc_seated": 1, "sc_ground": 0}, ships=full_engine.ships)
+    seat = _seat_only("ARGO_ATLS_Seat_1022062822198")
+    for i in range(20):
+        p.frame(seat, 100.0 + i)                                         # 19 s
+    assert host.sent == []
+    p.frame(seat, 120.0)
+    p.frame(seat, 121.0)
+    assert [(m["code"], m["ok"], m["m"]) for m in host.sent] == [
+        ("SE01", False, {"k": "chk.se_no_data", "p": {"name": "ARGO_ATLS"}})]
+    host.sent.clear()
+    host.engine.last = {"sc_seated": 1, "sc_ground": 1}
+    mtc = _seat_only("GRIN_MXC_Seat_Driver_1234567890")
+    for i in range(25):
+        p.frame(mtc, 200.0 + i)
+    assert all(m["code"] != "SE01" for m in host.sent)                   # a known ground vehicle: no SE01

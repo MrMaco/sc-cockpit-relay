@@ -617,13 +617,14 @@ class Engine:
             log.warning("TU01 FAIL - turret: no turret block from the game (gunner role only)")
 
     def _note_unknown_seat(self, seat: str) -> None:
-        """Seated for a while without vehicle data in a seat that is not in the list: a ground vehicle the
-        list does not know yet (boarding a ship also gives a second or so without data: not that)."""
+        """SE01 (docs/log-codes.md): seated for a while (UNKNOWN_SEAT_S) without vehicle data in a seat that is
+        not in the list: a ground vehicle the list does not know yet (boarding a ship also gives a second or
+        so without data: not that). Once per vehicle while the bridge runs."""
         name = self.ships.vehicle_from_seat(seat)
         if name and name not in self._bare_logged:
             self._bare_logged.add(name)
-            log.info("Seated in %s, but the game sends no vehicle data. A ground vehicle? "
-                     "Add %s* to ground_vehicles in ships.yaml", name, name)
+            log.warning("SE01 FAIL - seated in %s: no vehicle data from the game, not a known ground vehicle "
+                        "(if it is one, add %s* to ground_vehicles in ships.yaml)", name, name)
 
     def _debounce(self, key: str, level: int, now: float) -> int:
         if level <= 0:

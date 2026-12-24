@@ -47,10 +47,11 @@ ships:
 # type, speed or fuel, only the seat you sit in (in a ROC-DS: GRIN_ROC_DS_Turret_Mining_930600597383).
 # The bridge knows the vehicle by how that seat name starts (case-insensitive, * = anything) and then
 # gives it the GROUND page and the ground view of the panel. A vehicle type the game does send always
-# counts. A vehicle missing here? Sit in it: logs/bridge.log then says "Seated in <name>, but the game
-# sends no vehicle data". Add that name with a * behind it.
+# counts. A vehicle missing here? Sit in it: after 20 s logs/bridge.log says "SE01 FAIL - seated in <name>:
+# no vehicle data from the game, not a known ground vehicle". Add that name with a * behind it.
+# The MTC's driver seat is GRIN_MXC_... (5.0, 24-12-2026: Game.log gives GRIN_MTC as the vehicle).
 ground_vehicles:
-  ground: [GRIN_ROC*, GRIN_PTV*, GRIN_STV*, GRIN_UTV*, GRIN_MTC*, GRIN_MDC*,
+  ground: [GRIN_ROC*, GRIN_PTV*, GRIN_STV*, GRIN_UTV*, GRIN_MTC*, GRIN_MXC*, GRIN_MDC*,
            TMBL_Cyclone*, TMBL_Nova*, TMBL_Storm*, TMBL_Ranger*,
            RSI_Ursa*, RSI_Lynx*, ANVL_Ballista*, ANVL_Centurion*, ANVL_Spartan*,
            DRAK_Mule*, ARGO_CSV*, ORIG_G12*]

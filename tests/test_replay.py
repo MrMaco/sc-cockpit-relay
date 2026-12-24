@@ -107,7 +107,7 @@ def test_unknown_seat_without_vehicle_data_is_logged_once(live_engine, caplog):
     seen, _ = replay(live_engine, [dict(frame, _t=100.0 + i) for i in range(30)])
     assert set(seen["sc_ground"]) == {0}
     assert seen["sc_no_vehicle_data"][0] == 0 and seen["sc_no_vehicle_data"][-1] == 1
-    assert caplog.text.count("Seated in KRIG_Newbuggy, but the game sends no vehicle data") == 1
+    assert caplog.text.count("SE01 FAIL - seated in KRIG_Newbuggy: no vehicle data from the game") == 1
 
 
 def test_demo_round_trip(full_engine):

@@ -18,6 +18,7 @@ are in [docs/log-codes.md](../../../../docs/log-codes.md).
 | GV01 | you board a ground vehicle | written by the core for everyone (`bridge/engine.py`) | whether the game sends its data |
 | GV02 | the first speed above 0 | `GV02 OK - ground vehicle GRIN_ROC: speed received (12 km/h)`; FAIL when you leave without one | the same |
 | GV03 | you leave the ground vehicle | which parts of its data came at least once: speed, heading, power, fuel, doors, lights | the same |
+| SE01 | 20 s in a seat without vehicle data that is not on the list of ground vehicles | written by the core for everyone (`bridge/engine.py`) | that seat's vehicle gets no data and is not known as a ground vehicle |
 | TU01 | you are in a turret | written by the core for everyone | whether the game sends its turret block |
 | TU02 | light amplification goes on or off | `TU02 OK - turret light amplification on (sent by the game)` | the same |
 | TU03 | you leave the turret | whether light amplification was seen on | the same |
@@ -36,5 +37,5 @@ Never in a line or a message: your handle, the ship's own name, an address or a 
 ## When it is off
 
 Nothing of it runs: no GV02, GV03, TU02, TU03 or LN02 lines and no messages on the panel. The short lines the
-core and the plugin `loaners` write for everyone (GV01, TU01, LN01) stay, and the fleet page's message is the
+core and the plugin `loaners` write for everyone (GV01, SE01, TU01, LN01) stay, and the fleet page's message is the
 short one ("Loaner list: 312 ships").

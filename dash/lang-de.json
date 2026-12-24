@@ -1191,5 +1191,6 @@
   "chk.part.power": "Energie",
   "chk.part.fuel": "Treibstoff",
   "chk.part.doors": "Türen",
-  "chk.part.lights": "Lichter (an)"
+  "chk.part.lights": "Lichter (an)",
+  "chk.se_no_data": "Sitz {name}: keine Fahrzeugdaten vom Spiel (kein bekanntes Bodenfahrzeug)"
 }
