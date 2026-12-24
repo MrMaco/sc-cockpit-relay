@@ -115,6 +115,7 @@ class Window:
                 "build": game.get("build") or "",
                 "made": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if made else None,
                 "contracts": game.get("contracts") or [], "pools": game.get("pools") or {},
+                "off_contracts": game.get("off_contracts") or [], "off_pools": game.get("off_pools") or {},
                 "blueprints": game.get("blueprints") or {}, "ticks": dict(store.data["ticks"]),
                 "unknown": store.unknown(game), "reps": game.get("reps") or {},
                 "reputation": self.reputation(ch, game, store)}

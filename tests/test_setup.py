@@ -716,6 +716,7 @@ def test_missions_window_reads_the_logs_and_takes_ticks(server, env):
     assert state["exists"] is True and state["scan"] == {"read": 1, "new": 1}
     assert set(state["owned"]) == {"BP_CRAFT_helmet"} and state["owned"]["BP_CRAFT_helmet"]["how"] == "log"
     assert state["contracts"][0]["id"] == "c1" and state["ticks"] == {} and state["made"]
+    assert state["off_contracts"] == [] and state["off_pools"] == {}     # an older missions.json has none
 
     tok = {"X-Setup-Token": server.token}
     assert call(server, "/api/missions/tick", {"blueprint": "BP_CRAFT_core", "have": True})[0] == 403

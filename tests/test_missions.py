@@ -177,3 +177,25 @@ def test_the_reputation_a_contract_needs_and_pays():
     assert {c["need"] for c in by.values()} == {key}
     assert by["c1"]["rep"][0]["key"] == key and by["c1"]["rep"][0]["amount"] == 150
     json.dumps(data)
+
+
+def test_the_contracts_not_for_release_go_apart_and_count_for_nothing():
+    """24-12-2026: the Mirage shield is only in EckhartSecurity_EscortShips_Nyx(NFR). Not for release (the
+    contract, or its whole handler) is kept in off_contracts for the missions window, never in contracts."""
+    data = missions.extract(FakeCore(), LABELS)
+    off = {c["id"]: c for c in data["off_contracts"]}
+    assert set(off) == {"c2", "c9"} and not set(off) & {c["id"] for c in data["contracts"]}
+    assert off["c2"]["faction"] == "Eckhart Security" and off["c2"]["blueprints"] == [{"pool": "BP_MISSIONREWARD_Test",
+                                                                                        "chance": 0.5}]
+    assert data["off_pools"] == {}                               # its pool is in pools already (c1 uses it)
+    assert data["blueprints"]["BP_CRAFT_cds_helmet_01"]["missions"] == 3      # the off ones do not count
+    assert missions.summary(data) == "3 contracts, 3 of them with blueprints (2 different, of 2 blueprints in the game)"
+
+
+def test_a_pool_only_off_contracts_use_is_in_off_pools():
+    core = FakeCore()
+    nfr = core.gens[0]["generators"][1]["contracts"][0]
+    nfr["contractResults"]["contractResults"][1]["blueprintPool"] = {"_ref": "pool-off"}
+    core.refs["pool-off"] = {**core.refs["pool-a"], "_record": "BlueprintPoolRecord.BP_REWARDS_Off"}
+    data = missions.extract(core, LABELS)
+    assert list(data["off_pools"]) == ["BP_REWARDS_Off"] and "BP_REWARDS_Off" not in data["pools"]

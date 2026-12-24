@@ -73,18 +73,21 @@ const S = {
   owned: {},
   groups: [],                 // missions with the same title, giver and pay, as one row
   byBp: new Map(),            // blueprint -> [{group, chance}]
+  offByBp: new Map(),         // the same for the missions the game has switched off (shown only when asked)
 };
 
 // ------------------------------------------------------------------ the data, made ready once
-function prepare(d) {
+// Missions with the same title, giver and pay as one row (group); per blueprint the rows that give it, with the
+// chance per row. idPrefix keeps the ids of the switched-off rows apart from the others.
+function groupMissions(contracts, pools, blueprints, idPrefix) {
   const groups = new Map();
-  for (const c of d.contracts) {
+  for (const c of contracts) {
     const pools = c.blueprints.map((b) => `${b.pool}:${b.chance}`).sort().join(",");
     const items = c.items.map((i) => `${i.amount}×${i.name}`).join(",");
     const key = [c.faction, c.title, c.tab, c.type, pools, items, c.auec || ""].join("|");
     let g = groups.get(key);
     if (!g) {
-      g = { id: String(groups.size), title: c.title, faction: c.faction, tab: c.tab || t("ms.other"), type: c.type,
+      g = { id: idPrefix + String(groups.size), title: c.title, faction: c.faction, tab: c.tab || t("ms.other"), type: c.type,
             pools: c.blueprints, items: c.items, auec: c.auec, rep: c.rep, contracts: [], where: [], systems: new Set(),
             difficulties: [], event: false, min: null, max: null };
       groups.set(key, g);
@@ -97,15 +100,13 @@ function prepare(d) {
     if (c.min && (!g.min || (c.min.rep ?? 0) < (g.min.rep ?? 0))) g.min = c.min;
     if (c.max && (!g.max || (c.max.rep ?? 0) > (g.max.rep ?? 0))) g.max = c.max;
   }
-  S.groups = [...groups.values()];
-  S.byContract = new Map();
-  for (const g of S.groups) for (const c of g.contracts) S.byContract.set(c.id, g);
-  S.byBp = new Map();
-  for (const g of S.groups) {
+  const list = [...groups.values()];
+  const byBp = new Map();
+  for (const g of list) {
     const miss = new Map();                       // blueprint -> chance of not getting it from this mission
     g.bps = [];
     for (const p of g.pools) {
-      const entries = d.pools[p.pool] || [];
+      const entries = pools[p.pool] || [];
       const total = entries.reduce((a, [, w]) => a + w, 0) || 1;
       for (const [bp, w] of entries) {
         miss.set(bp, (miss.get(bp) ?? 1) * (1 - p.chance * w / total));
@@ -113,12 +114,25 @@ function prepare(d) {
       }
     }
     for (const [bp, m] of miss) {
-      if (!S.byBp.has(bp)) S.byBp.set(bp, []);
-      S.byBp.get(bp).push({ group: g, chance: 1 - m });
+      if (!byBp.has(bp)) byBp.set(bp, []);
+      byBp.get(bp).push({ group: g, chance: 1 - m });
     }
     g.text = fold([g.title, g.faction, g.tab, g.type, g.where.join(" "), g.items.map((i) => i.name).join(" "),
-      g.bps.map((b) => (d.blueprints[b] || {}).name).join(" ")].join(" "));
+      g.bps.map((b) => (blueprints[b] || {}).name).join(" ")].join(" "));
   }
+  return { list, byBp };
+}
+
+function prepare(d) {
+  const live = groupMissions(d.contracts, d.pools, d.blueprints, "");
+  S.groups = live.list;
+  S.byBp = live.byBp;
+  S.byContract = new Map();
+  for (const g of S.groups) for (const c of g.contracts) S.byContract.set(c.id, g);
+  // not for release in this build (missions.json off_contracts): never counted, only shown when asked
+  const off = groupMissions(d.off_contracts || [], Object.assign({}, d.pools, d.off_pools || {}), d.blueprints, "off");
+  for (const g of off.list) g.off = true;
+  S.offByBp = off.byBp;
   for (const [rec, b] of Object.entries(d.blueprints)) b.text = fold(`${b.name} ${b.kind} ${b.type} ${rec}`);
 }
 
@@ -348,6 +362,7 @@ function setView(v) {
   $("#tabRep").setAttribute("aria-selected", String(v === "rep"));
   $("#kind").hidden = v !== "bp";
   $("#fromMissionsWrap").hidden = v !== "bp";
+  $("#withOffWrap").hidden = v !== "bp";
   $("#mtab").hidden = v !== "ms";
   $("#withBpWrap").hidden = v !== "ms";
   $("#can").hidden = v !== "ms";
@@ -386,16 +401,18 @@ function bpRows() {
   const have = $("#have").value;
   const kind = $("#kind").value;
   const fromMissions = $("#fromMissions").checked;
+  const withOff = $("#withOff").checked;
   const rows = [];
   for (const [rec, b] of Object.entries(S.data.blueprints)) {
     if (kind && b.kind !== kind) continue;
     if (have === "missing" && has(rec)) continue;
     if (have === "owned" && !has(rec)) continue;
     const from = (S.byBp.get(rec) || []).filter((x) => inSystems(x.group));
-    if ((fromMissions || S.systems.size) && !from.length) continue;
+    const off = withOff ? (S.offByBp.get(rec) || []).filter((x) => inSystems(x.group)) : [];
+    if ((fromMissions || S.systems.size) && !from.length && !off.length) continue;
     if (q && !q.split(/\s+/).every((w) => b.text.includes(w))) continue;
     const best = from.reduce((a, x) => Math.max(a, x.chance), 0);
-    rows.push({ rec, b, n: from.length, best });
+    rows.push({ rec, b, n: from.length, best, off: off.length });
   }
   rows.sort((a, z) => a.b.name.localeCompare(z.b.name, I18N.locale));
   return rows;
@@ -450,7 +467,7 @@ function renderList() {
   $("#more").hidden = rows.length <= S.shown;
 }
 
-function bpRow({ rec, b, n, best }) {
+function bpRow({ rec, b, n, best, off }) {
   const sel = S.sel && S.sel.kind === "bp" && S.sel.id === rec;
   const meta = [kindName(b.kind), b.size !== null && b.size !== undefined ? `S${b.size}` : ""].filter(Boolean).join(" · ");
   return el("li", { role: "option", "aria-selected": String(!!sel) },
@@ -458,8 +475,9 @@ function bpRow({ rec, b, n, best }) {
       lamp(rec),
       el("span", { class: "name" }, el("b", { text: b.name }), el("small", { text: meta })),
       el("span", { class: "side" },
-        el("b", { text: n ? t("ms.n_missions", { n }) : t("ms.no_mission") }),
-        n ? el("small", { text: t("ms.best", { p: pct(best) }) }) : null)));
+        el("b", { text: n ? t("ms.n_missions", { n }) : off ? t("ms.off_n", { n: off }) : t("ms.no_mission") }),
+        n ? el("small", { text: t("ms.best", { p: pct(best) }) }) : null,
+        n && off ? el("small", { class: "offnote", text: t("ms.off_n", { n: off }) }) : null)));
 }
 
 function msRow({ g, miss, st }) {
@@ -683,11 +701,8 @@ function bpDetail(rec, b) {
     tickKeys(rec),
     el("h3", { text: from.length ? t("ms.given_by", { n: from.length }) : t("ms.given_by_none") }),
   ];
-  if (!from.length) {
-    out.push(el("p", { class: "small", text: S.systems.size ? t("ms.none_here") : t("ms.none_at_all") }));
-    return out;
-  }
-  out.push(el("div", { class: "tablewrap" }, el("table", { class: "mtable" },
+  if (!from.length) out.push(el("p", { class: "small", text: S.systems.size ? t("ms.none_here") : t("ms.none_at_all") }));
+  else out.push(el("div", { class: "tablewrap" }, el("table", { class: "mtable" },
     el("thead", {}, el("tr", {},
       el("th", { text: t("ms.col.mission") }), el("th", { text: t("ms.col.where") }),
       el("th", { text: t("ms.col.rep") }), el("th", { class: "num", text: t("ms.col.chance") }))),
@@ -698,6 +713,21 @@ function bpDetail(rec, b) {
       el("td", { text: g.where.join(", ") || "—" }),
       el("td", { class: `rep rep-${repState(g).state}`, text: standing(g, "mid") || "—" }),
       el("td", { class: "num", text: pct(chance) })))))));
+  // switched off in this build, only when asked: grey, no link (the Missions tab does not list them), never counted
+  const off = $("#withOff").checked ? (S.offByBp.get(rec) || []).filter((x) => inSystems(x.group)) : [];
+  if (off.length) {
+    out.push(el("h3", { text: t("ms.off_title", { n: off.length }) }), el("p", { class: "small", text: t("ms.off_hint") }));
+    out.push(el("div", { class: "tablewrap" }, el("table", { class: "mtable off" },
+      el("thead", {}, el("tr", {},
+        el("th", { text: t("ms.col.mission") }), el("th", { text: t("ms.col.where") }),
+        el("th", { text: t("ms.col.rep") }), el("th", { class: "num", text: t("ms.col.chance") }))),
+      el("tbody", {}, ...off.map(({ group: g, chance }) => el("tr", {},
+        el("td", {}, el("span", { text: g.title }),
+          el("small", { text: [g.faction, g.tab, g.difficulties.join("/")].filter(Boolean).join(" · ") })),
+        el("td", { text: g.where.join(", ") || "—" }),
+        el("td", { text: standing(g, "mid") || "—" }),
+        el("td", { class: "num", text: pct(chance) })))))));
+  }
   return out;
 }
 
@@ -754,6 +784,7 @@ function wire() {
   for (const id of ["#have", "#kind", "#mtab", "#fromMissions", "#withBp", "#can"]) {
     $(id).addEventListener("change", () => { S.shown = PAGE; renderList(); });
   }
+  $("#withOff").addEventListener("change", () => { S.shown = PAGE; renderList(); renderDetail(); });
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderList(); });
   $("#readGame").addEventListener("click", readGame);
 }

@@ -450,16 +450,20 @@ def _released(o: dict) -> bool:
 
 
 def extract(dc, labels: dict[str, str], build: str = "") -> dict:
-    """Every released contract with what it pays, and every blueprint."""
+    """Every released contract with what it pays, and every blueprint. The contracts the game marks not for
+    release (notForRelease, workInProgress: on the contract or its whole handler) go apart, in "off_contracts"
+    with their own "off_pools": the game does not offer them, so nothing counts them; the missions window shows
+    them only when asked (24-12-2026: the Mirage shield is only in EckhartSecurity_EscortShips_Nyx(NFR))."""
     rd = Reader(dc, labels)
-    contracts = []
-    seen = set()
+    contracts, off_contracts = [], []
+    seen, seen_off = set(), set()
     for g in dc.records_of("ContractGenerator"):
         rec = dc.record(g, depth=14)
         giver = dc.record_name(g).split(".", 1)[-1]
         for h in rec.get("generators") or []:
-            if not isinstance(h, dict) or not _released(h):
+            if not isinstance(h, dict):
                 continue
+            handler_off = not _released(h)
             avail = (h.get("defaultAvailability") or {})
             where, systems = rd.where(avail.get("prerequisites"))
             base = {"faction": rd.faction(h.get("factionReputation")) if _is_ref(h.get("factionReputation")) else "",
@@ -471,12 +475,11 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                     "once": bool(avail.get("onceOnly")),
                     "series": str(h.get("debugName") or giver)}
             for c, inh in _contracts(h, base):
-                if not _released(c):
-                    continue
+                off = handler_off or not _released(c)
                 cid = str(c.get("id") or "") or f"{giver}/{c.get('debugName')}"
-                if cid in seen:
+                if cid in (seen_off if off else seen):
                     continue
-                seen.add(cid)
+                (seen_off if off else seen).add(cid)
                 results = (c.get("contractResults") or {}).get("contractResults") or []
                 pay = rd.rewards(results)
                 debug = str(c.get("debugName") or "")
@@ -508,7 +511,8 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                     "blueprints": pay["blueprints"], "items": pay["items"],
                     "auec": pay["auec"] if pay["auec"] is not None else old.get("auec"), "rep": pay["rep"],
                 }
-                contracts.append(entry)
+                (off_contracts if off else contracts).append(entry)
+    off_contracts = [c for c in off_contracts if c["id"] not in seen]      # released elsewhere: that one counts
     # every blueprint that makes an item, also those no mission gives
     for i in dc.records_of("CraftingBlueprintRecord"):
         rd.add_blueprint(dc.record(i, depth=3))
@@ -524,8 +528,10 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
             if n and n not in defaults:
                 defaults.append(n)
     used = {b["pool"] for c in contracts for b in c["blueprints"]}
+    used_off = {b["pool"] for c in off_contracts for b in c["blueprints"]} - used
     return {"version": VERSION, "build": build, "made": int(time.time()),
             "contracts": contracts, "pools": {k: v for k, v in rd.pools.items() if k in used},
+            "off_contracts": off_contracts, "off_pools": {k: v for k, v in rd.pools.items() if k in used_off},
             "blueprints": rd.blueprints, "defaults": defaults, "reps": rd.reps}
 
 

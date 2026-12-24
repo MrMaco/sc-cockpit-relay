@@ -97,6 +97,8 @@ body.mspage { height: 100vh; display: flex; flex-direction: column; overflow: hi
   border-bottom: 1px solid var(--line); white-space: nowrap; }
 .mtable td { padding: 7px 8px; border-bottom: 1px solid #343b40; vertical-align: top; }
 .mtable td small { display: block; color: var(--faint); font-size: .78rem; }
+.mtable.off { opacity: .6; }                /* switched off in this build: the game does not offer these */
+.offnote { color: var(--faint); }
 .mtable .num, .bplist .num { text-align: right; font: .85rem var(--mono); white-space: nowrap; }
 
 .bplist { list-style: none; margin: 0; padding: 0; }
