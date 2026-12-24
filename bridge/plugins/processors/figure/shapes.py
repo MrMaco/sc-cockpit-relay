@@ -27,7 +27,8 @@ from pathlib import Path
 
 VERSION = 1
 FILE = "figure.json"
-RECIPE = "silhouette-1"          # change when the way a silhouette is made changes (the cache starts over)
+RECIPE = "silhouette-2"          # change when the way a silhouette is made changes (the cache starts over;
+#                                  2: scgeom reads meshes whose submesh table lies 8 bytes further, 24-12-2026)
 CELL_MM = 5
 FRAME = (-800, -20, 800, 1950)   # x0, z0, x1, z1 in mm: the figure with its arms, the helmet on top
 VIEW = (FRAME[0], -FRAME[3], FRAME[2] - FRAME[0], FRAME[3] - FRAME[1])     # the SVG viewBox

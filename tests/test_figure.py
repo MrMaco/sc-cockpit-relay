@@ -234,3 +234,16 @@ def test_the_worn_model_is_taken_and_one_out_of_place_is_not_used():
     head = "M-110 -1540 110 -1540 110 -1830 -110 -1830Z"
     assert not shapes.placed("helmet", feet) and shapes.placed("helmet", head) and not shapes.placed("legs", head)
     assert shapes.placed("arms", "M-720 -1155 720 -1155 720 -1635 -720 -1635Z") and not shapes.placed("core", "")
+
+
+def test_a_new_recipe_makes_the_cached_shapes_again(tmp_path, monkeypatch):
+    """A silhouette kept with another recipe (an empty one from before a reader fix) is made again."""
+    from bridge.plugins.processors.figure import shapes
+
+    calls = []
+    monkeypatch.setattr(shapes, "mesh_of", lambda p4k, places: calls.append(1) or ([(0, 0, 1.0), (0.2, 0, 1.0), (0.2, 0, 1.4)], [(0, 1, 2)]))
+    s = shapes.Shapes(tmp_path)
+    assert s.get(tmp_path / "Data.p4k", "m.skin", [["a", 0, 1, 1, 0]]) and calls == [1]
+    assert shapes.Shapes(tmp_path).get(tmp_path / "Data.p4k", "m.skin", [["a", 0, 1, 1, 0]]) and calls == [1]   # from the cache
+    monkeypatch.setattr(shapes, "RECIPE", "silhouette-test")
+    assert shapes.Shapes(tmp_path).get(tmp_path / "Data.p4k", "m.skin", [["a", 0, 1, 1, 0]]) and calls == [1, 1]
