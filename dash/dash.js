@@ -338,15 +338,29 @@ function setScreens(list) {
 }
 
 
-let toastTimer = 0;
 const CHECK_MS = 10000;          // a test check's message (plugin checks): you are not looking at the panel then
+const TOAST_MAX = 3;             // messages at the same time, one under the other; a fourth takes the oldest's place
+// A message at the bottom of the panel, each with its own time. Two that come together (TU03 and GS02 when you go
+// to the menu from a turret, 24-12-2026) both show instead of the second covering the first; the same text again
+// while it shows only starts its time again.
 function toast(text, bad = false, ms = 2600) {
-  const el = $("#toast");
-  el.textContent = text;
+  const box = $("#toasts");
+  let el = Array.from(box.children).find((n) => n.textContent === text) || null;
+  if (!el) {
+    el = document.createElement("p");
+    el.className = "toast";
+    el.textContent = text;
+    box.appendChild(el);
+    while (box.children.length > TOAST_MAX) box.firstElementChild.remove();
+    void el.offsetWidth;         // laid out first, so it fades in
+  }
   el.classList.toggle("bad", bad);
   el.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+  clearTimeout(el.toastTimer);
+  el.toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    el.toastTimer = setTimeout(() => el.remove(), 250);       // after the fade
+  }, ms);
 }
 
 // ------------------------------------------------------------------ render
