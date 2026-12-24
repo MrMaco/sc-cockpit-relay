@@ -226,7 +226,7 @@ def test_screens_from_dashboard_yaml(cfg):
     assert list(screens) == ["all", "instruments", "ship", "buttons", "scan", "alerts", "missions", "details", "model"]
     assert screens["buttons"]["columns"] == [["switches"]]
     assert screens["all"]["widths"] == [1.05, 0.9, 1.5]
-    assert screens["model"]["foot"] == [["gear"], ["readouts", "body", "facts"]]
+    assert screens["model"]["foot"] == [["figure", "gear"], ["readouts", "body", "facts"]]
     assert not any("lamps" in col for s in screens.values() for col in s.get("foot", []))   # no lamps on foot
     assert screens["all"]["foot"][0][0] == "contract" and screens["all"]["foot_widths"] == [1.1, 1, 1.5]
     foot = next(v for v in layout["views"] if v["id"] == "foot")

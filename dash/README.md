@@ -85,20 +85,20 @@ defined under `screens:` in `dashboard.yaml`:
 
 | Screen | Shows |
 | --- | --- |
-| All in one | in a vehicle: the gauges, fuel and components, then shields and hull, quantum, weapons and mission, then the buttons with the power pips; on foot: the mission, vitals, gear and buttons |
-| Instruments | the compass, the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the gear) |
-| Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the gear) |
+| All in one | in a vehicle: the gauges, fuel and components, then shields and hull, quantum, weapons and mission, then the buttons with the power pips; on foot: the mission, vitals, body status and gear, and buttons |
+| Instruments | the compass, the big numbers, shields and hull, fuel, countermeasures and weapons, components (on foot: also the body status and the gear) |
+| Components and weapons | the power distribution (pips), the components with their state, fuel, the weapons by name and the warning lamps (on foot: the body status and the gear) |
 | Buttons | only the buttons, large and spread over the screen |
 | Scanning | the scan block (type a scan signature, see what rock it is; plugin [`scan`](../bridge/plugins/processors/scan/README.md)) next to the gauges and fuel |
 | Details | the flight assists, the quantum drive, the surroundings, the settings and how the game runs (plugin [`details`](../bridge/plugins/processors/details/README.md)) |
 | Warnings and mission | the contract, quantum and caution, your party (plugin [`party`](../bridge/plugins/processors/party/README.md)) and the lamps |
 | Missions | the missions search apart: what you search (with the contract), what it found, and the blueprint you tap in it in full (plugin `crafting`); put `missions_result` or `blueprint` on another device's screen to read there what you type and tap on the phone |
-| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)) and the compass under it, next to the shields and numbers (on foot: the gear) |
+| Ship model | a wireframe of the vehicle with its shield faces (plugin [`models`](../bridge/plugins/processors/models/README.md)) and the compass under it, next to the shields and numbers (on foot: the body status and the gear) |
 
-You can change these or add your own from the blocks `readouts`, `body`, `gear`, `shields`, `fuel`,
+You can change these or add your own from the blocks `readouts`, `body`, `gear`, `figure`, `shields`, `fuel`,
 `arms`, `systems`, `power`, `pips`, `model`, `lamps`, `facts`, `contract`, `scan`, `scan_input`, `scan_result`,
 `missions`, `missions_input`, `missions_result`, `blueprint`, `compass`, `party` and `switches` (the
-list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and `missions` and their halves, `blueprint`, `gear`, `model`, `compass`, `party`)
+list is in `dashboard.yaml`). A block that belongs to a plugin that is off (`scan` and `missions` and their halves, `blueprint`, `gear`, `figure`, `model`, `compass`, `party`)
 is left out of every screen. `shields` draws the four shield faces around the ship with the hull in its
 middle: the ship's own model seen from above, in its pose and with its glow and exhaust (the game's or your own, from the plugin
 [`models`](../bridge/plugins/processors/models/README.md)), else the outline of a ship. Until Star Citizen 5.0

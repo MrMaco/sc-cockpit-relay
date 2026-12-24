@@ -133,6 +133,7 @@ DEFAULTS: dict = {
         "compass": True,          # the panel's compass block (the heading)
         "party": True,            # your party in the game from Game.log: in one, how many, you lead (no names)
         "details": True,          # the rest of the telemetry on the panel: assists, quantum, surroundings, settings, perf
+        "figure": True,           # the panel's body status block on foot: a figure lit by your gear, health and the rest
         "missions": True,         # what the contract you took can still give you in blueprints
         "crafting": True,         # recipes from the game files and a shopping list (the crafting window)
         "stock": True,            # what you hold, filled in by you (the inventory page), for the crafting window
@@ -262,7 +263,7 @@ OLD = {                                          # older places, and where they 
     "log": "advanced.log",
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
-PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "party", "missions", "crafting", "stock",
+PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "figure", "party", "missions", "crafting", "stock",
                 "fleet", "keybinds", "sticks", "remote", "discord", "rsi", "hangarxplor", "loaners", "checks", "webhook")
 OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
 

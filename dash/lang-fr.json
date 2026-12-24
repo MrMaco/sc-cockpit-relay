@@ -1236,5 +1236,8 @@
   "fl.type.WeaponMining": "Laser de minage",
   "fl.type.SalvageHead": "Tête de récupération",
   "fl.type.TractorBeam": "Rayon tracteur",
-  "fl.type.TowingBeam": "Rayon de remorquage"
+  "fl.type.TowingBeam": "Rayon de remorquage",
+  "block.figure": "État du corps",
+  "figure.no_gear": "La silhouette s'allume avec ton équipement dès que le journal du jeu le mentionne : à l'apparition ou quand tu changes d'équipement.",
+  "figure.temp": "Température"
 }

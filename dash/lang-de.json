@@ -1236,5 +1236,8 @@
   "fl.type.WeaponMining": "Bergbaulaser",
   "fl.type.SalvageHead": "Bergungskopf",
   "fl.type.TractorBeam": "Traktorstrahl",
-  "fl.type.TowingBeam": "Schleppstrahl"
+  "fl.type.TowingBeam": "Schleppstrahl",
+  "block.figure": "Körperstatus",
+  "figure.no_gear": "Die Figur leuchtet mit deiner Ausrüstung auf, sobald das Spiel-Log sie nennt: beim Spawnen oder wenn du etwas wechselst.",
+  "figure.temp": "Temperatur"
 }

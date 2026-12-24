@@ -44,6 +44,8 @@ language: en
 #   readouts  big numbers (speed, altitude, G / health, oxygen ...)
 #   body      nutrition and hydration (on foot)
 #   gear      your gear slots with a light each, and where your helmet is (from the game's log)
+#   figure    body status: a figure lit by the gear you wear, its outline in the colour of your health,
+#             with health, oxygen, temperature, radiation and drugs (plugin figure; on foot)
 #   shields   shields, shield faces and hull
 #   fuel      hydrogen or fuel, quantum fuel, boost
 #   arms      decoys, noise and the weapons by name, with their state
@@ -101,7 +103,7 @@ screens:
       widths: [1.1, 1, 1.5]
       columns:
         - [contract, readouts, body, facts]
-        - [gear]
+        - [figure, gear]
         - [switches]
   instruments:
     title: Instruments
@@ -110,14 +112,14 @@ screens:
       - [shields, fuel, systems]
     foot:
       - [readouts, body, facts]
-      - [gear]
+      - [figure, gear]
   ship:
     title: Components and weapons
     columns:
       - [pips, systems, fuel]
       - [arms, lamps]
     foot:
-      - [gear]
+      - [figure, gear]
       - [readouts, body, facts]
   buttons:
     title: Buttons
@@ -168,7 +170,7 @@ screens:
       - [model, compass]
       - [shields, readouts, fuel]
     foot:
-      - [gear]
+      - [figure, gear]
       - [readouts, body, facts]
 
 views:

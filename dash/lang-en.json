@@ -1236,5 +1236,8 @@
   "fl.type.WeaponMining": "Mining laser",
   "fl.type.SalvageHead": "Salvage head",
   "fl.type.TractorBeam": "Tractor beam",
-  "fl.type.TowingBeam": "Towing beam"
+  "fl.type.TowingBeam": "Towing beam",
+  "block.figure": "Body status",
+  "figure.no_gear": "The figure lights up with your gear once the game log has it: when you spawn or change gear.",
+  "figure.temp": "Temperature"
 }

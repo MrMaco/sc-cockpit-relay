@@ -124,7 +124,7 @@ def build_id(base: Path = DASH_DIR) -> str:
 ONLY = ("ship", "ground")
 
 # Building blocks of the page (dash/index.html, data-block) and the screens made from them.
-BLOCKS = ("readouts", "body", "gear", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
+BLOCKS = ("readouts", "body", "gear", "figure", "shields", "fuel", "arms", "systems", "power", "pips", "model", "lamps",
           "facts", "contract", "scan", "scan_input", "scan_result", "missions", "missions_input", "missions_result", "blueprint",
           "switches", "compass", "party", "assists", "quantum", "surroundings",
           "settings", "perf")
@@ -133,11 +133,11 @@ DEFAULT_SCREENS: dict[str, dict] = {
             "columns": [["readouts", "fuel", "systems"], ["shields", "facts", "arms", "contract"],
                         ["switches", "power"]],
             "foot": {"widths": [1.1, 1, 1.5],
-                     "columns": [["contract", "readouts", "body", "facts"], ["gear"], ["switches"]]}},
+                     "columns": [["contract", "readouts", "body", "facts"], ["figure", "gear"], ["switches"]]}},
     "instruments": {"title": "Instruments", "columns": [["compass", "readouts", "arms"], ["shields", "fuel", "systems"]],
-                    "foot": [["readouts", "body", "facts"], ["gear"]]},
+                    "foot": [["readouts", "body", "facts"], ["figure", "gear"]]},
     "ship": {"title": "Components and weapons", "columns": [["pips", "systems", "fuel"], ["arms", "lamps"]],
-             "foot": [["gear"], ["readouts", "body", "facts"]]},
+             "foot": [["figure", "gear"], ["readouts", "body", "facts"]]},
     "buttons": {"title": "Buttons", "columns": [["switches"]]},
     "alerts": {"title": "Warnings and mission", "columns": [["contract", "missions"], ["facts", "party", "lamps"]],
                "foot": [["contract", "missions"], ["facts", "party"]]},
@@ -149,7 +149,7 @@ DEFAULT_SCREENS: dict[str, dict] = {
                 "foot": [["surroundings", "facts"], ["perf"]]},
     "model": {"title": "Ship model", "widths": [1.6, 1],
               "columns": [["model", "compass"], ["shields", "readouts", "fuel"]],
-              "foot": [["gear"], ["readouts", "body", "facts"]]},
+              "foot": [["figure", "gear"], ["readouts", "body", "facts"]]},
 }
 
 

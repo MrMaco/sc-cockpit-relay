@@ -10,7 +10,7 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. 22 come with the project and 13 of them are on from the start, so after
+3D model and the rest. 23 come with the project and 14 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
@@ -72,6 +72,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | yes (24-12-2026) | scan |
 | [Compass](bridge/plugins/processors/compass/README.md) (`compass`) | the heading as a tape like the HUD's | yes | yes (24-12-2026) | compass |
 | [More readouts](bridge/plugins/processors/details/README.md) (`details`) | the rest of the telemetry on the panel: flight assists, the quantum drive, the surroundings, HUD and weapon settings, performance | yes | yes (24-12-2026) | assists, quantum, surroundings, settings, perf |
+| [Body status](bridge/plugins/processors/figure/README.md) (`figure`) | on foot: a figure lit by the gear you wear, its outline in the colour of your health, with oxygen, temperature, radiation and intoxication | yes | not yet | figure |
 | [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | yes (24-12-2026) | party |
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | yes (24-12-2026) | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | yes (24-12-2026) | blueprint |
@@ -90,7 +91,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -765,6 +766,14 @@ destination, distance, arrival), the surroundings (air, temperature, gravity, pr
 weapon settings, and how the game runs (your PC, the connection, the server). Together they are the
 screen *Details*. Plugin `details`, on from the start (`plugins.details`).
 [Full description](bridge/plugins/processors/details/README.md).
+
+### Body status
+
+On foot, the panel's block `figure`: a figure that lights up with the gear you wear (helmet, core, arms,
+legs, backpack, undersuit, from `Game.log`), its outline in the colour of your health, and next to it
+health, oxygen, body temperature, radiation and intoxication. The game sends one health for the whole
+body, nothing per arm or leg. It comes above the gear on the screens with a gear block. Plugin `figure`,
+on from the start (`plugins.figure`). [Full description](bridge/plugins/processors/figure/README.md).
 
 ### Party
 

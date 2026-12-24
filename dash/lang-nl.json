@@ -1236,5 +1236,8 @@
   "fl.type.WeaponMining": "Mijnlaser",
   "fl.type.SalvageHead": "Bergingskop",
   "fl.type.TractorBeam": "Tractorstraal",
-  "fl.type.TowingBeam": "Sleepstraal"
+  "fl.type.TowingBeam": "Sleepstraal",
+  "block.figure": "Lichaamsstatus",
+  "figure.no_gear": "Het figuur licht op met je uitrusting zodra het spellog die noemt: bij het spawnen of als je iets wisselt.",
+  "figure.temp": "Temperatuur"
 }

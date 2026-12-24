@@ -1,0 +1,36 @@
+/* SC Cockpit Relay panel, module "figure" (dash/mod-figure.js, plugin figure): Body status, a figure lit by
+   your gear with the outline in the colour of your health, and the values next to it. Loads after dash.css
+   and before the themes. No flex gap here: the rows are the facts block's, which has its fallback. */
+
+.fg { display: grid; grid-template-columns: 34% 1fr; align-items: center; padding: 6px 8px; background: var(--well); border-radius: 4px; }
+.fg-fig { display: block; width: 100%; height: 150px; overflow: visible; }
+.fg-vals { margin-left: 10px; }
+.fg-vals dd { font-weight: 600; }
+
+/* the outline: your health (one value for the whole body) */
+.fg-fig { --fg-line: var(--engrave); }
+.fg-fig[data-h="caution"] { --fg-line: var(--caution); }
+.fg-fig[data-h="warning"] { --fg-line: var(--warning); }
+.fg-fig path, .fg-fig rect, .fg-fig circle { fill: none; stroke: none; stroke-width: 1.6; stroke-linejoin: round; }
+
+/* the body under the armour: always drawn, filled when you wear an undersuit */
+.fg-fig .fg-suit > * { stroke: var(--fg-line); }
+.fg-fig .fg-suit[data-s="on"] > * { fill: var(--on); fill-opacity: .16; }
+
+/* armour on top: lit when the slot holds something, else the undersuit shows through */
+.fg-fig .fg-armour[data-s="on"] > * { fill: var(--on); fill-opacity: .55; stroke: var(--fg-line); }
+
+/* the backpack behind the shoulders: an open outline when there is none */
+.fg-fig .fg-pack > * { stroke: var(--line); stroke-dasharray: 3 3; }
+.fg-fig .fg-pack[data-s="on"] > * { fill: var(--on); fill-opacity: .4; stroke: var(--fg-line); stroke-dasharray: none; }
+
+/* the head: lit with the helmet on, amber with it in your hand, red (blinking) without it and without air */
+.fg-fig .fg-head > * { stroke: var(--fg-line); }
+.fg-fig .fg-head[data-s="on"] > * { fill: var(--on); fill-opacity: .55; }
+.fg-fig .fg-head[data-s="caution"] > * { fill: var(--caution); fill-opacity: .55; }
+.fg-fig .fg-head[data-s="warning"] > * { fill: var(--warning); fill-opacity: .7; }
+.fg-fig .fg-head[data-blink] { animation: blink 1s steps(1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-fig .fg-head[data-blink] { animation: none; }
+}
