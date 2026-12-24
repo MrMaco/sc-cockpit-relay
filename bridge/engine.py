@@ -201,6 +201,8 @@ class Engine:
         self._tu01: str | None = None
         self._turret_since: float | None = None
         self._game_state = ""                 # GS01: the last game state logged (menu, loading, in_game)
+        self._in_game = False                 # GS02: a frame in the game since you last went out of it
+        self.left_game: tuple[int, str] = (0, "")   # GS02: how often you went out of the game, and why (plugin checks)
         self._bare_logged: set[str] = set()
         self.last: dict[str, Any] = {}
 
@@ -325,6 +327,7 @@ class Engine:
         mapped = self.fm.map(frame)
         v: dict[str, Any] = {k: val for k, val in mapped.items() if k not in INTERNAL}
         self._log_game_state(str(v.get("sc_game_state") or ""))
+        out_of_game = self._follow_game(now)
         v.setdefault("sc_has_shields", 0)  # LIVE: no shield data in the schema
         v.setdefault("sc_has_hull", 0)
         # The heading is a planet's (north is the planet's north): in space, with no ground in radar range
@@ -534,8 +537,8 @@ class Engine:
         except (TypeError, ValueError):
             v["sc_speed_kmh"] = ""
 
-        # Page.
-        page = self._choose_page(v, aboard, master)
+        # Page (out of the game it stays where _follow_game put it: on foot).
+        page = None if out_of_game else self._choose_page(v, aboard, master)
         if page is not None:
             self._page = page
 
@@ -558,6 +561,7 @@ class Engine:
     # ------------------------------------------------------------------ time
     def tick(self, now: float) -> Update:
         """Time-dependent values: connection, hit pulse, cycling caution text."""
+        self._follow_game(now)
         v: dict[str, Any] = {}
         connected = self.link_up and self.last_frame_at is not None and now - self.last_frame_at <= self.no_data_s
         v["sc_connected"] = int(connected)
@@ -588,6 +592,36 @@ class Engine:
         if state and state != self._game_state:
             self._game_state = state
             log.info("GS01 OK - game state: %s", state.replace("_", " "))
+
+    def _out_reason(self, now: float) -> str:
+        """Why you are out of the game now ('' while you are in it): no frame for no_data_s (the game closed or
+        stopped sending), or the game's menu or loading screen (game.state, 5.0)."""
+        if self.last_frame_at is not None and now - self.last_frame_at > self.no_data_s:
+            return "the telemetry stopped"
+        if self._game_state in ("menu", "loading"):
+            return self._game_state
+        return ""
+
+    def _follow_game(self, now: float) -> str:
+        """GS02 (docs/log-codes.md): on the step from in the game to out of it, once, what was open ends (the
+        GV01 and TU01 lines start again at the next boarding) and the Razer's page goes to on foot. Without it a
+        game closed in a seat left the Razer on its page and the checks' ride open until the next start
+        (24-12-2026: 14 minutes). Returns why you are out of the game, '' while you are in it."""
+        reason = self._out_reason(now)
+        if not reason:
+            if self.last_frame_at is not None:
+                self._in_game = True
+            return ""
+        if self._in_game:
+            self._in_game = False
+            ended = ([f"ground vehicle {self._gv01[1]} ended"] if self._gv01 is not None else []) + \
+                (["turret ended"] if self._turret_since is not None else [])
+            self._gv01 = self._tu01 = self._turret_since = None
+            self._bare_seat = ("", now)
+            self._page = self.pages["on_foot"]
+            self.left_game = (self.left_game[0] + 1, reason)
+            log.info("GS02 OK - out of the game (%s): %sRazer page on foot", reason, "".join(e + "; " for e in ended))
+        return reason
 
     def _log_ground(self, v: dict, seated: int, in_vehicle: bool, no_data: bool) -> None:
         """GV01 (docs/log-codes.md): in a ground vehicle, whether the game sends its data (4.x and 5.0 build

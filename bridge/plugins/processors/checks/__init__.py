@@ -4,7 +4,8 @@ While you test something in the game, it writes what happened to the log with a 
 shows a short message on the panel, so that what you saw and what the log says can be compared afterwards.
 
 - Game state: GS01 (written by the core for everyone on every change: menu, loading, in the game), here as a
-  message at the same moment.
+  message at the same moment. GS02 (the core): out of the game, by the menu, the loading screen or no frame
+  for 3 s; then an open ride or turret ends at once (GV03, TU03 with the reason) and a message says so.
 - Ground vehicle: on boarding, whether the game sends its data (as GV01 in the engine, here as a message);
   GV02 the first time a speed above 0 comes (or FAIL when you leave without one); GV03 when you leave: which
   parts of its data came at least once during the ride.
@@ -24,6 +25,7 @@ Off: nothing runs, nothing is written, the panel shows nothing of it.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 from ... import Plugin
@@ -65,9 +67,35 @@ class Checks(Plugin):
         self.bare: tuple[str, float] = ("", 0.0)  # a seat without vehicle data, since when (as the engine)
         self.seats_told: set[str] = set()     # SE01 once per vehicle while the bridge runs, as the engine
         self.game_state = ""                  # GS01: the last game state told (menu, loading, in_game)
+        self.left_seen = 0                    # GS02: the engine's count of times out of the game, as handled here
+        self.lock = threading.Lock()          # frame() runs with the bridge's lock, tick() without it
 
-    # ------------------------------------------------------------------ every frame (after the engine)
+    # ------------------------------------------------------------------ every frame (after the engine), and the clock
+    def tick(self, now: float) -> None:
+        with self.lock:                       # no frames when the game is closed: the clock notices it
+            self._left_game()
+
     def frame(self, frame: dict, now: float) -> None:
+        with self.lock:
+            self._left_game()
+            self._frame(frame, now)
+
+    def _left_game(self) -> None:
+        """GS02's message, and what was open ends with the reason (the engine says when: Engine.left_game)."""
+        count, why = getattr(self.host.engine, "left_game", (0, ""))
+        if count == self.left_seen:
+            return
+        self.left_seen = count
+        if self.ride is not None:
+            self._left_ground(self.ride, why)
+            self.ride = None
+        if self.turret is not None:
+            self._left_turret(why)
+        self.bare = ("", 0.0)
+        key = {"menu": "chk.gs_out_menu", "loading": "chk.gs_out_loading"}.get(why, "chk.gs_out_stopped")
+        self._say("GS02", True, msg(key), f"Out of the game ({why}): the Razer goes to On foot")
+
+    def _frame(self, frame: dict, now: float) -> None:
         last = self.host.engine.last
         self._game_state(str(last.get("sc_game_state") or ""))
         seated = bool(last.get("sc_seated"))
@@ -137,14 +165,14 @@ class Checks(Plugin):
             self._say("GV02", True, msg("chk.gv_speed", name=ride["ship"], kmh=kmh),
                       f"Ground vehicle {ride['ship']}: speed received ({kmh} km/h)")
 
-    def _left_ground(self, ride: dict) -> None:
+    def _left_ground(self, ride: dict, why: str = "") -> None:
         if not ride["speed"]:
             log.warning("GV02 FAIL - ground vehicle %s: no speed received while seated", ride["ship"])
             self._say("GV02", False, msg("chk.gv_no_speed", name=ride["ship"]),
                       f"Ground vehicle {ride['ship']}: no speed received while seated")
         seen = [p for p, _ in PARTS if p in ride["seen"]]
         missing = [p for p, _ in PARTS if p not in ride["seen"]]
-        text = (f"left the ground vehicle {ride['ship']}: seen {', '.join(seen) or 'nothing'}"
+        text = (f"left the ground vehicle {ride['ship']}{f' ({why})' if why else ''}: seen {', '.join(seen) or 'nothing'}"
                 + (f"; not seen {', '.join(missing)}" if missing else ""))
         log.info("GV03 OK - %s", text)
         self._say("GV03", True, msg("chk.gv_left", name=ride["ship"]) if missing
@@ -153,13 +181,7 @@ class Checks(Plugin):
     def _turret(self, frame: dict, now: float, inside: bool) -> None:
         tur = self.turret
         if tur is not None and not inside:
-            seen = tur["amp_seen"]
-            log.info("TU03 OK - left the turret; light amplification seen on: %s", "yes" if seen else "no")
-            if seen:
-                self._say("TU03", True, msg("chk.tu_left_yes"), "Left the turret: light amplification was seen on")
-            else:
-                self._say("TU03", True, msg("chk.tu_left_no"), "Left the turret: light amplification was never seen on")
-            self.turret = None
+            self._left_turret()
             return
         if not inside:
             return
@@ -183,6 +205,16 @@ class Checks(Plugin):
             else:
                 log.info("TU02 OK - turret light amplification off")
                 self._say("TU02", True, msg("chk.tu_amp_off"), "Turret: light amplification off")
+
+    def _left_turret(self, why: str = "") -> None:
+        seen = self.turret["amp_seen"]
+        log.info("TU03 OK - left the turret%s; light amplification seen on: %s", f" ({why})" if why else "",
+                 "yes" if seen else "no")
+        if seen:
+            self._say("TU03", True, msg("chk.tu_left_yes"), "Left the turret: light amplification was seen on")
+        else:
+            self._say("TU03", True, msg("chk.tu_left_no"), "Left the turret: light amplification was never seen on")
+        self.turret = None
 
     # ------------------------------------------------------------------ the panel
     def _say(self, code: str, ok: bool, message: dict, text: str, **lists) -> None:

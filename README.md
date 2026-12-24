@@ -655,6 +655,9 @@ bridge --list-variables` lists them all). Some it has to work out itself:
   work selector and the stick mode buttons (plugin [`sticks`](bridge/plugins/sources/sticks/README.md)). On a
   master mode change or when you leave the seat, the bridge sets it back to `none`. From 5.0 the
   bridge takes the mode straight from the game (in NAV the game reports its quantum mode, `quantum`).
+- **Out of the game:** in the menu, on the loading screen (`sc_game_state`, 5.0) or when no frame came
+  for `telemetry.no_data_s` (3 s: the game closed), the Razer's page goes to ON FOOT and what was open (a
+  ground vehicle, a turret) ends, once each time (`GS02` in the log, [log codes](docs/log-codes.md)).
 - **The master mode:** from 5.0 the game sends it, with whether the switch has finished. Before 5.0
   (4.x) `sc_master_mode` was NAV when the qdrv lamp was on and the shields had no power, and
   `sc_qt_phase` recognised the jump itself and estimated the spooling; the bridge still does that when

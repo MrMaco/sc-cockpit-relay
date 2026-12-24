@@ -110,6 +110,9 @@ position.
   mode (mining in a ROC, say) still gets its own page, and the mining seat of a ROC-DS goes straight
   to MINING. The horn and auto brake use the game's own keys (Space and C), so they need no
   `bindings.py --apply`.
+- **Out of the game:** in the menu, on the loading screen or when the game stops sending (no frame for
+  3 s: closed in a seat, say) the Razer goes back to ON FOOT, once (`GS02` in the log). With the
+  automatic off (MODE) it stays where it is.
 - **Emotes:** EMOTES on ON FOOT (and on WORK) goes to four emote pages (11-14) with all 40 emotes
   from the game, 10 per page. `n/4 ▶` and the right dial page through, BACK returns to the page
   that fits the game. Automatic stays on: when you board a ship, the Razer follows again.

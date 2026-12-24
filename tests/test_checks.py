@@ -283,7 +283,7 @@ def test_every_log_code_is_in_docs_log_codes():
         in_code |= set(re.findall(r'"([A-Z]{2}\d{2}) (?:OK|FAIL) - ', f.read_text(encoding="utf-8")))
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
-    assert in_code == table == {"LN01", "LN02", "GS01", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03"}
+    assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01
@@ -362,3 +362,82 @@ def test_gs01_message_at_the_same_moment():
     assert [(m["code"], m["ok"], m["m"]["k"]) for m in host.sent] == [
         ("GS01", True, "chk.gs_menu"), ("GS01", True, "chk.gs_loading"), ("GS01", True, "chk.gs_in_game"),
         ("GS01", True, "chk.gs_menu")]
+
+
+# ---------------------------------------------------------------- GS02: out of the game (menu, loading, telemetry stopped)
+def _ground_in_game():
+    from conftest import ship_frame
+
+    f = ship_frame(class_name="GRIN_ROC", name="GRIN_ROC_7")
+    f["vehicle"]["state"]["type"] = "VEHICLE_TYPE_GROUND"
+    f["game"] = {"state": "GAME_STATE_IN_GAME"}
+    return f
+
+
+def test_gs02_the_menu_ends_the_ride_and_the_razer_goes_on_foot(full_engine, caplog):
+    from conftest import run
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    pages = full_engine.pages
+    out, _, t = run(full_engine, [_ground_in_game()] * 20)
+    assert out["sc_page"] == pages["ground"] and _codes(caplog, "GV01")
+    out, _, t = run(full_engine, [{"game": {"state": "GAME_STATE_FRONT_END"}}] * 5, start=t)
+    assert out["sc_page"] == pages["on_foot"]
+    assert _codes(caplog, "GS02") == ["GS02 OK - out of the game (menu): ground vehicle GRIN_ROC ended; Razer page on foot"]
+    assert full_engine.left_game == (1, "menu")
+    run(full_engine, [{"game": {"state": "GAME_STATE_LOADING"}}] * 5, start=t)      # still out: no second line
+    assert len(_codes(caplog, "GS02")) == 1
+    caplog.clear()
+    out, _, t = run(full_engine, [_ground_in_game()] * 40, start=t + 1)             # back in it: GV01 again
+    assert out["sc_page"] == pages["ground"]
+    assert _codes(caplog, "GV01") == ["GV01 OK - ground vehicle GRIN_ROC: vehicle data received (vehicle type: ground)"]
+
+
+def test_gs02_the_telemetry_stops_the_game_closed_in_a_seat(full_engine, caplog):
+    from conftest import run
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    pages = full_engine.pages
+    _, _, t = run(full_engine, [_ground_in_game()] * 20)
+    no_data = full_engine.no_data_s
+    assert full_engine.tick(t + no_data - 0.5).values["sc_page"] == pages["ground"]   # not yet
+    assert _codes(caplog, "GS02") == []
+    assert full_engine.tick(t + no_data + 0.5).values["sc_page"] == pages["on_foot"]
+    full_engine.tick(t + no_data + 5)
+    assert _codes(caplog, "GS02") == [
+        "GS02 OK - out of the game (the telemetry stopped): ground vehicle GRIN_ROC ended; Razer page on foot"]
+    assert full_engine.left_game == (1, "the telemetry stopped")
+
+
+def test_gs02_not_when_you_were_never_in_the_game(full_engine, caplog):
+    from conftest import run
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    full_engine.tick(50.0)                                                           # the bridge waits for the game
+    _, _, t = run(full_engine, [{"game": {"state": "GAME_STATE_FRONT_END"}}] * 5)    # the game starts in the menu
+    full_engine.tick(t + 10)                                                         # and closes from there
+    assert _codes(caplog, "GS02") == [] and full_engine.left_game == (0, "")
+
+
+def test_gs02_the_checks_end_a_ride_or_turret_at_once_with_the_reason(caplog):
+    caplog.set_level(logging.INFO, logger="bridge.checks")
+    p, host = _checks()
+    host.engine.left_game = (0, "")
+    host.engine.last = {"sc_seated": 1, "sc_ground": 1, "sc_ship": "GRIN_ROC", "sc_no_vehicle_data": 0}
+    p.frame(_ground_frame(speed=3.0, heading=12.0), 100.0)
+    host.engine.left_game = (1, "the telemetry stopped")                            # no frames any more
+    p.tick(200.0)
+    p.tick(200.1)                                                                    # once
+    assert [r.getMessage() for r in caplog.records] == [
+        "GV02 OK - ground vehicle GRIN_ROC: speed received (11 km/h)",
+        "GV03 OK - left the ground vehicle GRIN_ROC (the telemetry stopped): seen speed, heading; "
+        "not seen power, fuel, doors, lights"]
+    assert [(m["code"], m["m"]["k"]) for m in host.sent][-2:] == [("GV03", "chk.gv_left"), ("GS02", "chk.gs_out_stopped")]
+    caplog.clear()
+    host.engine.last = {"sc_in_turret": 1}
+    p.frame({"turret": {}}, 300.0)
+    host.engine.left_game = (2, "menu")
+    host.engine.last = {"sc_in_turret": 0}
+    p.frame({}, 301.0)
+    assert [r.getMessage() for r in caplog.records] == ["TU03 OK - left the turret (menu); light amplification seen on: no"]
+    assert host.sent[-1]["code"] == "GS02" and host.sent[-1]["m"]["k"] == "chk.gs_out_menu"

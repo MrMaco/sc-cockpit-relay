@@ -1195,5 +1195,8 @@
   "chk.se_no_data": "Seat {name}: no vehicle data from the game (not a known ground vehicle)",
   "chk.gs_menu": "Game state: menu",
   "chk.gs_loading": "Game state: loading",
-  "chk.gs_in_game": "Game state: in the game"
+  "chk.gs_in_game": "Game state: in the game",
+  "chk.gs_out_menu": "Out of the game (menu): the Razer goes to On foot",
+  "chk.gs_out_loading": "Out of the game (loading): the Razer goes to On foot",
+  "chk.gs_out_stopped": "Out of the game (the telemetry stopped): the Razer goes to On foot"
 }

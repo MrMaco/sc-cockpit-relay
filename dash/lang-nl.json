@@ -1195,5 +1195,8 @@
   "chk.se_no_data": "Stoel {name}: geen voertuiggegevens van het spel (geen bekend grondvoertuig)",
   "chk.gs_menu": "Spelstatus: menu",
   "chk.gs_loading": "Spelstatus: laden",
-  "chk.gs_in_game": "Spelstatus: in het spel"
+  "chk.gs_in_game": "Spelstatus: in het spel",
+  "chk.gs_out_menu": "Uit het spel (menu): de Razer gaat naar Te voet",
+  "chk.gs_out_loading": "Uit het spel (laden): de Razer gaat naar Te voet",
+  "chk.gs_out_stopped": "Uit het spel (de telemetrie stopte): de Razer gaat naar Te voet"
 }

@@ -1195,5 +1195,8 @@
   "chk.se_no_data": "Siège {name} : aucune donnée du véhicule du jeu (pas un véhicule terrestre connu)",
   "chk.gs_menu": "État du jeu : menu",
   "chk.gs_loading": "État du jeu : chargement",
-  "chk.gs_in_game": "État du jeu : en jeu"
+  "chk.gs_in_game": "État du jeu : en jeu",
+  "chk.gs_out_menu": "Hors du jeu (menu) : le Razer passe sur À pied",
+  "chk.gs_out_loading": "Hors du jeu (chargement) : le Razer passe sur À pied",
+  "chk.gs_out_stopped": "Hors du jeu (la télémétrie s'est arrêtée) : le Razer passe sur À pied"
 }
