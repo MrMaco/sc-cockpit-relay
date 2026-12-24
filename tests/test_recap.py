@@ -150,3 +150,31 @@ def test_power_off_without_hits_is_mentioned():
     _dw, out = run([(5, 100, {**seat, "sc_pwr_main": 1}), (4, 100, {**seat, "sc_pwr_main": 0}),
                     (0.5, 0, {**seat, "sc_pwr_main": 0})])
     assert out[0]["cause"] == "Died in your ship" and "power went out 4 s before" in out[0]["detail"]
+
+
+def test_the_menu_and_loading_are_no_death():
+    """5.0 keeps sending frames in the menu and while loading (game.state FRONT_END / LOADING), at first still
+    with the character, then without: no recap (24-12-2026, two false 'Suffocated' at start and back to menu)."""
+    dw = DeathWatch()
+    t = 0.0
+    alive = {"sc_health": 95, "sc_o2": 100, "sc_breathable": 1, "sc_location": "Lorville"}
+    in_game = {"actor": {"vitals": {"health": {"current": 95.0, "max": 95.0}}}, "game": {"state": "GAME_STATE_IN_GAME"}}
+    menu_with_actor = {"actor": {"vitals": {"health": {"max": 95.0}}}, "game": {"state": "GAME_STATE_FRONT_END"}}
+    out = []
+    for frame, values, n in ((in_game, alive, 20), (menu_with_actor, {**alive, "sc_health": 0}, 3),
+                             ({"game": {"state": "GAME_STATE_FRONT_END"}}, {"sc_health": 0, "sc_o2": 0}, 2),
+                             ({"game": {"state": "GAME_STATE_LOADING"}}, {"sc_health": 0, "sc_o2": 0}, 20),
+                             ({"game": {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"}}, {"sc_health": 0}, 40),
+                             (in_game, alive, 10)):
+        for _ in range(n):
+            r = dw.feed(t, values, frame)
+            if r:
+                out.append(r)
+            t += 0.25
+    assert out == [] and dw.state == "alive"
+    # 4.x has no game.state: a frame without the character is no death either
+    dw3, out3 = run([(5, 100, {})])
+    assert dw3.feed(10.0, {"sc_health": 0, "sc_o2": 0}, {"header": {"sequence": 1}}) is None and dw3.state == "alive"
+    # in the game a real 0 still counts
+    dw2, out2 = run([(5, 100, {}), (1, 0, {})])
+    assert out2[-1]["kind"] == "down"

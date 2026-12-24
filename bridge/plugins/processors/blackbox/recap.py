@@ -44,6 +44,7 @@ LAMP_S = 10.0       # the HIT lamp lit this long before going down: under fire (
 DEAD = "GAME_EVENT_TYPE_ACTOR_DEAD"
 DOWNED = "GAME_EVENT_TYPE_ACTOR_DOWNED"
 RESPAWN = ("GAME_EVENT_TYPE_ACTOR_RESPAWN", "GAME_EVENT_TYPE_ACTOR_SPAWN")
+IN_GAME = "GAME_STATE_IN_GAME"      # game.state (5.0); FRONT_END is the menu, LOADING the loading screen
 # Game.log notifications that matter around a death (title before the colon)
 NOTICES = {"Incapacitated": "incapacitated", "Partial Paralysis": "partial_paralysis",
            "Player Temperature": "temperature", "Hunger & Thirst": "hunger_thirst",
@@ -67,6 +68,23 @@ def _on(v: Any) -> bool:
 def place(loc: Any) -> str:
     """The last part of a location path: "Stanton › Hurston › Lorville" → "Lorville"."""
     return str(loc or "").split("›")[-1].strip()
+
+
+def frame_health(frame: dict, values: dict) -> float | None:
+    """Your health in this frame, or None when there is no character to judge. 5.0 keeps sending frames in the
+    menu and while loading, without the actor block: a missing number is 0 there, which looked like going
+    down (24-12-2026, black box: game.state FRONT_END / LOADING; 3 menu frames still carry the actor). So:
+    only while game.state says IN_GAME; without game.state (4.x), a frame without an actor has no character.
+    No frame at all: the published value."""
+    game = frame.get("game")
+    state = game.get("state") if isinstance(game, dict) else None
+    if state is not None and state != IN_GAME:
+        return None
+    if frame.get("actor"):
+        return vital(frame, "health")
+    if frame:
+        return None
+    return _num(values.get("sc_health"))
 
 
 def vital(frame: dict, name: str) -> float | None:
@@ -114,7 +132,7 @@ class DeathWatch:
         """One frame. Returns the recap when it is new or changed (went down, died, respawned)."""
         frame = frame or {}
         events = {e.get("type") for e in ((frame.get("events") or {}).get("events") or []) if isinstance(e, dict)}
-        health = vital(frame, "health") if frame.get("actor") else _num(values.get("sc_health"))
+        health = frame_health(frame, values)
         self._watch(now, values, health)
         if now - self._last_sample >= SAMPLE_S:
             self._last_sample = now
