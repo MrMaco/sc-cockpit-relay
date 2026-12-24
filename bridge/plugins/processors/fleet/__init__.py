@@ -8,8 +8,9 @@ All of it is this plugin, and none of it runs while it is off:
               export, answer what a ship you flew is, add and correct by hand, a ship's model with what is known
   loadouts.py the factory loadout of every vehicle (python -m bridge.scdata: game_data → cache/sc/loadouts.json)
   here        while the bridge runs: the vehicles you sit in (the telemetry's class name), the weapons the
-              telemetry names in them (as last seen) and how many vehicles the game lists for you (log.vehicles
-              from the plugin gamelog), into cache/fleet-seen.json
+              telemetry names in them (as last seen, once the same for STEADY_S) and how many vehicles the game
+              lists for you (log.vehicles from the plugin gamelog), into cache/fleet-seen.json; the log line
+              FL01 when your guns are not the factory's (docs/log-codes.md)
 
 Pledged ships come from a hangar export you import on the fleet page, read by a source plugin that is on
 (Plugin.imports: hangarxplor first). A ship you fly that is neither in your hangar nor answered yet is
@@ -18,9 +19,14 @@ Off by default.
 """
 from __future__ import annotations
 
+import logging
 import time
+from pathlib import Path
 
 from ... import Plugin
+
+log = logging.getLogger("bridge.fleet")
+STEADY_S = 10.0          # the same weapons this long before they count (a single odd frame does not: the Pitbull)
 
 
 class Fleet(Plugin):
@@ -41,23 +47,79 @@ class Fleet(Plugin):
         self.seen = store.SeenStore(store.seen_path(config.PROJECT_DIR))
         self.recording = not (host.replay or host.demo)
         self._ship = ""
+        self._pending: tuple | None = None          # ((ship, weapons), since): the same for STEADY_S counts
+        self._compared: dict[str, tuple] = {}        # per vehicle class: the weapons last compared in this run
+        self._factory: tuple | None = None           # (path, mtime_ns, loadouts.json) as read last
+        self._failed: set[str] = set()               # vehicle classes FL01 FAIL was logged for in this run
 
     def frame(self, frame: dict, now: float) -> None:
-        """The weapons the telemetry names in the vehicle you sit in, as last seen (class names, no serials).
-        Not from a turret: there the telemetry names the turret's guns, not the ship's."""
+        """The weapons the telemetry names in the vehicle you sit in, as last seen (class names, no serials),
+        once they stayed the same for STEADY_S. Not from a turret: there the telemetry names the turret's guns,
+        not the ship's."""
         if not self.recording or not self._ship or self.host.engine.last.get("sc_in_turret"):
+            self._pending = None
             return
         weapons = (frame.get("weapons") or {}).get("weapons") if isinstance(frame.get("weapons"), dict) else None
         if not isinstance(weapons, list) or not weapons:
             return
         from ....weapons import weapon_class
+        from . import store
 
         names = [weapon_class(w.get("name")) for w in weapons if isinstance(w, dict) and w.get("name")]
-        if names:
-            try:
-                self.seen.armed(self._ship, names, time.time())
-            except OSError:
-                pass
+        rows = store.count_weapons(names)
+        if not rows:
+            return
+        key = (self._ship, tuple(tuple(r) for r in rows))
+        if self._pending is None or self._pending[0] != key:
+            self._pending = (key, now)
+            return
+        if now - self._pending[1] < STEADY_S:
+            return
+        try:
+            self.seen.armed(self._ship, names, time.time())
+        except OSError:
+            pass
+        if self._compared.get(self._ship.lower()) != key[1]:
+            self._compared[self._ship.lower()] = key[1]
+            self._compare(self._ship, rows)
+
+    def _compare(self, ship: str, rows: list) -> None:
+        """FL01: your guns against the factory's (cache/sc/loadouts.json), the first time in a run and when they
+        change. Nothing when they are the factory fit; FAIL once per vehicle and run when there is nothing to
+        compare with. Class names only."""
+        from . import loadouts
+
+        data = self._loadouts()
+        vehicles = (data or {}).get("vehicles") or {}
+        vehicle = vehicles.get(ship) or next((v for k, v in vehicles.items() if k.lower() == ship.lower()), None)
+        guns = loadouts.factory_guns(vehicle)
+        if guns is None:
+            if ship.lower() not in self._failed:
+                self._failed.add(ship.lower())
+                why = ("the game files have no factory loadout for it" if data is not None
+                       else "no factory loadout to compare with (Read the game files)")
+                log.warning("FL01 FAIL - weapons noted for %s: %s", ship, why)
+            return
+        off = loadouts.not_factory(rows, guns)
+        if off:
+            seen = sum(n for _cls, n in rows)
+            log.info("FL01 OK - weapons not the factory fit: %s, %d seen, %d not from the factory", ship, seen, off)
+
+    def _loadouts(self) -> dict | None:
+        """cache/sc/loadouts.json of the channel (else LIVE's), read again when it changed."""
+        from .... import config
+        from . import loadouts
+
+        cfg = getattr(self.host, "cfg", None) or {}
+        own = Path(config.PROJECT_DIR) / config.per_channel("cache/sc", cfg.get("channel")) / loadouts.FILE
+        path = own if own.exists() else Path(config.PROJECT_DIR) / "cache" / "sc" / loadouts.FILE
+        try:
+            stamp = path.stat().st_mtime_ns
+        except OSError:
+            return None
+        if self._factory is None or self._factory[:2] != (path, stamp):
+            self._factory = (path, stamp, loadouts.load(path))
+        return self._factory[2]
 
     def values(self, values: dict, once: bool) -> None:
         """The vehicle you sit in (sc_ship, the game's class name): seen once, and again an hour later."""

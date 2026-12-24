@@ -127,7 +127,8 @@ class Window:
     def ship(self, ship: str) -> dict:
         """GET /api/fleet/ship?ship=<class>: what is known of a vehicle class: the game's name, kind and size
         (vehicles.json), when you last sat in one and the weapons the telemetry named then (cache/fleet-seen.json),
-        and its factory loadout (cache/sc/loadouts.json; not what is on your own ship)."""
+        and its factory loadout (cache/sc/loadouts.json; not what is on your own ship). Logs FL02 in
+        logs/setup.log: whether there was a model and a factory loadout, and from when."""
         from .... import plugins
         from ....loadout import load_names
         from ....weapons import weapon_label, weapon_size
@@ -147,12 +148,46 @@ class Window:
         lo = loadouts.load(self._cache_file(loadouts.FILE)) or {}
         fitted = lo.get("vehicles") or {}           # the page asks by the fleet's class, in lower case
         loadout = fitted.get(cls) or next((v for k, v in fitted.items() if k.lower() == cls.lower()), None)
+        models_on = plugins.is_on(self.setup.cfg(), "models")
+        self._log_window(cls, models_on, lo, loadout, entry.get("armed") or "")
         return {"class": cls, "name": self.names().label_of(cls) or vehicle.get("name") or ship,
                 "kind": vehicle.get("kind") or "", "box": vehicle.get("box") or None,
                 "known": bool(found), "first": entry.get("first") or "", "last": entry.get("last") or "",
                 "weapons": weapons, "armed": entry.get("armed") or "",
                 "loadout": loadout, "loadouts": bool(lo), "build": lo.get("build") or "",
-                "model": plugins.is_on(self.setup.cfg(), "models")}
+                "model": models_on}
+
+    def _log_window(self, cls: str, models_on: bool, lo: dict, loadout, armed: str) -> None:
+        """FL02: the model window was asked; FAIL when it has no model or no factory loadout (with why).
+        The model is made here already (the page asks it right after, from the cache). Class names only."""
+        import datetime as dt
+
+        model, ok = "no model (plugin Ship models off)", False
+        if models_on:
+            try:
+                m = self.model(cls)
+                model, ok = ("model from the game files" if m.get("source") == "game" else "own model file"), True
+            except LookupError:
+                model = "no model (no own file and none from the game files: a generic shape)"
+        if not lo:
+            factory = "no factory loadout (Read the game files)"
+            ok = False
+        elif loadout is None:
+            factory = "the game files have no factory loadout for it"
+            ok = False
+        else:
+            made = lo.get("made")
+            when = dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M") if isinstance(made, (int, float)) else "?"
+            factory = f"factory loadout of {when}"
+        try:
+            seen = dt.datetime.fromisoformat(armed.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
+            weapons = f"weapons seen {seen}"
+        except ValueError:
+            weapons = "weapons not seen yet"
+        if ok:
+            log.info("FL02 OK - model window %s: %s, %s, %s", cls, model, factory, weapons)
+        else:
+            log.warning("FL02 FAIL - model window %s: %s, %s, %s", cls, model, factory, weapons)
 
     # ------------------------------------------------------------ what the page asks
     def state(self) -> dict:

@@ -71,15 +71,22 @@ Every ship in the game has a button **Model**. It opens a window with:
   height (the Cutlass Black's 26.5 × 37.5 × 11.5 is the width, length and height the
   [Star Citizen Wiki](https://starcitizen.tools/Drake_Cutlass_Black) gives);
 - when you last sat in one;
-- the weapons as last seen: the ones the telemetry named while you sat in the pilot's seat, with the date.
-  The telemetry names your own weapons (with their serial, which is not kept), not other components;
+- the weapons as last seen: the ones the telemetry named while you sat in the pilot's seat, with the date,
+  once they stayed the same for 10 seconds (a single odd frame does not count). The telemetry names only the
+  pilot's guns (with their serial, which is not kept): no missiles, countermeasures, mining or salvage heads,
+  and no guns of a turret you do not sit in;
 - the factory loadout: what the game fits the ship with from the factory, from the game data (weapons with
   their mount, missiles, components, mining and salvage), with size and grade. That is the standard
   loadout, not necessarily what is on your ship. The grade is the number the game keeps: 1 is what the game
   shows as grade A (the Mirage shield); the other letters are not confirmed, so the window shows the number.
 
 **Read the game files** in the setup window makes the factory loadouts (`cache/sc/loadouts.json`), together
-with the rest of the game data.
+with the rest of the game data. A file from before 24-12-2026 (version 1) is not used: read the game files again.
+
+Two log lines ([log codes](../../../../docs/log-codes.md)): **FL01** in `logs/bridge.log` when the guns you fly
+with are not the factory's (the first time in a run and when they change; nothing when they are), and
+**FL02** in `logs/setup.log` each time the Model window opens (the model, the date of the factory loadouts,
+when the weapons were seen). Only the game's class names, never your handle or your ship's own name.
 
 ## Not in the game yet
 

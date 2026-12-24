@@ -393,12 +393,14 @@ def test_the_factory_loadout_is_grouped_with_sizes_and_grades(tmp_path):
               "item_namepower": "Test Power", "item_namehead": "Test Head", "item_namemissile": "<= PLACEHOLDER =>"}
     data = loadouts.extract(dc, labels, ["TEST_Ship", "TEST_Concept"], "4.10")
     assert data["version"] == loadouts.VERSION and data["build"] == "4.10" and list(data["vehicles"]) == ["TEST_Ship"]
+    gun = {"name": "Test Repeater", "class": "Gun_S3", "type": "WeaponGun", "size": 3, "grade": 1}
     assert data["vehicles"]["TEST_Ship"] == {
-        "weapons": [{"name": "Test Repeater", "size": 3, "grade": 1, "count": 1},
-                    {"name": "Test Repeater", "size": 3, "grade": 1, "count": 2, "mount": "VariPuck S3"}],
-        "missiles": [{"name": "Missile_S2", "size": 2, "grade": 1, "count": 2, "mount": "Test Rack"}],
-        "components": [{"name": "Test Power", "size": 2, "grade": 3, "count": 1, "type": "PowerPlant"}],
-        "utility": [{"name": "Test Head", "size": 2, "grade": 1, "count": 2, "type": "SalvageHead"}]}
+        "weapons": [{**gun, "count": 1}, {**gun, "count": 2, "mount": "VariPuck S3"}],
+        "missiles": [{"name": "Missile_S2", "class": "Missile_S2", "type": "Missile", "size": 2, "grade": 1, "count": 2,
+                      "mount": "Test Rack"}],
+        "components": [{"name": "Test Power", "class": "Power_S2", "type": "PowerPlant", "size": 2, "grade": 3, "count": 1}],
+        "utility": [{"name": "Test Head", "class": "Head_S2", "type": "SalvageHead", "size": 2, "grade": 1, "count": 2}]}
+    assert loadouts.factory_guns(data["vehicles"]["TEST_Ship"]) == {"gun_s3": 3} and loadouts.factory_guns(None) is None
     path = loadouts.write(data, tmp_path / "sc")
     assert path.name == "loadouts.json" and loadouts.load(path) == data
     path.write_text(json.dumps({**data, "version": 0}))
@@ -420,26 +422,40 @@ def test_the_weapons_you_fly_with_are_noted_when_they_change(tmp_path, monkeypat
     fleet.frame(guns, 0.0)                                                  # no vehicle yet: nothing
     assert not path.exists()
     fleet.values({"sc_ship": "GAMA_Hyun"}, False)
-    fleet.frame(guns, 0.0)
+    fleet.frame(guns, 100.0)
+    fleet.frame(guns, 109.0)                                                # not yet the same for 10 s
+    assert "weapons" not in json.loads(path.read_text())["seen"]["gama_hyun"]
+    fleet.frame(guns, 110.0)
     entry = json.loads(path.read_text())["seen"]["gama_hyun"]
     assert entry["weapons"] == [["GATS_BallisticGatling_S3", 2], ["KLWE_LaserRepeater_S2", 1]] and entry["armed"]
     stamp = path.stat().st_mtime_ns
-    fleet.frame(guns, 0.0)                                                  # the same: not written again
+    fleet.frame(guns, 111.0)                                                # the same: not written again
     assert path.stat().st_mtime_ns == stamp
     engine.last["sc_in_turret"] = 1                                         # a turret's guns: not the ship's
-    fleet.frame({"weapons": {"weapons": [{"name": "Turret_Gun_S4_1005236992821"}]}}, 0.0)
+    turret = {"weapons": {"weapons": [{"name": "Turret_Gun_S4_1005236992821"}]}}
+    fleet.frame(turret, 120.0)
+    fleet.frame(turret, 140.0)
     assert json.loads(path.read_text())["seen"]["gama_hyun"]["weapons"] == entry["weapons"]
     engine.last.clear()
-    fleet.frame({"weapons": {"weapons": [{"name": "GATS_BallisticGatling_S3_1005236992820"}]}}, 0.0)
+    one = {"weapons": {"weapons": [{"name": "GATS_BallisticGatling_S3_1005236992820"}]}}
+    fleet.frame(one, 150.0)                                                 # a single odd frame: not noted
+    fleet.frame(guns, 150.5)
+    fleet.frame(guns, 155.0)
+    assert json.loads(path.read_text())["seen"]["gama_hyun"]["weapons"] == entry["weapons"]
+    fleet.frame(one, 160.0)
+    fleet.frame(one, 170.0)
     assert json.loads(path.read_text())["seen"]["gama_hyun"]["weapons"] == [["GATS_BallisticGatling_S3", 1]]
     seen = store.SeenStore(path)
     assert not seen.armed("DRAK_Cutter", ["X_S1"], 0.0) and not seen.armed("GAMA_Hyun", [""], 0.0)
 
 
-def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path):
+def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path, caplog):
     """window.py: /api/fleet/ship (the game's name, kind and size, last flown, weapons as last seen with their
-    names from global.ini, the factory loadout by class in any case) and /api/fleet/model (only while the plugin
-    models is on; your own model file first)."""
+    names from global.ini, the factory loadout by class in any case; FL02 in setup.log) and /api/fleet/model
+    (only while the plugin models is on; your own model file first)."""
+    import datetime as dt
+    import logging
+
     from bridge import scgeom
     from bridge.plugins.processors.fleet import loadouts
     from bridge.plugins.processors.fleet.window import Window
@@ -456,16 +472,32 @@ def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path):
     seen.saw("GAMA_Hyun", 1797537600)
     seen.armed("GAMA_Hyun", ["GATS_BallisticGatling_S3", "GATS_BallisticGatling_S3", "KLWE_LaserRepeater_S2"], 1797537600)
     w = Window(setup)
+    caplog.set_level(logging.INFO, logger="bridge.fleet")
+
+    def fl02():
+        got = [r.getMessage() for r in caplog.records if r.getMessage().startswith("FL02")]
+        caplog.clear()
+        return got
+
+    seen_at = dt.datetime.fromtimestamp(1797537600).strftime("%Y-%m-%d %H:%M")
     d = w.get("ship", {"ship": "gama_hyun"})
+    assert fl02() == [f"FL02 FAIL - model window GAMA_Hyun: no model (plugin Ship models off), no factory loadout "
+                      f"(Read the game files), weapons seen {seen_at}"]
     assert d["class"] == "GAMA_Hyun" and d["name"] == "Gatac Hyūn" and d["kind"] == "Spaceship" and d["box"] == [12.5, 22, 6]
     assert d["known"] and d["last"] and d["armed"] and d["model"] is False
     assert d["weapons"] == [{"name": "Mantis GT-220 Gatling", "size": 3, "count": 2},
                             {"name": weapon_pretty("KLWE_LaserRepeater_S2"), "size": 2, "count": 1}]
     assert d["loadout"] is None and d["loadouts"] is False                 # no loadouts.json yet
-    fitted = {"weapons": [{"name": "Yeng'tu Repeater", "size": 3, "grade": 1, "count": 4}]}
+    fitted = {"weapons": [{"name": "Yeng'tu Repeater", "class": "X_S3", "type": "WeaponGun", "size": 3, "grade": 1, "count": 4}]}
+    loadouts.write({"version": 1, "build": "4.9", "made": 0, "vehicles": {"GAMA_Hyun": fitted}}, sc)
+    assert w.get("ship", {"ship": "gama_hyun"})["loadouts"] is False         # the old format: read the game files again
     loadouts.write({"version": loadouts.VERSION, "build": "4.10", "made": 0, "vehicles": {"GAMA_Hyun": fitted}}, sc)
     assert w.get("ship", {"ship": "gama_hyun"})["loadout"] == fitted
+    assert fl02()[-1] == (f"FL02 FAIL - model window GAMA_Hyun: no model (plugin Ship models off), factory loadout of "
+                          f"{dt.datetime.fromtimestamp(0).strftime('%Y-%m-%d %H:%M')}, weapons seen {seen_at}")
     concept = w.get("ship", {"ship": "XYZ_New_Ship"})
+    assert fl02() == ["FL02 FAIL - model window XYZ_New_Ship: no model (plugin Ship models off), the game files have "
+                      "no factory loadout for it, weapons not seen yet"]
     assert not concept["known"] and concept["weapons"] == [] and concept["loadout"] is None and concept["last"] == ""
     with pytest.raises(ValueError):
         w.get("ship", {})
@@ -479,5 +511,57 @@ def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path):
         b"f 1 2 3 4\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n")
     m = w.get("model", {"ship": "GAMA_Hyun"})
     assert m["file"] == "GAMA_Hyun.obj" and len(m["edges"]) == 72 and w.get("ship", {"ship": "gama_hyun"})["model"]
+    assert fl02() == [f"FL02 OK - model window GAMA_Hyun: own model file, factory loadout of "
+                      f"{dt.datetime.fromtimestamp(0).strftime('%Y-%m-%d %H:%M')}, weapons seen {seen_at}"]
     with pytest.raises(LookupError):                                        # no own file, no Data.p4k
         w.get("model", {"ship": "DRAK_Cutter"})
+
+
+def test_fl01_says_when_your_guns_are_not_the_factorys(tmp_path, monkeypatch, caplog):
+    """FL01 in bridge.log: the guns noted against the factory's (loadouts.json), the first time in a run and when
+    they change; nothing for the factory fit (fewer, as a turret's guns are not named, still is); FAIL once per
+    vehicle and run when there is nothing to compare with."""
+    import logging
+
+    from bridge import config
+    from bridge.plugins.processors.fleet import loadouts
+
+    monkeypatch.setattr(config, "PROJECT_DIR", tmp_path)
+    caplog.set_level(logging.INFO, logger="bridge.fleet")
+    host = SimpleNamespace(replay=False, demo=False, engine=SimpleNamespace(last={}), cfg={"channel": "LIVE"})
+
+    def fly(fleet, ship, guns, start):
+        fleet.values({"sc_ship": ship}, False)
+        frame = {"weapons": {"weapons": [{"name": f"{g}_{1005236992800 + i}"} for i, g in enumerate(guns)]}}
+        fleet.frame(frame, start)
+        fleet.frame(frame, start + 10)
+
+    def lines():
+        got = [r.getMessage() for r in caplog.records if r.getMessage().startswith("FL01")]
+        caplog.clear()
+        return got
+
+    fleet = Fleet(host)
+    fly(fleet, "GAMA_Hyun", ["TOAG_LaserRepeater_S3"] * 4, 0)
+    fly(fleet, "GAMA_Hyun", ["TOAG_LaserRepeater_S3"] * 3, 20)                   # changed: no second FAIL
+    assert lines() == ["FL01 FAIL - weapons noted for GAMA_Hyun: no factory loadout to compare with (Read the game files)"]
+
+    gun = {"type": "WeaponGun", "size": 3, "grade": 1}
+    loadouts.write({"version": loadouts.VERSION, "build": "4.10", "made": 0, "vehicles": {"GAMA_Hyun": {"weapons": [
+        {"name": "Yeng'tu Repeater", "class": "VNCL_LaserRepeater_S3", "count": 4, **gun},
+        {"name": "Turret gun", "class": "Turret_Gun_S3", "count": 2, **gun},
+        {"name": "Decoy", "class": "CML_Chaff", "type": "WeaponDefensive", "size": 1, "grade": 1, "count": 1}]}}},
+        tmp_path / "cache" / "sc")
+    fleet = Fleet(host)                                                          # a new run
+    fly(fleet, "GAMA_Hyun", ["VNCL_LaserRepeater_S3"] * 4, 0)                    # the factory fit: nothing
+    fly(fleet, "GAMA_Hyun", ["VNCL_LaserRepeater_S3"] * 2, 20)                   # fewer: still the factory's
+    assert lines() == []
+    fly(fleet, "GAMA_Hyun", ["VNCL_LaserRepeater_S3"] * 2 + ["TOAG_LaserRepeater_S3"] * 2, 40)
+    fleet.frame({"weapons": {"weapons": [{"name": "TOAG_LaserRepeater_S3_1005236992899"}]}}, 51)   # one odd frame
+    assert lines() == ["FL01 OK - weapons not the factory fit: GAMA_Hyun, 4 seen, 2 not from the factory"]
+    fly(fleet, "GAMA_Hyun", ["VNCL_LaserRepeater_S3"] * 5, 60)                   # one more than the factory's
+    assert lines() == ["FL01 OK - weapons not the factory fit: GAMA_Hyun, 5 seen, 1 not from the factory"]
+    fly(fleet, "DRAK_Cutter", ["KLWE_LaserRepeater_S2"] * 2, 80)
+    fly(fleet, "DRAK_Cutter", ["KLWE_LaserRepeater_S2"], 100)
+    assert lines() == ["FL01 FAIL - weapons noted for DRAK_Cutter: the game files have no factory loadout for it"]
+    assert loadouts.not_factory([["A", 2], ["B", 1]], {"a": 1, "c": 4}) == 2

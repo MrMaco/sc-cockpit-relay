@@ -334,12 +334,7 @@ class SeenStore:
         entry = self.data["seen"].get(key)
         if entry is None:
             return False
-        counted: dict[str, int] = {}
-        for w in weapons:
-            w = _text(w, 120)
-            if w:
-                counted[w] = counted.get(w, 0) + 1
-        rows = sorted([w, n] for w, n in counted.items())
+        rows = count_weapons(weapons)
         if not rows:
             return False
         if rows == entry.get("weapons") and now - self._armed.get(key, 0.0) < self.WRITE_AGAIN_S:
@@ -352,6 +347,16 @@ class SeenStore:
     def listed(self, listed: int, total: int, when: float) -> None:
         self.data["listed"] = {"listed": int(listed), "total": int(total), "time": iso(when)}
         _save(self.path, self.data)
+
+
+def count_weapons(weapons: list[str]) -> list[list]:
+    """Weapon classes counted, sorted: [[class, how many], …]."""
+    counted: dict[str, int] = {}
+    for w in weapons:
+        w = _text(w, 120)
+        if w:
+            counted[w] = counted.get(w, 0) + 1
+    return sorted([w, n] for w, n in counted.items())
 
 
 def read_seen(path: Path) -> dict:
