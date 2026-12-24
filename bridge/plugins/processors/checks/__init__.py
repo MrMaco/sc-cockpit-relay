@@ -1,0 +1,155 @@
+"""Plugin "checks": test checks for a test set-up (off by default).
+
+While you test something in the game, it writes what happened to the log with a code (docs/log-codes.md) and
+shows a short message on the panel, so that what you saw and what the log says can be compared afterwards.
+
+- Ground vehicle: on boarding, whether the game sends its data (as GV01 in the engine, here as a message);
+  GV02 the first time a speed above 0 comes (or FAIL when you leave without one); GV03 when you leave: which
+  parts of its data came at least once during the ride.
+- Turret: on boarding, whether the game sends its turret block (as TU01 in the engine, here as a message);
+  TU02 when light amplification goes on or off; TU03 when you leave: whether it was seen on.
+- The loaner list on the fleet page (plugin fleet) adds LN02 and says more in its message while this is on.
+
+The telemetry leaves out a value that is false or 0 (protobuf's MessageToDict without default values): a
+speed of 0 and light amplification off look the same as nothing sent. So it watches the whole ride for a
+speed, and light amplification only shows when it is on.
+
+Never in a line or a message: your handle, the ship's own name (vehicle.state.name), an address or a code.
+Off: nothing runs, nothing is written, the panel shows nothing of it.
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+from ... import Plugin
+from ....i18n import msg
+from ....mapper import MISSING, get_path
+
+log = logging.getLogger("bridge.checks")
+
+NO_DATA_AFTER_S = 3.0          # as the engine: seated this long without the data before it counts as missing
+# The parts of a ground vehicle's data, and where they are in a frame (fields.yaml); lights only show when on.
+PARTS = (("speed", "vehicle.state.flight.instruments.speed"),
+         ("heading", "vehicle.state.flight.instruments.heading"),
+         ("power", "vehicle.state.power"),
+         ("fuel", "vehicle.state.flight.instruments.hydrogen_fuel"),
+         ("doors", "vehicle.state.doors"),
+         ("lights", "vehicle.state.lights_enabled"))
+
+
+def _present(frame: dict, path: str) -> bool:
+    """In this frame: a value, or a block with something in it."""
+    value = get_path(frame, path)
+    if isinstance(value, dict):
+        return bool(value)
+    return value is not MISSING and value is not None
+
+
+class Checks(Plugin):
+    name = "checks"
+    title = "Test checks"
+    about = ("For a test set-up: while you test, writes what happened to the log with a code and shows a short "
+             "message on the panel (ground vehicles, turrets, the loaner list).")
+    default = False
+
+    def __init__(self, host) -> None:
+        super().__init__(host)
+        self.ride: dict | None = None        # in a ground vehicle: its class, what came, since when
+        self.turret: dict | None = None      # in a turret: since when, the block, light amplification
+
+    # ------------------------------------------------------------------ every frame (after the engine)
+    def frame(self, frame: dict, now: float) -> None:
+        last = self.host.engine.last
+        seated = bool(last.get("sc_seated"))
+        self._ground(frame, now, seated and last.get("sc_ground") == 1, last)
+        self._turret(frame, now, last.get("sc_in_turret") == 1)
+
+    def _ground(self, frame: dict, now: float, aboard: bool, last: dict) -> None:
+        ride = self.ride
+        if ride is not None and (not aboard or str(last.get("sc_ship") or "?") != ride["ship"]):
+            self._left_ground(ride)
+            self.ride = ride = None
+        if not aboard:
+            return
+        if ride is None:
+            ride = self.ride = {"ship": str(last.get("sc_ship") or "?"), "since": now, "told": "",
+                                "seen": set(), "speed": False}
+        vstate = get_path(frame, "vehicle.state")
+        has_data = isinstance(vstate, dict) and bool(vstate)
+        told = "ok" if has_data else "fail" if last.get("sc_no_vehicle_data") == 1 else ""
+        if told and told != ride["told"]:
+            ride["told"] = told
+            if told == "ok":
+                self._say("GV01", True, msg("chk.gv_data", name=ride["ship"]),
+                          f"Ground vehicle {ride['ship']}: the game sends its data")
+            else:
+                self._say("GV01", False, msg("chk.gv_no_data", name=ride["ship"]),
+                          f"Ground vehicle {ride['ship']}: the game sends no vehicle data")
+        for part, path in PARTS:
+            if _present(frame, path):
+                ride["seen"].add(part)
+        speed = get_path(frame, "vehicle.state.flight.instruments.speed")
+        if not ride["speed"] and isinstance(speed, (int, float)) and abs(speed) > 0:
+            ride["speed"] = True
+            kmh = round(abs(float(speed)) * 3.6)
+            log.info("GV02 OK - ground vehicle %s: speed received (%d km/h)", ride["ship"], kmh)
+            self._say("GV02", True, msg("chk.gv_speed", name=ride["ship"], kmh=kmh),
+                      f"Ground vehicle {ride['ship']}: speed received ({kmh} km/h)")
+
+    def _left_ground(self, ride: dict) -> None:
+        if not ride["speed"]:
+            log.warning("GV02 FAIL - ground vehicle %s: no speed received while seated", ride["ship"])
+            self._say("GV02", False, msg("chk.gv_no_speed", name=ride["ship"]),
+                      f"Ground vehicle {ride['ship']}: no speed received while seated")
+        seen = [p for p, _ in PARTS if p in ride["seen"]]
+        missing = [p for p, _ in PARTS if p not in ride["seen"]]
+        text = (f"left the ground vehicle {ride['ship']}: seen {', '.join(seen) or 'nothing'}"
+                + (f"; not seen {', '.join(missing)}" if missing else ""))
+        log.info("GV03 OK - %s", text)
+        self._say("GV03", True, msg("chk.gv_left", name=ride["ship"]) if missing
+                  else msg("chk.gv_left_all", name=ride["ship"]), text[0].upper() + text[1:], seen=seen, missing=missing)
+
+    def _turret(self, frame: dict, now: float, inside: bool) -> None:
+        tur = self.turret
+        if tur is not None and not inside:
+            seen = tur["amp_seen"]
+            log.info("TU03 OK - left the turret; light amplification seen on: %s", "yes" if seen else "no")
+            if seen:
+                self._say("TU03", True, msg("chk.tu_left_yes"), "Left the turret: light amplification was seen on")
+            else:
+                self._say("TU03", True, msg("chk.tu_left_no"), "Left the turret: light amplification was never seen on")
+            self.turret = None
+            return
+        if not inside:
+            return
+        if tur is None:
+            tur = self.turret = {"since": now, "told": "", "amp": False, "amp_seen": False}
+        block = isinstance(frame.get("turret"), dict)
+        told = "ok" if block else "fail" if now - tur["since"] >= NO_DATA_AFTER_S else ""
+        if told and told != tur["told"]:
+            tur["told"] = told
+            if told == "ok":
+                self._say("TU01", True, msg("chk.tu_block"), "Turret: the game sends the turret block")
+            else:
+                self._say("TU01", False, msg("chk.tu_no_block"), "Turret: no turret block from the game (gunner role only)")
+        amp = get_path(frame, "turret.light_amplification") is True
+        if amp != tur["amp"]:
+            tur["amp"] = amp
+            tur["amp_seen"] = tur["amp_seen"] or amp
+            if amp:
+                log.info("TU02 OK - turret light amplification on (sent by the game)")
+                self._say("TU02", True, msg("chk.tu_amp_on"), "Turret: light amplification on")
+            else:
+                log.info("TU02 OK - turret light amplification off")
+                self._say("TU02", True, msg("chk.tu_amp_off"), "Turret: light amplification off")
+
+    # ------------------------------------------------------------------ the panel
+    def _say(self, code: str, ok: bool, message: dict, text: str, **lists) -> None:
+        """A short message on the panel (dash.js shows bridge_check like bridge_collision): the code, OK or
+        FAIL, and what happened in your language (message; text is the English, for a panel without it)."""
+        self.host.to_panel({"bridge_check": {"code": code, "ok": ok, "m": message, "text": text,
+                                             **lists, "at": int(time.time() * 1000)}}, once=True)
+
+
+PLUGIN = Checks

@@ -10,9 +10,12 @@ fetch: the plugin loaners asks RSI's support site), or from a saved copy of that
 """
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from . import store
+
+log = logging.getLogger("bridge.fleet")
 
 
 class Window:
@@ -201,7 +204,26 @@ class Window:
 
         source, records = plugins.fetch_data("fleet.loaner", self.setup.cfg())
         data = store.write_loaners(store.loaners_path(self.setup.project), source, records)
-        return {"loaned": len(data["rows"]), **self.state()}
+        state = self.state()
+        return {"loaned": len(data["rows"]), **self.loaner_check(state), **state}
+
+    def loaner_check(self, state: dict) -> dict:
+        """With the plugin checks on (a test set-up): LN02 in logs/setup.log, how many of your pledges the list
+        gives a loaner, and the same for the message on the page. Without it: nothing."""
+        from .... import plugins
+
+        known = plugins.known().get("checks")
+        if known is None or not plugins.on(self.setup.cfg(), known):
+            return {}
+        pledges = [s for s in state["ships"] if s["kind"] == "pledged"]
+        given = sum(1 for s in pledges if s.get("loaners"))
+        ships = len(state["loaners"]["ships"])
+        if given:
+            log.info("LN02 OK - loaner list saved: %d of your %d pledges have loaners (%d ships)",
+                     given, len(pledges), ships)
+        else:
+            log.warning("LN02 FAIL - loaner list saved, but none of your %d pledges is on it", len(pledges))
+        return {"check": {"pledges": given, "of": len(pledges), "ships": ships}}
 
     def import_loaners(self, body: dict) -> dict:
         """A saved copy of the loaner list's page, read by a source plugin that is on."""

@@ -195,6 +195,11 @@ class Engine:
         self._peak: dict[str, float] = {}   # highest radiation/drugs seen (for the log)
         self._on_since: dict[str, float] = {}
         self._bare_seat: tuple[str, float] = ("", 0.0)   # seat without vehicle data, since when
+        # The short log lines with a code (docs/log-codes.md), once per state: GV01 (ground vehicle data or not),
+        # TU01 (turret block or not) and since when you are in a turret.
+        self._gv01: tuple[str, str] | None = None
+        self._tu01: str | None = None
+        self._turret_since: float | None = None
         self._bare_logged: set[str] = set()
         self.last: dict[str, Any] = {}
 
@@ -431,6 +436,7 @@ class Engine:
 
         # Turret.
         v["sc_in_turret"] = int(bool(mapped.get("sc_in_turret_block")) or mapped.get("sc_role") == "gunner")
+        self._log_turret(bool(v["sc_in_turret"]), bool(mapped.get("sc_in_turret_block")), now)
 
         # Hits.
         if ship_changed:
@@ -519,6 +525,7 @@ class Engine:
 
         # Ground vehicles: their own page and panel view.
         v["sc_ground"] = 1 if aboard and str(v.get("sc_vehicle_type") or "") in GROUND_TYPES else 0
+        self._log_ground(v, seated, in_vehicle, no_data)
         try:
             v["sc_speed_kmh"] = round(abs(float(v.get("sc_speed"))) * 3.6)
         except (TypeError, ValueError):
@@ -572,6 +579,43 @@ class Engine:
         return Update(values=v)
 
     # ------------------------------------------------------------------ helpers
+    def _log_ground(self, v: dict, seated: int, in_vehicle: bool, no_data: bool) -> None:
+        """GV01 (docs/log-codes.md): in a ground vehicle, whether the game sends its data (5.0 not confirmed;
+        4.x sent none for wheeled ones). OK when the vehicle block comes; FAIL once you sat 3 s with only the
+        seat name. Once per vehicle and state; again after you leave the seat."""
+        if not seated:
+            self._gv01 = None
+            return
+        if not v.get("sc_ground"):
+            return
+        ship = str(v.get("sc_ship") or "?")
+        state = "ok" if in_vehicle else "fail" if no_data else ""
+        if not state or self._gv01 == (state, ship):
+            return
+        self._gv01 = (state, ship)
+        if state == "ok":
+            log.info("GV01 OK - ground vehicle %s: vehicle data received (vehicle type: %s)", ship,
+                     v.get("sc_vehicle_type") or "not sent")
+        else:
+            log.warning("GV01 FAIL - ground vehicle %s: no vehicle data from the game (seat name only)", ship)
+
+    def _log_turret(self, in_turret: bool, block: bool, now: float) -> None:
+        """TU01 (docs/log-codes.md): in a turret, whether the game sends its turret block. OK when it comes;
+        FAIL after 3 s with only the gunner role. Once per state; again after you leave the turret."""
+        if not in_turret:
+            self._tu01 = self._turret_since = None
+            return
+        if self._turret_since is None:
+            self._turret_since = now
+        state = "ok" if block else "fail" if now - self._turret_since >= NO_DATA_AFTER_S else ""
+        if not state or state == self._tu01:
+            return
+        self._tu01 = state
+        if state == "ok":
+            log.info("TU01 OK - turret: turret block received")
+        else:
+            log.warning("TU01 FAIL - turret: no turret block from the game (gunner role only)")
+
     def _note_unknown_seat(self, seat: str) -> None:
         """Seated for a while without vehicle data in a seat that is not in the list: a ground vehicle the
         list does not know yet (boarding a ship also gives a second or so without data: not that)."""

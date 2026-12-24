@@ -61,11 +61,12 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
 | [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | |
 | [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | |
+| [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | |
 | [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
 `discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -809,6 +810,14 @@ RSI's loaner list (the Loaner Ship Matrix on its support site) for the [fleet pa
 ship you fly while one you pledged for is not in the game yet. It asks only when you press **Get the
 loaner list** there, without an account or anything about you; or you pick a saved copy of the page.
 Plugin `loaners`, **off** from the start. [Full description](bridge/plugins/sources/loaners/README.md).
+
+### Test checks
+
+For a test set-up: while you test something in the game (a ground vehicle, a turret, the loaner list), it
+writes what happened to the log with a code and shows a short message on the panel, so that what you saw
+and what the log says can be compared. Plugin `checks`, **off** from the start. The codes, also the short
+ones written for everyone: [docs/log-codes.md](docs/log-codes.md).
+[Full description](bridge/plugins/processors/checks/README.md).
 
 ### Webhook
 

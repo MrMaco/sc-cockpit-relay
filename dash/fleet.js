@@ -222,7 +222,9 @@ async function getLoaners(body, path) {
   try {
     const d = await api(path, body);
     show(d);
-    toast(t("fl.loan.done", { n: d.loaned }));
+    // with the plugin checks on (a test set-up) the message also says how many of your pledges got loaners
+    toast(d.check ? t("fl.loan.done_check", { n: d.loaned, pledges: d.check.pledges, of: d.check.of })
+      : t("fl.loan.done", { n: d.loaned }));
   } catch (err) {
     toast(err.message, true);
   } finally {

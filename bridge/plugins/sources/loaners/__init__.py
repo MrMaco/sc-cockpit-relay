@@ -86,7 +86,8 @@ def parse(page: str) -> list[dict]:
 
 
 def fetch(opener=urllib.request.urlopen, timeout: float = 20.0) -> list[dict]:
-    """Ask RSI's support site for the article: its help centre API first (JSON with the body), else the page."""
+    """Ask RSI's support site for the article: its help centre API first (JSON with the body), else the page.
+    One line in the log either way: LN01 OK (how many ships, from where) or LN01 FAIL (why, per way)."""
     from .... import __version__
 
     headers = {"User-Agent": f"SC-Cockpit-Relay/{__version__} (loaner list)"}
@@ -101,12 +102,14 @@ def fetch(opener=urllib.request.urlopen, timeout: float = 20.0) -> list[dict]:
             text = raw.decode("utf-8", "replace")
             body = ((json.loads(text).get("article") or {}).get("body") or "") if kind == "json" else text
             rows = parse(body)
+            way = "help centre API" if kind == "json" else "help centre page"
             if rows:
+                log.info("LN01 OK - loaner list fetched: %d ships (%s)", len(rows), way)
                 return rows
-            errors.append(f"{kind}: no loaner table in it")
+            errors.append(f"{way}: no loaner table in it")
         except Exception as err:  # noqa: BLE001  (the next way, then one message for both)
-            errors.append(f"{kind}: {err}")
-    log.warning("Loaner list: RSI's support site did not give it (%s)", "; ".join(errors))
+            errors.append(f"{'help centre API' if kind == 'json' else 'help centre page'}: {err}")
+    log.warning("LN01 FAIL - loaner list not fetched: %s", "; ".join(errors))
     raise ValueError("RSI's support site did not give the loaner list. Save the page "
                      f"{PAGE} in your browser and pick that file instead.")
 

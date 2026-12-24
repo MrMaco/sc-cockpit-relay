@@ -45,6 +45,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`rsi`](../bridge/plugins/sources/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/sources/rsi/` |
 | [`hangarxplor`](../bridge/plugins/sources/hangarxplor/README.md) | your pledged ships from a HangarXPLOR export, imported on the fleet page (`imports`) | `plugins.hangarxplor.enabled` (off) | | `plugins/sources/hangarxplor/` |
 | [`loaners`](../bridge/plugins/sources/loaners/README.md) | RSI's loaner list for the fleet page: asked when you press its button (`fetches`), or a saved copy (`imports`) | `plugins.loaners.enabled` (off) | | `plugins/sources/loaners/` |
+| [`checks`](../bridge/plugins/processors/checks/README.md) | for a test set-up: log lines with a code (GV02, GV03, TU02, TU03, LN02; [log-codes.md](log-codes.md)) and messages on the panel (`bridge_check`) | `plugins.checks.enabled` (off) | | `plugins/processors/checks/` |
 | [`webhook`](../bridge/plugins/links/webhook/README.md) | chosen moments to an address of yours | `plugins.webhook.enabled` (off) | | `plugins/links/webhook/`; `plugins/share.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
@@ -70,7 +71,7 @@ library there that a hook could now carry (`scgeom.py` for `models`, `signatures
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
 | `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
-| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models` |
+| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `party`, `models`, `checks` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 

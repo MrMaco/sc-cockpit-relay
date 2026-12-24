@@ -593,6 +593,7 @@ function events(diff) {
     hitTimer = setTimeout(() => document.body.classList.remove("hit"), 600);
   }
   if (diff.bridge_recap) showRecap(diff.bridge_recap, true);
+  if (diff.bridge_check && diff.bridge_check.code) checkMessage(diff.bridge_check);
   if (diff.bridge_collision && diff.bridge_collision.text) {     // bridge/collision.py
     toast(diff.bridge_collision.m ? I18N.msg(diff.bridge_collision.m) : diff.bridge_collision.text,
       diff.bridge_collision.kind !== "bump");
@@ -600,6 +601,18 @@ function events(diff) {
     clearTimeout(hitTimer);
     hitTimer = setTimeout(() => document.body.classList.remove("hit"), 600);
   }
+}
+
+// A test check (plugin checks, docs/log-codes.md): its code, OK or FAIL and what happened, in your language.
+// The parts of a ground vehicle's data come as a list of names, each translated here.
+function checkMessage(c) {
+  const m = c.m && typeof c.m === "object" ? c.m : null;
+  const p = Object.assign({}, m && m.p ? m.p : {});
+  const parts = (list) => list.map((x) => t(`chk.part.${x}`)).join(", ");
+  if (Array.isArray(c.seen)) p.seen = parts(c.seen) || "—";
+  if (Array.isArray(c.missing)) p.missing = parts(c.missing);
+  const text = m ? t(m.k, p) : c.text;
+  toast(`${c.code} ${c.ok ? "OK" : "FAIL"} · ${text || c.text || ""}`, !c.ok);
 }
 
 // When you go down or die the bridge sends a recap (bridge/recap.py): a card over the panel with the

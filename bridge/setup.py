@@ -65,6 +65,10 @@ ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
 IDLE_S = 600
 IMPORT_PATH = re.compile(r"^/api/[a-z][a-z0-9_-]*/import$")   # a file imported on a plugin's page
 IMPORT_LIMIT = 4 << 20                                       # a hangar export of a large fleet
+# A short line with a code that says where it comes from, OK or FAIL, and what happened (docs/log-codes.md):
+# "LN01 OK - loaner list fetched: 312 ships". These and warnings go into logs/setup.log, nothing else.
+LOG_CODE = re.compile(r"^[A-Z]{2}\d{2} (OK|FAIL) - ")
+SETUP_LOG = "setup.log"
 PAGE_FILES = {"setup.css", "setup.js", "first.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
               "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
               "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
@@ -2037,6 +2041,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         print(report(setup.status()))
         return 0
+    setup_logging(setup)
     port = args.port or int(setup.cfg().get("setup", {}).get("port", 8767))
     if args.page not in ("setup", "keybinds") and args.page not in setup.plugin_pages():
         print(f"The page '{args.page}' comes with a plugin that is off: switch it on under Plugins.")
@@ -2077,6 +2082,43 @@ def main(argv: list[str] | None = None) -> int:
     server.shutdown()
     close_window(win)
     return 0
+
+
+class _CodeOrWarning(logging.Filter):
+    """What logs/setup.log keeps: warnings and errors, and the short lines with a code (LOG_CODE)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.WARNING or bool(LOG_CODE.match(record.getMessage()))
+
+
+def setup_logging(setup: "Setup") -> Path | None:
+    """The setup window's own log, next to the bridge's (logs/setup.log): the bridge and the setup window are
+    two processes, and Python's logging does not support two processes writing one file. 1 MB, 3 old copies,
+    the bridge log's format. Warnings still go to the terminal as before."""
+    import logging.handlers
+
+    root = logging.getLogger()
+    if any(getattr(h, "_sc_setup_log", False) for h in root.handlers):
+        return None
+    root.setLevel(logging.INFO)
+    term = logging.StreamHandler(sys.stderr)
+    term.setLevel(logging.WARNING)
+    term.setFormatter(logging.Formatter("%(message)s"))
+    term._sc_setup_log = True
+    root.addHandler(term)
+    path = setup.path(str(setup.cfg().get("log", {}).get("file") or "logs/bridge.log")).parent / SETUP_LOG
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fh = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    except OSError as err:
+        logging.getLogger(__name__).warning("Cannot log to %s: %s", path, err)
+        return None
+    fh.setLevel(logging.INFO)
+    fh.addFilter(_CodeOrWarning())
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+    fh._sc_setup_log = True
+    root.addHandler(fh)
+    return path
 
 
 def say(text: str) -> None:
