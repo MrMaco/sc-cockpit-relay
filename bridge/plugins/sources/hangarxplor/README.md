@@ -7,6 +7,7 @@ that lists your hangar on the RSI site; its buttons **Download JSON** and **Down
 
 - **Switch:** `plugins: {hangarxplor: {enabled: true}}` in `config.yaml`, or the card **HangarXPLOR
   import** under **Plugins** in the setup window (the bridge restarts to apply it). Off by default.
+- **Status:** works (17-12-2026); it reads a file, so the game's version does not matter.
 - **Needs:** the plugin [`fleet`](../../processors/fleet/README.md) to have a page to import on, and the
   extension in your own browser. It reads nothing on its own: no web page, no account, only the file you pick.
 - **Code:** all of it is in `bridge/plugins/sources/hangarxplor/__init__.py`.

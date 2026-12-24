@@ -64,6 +64,8 @@ def test_create_follows_config(tmp_path):
     """bindings/sticks.yaml is your own (not in git): the test uses the example that is."""
     cfg = config.load()
     cfg["paths"]["sticks"] = "bindings/examples/sticks-t16000m-extreme3d.yaml"
+    assert stickwatch.create(cfg, lambda *a: None) is None        # off by default: 5.0 reports the mode itself
+    cfg["sticks"]["follow"] = True
     assert stickwatch.create(cfg, lambda *a: None).watch == {("right", "button6"): "missile"}
     cfg["sticks"]["follow"] = False
     assert stickwatch.create(cfg, lambda *a: None) is None

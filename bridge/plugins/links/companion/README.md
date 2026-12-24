@@ -8,6 +8,7 @@ the import files for the fifteen Razer pages.
 
 - **Switch:** `plugins: {companion: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/links/companion/`: `client.py` (HTTP to Companion), `module.py` (what the
   Companion module gets), `variables.py` (custom variables and their import file), `pages.py` (the

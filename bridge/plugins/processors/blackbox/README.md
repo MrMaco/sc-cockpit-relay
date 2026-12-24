@@ -7,6 +7,7 @@ most likely cause.
 
 - **Switch:** `plugins: {blackbox: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing. It shows its recap and collision messages on the
   [panel](../../../../dash/README.md); respawns and the game's "Incapacitated" notice come from the plugin
   [`gamelog`](../../sources/gamelog/README.md) when that is on (it wants `log.respawn` and `log.notification`).

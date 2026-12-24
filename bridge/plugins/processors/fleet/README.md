@@ -6,6 +6,7 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
 
 - **Switch:** `plugins: {fleet: {enabled: true}}` in `config.yaml`, or the card **Fleet** under
   **Plugins** in the setup window (the bridge restarts to apply it). Off by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** for your pledges a plugin that reads a hangar export (the data kind `fleet.ship`): the plugin
   [`hangarxplor`](../../sources/hangarxplor/README.md). For how many vehicles the game lists for you
   the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). For the loaners

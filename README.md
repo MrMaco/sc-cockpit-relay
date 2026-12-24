@@ -10,7 +10,7 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. 22 come with the project and 14 of them are on from the start, so after
+3D model and the rest. 22 come with the project and 13 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
@@ -63,30 +63,30 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 ### The plugins
 
-| Plugin | What it does | On from the start | Its block on the panel |
-| --- | --- | --- | --- |
-| [Bitfocus Companion](bridge/plugins/links/companion/README.md) (`companion`) | the values to Companion and the Razer Stream Controller, the touch strips and work mode back, the fifteen Razer pages | yes | |
-| [The game's log](bridge/plugins/sources/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | gear |
-| [Black box and recap](bridge/plugins/processors/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | the recap card |
-| [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | model |
-| [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | scan |
-| [Compass](bridge/plugins/processors/compass/README.md) (`compass`) | the heading as a tape like the HUD's | yes | compass |
-| [More readouts](bridge/plugins/processors/details/README.md) (`details`) | the rest of the telemetry on the panel: flight assists, the quantum drive, the surroundings, HUD and weapon settings, performance | yes | assists, quantum, surroundings, settings, perf |
-| [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | party |
-| [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | missions |
-| [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | blueprint |
-| [Inventory](bridge/plugins/processors/stock/README.md) (`stock`) | what you hold, filled in by you (the inventory page), so the crafting window shows what you can make with it | yes | |
-| [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | |
-| [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | |
-| [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | |
-| [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | |
-| [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | yes | |
-| [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | |
-| [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | |
-| [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | |
-| [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | |
-| [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | |
-| [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | |
+| Plugin | What it does | On from the start | Tried in 5.0 | Its block on the panel |
+| --- | --- | --- | --- | --- |
+| [Bitfocus Companion](bridge/plugins/links/companion/README.md) (`companion`) | the values to Companion and the Razer Stream Controller, the touch strips and work mode back, the fifteen Razer pages | yes | yes (24-12-2026) | |
+| [The game's log](bridge/plugins/sources/gamelog/README.md) (`gamelog`) | your gear and helmet from `Game.log`, respawns and notifications, why the telemetry does not come | yes | yes (24-12-2026) | gear |
+| [Black box and recap](bridge/plugins/processors/blackbox/README.md) (`blackbox`) | the death recap, collisions, the last minute of telemetry saved | yes | yes (24-12-2026) | the recap card |
+| [Ship models](bridge/plugins/processors/models/README.md) (`models`) | the ship's own 3D shape, from your game files or a model of your own | yes | yes (24-12-2026) | model |
+| [Scan signatures](bridge/plugins/processors/scan/README.md) (`scan`) | which rock is the number your scanner shows | yes | yes (24-12-2026) | scan |
+| [Compass](bridge/plugins/processors/compass/README.md) (`compass`) | the heading as a tape like the HUD's | yes | yes (24-12-2026) | compass |
+| [More readouts](bridge/plugins/processors/details/README.md) (`details`) | the rest of the telemetry on the panel: flight assists, the quantum drive, the surroundings, HUD and weapon settings, performance | yes | yes (24-12-2026) | assists, quantum, surroundings, settings, perf |
+| [Party](bridge/plugins/processors/party/README.md) (`party`) | whether you are in a party in the game, how many are in it and whether you lead it, from `Game.log` (no names) | yes | yes (24-12-2026) | party |
+| [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | yes (24-12-2026) | missions |
+| [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | yes (24-12-2026) | blueprint |
+| [Inventory](bridge/plugins/processors/stock/README.md) (`stock`) | what you hold, filled in by you (the inventory page), so the crafting window shows what you can make with it | yes | not yet | |
+| [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | yes (24-12-2026) | |
+| [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | yes (24-12-2026) | |
+| [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | yes (21-12-2026) | |
+| [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | not yet | |
+| [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | **no** | no use from 5.0 | |
+| [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | not yet | |
+| [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | yes (24-12-2026) | |
+| [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | works; does not depend on the game (17-12-2026) | |
+| [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | yes (24-12-2026) | |
+| [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | yes (24-12-2026) | |
+| [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | not yet | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
@@ -860,8 +860,8 @@ a reset in the keybinds window. Plugin `keybinds`, on from the start (`plugins.k
 ### Stick mode buttons
 
 A button on your joystick that switches the game to missiles, mining or scanning also sets the
-bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, on from the start
-(`plugins.sticks.enabled`); Linux only for now. [Full description](bridge/plugins/sources/sticks/README.md).
+bridge's work mode, so the Razer and the panel follow. Plugin `sticks`, off from the start: from 5.0 the
+game reports the mode itself (`plugins.sticks.enabled`); Linux only for now. [Full description](bridge/plugins/sources/sticks/README.md).
 
 ## Default profile from the game (Data.p4k)
 

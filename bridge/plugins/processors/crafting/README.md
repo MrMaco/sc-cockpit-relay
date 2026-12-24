@@ -7,6 +7,7 @@ you want to craft need, and the quality to look for in every slot. It lives in t
 
 - **Switch:** `plugins: {crafting: {enabled: false}}` in `config.yaml`, or the card **Crafting helper**
   under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** the game data (`crafting.json`, from `python -m bridge.scdata` or **Read the game files** in
   the setup window). For the tab **What I can make** and what you hold on the list: what you hold (the data
   kind `stock.lot`, from the plugin [`stock`](../stock/README.md)) and the blueprints you have

@@ -8,6 +8,7 @@ pledge they come with.
 - **Switch:** `plugins: {loaners: {enabled: true}}` in `config.yaml`, or the card **RSI loaner list** under
   **Plugins** in the setup window (the bridge restarts to apply it). Off by default: it is a part of the
   relay that asks a website something.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** the plugin [`fleet`](../../processors/fleet/README.md), whose page has the button.
 - **Code:** all of it is in `bridge/plugins/sources/loaners/__init__.py`.
 

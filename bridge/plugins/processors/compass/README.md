@@ -5,6 +5,7 @@ the HUD, with the heading in degrees and the direction (N, NE, E …) above its 
 
 - **Switch:** `plugins: {compass: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window
   (the bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing; its block is on the [panel](../../../../dash/README.md), here and on other screens.
 - **Code:** `bridge/plugins/processors/compass/__init__.py`; the block is `dash/mod-compass.js` and
   `dash/mod-compass.css`.

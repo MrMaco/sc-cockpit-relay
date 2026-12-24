@@ -7,6 +7,7 @@ surroundings, the HUD and weapon settings, and how the game runs. Together they 
 
 - **Switch:** `plugins: {details: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window
   (the bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing of its own: it shows values the bridge already has (`fields.yaml`), all from Star
   Citizen 5.0. With a recording from before 5.0 a block shows what it can and leaves the rest at "—".
 - **Code:** `bridge/plugins/processors/details/`; the blocks are `dash/mod-assists.js`, `mod-quantum.js`,

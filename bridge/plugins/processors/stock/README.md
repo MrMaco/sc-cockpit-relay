@@ -6,6 +6,7 @@ shopping list still needs. It lives on the [inventory page](../../../../README.m
 
 - **Switch:** `plugins: {stock: {enabled: false}}` in `config.yaml`, or the card **Inventory** under
   **Plugins** in the setup window (the bridge restarts to apply it). On by default.
+- **Status:** not tried with Star Citizen 5.0 yet.
 - **Needs:** nothing. The names of the materials and items in the form come from the game data
   (`crafting.json`, from the plugin [`crafting`](../crafting/README.md)); without it you type them.
 - **Code:** all of it is in `bridge/plugins/processors/stock/`: `store.py` (its file), `window.py` (the

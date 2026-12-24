@@ -6,6 +6,7 @@ panel, Companion and the other links (`sc_org`, `sc_org_name`, `sc_org_rank`).
 - **Switch:** `plugins: {rsi: {enabled: true}}` in `config.yaml`, or the card **RSI org** under **Plugins**
   in the setup window (the bridge restarts to apply it). **Off by default**: it is the one part of the
   bridge that asks a website something.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** that the bridge knows your handle: from the telemetry (5.0), from `Game.log` (plugin
   [`gamelog`](../gamelog/README.md)) or `identity.handle` in `config.yaml`.
 - **Code:** `bridge/plugins/sources/rsi/`.

@@ -6,8 +6,9 @@ bridge's work mode (`sc_op_mode`) along with it, so Companion's page and the pan
 the game reports the mode itself and the bridge takes it from there: the presses then change nothing
 (the log says so), and you can switch this plugin off.
 
-- **Switch:** `plugins: {sticks: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
-  bridge restarts to apply it). On by default.
+- **Switch:** `plugins: {sticks: {enabled: true}}` in `config.yaml`, or **Plugins** in the setup window (the
+  bridge restarts to apply it). Off by default: from 5.0 the game reports the mode itself.
+- **Status:** no use from Star Citizen 5.0: the game reports the mode itself, so the presses change nothing. Off by default.
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/sources/sticks/`; reading the sticks is `bridge/stickwatch.py`.
 - **Platform:** Linux (through evdev). Not on Windows yet.

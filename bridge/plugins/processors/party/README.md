@@ -6,6 +6,7 @@ happened: someone joined or left, an invite, a launch. All of it from `Game.log`
 
 - **Switch:** `plugins: {party: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window
   (the bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** the plugin [`gamelog`](../../sources/gamelog/README.md) (data kind `log.party`); its block is
   on the [panel](../../../../dash/README.md), here and on other screens.
 - **Code:** `bridge/plugins/processors/party/` (`state.py`: what the log lines add up to); the log lines

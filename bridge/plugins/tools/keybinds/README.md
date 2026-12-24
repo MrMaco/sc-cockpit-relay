@@ -6,6 +6,7 @@ your bindings can be undone in the keybinds window.
 
 - **Switch:** `plugins: {keybinds: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** not tried with Star Citizen 5.0 yet.
 - **Needs:** nothing.
 - **Code:** `bridge/plugins/tools/keybinds/`; reading, comparing and storing the bindings is
   `bridge/keybinds.py`, which the keybinds window uses too.

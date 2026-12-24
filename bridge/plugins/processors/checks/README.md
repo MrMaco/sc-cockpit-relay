@@ -7,6 +7,7 @@ are in [docs/log-codes.md](../../../../docs/log-codes.md).
 - **Switch:** `plugins: {checks: {enabled: true}}` in `config.yaml`, or the card **Test checks** under
   **Plugins** in the setup window (the bridge restarts to apply it). Off by default: someone who does not
   test gets no extra log lines and no messages.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing.
 - **Code:** all of it is in `bridge/plugins/processors/checks/__init__.py`; the panel shows its messages with
   `checkMessage()` in `dash/dash.js`.

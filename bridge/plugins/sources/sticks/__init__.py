@@ -19,6 +19,7 @@ class Sticks(Plugin):
     title = "Stick mode buttons"
     about = "The mode buttons on your joysticks (your bindings/sticks.yaml) set the work mode for Companion and the panel."
     switch = ("sticks", "follow")
+    default = False          # from 5.0 the game reports the operator mode itself
 
     def __init__(self, host) -> None:
         super().__init__(host)

@@ -6,6 +6,7 @@ The shape comes from your own game files, or from a model of your own (the one y
 
 - **Switch:** `plugins: {models: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing; its block is on the [panel](../../../../dash/README.md), and the panel on other
   screens ([`remote`](../../links/remote/README.md)) shows it too.
 - **Code:** `bridge/plugins/processors/models/`; the readers stay in `bridge/` because `python -m bridge.scdata`

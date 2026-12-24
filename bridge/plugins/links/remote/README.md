@@ -7,6 +7,7 @@ only offers the panel, for devices you pair once.
 - **Switch:** `plugins: {remote: {enabled: true}}` in `config.yaml`, or the switch on the card **Panel on
   other screens** under **Plugins** in the setup window (the bridge restarts to apply it). **Off by default**: it is
   the only part of the bridge that listens on more than 127.0.0.1.
+- **Status:** tried with Star Citizen 5.0 (21-12-2026).
 - **Needs:** nothing: it serves the core's [panel](../../../../dash/README.md), with the blocks and paths
   of the plugins that are on (the scan block, the ship models). Not with `--no-api`.
 - **Code:** `bridge/plugins/links/remote/`: `server.py` (the port, the pairing, the guards), `starters.py`

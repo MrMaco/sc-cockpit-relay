@@ -6,6 +6,7 @@ and helmet, a respawn, the game's HUD notifications, and, while no telemetry com
 
 - **Switch:** `plugins: {gamelog: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing. The death recap of the plugin [`blackbox`](../../processors/blackbox/README.md) uses its
   respawns and notifications. The [panel](../../../../dash/README.md)'s gear block comes with this
   plugin: only `Game.log` fills it.

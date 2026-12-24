@@ -7,6 +7,7 @@ says what it is.
 
 - **Switch:** `plugins: {scan: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing; its block is on the [panel](../../../../dash/README.md), here and on other screens.
 - **Code:** `bridge/plugins/processors/scan/`; the blocks on the panel are `dash/mod-scan.js` (with the lookup they share),
   `dash/mod-scan_input.js` and `dash/mod-scan_result.js`. The signatures

@@ -6,6 +6,7 @@ long you have been playing. Only what you switch on goes out, and your handle ne
 - **Switch:** `plugins: {discord: {enabled: true}}` in `config.yaml`, or the card **Discord status** under
   **Plugins** in the setup window (the bridge restarts to apply it). **Off by default**: it is a link to the
   outside.
+- **Status:** not tried with Star Citizen 5.0 yet.
 - **Needs:** the Discord app running on this PC, and a Discord app of your own for its Application ID.
 - **Code:** `bridge/plugins/links/discord/` (`ipc.py` talks to the Discord app); what may go out is
   `bridge/plugins/share.py`.

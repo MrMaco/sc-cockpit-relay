@@ -137,7 +137,7 @@ plugins:                                 # one block each: enabled, and its own 
   keybinds:
     enabled: true                        # on or off; the bridge restarts to apply it
   sticks:
-    enabled: true                        # on or off; the bridge restarts to apply it
+    enabled: false                       # on or off; off: from 5.0 the game reports the mode itself
   remote:
     enabled: false                       # on or off; the bridge restarts to apply it
     host: 0.0.0.0                        # which network card (0.0.0.0: all)

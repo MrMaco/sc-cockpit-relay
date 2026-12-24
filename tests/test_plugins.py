@@ -51,7 +51,7 @@ def test_on_and_off(cfg):
     # the defaults: everything on but the panel in the home network
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
         "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
-        "missions": True, "crafting": True, "stock": True, "fleet": False, "hangarxplor": False, "loaners": False, "checks": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "details": True, "party": True, "sticks": True,
+        "missions": True, "crafting": True, "stock": True, "fleet": False, "hangarxplor": False, "loaners": False, "checks": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "details": True, "party": True, "sticks": False,
         "discord": False, "rsi": False, "webhook": False}                 # links to the outside start off
 
 
@@ -302,6 +302,8 @@ def test_the_stick_buttons_set_the_work_mode(cfg):
     from pluginhost import make
 
     published = []
+    assert make(cfg, "sticks", published=published)[0] == []    # off by default: 5.0 reports the mode itself
+    cfg["sticks"]["follow"] = True
     made, _ = make(cfg, "sticks", published=published)
     p = made[0]
     assert p.watch is None                                     # a replay: no sticks watched
@@ -381,6 +383,7 @@ def test_every_plugin_is_described_and_linked():
         switch = f"`plugins: {{{name}: {{enabled: {'true' if not cls.default else 'false'}}}}}`"
         assert switch in text, f"{name}: its README does not say how to switch it ({switch})"
         assert "## When it is off" in text, name
+        assert "\n- **Status:** " in text, f"{name}: its README does not say whether it was tried (- **Status:** …)"
         for needed in getattr(cls, "requires", ()):
             assert f"plugin [`{needed}`]" in text or f"plugin `{needed}`" in text, f"{name} needs {needed}"
         assert f"](bridge/plugins/{folder[cls.kind]}/{name}/README.md)" in main, f"README.md does not link {name}"

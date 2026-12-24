@@ -5,6 +5,7 @@ Chosen moments to an address of yours: your org's site, a bot, or a Discord chan
 - **Switch:** `plugins: {webhook: {enabled: true}}` in `config.yaml`, or the card **Webhook** under
   **Plugins** in the setup window (the bridge restarts to apply it). **Off by default**: it sends to the
   internet.
+- **Status:** not tried with Star Citizen 5.0 yet.
 - **Needs:** an address (`url`).
 - **Code:** `bridge/plugins/links/webhook/`; what may go with it is `bridge/plugins/share.py`.
 

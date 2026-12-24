@@ -7,6 +7,7 @@ and the chance that completing it gives you one of those.
 
 - **Switch:** `plugins: {missions: {enabled: false}}` in `config.yaml`, or the card **Missions and
   blueprints** under **Plugins** in the setup window (the bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** the game data (`missions.json`, from `python -m bridge.scdata` or **Read the game files** in
   the setup window) and the contracts from `Game.log` (plugin [`gamelog`](../../sources/gamelog/README.md):
   it wants `log.mission`). The old logs in `logbackups/` are read by `bridge/gamefiles.py`. With 5.0

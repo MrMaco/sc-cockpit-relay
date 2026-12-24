@@ -193,7 +193,7 @@ class StickWatcher(threading.Thread):
 
 def create(cfg: dict, on_press: OnPress) -> StickWatcher | None:
     """Watcher according to sticks.yaml, or None if there are no mode buttons on the sticks."""
-    if not cfg.get("sticks", {}).get("follow", True):
+    if not cfg.get("sticks", {}).get("follow", False):
         return None
     path = config.resolve(cfg["paths"].get("sticks", "bindings/sticks.yaml"))
     if not path.exists():

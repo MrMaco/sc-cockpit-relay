@@ -8,6 +8,7 @@ button or the tray icon show and hide them.
 
 - **Switch:** `plugins: {panelwin: {enabled: false}}` in `config.yaml`, or **Plugins** in the setup window (the
   bridge restarts to apply it). On by default.
+- **Status:** tried with Star Citizen 5.0 (24-12-2026).
 - **Needs:** nothing; the windows show the core's [panel](../../../../dash/README.md).
 - **Code:** `bridge/plugins/tools/panelwin/`. The windows themselves are the tool `python -m bridge.panel`
   (`bridge/panel.py`, `bridge/displays.py`): it works without the bridge and without this plugin,

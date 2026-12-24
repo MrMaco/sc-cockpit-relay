@@ -42,7 +42,7 @@ DEFAULTS: dict = {
         "surface": "",
     },
     "sticks": {
-        "follow": True,        # follow the mode buttons on the sticks (read-only)
+        "follow": False,       # follow the mode buttons on the sticks (read-only); off: 5.0 reports the mode
         "rescan_s": 5.0,       # how often to look again for a stick that was not found (yet)
     },
     "api": {
