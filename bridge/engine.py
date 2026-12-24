@@ -200,6 +200,7 @@ class Engine:
         self._gv01: tuple[str, str] | None = None
         self._tu01: str | None = None
         self._turret_since: float | None = None
+        self._game_state = ""                 # GS01: the last game state logged (menu, loading, in_game)
         self._bare_logged: set[str] = set()
         self.last: dict[str, Any] = {}
 
@@ -323,6 +324,7 @@ class Engine:
         self._keep_contract(frame)
         mapped = self.fm.map(frame)
         v: dict[str, Any] = {k: val for k, val in mapped.items() if k not in INTERNAL}
+        self._log_game_state(str(v.get("sc_game_state") or ""))
         v.setdefault("sc_has_shields", 0)  # LIVE: no shield data in the schema
         v.setdefault("sc_has_hull", 0)
         # The heading is a planet's (north is the planet's north): in space, with no ground in radar range
@@ -579,6 +581,13 @@ class Engine:
         return Update(values=v)
 
     # ------------------------------------------------------------------ helpers
+    def _log_game_state(self, state: str) -> None:
+        """GS01 (docs/log-codes.md): every change of game.state (5.0): the menu, the loading screen or in the
+        game. Nothing when the game does not send it (4.x)."""
+        if state and state != self._game_state:
+            self._game_state = state
+            log.info("GS01 OK - game state: %s", state.replace("_", " "))
+
     def _log_ground(self, v: dict, seated: int, in_vehicle: bool, no_data: bool) -> None:
         """GV01 (docs/log-codes.md): in a ground vehicle, whether the game sends its data (5.0 not confirmed;
         4.x sent none for wheeled ones). OK when the vehicle block comes; FAIL once you sat 3 s with only the

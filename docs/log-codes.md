@@ -17,6 +17,7 @@ everyone. Never in a line: your handle, the ship's own name, a password, an addr
 | --- | --- | --- | --- | --- | --- |
 | LN01 | plugin `loaners` (`bridge/plugins/sources/loaners/__init__.py`, `fetch`) | `logs/setup.log` | everyone with `loaners` on | the loaner list came: how many ships, from the help centre API or its page | neither way gave it: why, per way |
 | LN02 | plugin `fleet` (`bridge/plugins/processors/fleet/window.py`, `loaner_check`) | `logs/setup.log` | only with `checks` on | the list is saved: how many of your pledges get a loaner | none of your pledges is on the list |
+| GS01 | core (`bridge/engine.py`, `_log_game_state`) | `logs/bridge.log` | everyone | the game state changed: menu, loading or in game (game.state, 5.0) | (none) |
 | GV01 | core (`bridge/engine.py`, `_log_ground`) | `logs/bridge.log` | everyone | in a ground vehicle, the game sends its data | 3 s seated with only the seat name |
 | GV02 | plugin `checks` | `logs/bridge.log` | only with `checks` on | the first speed above 0 | you left without a speed |
 | GV03 | plugin `checks` | `logs/bridge.log` | only with `checks` on | you left: which parts of its data came | (none) |

@@ -15,6 +15,7 @@ are in [docs/log-codes.md](../../../../docs/log-codes.md).
 
 | Code | When | Log line | On the panel |
 | --- | --- | --- | --- |
+| GS01 | the game goes to the menu, the loading screen or into the game | written by the core for everyone (`bridge/engine.py`) | the game state |
 | GV01 | you board a ground vehicle | written by the core for everyone (`bridge/engine.py`) | whether the game sends its data |
 | GV02 | the first speed above 0 | `GV02 OK - ground vehicle GRIN_ROC: speed received (12 km/h)`; FAIL when you leave without one | the same |
 | GV03 | you leave the ground vehicle | which parts of its data came at least once: speed, heading, power, fuel, doors, lights | the same |
@@ -37,5 +38,5 @@ Never in a line or a message: your handle, the ship's own name, an address or a 
 ## When it is off
 
 Nothing of it runs: no GV02, GV03, TU02, TU03 or LN02 lines and no messages on the panel. The short lines the
-core and the plugin `loaners` write for everyone (GV01, SE01, TU01, LN01) stay, and the fleet page's message is the
+core and the plugin `loaners` write for everyone (GS01, GV01, SE01, TU01, LN01) stay, and the fleet page's message is the
 short one ("Loaner list: 312 ships").

@@ -1192,5 +1192,8 @@
   "chk.part.fuel": "fuel",
   "chk.part.doors": "doors",
   "chk.part.lights": "lights (on)",
-  "chk.se_no_data": "Seat {name}: no vehicle data from the game (not a known ground vehicle)"
+  "chk.se_no_data": "Seat {name}: no vehicle data from the game (not a known ground vehicle)",
+  "chk.gs_menu": "Game state: menu",
+  "chk.gs_loading": "Game state: loading",
+  "chk.gs_in_game": "Game state: in the game"
 }

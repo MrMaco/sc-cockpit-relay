@@ -1192,5 +1192,8 @@
   "chk.part.fuel": "brandstof",
   "chk.part.doors": "deuren",
   "chk.part.lights": "lichten (aan)",
-  "chk.se_no_data": "Stoel {name}: geen voertuiggegevens van het spel (geen bekend grondvoertuig)"
+  "chk.se_no_data": "Stoel {name}: geen voertuiggegevens van het spel (geen bekend grondvoertuig)",
+  "chk.gs_menu": "Spelstatus: menu",
+  "chk.gs_loading": "Spelstatus: laden",
+  "chk.gs_in_game": "Spelstatus: in het spel"
 }

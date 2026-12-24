@@ -283,7 +283,7 @@ def test_every_log_code_is_in_docs_log_codes():
         in_code |= set(re.findall(r'"([A-Z]{2}\d{2}) (?:OK|FAIL) - ', f.read_text(encoding="utf-8")))
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
-    assert in_code == table == {"LN01", "LN02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03"}
+    assert in_code == table == {"LN01", "LN02", "GS01", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01
@@ -337,3 +337,28 @@ def test_se01_message_at_the_same_moment(full_engine):
     for i in range(25):
         p.frame(mtc, 200.0 + i)
     assert all(m["code"] != "SE01" for m in host.sent)                   # a known ground vehicle: no SE01
+
+
+# ---------------------------------------------------------------- GS01: the game state
+def test_gs01_one_line_per_game_state_change(full_engine, caplog):
+    from conftest import run
+
+    caplog.set_level(logging.INFO, logger="bridge.engine")
+    frames = ([{"header": {"sequence": 1}}] * 3                                   # 4.x: no game.state, no line
+              + [{"game": {"state": "GAME_STATE_FRONT_END"}}] * 5
+              + [{"game": {"state": "GAME_STATE_LOADING"}}] * 5
+              + [{"game": {"state": "GAME_STATE_IN_GAME"}}] * 5
+              + [{"game": {"state": "GAME_STATE_FRONT_END"}}] * 5)
+    run(full_engine, frames)
+    assert _codes(caplog, "GS01") == ["GS01 OK - game state: menu", "GS01 OK - game state: loading",
+                                      "GS01 OK - game state: in game", "GS01 OK - game state: menu"]
+
+
+def test_gs01_message_at_the_same_moment():
+    p, host = _checks()
+    for state in ("", "menu", "menu", "loading", "in_game", "in_game", "menu"):
+        host.engine.last = {"sc_game_state": state}
+        p.frame({}, 1.0)
+    assert [(m["code"], m["ok"], m["m"]["k"]) for m in host.sent] == [
+        ("GS01", True, "chk.gs_menu"), ("GS01", True, "chk.gs_loading"), ("GS01", True, "chk.gs_in_game"),
+        ("GS01", True, "chk.gs_menu")]

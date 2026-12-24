@@ -3,6 +3,8 @@
 While you test something in the game, it writes what happened to the log with a code (docs/log-codes.md) and
 shows a short message on the panel, so that what you saw and what the log says can be compared afterwards.
 
+- Game state: GS01 (written by the core for everyone on every change: menu, loading, in the game), here as a
+  message at the same moment.
 - Ground vehicle: on boarding, whether the game sends its data (as GV01 in the engine, here as a message);
   GV02 the first time a speed above 0 comes (or FAIL when you leave without one); GV03 when you leave: which
   parts of its data came at least once during the ride.
@@ -62,14 +64,28 @@ class Checks(Plugin):
         self.turret: dict | None = None      # in a turret: since when, the block, light amplification
         self.bare: tuple[str, float] = ("", 0.0)  # a seat without vehicle data, since when (as the engine)
         self.seats_told: set[str] = set()     # SE01 once per vehicle while the bridge runs, as the engine
+        self.game_state = ""                  # GS01: the last game state told (menu, loading, in_game)
 
     # ------------------------------------------------------------------ every frame (after the engine)
     def frame(self, frame: dict, now: float) -> None:
         last = self.host.engine.last
+        self._game_state(str(last.get("sc_game_state") or ""))
         seated = bool(last.get("sc_seated"))
         self._ground(frame, now, seated and last.get("sc_ground") == 1, last)
         self._unknown_seat(frame, now, seated)
         self._turret(frame, now, last.get("sc_in_turret") == 1)
+
+    def _game_state(self, state: str) -> None:
+        """GS01's message: the game state changed (the same moment as the engine's line)."""
+        if not state or state == self.game_state:
+            return
+        self.game_state = state
+        if state == "menu":
+            self._say("GS01", True, msg("chk.gs_menu"), "Game state: menu")
+        elif state == "loading":
+            self._say("GS01", True, msg("chk.gs_loading"), "Game state: loading")
+        else:
+            self._say("GS01", True, msg("chk.gs_in_game"), "Game state: in the game")
 
     def _unknown_seat(self, frame: dict, now: float, seated: bool) -> None:
         """SE01's message: seated UNKNOWN_SEAT_S without vehicle data in a seat that is not on the list of

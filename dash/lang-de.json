@@ -1192,5 +1192,8 @@
   "chk.part.fuel": "Treibstoff",
   "chk.part.doors": "Türen",
   "chk.part.lights": "Lichter (an)",
-  "chk.se_no_data": "Sitz {name}: keine Fahrzeugdaten vom Spiel (kein bekanntes Bodenfahrzeug)"
+  "chk.se_no_data": "Sitz {name}: keine Fahrzeugdaten vom Spiel (kein bekanntes Bodenfahrzeug)",
+  "chk.gs_menu": "Spielstatus: Menü",
+  "chk.gs_loading": "Spielstatus: Laden",
+  "chk.gs_in_game": "Spielstatus: im Spiel"
 }
