@@ -124,16 +124,15 @@
   "gear.sidearm": "Pistole",
   "gear.back": "Auf dem Rücken",
   "gear.pens": "Pens",
+  "gear.throwables": "Wurfobjekte",
   "gear.ammo": "Munition",
   "gear.tools": "Werkzeug",
   "gear.empty": "leer",
   "gear.none": "Der Rest deiner Ausrüstung erscheint hier, sobald das Spiel-Log ihn nennt: beim Spawnen oder wenn du etwas wechselst.",
-  "gear.medpen.one": "{n} MedPen",
-  "gear.medpen.other": "{n} MedPens",
-  "gear.oxypen.one": "{n} OxyPen",
-  "gear.oxypen.other": "{n} OxyPens",
-  "gear.grenade.one": "{n} Granate",
-  "gear.grenade.other": "{n} Granaten",
+  "gear.pen.one": "{n} Pen",
+  "gear.pen.other": "{n} Pens",
+  "gear.throwable.one": "{n} Wurfobjekt",
+  "gear.throwable.other": "{n} Wurfobjekte",
   "gear.magazine.one": "{n} Magazin",
   "gear.magazine.other": "{n} Magazine",
   "helmet.on": "auf dem Kopf",
@@ -1243,5 +1242,5 @@
   "edit.option.body": "Figur",
   "edit.option.body.male": "Mann",
   "edit.option.body.female": "Frau",
-  "gear.pockets_note": "Pens, Granaten und Magazine, wie das Spiel-Log sie nennt: Es sagt nicht, wann du einen benutzt, und auch nicht, was schon in angezogener Rüstung steckte."
+  "gear.pockets_note": "Pens, Wurfobjekte und Magazine, wie das Spiel-Log sie nennt: Es sagt nicht, wann du einen benutzt, und auch nicht, was schon in angezogener Rüstung steckte."
 }

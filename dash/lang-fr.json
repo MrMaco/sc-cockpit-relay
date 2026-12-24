@@ -124,16 +124,15 @@
   "gear.sidearm": "Arme de poing",
   "gear.back": "Dans le dos",
   "gear.pens": "Stylos",
+  "gear.throwables": "Objets à lancer",
   "gear.ammo": "Munitions",
   "gear.tools": "Outils",
   "gear.empty": "vide",
   "gear.none": "Le reste de ton équipement s'affiche ici dès que le journal du jeu le mentionne : à l'apparition ou quand tu changes d'équipement.",
-  "gear.medpen.one": "{n} MedPen",
-  "gear.medpen.other": "{n} MedPens",
-  "gear.oxypen.one": "{n} OxyPen",
-  "gear.oxypen.other": "{n} OxyPens",
-  "gear.grenade.one": "{n} grenade",
-  "gear.grenade.other": "{n} grenades",
+  "gear.pen.one": "{n} stylo",
+  "gear.pen.other": "{n} stylos",
+  "gear.throwable.one": "{n} objet à lancer",
+  "gear.throwable.other": "{n} objets à lancer",
   "gear.magazine.one": "{n} chargeur",
   "gear.magazine.other": "{n} chargeurs",
   "helmet.on": "sur la tête",
@@ -1243,5 +1242,5 @@
   "edit.option.body": "Silhouette",
   "edit.option.body.male": "Homme",
   "edit.option.body.female": "Femme",
-  "gear.pockets_note": "Stylos, grenades et chargeurs tels que le journal du jeu les nomme : il ne dit pas quand tu en utilises un, ni ce qui était déjà dans l'armure que tu as enfilée."
+  "gear.pockets_note": "Stylos, objets à lancer et chargeurs tels que le journal du jeu les nomme : il ne dit pas quand tu en utilises un, ni ce qui était déjà dans l'armure que tu as enfilée."
 }

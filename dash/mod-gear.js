@@ -1,6 +1,7 @@
 // SC Cockpit Relay panel, module "gear" (on foot): the gear from Game.log (bridge/loadout.py), each slot
 // with a light. Green = something in it, an open ring = empty. The helmet row also says where the
-// helmet is, and blinks red when it is not on while there is no air.
+// helmet is, and blinks red when it is not on while there is no air. The pockets (pens, throwables, ammo)
+// say what is in them by name (gear_pockets); an item the game files do not name counts as "2 pens".
 "use strict";
 
 (() => {
@@ -18,14 +19,17 @@
       <div data-gearrow><dt><i class="dot" data-gdot="sidearm"></i><span data-i18n="gear.sidearm">Sidearm</span></dt><dd data-g="sidearm">—</dd></div>
       <div data-gearrow><dt><i class="dot" data-gdot="back"></i><span data-i18n="gear.back">On the back</span></dt><dd data-g="back">—</dd></div>
       <div data-gearrow><dt><i class="dot" data-gdot="pens"></i><span data-i18n="gear.pens">Pens</span></dt><dd data-g="pens">—</dd></div>
+      <div data-gearrow><dt><i class="dot" data-gdot="throwables"></i><span data-i18n="gear.throwables">Throwables</span></dt><dd data-g="throwables">—</dd></div>
       <div data-gearrow><dt><i class="dot" data-gdot="ammo"></i><span data-i18n="gear.ammo">Ammo</span></dt><dd data-g="ammo">—</dd></div>
       <div data-gearrow><dt><i class="dot" data-gdot="tools"></i><span data-i18n="gear.tools">Tools</span></dt><dd data-g="tools">—</dd></div>
     </dl>
     <p class="hint" data-gear-none data-i18n="gear.none">The rest of your gear shows here once the game log has it: when you spawn or change gear.</p>
-    <p class="hint" data-gear-pockets hidden data-i18n="gear.pockets_note">Pens, grenades and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on.</p>
+    <p class="hint" data-gear-pockets hidden data-i18n="gear.pockets_note">Pens, throwables and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on.</p>
   ` };
   const HELMET = { on: ["helmet.on", "on"], hand: ["helmet.hand", "caution"], off: ["helmet.off", ""], none: ["helmet.none", ""] };
   const SLOTS = ["core", "arms", "legs", "undersuit", "backpack", "hands", "sidearm", "back", "tools"];
+  // a pocket row: its key in gear_pockets, and the words for what global.ini does not name
+  const POCKETS = [["pens", "gear.pen"], ["throwables", "gear.throwable"], ["ammo", "gear.magazine"]];
   const roots = [];
 
   function mount(el, ctx) {
@@ -40,6 +44,20 @@
       g.classList.toggle("none", !text);
     }
     P.setDot(P.$$(`[data-gdot="${key}"]`, el), state);
+  }
+
+  // [[name, count], ...] → "2× MedPen (Hemozal), 3 pens"
+  function pocketText(list, word, ctx) {
+    const parts = [];
+    let unnamed = 0;
+    for (const entry of Array.isArray(list) ? list : []) {
+      const name = String(entry[0] || ""), n = P.num(entry[1]) || 0;
+      if (!n) continue;
+      if (!name) unnamed += n;
+      else parts.push(n > 1 ? n + "\u00d7 " + name : name);
+    }
+    if (unnamed) parts.push(ctx.t(word, { n: unnamed }));
+    return parts.join(", ");
   }
 
   function update(V, ctx) {
@@ -68,12 +86,11 @@
         const v = V["gear_" + k] === undefined || V["gear_" + k] === null ? "" : String(V["gear_" + k]);
         setSlot(el, k, v, v ? "on" : "", ctx);
       }
-      const med = P.num(V.gear_medpens) || 0, oxy = P.num(V.gear_oxypens) || 0;
-      setSlot(el, "pens", [med && ctx.t("gear.medpen", { n: med }), oxy && ctx.t("gear.oxypen", { n: oxy })].filter(Boolean).join(", "),
-        med ? "on" : oxy ? "caution" : "", ctx);
-      const gren = P.num(V.gear_grenades) || 0, mags = P.num(V.gear_mags) || 0;
-      setSlot(el, "ammo", [gren && ctx.t("gear.grenade", { n: gren }), mags && ctx.t("gear.magazine", { n: mags })].filter(Boolean).join(", "),
-        gren || mags ? "on" : "", ctx);
+      const pockets = V.gear_pockets && typeof V.gear_pockets === "object" ? V.gear_pockets : {};
+      for (const row of POCKETS) {
+        const text = pocketText(pockets[row[0]], row[1], ctx);
+        setSlot(el, row[0], text, text ? "on" : "", ctx);
+      }
     }
   }
 

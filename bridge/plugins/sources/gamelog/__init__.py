@@ -47,11 +47,12 @@ class GameLogPlugin(Plugin):
         from pathlib import Path
 
         from .... import config
-        from .gear import FILE, Ports
+        from .gear import FILE, Items, Ports, _File
 
         ini = game_texts(host.cfg)
         gear = Path(config.PROJECT_DIR) / config.per_channel("cache/sc", host.cfg.get("channel")) / FILE
-        self.loadout = Loadout(names=lambda: load_names(ini), ports_of=Ports(gear))
+        data = _File(gear)
+        self.loadout = Loadout(names=lambda: load_names(ini), ports_of=Ports(gear, data), item_of=Items(gear, data))
         self.reader = None
         if not (host.replay or host.demo):
             path = gamefiles.game_log(host.cfg)
@@ -126,15 +127,18 @@ class GameLogPlugin(Plugin):
         self.check_respawn()
         dropped, self.loadout.dropped_note = self.loadout.dropped_note, None
         if dropped and not (self.host.replay or self.host.demo):
-            what, slots = dropped
+            what, parts = dropped
             if what == "core taken off":
-                log.info("GL02 OK - gear: core taken off: %s with it (no line in Game.log)", ", ".join(slots))
+                log.info("GL02 OK - gear: core taken off: %s with it (no line in Game.log)", ", ".join(parts))
+            elif parts:
+                said = ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
+                log.info("GL02 OK - gear: %s: %s taken off (no line in Game.log)", what, said)
             else:
-                log.info("GL02 OK - gear: %s has no place for %s: taken off (no line in Game.log)", what, ", ".join(slots))
+                log.info("GL02 OK - gear: %s: nothing else was on", what)
         note, self.loadout.pockets_note = self.loadout.pockets_note, None
         if note and not (self.host.replay or self.host.demo):
             port, why, dropped = note
-            piece = {"Armor_Torso": "core", "Armor_Legs": "legs", "Armor_Undersuit": "undersuit"}.get(port, port)
+            piece = {"Armor_Torso": "core", "Armor_Legs": "legs"}.get(port, port)
             log.info("GL01 OK - gear: %s %s: its pockets counted again from what the log names (%d dropped)",
                      piece, "taken off" if why == "off" else "put on", dropped)
         classes = self.loadout.classes() if self.loadout.items else {}
@@ -187,13 +191,14 @@ class GameLogPlugin(Plugin):
 
     @classmethod
     def game_data(cls, game) -> list[str]:
-        """python -m bridge.scdata: which armour ports every undersuit and core has → gear.json (gear.py)."""
+        """python -m bridge.scdata: which cores carry a backpack, and what every pocket item is → gear.json
+        (gear.py)."""
         from . import gear
 
         data = gear.index(game.dc, game.build)
-        fewer = sum(1 for ports in data["ports"].values() if "Armor_Helmet" in ports and "Armor_Arms" not in ports)
-        return [f"armour ports of {len(data['ports'])} undersuits and cores ({fewer} with no place for arms: flight "
-                f"suits) → {gear.write(data, game.out_dir)}"]
+        packs = sum(1 for ports in data["ports"].values() if "backpack" in ports)
+        return [f"{len(data['ports'])} cores ({packs} with a backpack) and {len(data['items'])} pocket items "
+                f"→ {gear.write(data, game.out_dir)}"]
 
 
 PLUGIN = GameLogPlugin

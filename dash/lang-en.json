@@ -124,16 +124,15 @@
   "gear.sidearm": "Sidearm",
   "gear.back": "On the back",
   "gear.pens": "Pens",
+  "gear.throwables": "Throwables",
   "gear.ammo": "Ammo",
   "gear.tools": "Tools",
   "gear.empty": "empty",
   "gear.none": "The rest of your gear shows here once the game log has it: when you spawn or change gear.",
-  "gear.medpen.one": "{n} med pen",
-  "gear.medpen.other": "{n} med pens",
-  "gear.oxypen.one": "{n} oxy pen",
-  "gear.oxypen.other": "{n} oxy pens",
-  "gear.grenade.one": "{n} grenade",
-  "gear.grenade.other": "{n} grenades",
+  "gear.pen.one": "{n} pen",
+  "gear.pen.other": "{n} pens",
+  "gear.throwable.one": "{n} throwable",
+  "gear.throwable.other": "{n} throwables",
   "gear.magazine.one": "{n} magazine",
   "gear.magazine.other": "{n} magazines",
   "helmet.on": "on your head",
@@ -1243,5 +1242,5 @@
   "edit.option.body": "Figure",
   "edit.option.body.male": "Man",
   "edit.option.body.female": "Woman",
-  "gear.pockets_note": "Pens, grenades and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on."
+  "gear.pockets_note": "Pens, throwables and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on."
 }

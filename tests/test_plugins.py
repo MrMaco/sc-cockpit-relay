@@ -485,7 +485,8 @@ def test_game_log_says_gl01_when_pockets_are_counted_again(cfg, caplog):
 
 
 def test_game_log_writes_gear_json_and_says_gl02(cfg, caplog, tmp_path):
-    """gear.json from the game data: per undersuit and core which armour ports it has; GL02 in bridge.log."""
+    """gear.json from the game data: which cores carry a backpack, and what each pocket item is (type and name key);
+    GL02 in bridge.log."""
     import logging
 
     from pluginhost import make
@@ -497,24 +498,35 @@ def test_game_log_writes_gear_json_and_says_gl02(cfg, caplog, tmp_path):
 
     class Ports(Core):
         def __init__(self, items):
-            super().__init__([(n, f, k, []) for n, f, k, _p in items])
+            super().__init__([(n, f, k, []) for n, f, k, _p, _a in items])
             self.struct_index = {**Core.struct_index, "SItemPortContainerComponentParams": 4}
-            self.port_lists = [{"Ports": [{"Name": p} for p in ps]} for _n, _f, _k, ps in items]
+            self.port_lists = [{"Ports": [{"Name": p} for p in ps]} for _n, _f, _k, ps, _a in items]
             for i, rec in enumerate(self.recs):
                 rec["Components"].append({"_ptr": "SItemPortContainerComponentParams", "_inst": i})
+                self.attach[i]["AttachDef"].update(items[i][4])
 
         def instance(self, sidx, inst, depth=0):
             return self.port_lists[inst] if sidx == 4 else super().instance(sidx, inst, depth)
 
     base = "libs/foundry/records/entities/scitem/characters/human/armor/x.xml"
-    dc = Ports([("mrai_flightsuit_01_05_01", base, "Char_Armor_Undersuit", ["Armor_Helmet", "helmethook_attach"]),
-                ("rrs_core", base, "Char_Armor_Torso", ["backpack", "grenade_attach_1"]),
-                ("rrs_arms", base, "Char_Armor_Arms", []),
-                ("gun", "libs/foundry/records/entities/scitem/weapons/x.xml", "Char_Armor_Torso", ["backpack"])])
+    item = "libs/foundry/records/entities/scitem/carryables/x.xml"
+    dc = Ports([("mrai_flightsuit_01_05_01", base, "Char_Armor_Undersuit", ["Armor_Helmet"], {}),
+                ("rrs_core", base, "Char_Armor_Torso", ["backpack", "grenade_attach_1"], {}),
+                ("kap_core", base, "Char_Armor_Torso", ["grenade_attach_1"], {}),
+                ("gun", "libs/foundry/records/entities/scitem/weapons/x.xml", "Char_Armor_Torso", ["backpack"], {}),
+                ("Carryable_1H_CU_Glowstick_Blue", item, "WeaponPersonal", [],
+                 {"SubType": "Grenade", "Localization": {"Name": "@item_Nameun_portable_light_1_a_cyan"}}),
+                ("crlf_consumable_healing_01", item, "FPS_Consumable", [],
+                 {"SubType": "MedPack", "Localization": {"Name": "@item_Namecrlf_consumable_healing_01"}}),
+                ("food", item, "Food", [], {})])
     notes = GameLogPlugin.game_data(SimpleNamespace(dc=dc, build="4.10", out_dir=tmp_path))
-    assert "armour ports of 2 undersuits and cores (1 with no place for arms" in notes[0]
+    assert notes[0].startswith("2 cores (1 with a backpack) and 2 pocket items → ")
     ports = gear.Ports(tmp_path / gear.FILE)
-    assert ports("MRAI_Flightsuit_01_05_01") == {"Armor_Helmet"} and ports("rrs_core") == {"backpack"} and ports("x") is None
+    assert ports("RRS_Core") == {"backpack"} and ports("kap_core") == set() and ports("mrai_flightsuit_01_05_01") is None
+    items = gear.Items(tmp_path / gear.FILE)
+    assert items("Carryable_1H_CU_Glowstick_Blue") == ("WeaponPersonal/Grenade", "un_portable_light_1_a_cyan")
+    assert items("crlf_consumable_healing_01") == ("FPS_Consumable/MedPack", "crlf_consumable_healing_01")
+    assert items("food") is None and items("x") is None
 
     caplog.set_level(logging.INFO, logger="bridge.gamelog")
     made, _ = make(cfg, "gamelog")
@@ -523,10 +535,13 @@ def test_game_log_writes_gear_json_and_says_gl02(cfg, caplog, tmp_path):
     p.host.to_panel = lambda values, once=False: None
     p.host.publish = lambda values, once=False: None
     p.host.replay = p.host.demo = False
-    p.loadout.dropped_note = ("mrai_flightsuit_01_05_01", ["core", "arms", "legs", "backpack"])
-    p.check_gear()
-    p.loadout.dropped_note = ("core taken off", ["backpack"])
-    p.check_gear()
+    for note in [("undersuit changed", ["core", "arms", "legs", "backpack", "6 pocket items"]),
+                 ("undersuit taken off", ["helmet"]), ("undersuit changed", []), ("core taken off", ["backpack"])]:
+        p.loadout.dropped_note = note
+        p.check_gear()
     got = [r.getMessage() for r in caplog.records if r.getMessage().startswith("GL02")]
-    assert got == ["GL02 OK - gear: mrai_flightsuit_01_05_01 has no place for core, arms, legs, backpack: taken off "
-                   "(no line in Game.log)", "GL02 OK - gear: core taken off: backpack with it (no line in Game.log)"]
+    assert got == ["GL02 OK - gear: undersuit changed: core, arms, legs, backpack and 6 pocket items taken off "
+                   "(no line in Game.log)",
+                   "GL02 OK - gear: undersuit taken off: helmet taken off (no line in Game.log)",
+                   "GL02 OK - gear: undersuit changed: nothing else was on",
+                   "GL02 OK - gear: core taken off: backpack with it (no line in Game.log)"]

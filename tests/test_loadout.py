@@ -53,7 +53,8 @@ def test_spawn_gives_the_whole_loadout():
     assert v["gear_backpack"] == "Combat Heavy Backpack"
     assert v["gear_sidearm"] == "Medgun Grey01" and v["gear_back"] == "Test Rifle"
     assert v["gear_hands"] == "" and v["gear_tools"] == "Multitool White01"
-    assert (v["gear_medpens"], v["gear_oxypens"], v["gear_grenades"], v["gear_mags"]) == (2, 1, 1, 2)
+    assert (v["gear_medpens"], v["gear_oxypens"], v["gear_grenades"], v["gear_mags"]) == (2, 1, 1, 2)   # by the slot
+    assert v["gear_pockets"] == {"pens": [["", 3]], "throwables": [["", 1]], "ammo": [["", 2]]}       # no names known
 
 
 def test_helmet_off_into_the_hand_and_back_on():
@@ -188,24 +189,72 @@ def test_a_new_piece_counts_its_pockets_again():
 
 
 # ---------------------------------------------------------------- 5.0: what Game.log does not say you took off
-def test_a_flight_suit_takes_off_what_has_no_place_on_it():
-    """The armour hangs on the undersuit's ports (gear.json): the MRAI flight suit has only a helmet port, so core,
-    arms, legs and the backpack (on the core) are off; a suit with ports keeps them; unknown suits drop nothing."""
-    ports = {"mrai_flightsuit_01_05_01": {"Armor_Helmet"}, "rsi_explorer_undersuit_01_01_concierge":
-             {"Armor_Torso", "Armor_Arms", "Armor_Legs", "Armor_Helmet"}, "rrs_specialist_heavy_core_04_03_01": {"backpack"}}
-    lo = Loadout(names=lambda: NAMES, clock=lambda: 1796252000.0, ports_of=lambda c: ports.get(c.lower()))
-    for cls, port, item in SPAWN:
-        lo.feed(line(cls, port, item))
-    lo.feed(line("rsi_explorer_undersuit_01_01_concierge", "Armor_Undersuit", 400, t="2026-12-02T23:00:00.000Z"))
-    assert lo.dropped_note is None and lo.values()["gear_core"]                    # it has every port
-    lo.feed(line("Default", "Armor_Undersuit", 401, t="2026-12-02T23:01:00.000Z"))
-    lo.feed(line("mrai_flightsuit_01_05_01", "Armor_Undersuit", 402, t="2026-12-02T23:01:01.000Z"))
+def test_another_undersuit_takes_off_everything_else():
+    """Another undersuit or flight suit, or none: the game takes off all else you wear, without a line in Game.log
+    (seen in the game, 25-12-2026). The hands stay; GL02's note says what went."""
+    lo = spawned()
+    lo.feed(line("lbco_rifle_energy_01_mr01", "weapon_attach_hand_right", 114, t="2026-12-02T23:00:00.000Z"))
+    lo.feed(line("rsi_explorer_undersuit_01_01_concierge", "Armor_Undersuit", 400, t="2026-12-02T23:00:05.000Z"))
     v = lo.values()
-    assert (v["gear_core"], v["gear_arms"], v["gear_legs"], v["gear_backpack"]) == ("", "", "", "")
-    assert v["gear_helmet_state"] == "on" and lo.dropped_note == ("mrai_flightsuit_01_05_01", ["core", "arms", "legs", "backpack"])
-    unknown = spawned()
-    unknown.feed(line("some_new_flightsuit", "Armor_Undersuit", 403, t="2026-12-02T23:02:00.000Z"))
-    assert unknown.values()["gear_core"] and unknown.dropped_note is None
+    assert (v["gear_core"], v["gear_arms"], v["gear_legs"], v["gear_backpack"], v["gear_sidearm"]) == ("", "", "", "", "")
+    assert v["gear_undersuit"] == "Explorer Undersuit Concierge" and v["gear_hands"] == "Test Rifle"
+    assert v["gear_helmet_state"] == "off" and v["gear_helmet"] == "Specialist Helmet Test"
+    assert v["gear_pockets"] == {"pens": [], "throwables": [], "ammo": []} and v["gear_tools"] == ""
+    assert lo.dropped_note == ("undersuit changed", ["helmet", "core", "arms", "legs", "backpack", "sidearm",
+                                                     "7 pocket items"])
+    lo.dropped_note = None
+    lo.feed(line("Default", "Armor_Undersuit", 401, t="2026-12-02T23:01:00.000Z"))
+    assert lo.values()["gear_undersuit"] == "" and lo.dropped_note == ("undersuit taken off", [])
+    lo.dropped_note = None
+    lo.feed(line("rsi_explorer_undersuit_01_01_concierge", "Armor_Undersuit", 400, t="2026-12-02T23:01:00.000Z"))
+    assert lo.dropped_note == ("undersuit changed", [])
+
+
+def test_a_whole_loadout_at_once_stays():
+    """A loadout put on in one go (all in the same second) keeps what came with the undersuit; a spawn too."""
+    lo = spawned()
+    assert lo.dropped_note is None                                   # the spawn's undersuit drops nothing
+    t = "2026-12-02T23:05:00.000Z"
+    for cls, port, item in [("kap_combat_light_core_02_02_01", "Armor_Torso", 600),
+                            ("crlf_consumable_healing_01", "medPen_attach_1", 601),
+                            ("vgl_undersuit_01_02_01", "Armor_Undersuit", 602)]:
+        lo.feed(line(cls, port, item, t=t))
+    v = lo.values()
+    assert v["gear_core"] == "Combat Light Core" and v["gear_medpens"] == 1 and v["gear_arms"] == ""
+    assert lo.dropped_note == ("undersuit changed", ["helmet", "arms", "legs", "backpack", "sidearm",
+                                                     "weapon on the back", "3 pocket items"])
+
+
+def test_pockets_say_what_is_in_them():
+    """Tonight's log (25-12-2026): med pens in oxy pen slots, glow sticks in grenade slots, canisters in magazine
+    slots. Named by the item (gear.json's name key when it is not the class), counted by what it is."""
+    items = {"crlf_consumable_healing_01": ("FPS_Consumable/MedPack", "crlf_consumable_healing_01"),
+             "crlf_consumable_oxygen_01": ("FPS_Consumable/OxygenCap", "crlf_consumable_oxygen_01"),
+             "carryable_1h_cu_glowstick_blue": ("WeaponPersonal/Grenade", "un_portable_light_1_a_cyan"),
+             "carryable_1h_cu_glowstick_green": ("WeaponPersonal/Grenade", "un_portable_light_1_a_green"),
+             "grin_tool_resource_salvage_repair_01_filled": ("WeaponAttachment/Magazine", "grin_tool_01_salvage_mag")}
+    names = {"crlf_consumable_healing_01": "MedPen (Hemozal)", "crlf_consumable_oxygen_01": "OxyPen",
+             "un_portable_light_1_a_cyan": "Cyan QuikFlarePro", "un_portable_light_1_a_green": "Green QuikFlarePro",
+             "grin_tool_01_salvage_mag": "Cambio SRT Canister"}
+    lo = Loadout(names=lambda: names, clock=lambda: 1796252000.0, item_of=lambda c: items.get(c.lower()))
+    t = "2026-12-24T23:26:35.000Z"
+    for i, (cls, port) in enumerate([("crlf_consumable_healing_01", "medPen_attach_1"),
+                                     ("crlf_consumable_healing_01", "oxyPen_attach_1"),
+                                     ("crlf_consumable_healing_01", "oxyPen_attach_2"),
+                                     ("crlf_consumable_oxygen_01", "medPen_attach_2"),
+                                     ("Carryable_1H_CU_Glowstick_Blue", "grenade_attach_1"),
+                                     ("Carryable_1H_CU_Glowstick_Green", "grenade_attach_2"),
+                                     ("Carryable_1H_CU_Glowstick_Green", "grenade_attach_3"),
+                                     ("grin_tool_resource_salvage_repair_01_filled", "magazine_attach_1"),
+                                     ("some_new_mag", "magazine_attach_2")]):
+        lo.feed(line(cls, port, 700 + i, t=t))
+    v = lo.values()
+    assert v["gear_pockets"] == {"pens": [["MedPen (Hemozal)", 3], ["OxyPen", 1]],
+                                 "throwables": [["Cyan QuikFlarePro", 1], ["Green QuikFlarePro", 2]],
+                                 "ammo": [["Cambio SRT Canister", 1], ["", 1]]}
+    assert (v["gear_medpens"], v["gear_oxypens"], v["gear_grenades"], v["gear_mags"]) == (3, 1, 3, 2)
+    lo.feed(line("Carryable_1H_CU_Glowstick_Blue", "weapon_attach_hand_left", 704, t="2026-12-24T23:27:00.000Z"))
+    assert lo.values()["gear_hands"] == "Cyan QuikFlarePro"           # the name key names it in a hand too
 
 
 def test_a_core_taken_off_takes_its_backpack_and_a_hip_helmet_empties_the_head():

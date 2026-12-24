@@ -137,8 +137,8 @@ def test_render_in_each_language():
     nested = msg("recap.detail.crash_hit", ship="Hyun", what=msg("collision.line", before=120, after=0))
     assert render(nested) == "Hyun hit something: 120 → 0 m/s."
     assert render(nested, "de") == "Hyun hat etwas getroffen: 120 → 0 m/s."
-    assert render(msg("gear.medpen", n=1)) == "1 med pen" and render(msg("gear.medpen", n=3)) == "3 med pens"
-    assert render(msg("gear.grenade", n=0), "fr") == "0 grenade"                     # French: 0 is singular
+    assert render(msg("gear.pen", n=1)) == "1 pen" and render(msg("gear.pen", n=3)) == "3 pens"
+    assert render(msg("gear.throwable", n=0), "fr") == "0 objet à lancer"            # French: 0 is singular
     assert (plural("fr", 0), plural("nl", 0), plural("en", 1)) == ("one", "other", "one")
     assert render(msg("no.such.key")) == "no.such.key"                                # unknown: the key itself
     assert render("plain") == "plain" and render(None) == ""

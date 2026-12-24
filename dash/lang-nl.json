@@ -124,16 +124,15 @@
   "gear.sidearm": "Pistool",
   "gear.back": "Op de rug",
   "gear.pens": "Pennen",
+  "gear.throwables": "Gooibaar",
   "gear.ammo": "Munitie",
   "gear.tools": "Gereedschap",
   "gear.empty": "leeg",
   "gear.none": "De rest van je uitrusting verschijnt hier zodra het spellog die noemt: bij het spawnen of als je iets wisselt.",
-  "gear.medpen.one": "{n} medpen",
-  "gear.medpen.other": "{n} medpennen",
-  "gear.oxypen.one": "{n} oxypen",
-  "gear.oxypen.other": "{n} oxypennen",
-  "gear.grenade.one": "{n} granaat",
-  "gear.grenade.other": "{n} granaten",
+  "gear.pen.one": "{n} pen",
+  "gear.pen.other": "{n} pennen",
+  "gear.throwable.one": "{n} gooibaar voorwerp",
+  "gear.throwable.other": "{n} gooibare voorwerpen",
   "gear.magazine.one": "{n} magazijn",
   "gear.magazine.other": "{n} magazijnen",
   "helmet.on": "op je hoofd",
@@ -1243,5 +1242,5 @@
   "edit.option.body": "Figuur",
   "edit.option.body.male": "Man",
   "edit.option.body.female": "Vrouw",
-  "gear.pockets_note": "Pennen, granaten en magazijnen zoals het spellog ze noemt: het zegt niet wanneer je er een gebruikt, en ook niet wat er al in pantser zat dat je aantrok."
+  "gear.pockets_note": "Pennen, gooibare voorwerpen en magazijnen zoals het spellog ze noemt: het zegt niet wanneer je er een gebruikt, en ook niet wat er al in pantser zat dat je aantrok."
 }

@@ -26,11 +26,10 @@ no `Game.log`.
 The telemetry says nothing about gear, but `Game.log` writes a line each time an item goes to a slot
 of your character. The plugin follows those lines and the panel's `gear` block shows what you wear and
 carry: helmet, core, arms, legs, undersuit, backpack, what is in your hands, the sidearm and the
-weapons on your back, med and oxy pens, grenades, spare magazines and tools. The names come from the
+weapons on your back, pens, throwables, ammo and tools. The names come from the
 game's texts (`python -m bridge.scdata`), for example "Lamont Corvus Undersuit".
 
-Every slot has a light: green when something is in it, an open ring when it is empty (amber for
-pens when only oxy pens are left). The helmet row says where the helmet is: **on your head** (green),
+Every slot has a light: green when something is in it, an open ring when it is empty. The helmet row says where the helmet is: **on your head** (green),
 **in your hand** (amber) or **off**, and blinks red with "no air!" when it is not on while there is
 no breathable air. On or not comes from `sc_helmet`, in which the bridge combines the log, the HELMET
 key and, outside without air, the oxygen; where the helmet is when it is not on comes from the log.
@@ -63,26 +62,36 @@ out of 30 vehicules"). The plugin offers that count (`log.vehicles`: the time, h
 total), no names and no account number; the plugin [`fleet`](../../processors/fleet/README.md) compares it
 with the ships in your fleet.
 
-## Pens, grenades and magazines
+## Pens, throwables and ammo
 
-Neither the telemetry nor Game.log says what is in your pockets as such: Game.log names a pen, a grenade or
-a magazine when it goes in, not when you use it, and not what is already in a piece of armour you put on.
-The gear block shows them *as the log names them*. Which piece holds which pockets comes from the game data
-(the rrs specialist heavy and kap combat light sets, the explorer and odyssey undersuits, 24-12-2026): the
-core grenades and magazines, the legs med and oxy pens and tools, an undersuit magazines, tools and pens.
-When such a piece goes on or comes off, its pockets are counted again from what the log names from then on
-(what came in the same go stays), with the line GL01 ([log codes](../../../../docs/log-codes.md)). In Star
-Citizen 5.0 a slot you empty gets the class `Default` in the log: that slot counts as empty.
+The telemetry says nothing about your pockets, but Game.log names every item that goes into one, by its
+class: `crlf_consumable_healing_01` in `oxyPen_attach_1` is a MedPen in an oxy pen slot. The gear block
+shows what is in the pockets by name, not by the kind of slot: **Pens** (the med and oxy pen slots),
+**Throwables** (the grenade slots) and **Ammo** (the magazine slots), for example "3× MedPen (Hemozal)",
+"2× Green QuikFlarePro" (a glow stick) and "Cambio SRT Canister". The names come from the game's texts;
+for an item whose name key is not its class (a glow stick's class is `Carryable_1H_CU_Glowstick_Blue`, its
+name "Cyan QuikFlarePro") **Read the game files** writes the name key to `cache/sc/gear.json`. An item the
+game's texts do not name shows as "1 pen", "1 throwable" or "1 magazine". The values `gear_medpens` and
+`gear_oxypens` count by what the item is (its type in `gear.json`: FPS_Consumable/MedPack and OxygenCap),
+by the slot when `gear.json` does not know it.
+
+Game.log names an item when it goes in, not when you use it, and not what is already in a piece of armour
+you put on. Which piece holds which pockets comes from the game data (the rrs specialist heavy and kap combat
+light sets, the explorer and odyssey undersuits, 24-12-2026): the core grenades and magazines, the legs med
+and oxy pens and tools, an undersuit magazines, tools and pens. When a core or legs go on or come off, their
+pockets are counted again from what the log names from then on (what came in the same go stays), with the
+line GL01 ([log codes](../../../../docs/log-codes.md)); the undersuit's pockets go with the rest when it
+changes (below). In Star Citizen 5.0 a slot you empty gets the class `Default` in the log: that slot counts
+as empty.
 
 ## What Game.log does not say you took off
 
-In the game the armour hangs on the undersuit (its ports for core, arms, legs and helmet) and the backpack on
-the core. A flight suit has fewer of those ports: the MRAI flight suit only one for the helmet, the Navy and
-BASL ones for the core and the helmet. When you put one on, the game takes off what has no place on it, but
-Game.log names only the new suit. **Read the game files** writes `cache/sc/gear.json` (which of those ports
-every undersuit and core has); with it, a new undersuit takes off what has no port on it, and a core taken off
-its backpack, with the line GL02. What the new undersuit does have a port for stays: Game.log does not say
-whether it went over. Without `gear.json` nothing is taken off this way.
+When you put on another undersuit or flight suit, or take yours off, the game takes off everything else you
+wear: armour, helmet, backpack, the weapons on it and what is in its pockets (seen in the game, 25-12-2026).
+Game.log names only the suit. So the block does the same: all else goes, except what is in your hands and
+what came in the same second (a whole loadout put on at once), with the line GL02 that says what went. The
+backpack hangs on the core: a core taken off takes it with it, also GL02. Which cores carry a backpack comes
+from `cache/sc/gear.json` (**Read the game files**); without it the backpack stays.
 
 A helmet hung at your hip (`helmethook_attach`) means your head is empty, until a helmet comes on your head
 again (`Helmet: off` in the log). If you wear one helmet and hang another at your hip, the block says you
