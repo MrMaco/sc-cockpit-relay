@@ -39,13 +39,13 @@ async function api(path, body) {
 }
 
 let toastTimer = null;
-function toast(msg, bad = false) {
+function toast(msg, bad = false, ms = bad ? 7000 : 4000) {
   const n = $("#toast");
   n.textContent = msg;
   n.classList.toggle("bad", bad);
   n.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => n.classList.remove("show"), bad ? 7000 : 4000);
+  toastTimer = setTimeout(() => n.classList.remove("show"), ms);
 }
 
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -223,8 +223,8 @@ async function getLoaners(body, path) {
     const d = await api(path, body);
     show(d);
     // with the plugin checks on (a test set-up) the message also says how many of your pledges got loaners
-    toast(d.check ? t("fl.loan.done_check", { n: d.loaned, pledges: d.check.pledges, of: d.check.of })
-      : t("fl.loan.done", { n: d.loaned }));
+    if (d.check) toast(t("fl.loan.done_check", { n: d.loaned, pledges: d.check.pledges, of: d.check.of }), false, 10000);
+    else toast(t("fl.loan.done", { n: d.loaned }));
   } catch (err) {
     toast(err.message, true);
   } finally {

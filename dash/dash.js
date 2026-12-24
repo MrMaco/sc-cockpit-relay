@@ -339,13 +339,14 @@ function setScreens(list) {
 
 
 let toastTimer = 0;
-function toast(text, bad = false) {
+const CHECK_MS = 10000;          // a test check's message (plugin checks): you are not looking at the panel then
+function toast(text, bad = false, ms = 2600) {
   const el = $("#toast");
   el.textContent = text;
   el.classList.toggle("bad", bad);
   el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
 
 // ------------------------------------------------------------------ render
@@ -612,7 +613,7 @@ function checkMessage(c) {
   if (Array.isArray(c.seen)) p.seen = parts(c.seen) || "—";
   if (Array.isArray(c.missing)) p.missing = parts(c.missing);
   const text = m ? t(m.k, p) : c.text;
-  toast(`${c.code} ${c.ok ? "OK" : "FAIL"} · ${text || c.text || ""}`, !c.ok);
+  toast(`${c.code} ${c.ok ? "OK" : "FAIL"} · ${text || c.text || ""}`, !c.ok, CHECK_MS);
 }
 
 // When you go down or die the bridge sends a recap (bridge/recap.py): a card over the panel with the
