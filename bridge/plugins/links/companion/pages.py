@@ -241,15 +241,6 @@ def button(layers: list, *, down=(), up=(), rotate_left=None, rotate_right=None,
     }
 
 
-def level_key(ids: Ids, label: str, value: Any, level_var: str, *, warn_color: int = ORANGE, notes="") -> dict:
-    """Value with a level from the bridge: 0 dark, 1 warning (amber or yellow), 2 flashing red."""
-    lv = c(level_var)
-    color = f"{lv} >= 2 ? (blink(400) ? {RED:#x} : {RED_DARK:#x}) : ({lv} == 1 ? {warn_color:#x} : {DARK:#x})"
-    value_color = E(f"{lv} == 1 ? {BLACK:#x} : {WHITE:#x}") if warn_color == YELLOW else WHITE
-    return status_key(ids, label, value, color, value_color=value_color, notes=notes or label)
-
-
-# ---------------------------------------------------------------- fixed parts (every page)
 def round_led(ids: Ids, name: str, color_expr: str, actions: list, notes="") -> dict:
     """Round button: only an LED, which shows the background colour of the button."""
     return button([box(ids, "LED", color=offline_led(color_expr), usage="color"),
@@ -550,6 +541,59 @@ def fuel_key(ids: Ids) -> dict:
         notes="H2 left, quantum fuel right (LIVE sends no quantum fuel)")
 
 
+def rad_drugs_key(ids: Ids) -> dict:
+    """Radiation (REM/s) left, drugs (%) right, each half in its own colour with the limits it had on its own key: radiation
+    amber when there is some and flashing red above the threshold (sc_rad_level), drugs yellow from 30% and
+    flashing red from 50% (sc_drugs_level)."""
+    rad, drugs = c("sc_radiation"), c("sc_drugs")
+    rl, dl = c("sc_rad_level"), c("sc_drugs_level")
+
+    def half(lv: str, warn: int) -> str:
+        return f"{lv} >= 2 ? (blink(400) ? {RED:#x} : {RED_DARK:#x}) : ({lv} == 1 ? {warn:#x} : {DARK:#x})"
+
+    return button(
+        [box(ids, "Background", usage="color", color=offline(f"{DARK:#x}")),
+         box(ids, "RAD back", x=0, w=50, color=offline(half(rl, ORANGE))),
+         box(ids, "DRUGS back", x=50, w=50, color=offline(half(dl, YELLOW))),
+         box(ids, "Divider", x=49, y=10, w=2, h=80, color=GREY),
+         text(ids, "RAD name", "RAD", x=2, y=3, w=46, h=20, size=40, bold=True,
+              color=E(f"{rl} >= 1 ? {WHITE:#x} : {GREY_TEXT:#x}")),
+         text(ids, "DRUGS name", "DRUGS", x=52, y=3, w=46, h=20, size=40, bold=True,
+              color=E(f"{dl} == 1 ? {BLACK:#x} : {GREY_TEXT:#x}")),
+         text(ids, "RAD number", E(f"{rad} < 10 ? `${{round({rad} * 10) / 10}}` : `${{round({rad})}}`"),
+              x=2, y=26, w=46, h=44, size=70, bold=True),
+         text(ids, "RAD unit", "REM/s", x=2, y=72, w=46, h=20, size=30,
+              color=E(f"{rl} >= 1 ? {WHITE:#x} : {GREY_TEXT:#x}")),
+         text(ids, "DRUGS number", E(f"`${{round({drugs})}}%`"), x=52, y=26, w=46, h=44, size=70, bold=True,
+              color=E(f"{dl} == 1 ? {BLACK:#x} : {WHITE:#x}")),
+         overlay(ids, touch=False)],
+        notes="Radiation left in REM/s (amber = there is radiation, flashing red = above the threshold); "
+              "drugs right in % (yellow from 30%, flashing red from 50%)")
+
+
+def food_key(ids: Ids) -> dict:
+    """Nutrition left, hydration right: a bar and the number each, as the game's HUD shows them (sc_hunger,
+    sc_thirst); orange below 30%, flashing red below 15% (the panel's limits)."""
+    food, drink = c("sc_hunger"), c("sc_thirst")
+
+    def color(var: str, base: int) -> str:
+        return (f"{var} === '' ? {base:#x} : ({var} < 15 ? (blink(400) ? {RED_BRIGHT:#x} : {RED_DARK:#x}) : "
+                f"({var} < 30 ? {ORANGE:#x} : {base:#x}))")
+
+    return button(
+        [box(ids, "Background", usage="color", color=offline(f"{DARK:#x}")),
+         fill_bar(ids, "FOOD", E(f"{food} === '' ? 0 : {food}"), 8, 38, 22, 94, E(color(food, GREEN))),
+         fill_bar(ids, "DRINK", E(f"{drink} === '' ? 0 : {drink}"), 54, 38, 22, 94, E(color(drink, BLUE))),
+         text(ids, "FOOD name", "FOOD", x=2, y=2, w=48, h=20, size=40, bold=True),
+         text(ids, "DRINK name", "DRINK", x=50, y=2, w=48, h=20, size=40, bold=True),
+         text(ids, "FOOD number", E(f"{food} === '' ? '—' : `${{round({food})}}%`"), x=4, y=52, w=46, h=26, size=50,
+              bold=True),
+         text(ids, "DRINK number", E(f"{drink} === '' ? '—' : `${{round({drink})}}%`"), x=50, y=52, w=46, h=26,
+              size=50, bold=True),
+         overlay(ids, touch=False)],
+        notes="Nutrition left, hydration right, as the game shows them (orange below 30%, flashing red below 15%)")
+
+
 def missile_warn_key(ids: Ids) -> dict:
     w = c("sc_missile_warn")
     return button(
@@ -786,11 +830,8 @@ def page_on_foot(ids: Ids) -> dict:
                            notes="Flashlight: green = on, as the bridge counts the presses (the game does not report it)"),
         (0, 4): simple_key(ids, "VISOR", "visor_wipe", "wipe"),
         (0, 5): simple_key(ids, "mobiGlas", "mobiglas"),
-        (1, 2): level_key(ids, "RAD · REM/s", E(f"{c('sc_radiation')} < 10 ? `${{round({c('sc_radiation')} * 10) / 10}}` : "
-                                                  f"`${{round({c('sc_radiation')})}}`"), "sc_rad_level",
-                          notes="Radiation around you in REM/s (amber = there is radiation, flashing red = above the threshold)"),
-        (1, 3): level_key(ids, "DRUGS", E(f"`${{round({c('sc_drugs')})}}%`"), "sc_drugs_level", warn_color=YELLOW,
-                          notes="Drug level in your blood in % (yellow from 30%, flashing red from 50%)"),
+        (1, 2): rad_drugs_key(ids),                  # radiation and drugs on one key (Manuel, 25-12-2026)
+        (1, 3): food_key(ids),                       # nutrition and hydration, as the game's HUD shows them
         (1, 4): simple_key(ids, "HOLSTER", "holster", "weapon"),
         (1, 5): simple_key(ids, "INVENTORY", "inventory"),
         (2, 2): health_key(ids, "HEALTH", "sc_health", "%", warn=60, crit=30),

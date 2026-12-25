@@ -1,4 +1,5 @@
 """Checks of the generated Razer pages (structure, actions and variables)."""
+import json
 import re
 
 from bridge.plugins.links.companion import pages as cp
@@ -317,3 +318,17 @@ def test_auto_and_back_fall_back_to_on_foot(state, page):
     assert expr.eval(str(cp.base_page())) == page
     work_back = _down(cp.build_page_export("work")["page"]["controls"]["1"]["4"])[-1]
     assert work_back["options"]["page"]["value"] == str(cp.base_page())
+
+
+def test_on_foot_has_radiation_and_drugs_on_one_key_and_food_and_drink():
+    """ON FOOT (Manuel, 25-12-2026): RAD and DRUGS share a key, each half its own colour; the freed key shows
+    nutrition and hydration as the game's HUD does; HELMET and OXYGEN stay."""
+    data = cp.build_page_export("on_foot")
+    cells = {(r, c): ctl for r, c, ctl in all_controls(data)}
+    names = lambda cell: [layer["name"] for layer in cells[cell]["style"]["layers"]]
+    text = lambda cell: json.dumps(cells[cell])
+    assert {"RAD back", "DRUGS back", "RAD number", "DRUGS number"} <= set(names((1, 2)))
+    assert "sc_rad_level" in text((1, 2)) and "sc_drugs_level" in text((1, 2)) and "sc_radiation" in text((1, 2))
+    assert {"FOOD", "DRINK", "FOOD number", "DRINK number"} <= set(names((1, 3)))
+    assert "sc_hunger" in text((1, 3)) and "sc_thirst" in text((1, 3)) and "< 30" in text((1, 3)) and "< 15" in text((1, 3))
+    assert "HELMET" in text((0, 2)) and "OXYGEN" in text((2, 3)) and "sc_o2" in text((2, 3))

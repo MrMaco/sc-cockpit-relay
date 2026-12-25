@@ -120,6 +120,12 @@ position.
   (`sc_flashlight`); HELMET on ON FOOT is green with the helmet on and red without, and flashes when
   oxygen is low (`sc_helmet`). How the bridge knows: see
   [What the bridge works out](../../../../README.md#what-the-bridge-works-out).
+- **RAD · DRUGS and FOOD · DRINK on ON FOOT:** one key holds radiation (REM/s, left: amber when there is
+  some, flashing red above the threshold) and drugs (%, right: yellow from 30%, flashing red from 50%); the key
+  next to it shows nutrition and hydration with a bar and the number each, as the game's HUD shows them
+  (`sc_hunger`, `sc_thirst`; orange below 30%, flashing red below 15%). Make the page with
+  `--companion-page on_foot companion/sc_page_on_foot.companionconfig` and import it over page 1 in Companion
+  (not *Full Reset & Import*).
 
 ## Options of `python -m bridge`
 
