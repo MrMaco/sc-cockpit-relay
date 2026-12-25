@@ -221,7 +221,8 @@ class Engine:
         return {}
 
     def _powered(self, mapped: dict, aboard: bool, master: str) -> dict[str, bool | None]:
-        """Which systems have power (telemetry); the quantum drive in NAV, tools in mining or salvage."""
+        """Which systems have power (telemetry); the quantum drive in NAV, tools outside NAV: in SCM they take
+        their share in every work mode, guns too (seen on the game's power screen, 25-12-2026)."""
         if not aboard:
             return {}
         main = bool(mapped.get("sc_pwr_main"))
@@ -229,7 +230,7 @@ class Engine:
             ("weapons", "sc_pwr_weapons"), ("engines", "sc_pwr_engines"), ("shields", "sc_pwr_shields"),
             ("coolers", "sc_pwr_coolers"), ("radar", "sc_pwr_sensors"), ("life", "sc_pwr_life"))}
         on["quantum"] = main and master == "NAV"
-        on["tools"] = main and str(self.inputs.get("sc_op_mode") or "") in ("mining", "salvage")
+        on["tools"] = main and master != "NAV"
         return on
 
     def helmet_from_log(self, on: bool) -> dict:
@@ -502,6 +503,7 @@ class Engine:
                 self.inputs["sc_op_mode"] = game_op
             self._prev_game_op = game_op
         else:
+            self._prev_game_op = None               # aboard again: take the game's mode, also when it is the same one
             op = str(self.inputs.get("sc_op_mode") or "none")
             leave = self._prev_seated and not seated
             mode_switch = self._prev_master and master and master != self._prev_master

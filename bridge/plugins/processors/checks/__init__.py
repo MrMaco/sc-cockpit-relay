@@ -13,6 +13,8 @@ shows a short message on the panel, so that what you saw and what the log says c
   everyone, after 20 s, once per vehicle), here as a message at the same moment.
 - Turret: on boarding, whether the game sends its turret block (as TU01 in the engine, here as a message);
   TU02 when light amplification goes on or off; TU03 when you leave: whether it was seen on.
+- Power pips: PW01 (a pip key: what it did to the estimate) and PW02 (you board a ship: where its pips start),
+  both written by the core for everyone, here as a message at the same moment.
 - The loaner list on the fleet page (plugin fleet) adds LN02 and says more in its message while this is on.
 
 The telemetry leaves out a value that is false or 0 (protobuf's MessageToDict without default values): a
@@ -44,6 +46,19 @@ PARTS = (("speed", "vehicle.state.flight.instruments.speed"),
          ("doors", "vehicle.state.doors"),
          ("lights", "vehicle.state.lights_enabled"))
 
+# PW01, PW02: the English per kind of note (Pips.notes in bridge/shippower.py); translated as chk.pw_<kind>.
+PIP_TEXTS = {
+    "moved": "Pips {pip}: {before} -> {after}, in use {used}/{total} (estimate)",
+    "reset": "Pips RESET: at the base, in use {used}/{total} (estimate)",
+    "most": "Pips {pip}: already at its most (estimate)",
+    "least": "Pips {pip}: already at its least (estimate)",
+    "full": "Pips {pip}: no segment free, in use {used}/{total} (estimate)",
+    "no_system": "Pips {pip}: this ship does not have it",
+    "no_ship": "Pips {pip}: no ship with known power",
+    "left": "{name}: {total} segments, the pips as you left this ship (estimate)",
+    "new": "{name}: {total} segments, the pips at the base: a ship not known yet (estimate)",
+    "base": "{name}: {total} segments, the pips at the base (estimate)"}
+
 
 def _present(frame: dict, path: str) -> bool:
     """In this frame: a value, or a block with something in it."""
@@ -68,17 +83,20 @@ class Checks(Plugin):
         self.seats_told: set[str] = set()     # SE01 once per vehicle while the bridge runs, as the engine
         self.game_state = ""                  # GS01: the last game state told (menu, loading, in_game)
         self.left_seen = 0                    # GS02: the engine's count of times out of the game, as handled here
+        self.pips_seen = 0                    # PW01, PW02: the last note of the engine's pips told here
         self.lock = threading.Lock()          # frame() runs with the bridge's lock, tick() without it
 
     # ------------------------------------------------------------------ every frame (after the engine), and the clock
     def tick(self, now: float) -> None:
         with self.lock:                       # no frames when the game is closed: the clock notices it
             self._left_game()
+            self._pips()
 
     def frame(self, frame: dict, now: float) -> None:
         with self.lock:
             self._left_game()
             self._frame(frame, now)
+            self._pips()
 
     def _left_game(self) -> None:
         """GS02's message, and what was open ends with the reason (the engine says when: Engine.left_game)."""
@@ -104,6 +122,16 @@ class Checks(Plugin):
         self._ground(frame, now, seated and last.get("sc_ground") == 1, last)
         self._unknown_seat(frame, now, seated)
         self._turret(frame, now, last.get("sc_in_turret") == 1)
+
+    def _pips(self) -> None:
+        """PW01's and PW02's messages: what the core's estimate just wrote to the log (bridge/shippower.py)."""
+        for note in getattr(getattr(self.host.engine, "pips", None), "notes", ()):
+            if note["n"] <= self.pips_seen:
+                continue
+            self.pips_seen = note["n"]
+            values = {k: v for k, v in note.items() if k not in ("n", "code", "ok", "what")}
+            text = PIP_TEXTS[note["what"]].format(**values)
+            self._say(note["code"], note["ok"], msg(f"chk.pw_{note['what']}", **values), text)
 
     def _game_state(self, state: str) -> None:
         """GS01's message: the game state changed (the same moment as the engine's line)."""

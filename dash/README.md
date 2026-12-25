@@ -212,7 +212,8 @@ Weapons, engines (thrusters) and shields have keys: `+` and `−` move one pip, 
 way, `RESET` puts all three back. These are the game's own Power Triangle keys (F5, F6, F7: tap for
 one more, Alt+tap for one less, hold for max or min; F8 resets), so nothing has to be bound; they are
 also actions for Companion and the Razer (`pwr_wpn_up` … `pwr_shd_min`, `pwr_reset`). Coolers, radar,
-life support, the quantum drive (in NAV) and mining or salvage tools take a fixed share. A system the
+life support, the quantum drive (in NAV) and mining or salvage tools (in SCM, in every work mode) take a
+fixed share. A system the
 telemetry reports without power is drawn as an outline and does not count. The block lies down or
 stands upright (an option of the block in the edit mode).
 

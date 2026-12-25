@@ -272,6 +272,35 @@ def test_ln02_and_the_longer_message_only_with_checks_on(tmp_path, monkeypatch, 
     assert [r.getMessage() for r in caplog.records] == ["LN02 FAIL - loaner list saved, but none of your 1 pledges is on it"]
 
 
+# ---------------------------------------------------------------- the power pips: PW01 and PW02 as messages
+def test_pip_messages_come_once_and_from_the_notes():
+    """The core writes PW01 and PW02 (bridge/shippower.py); the plugin tells each note once, by frame or clock."""
+    import json
+    from pathlib import Path
+
+    from bridge.plugins.processors.checks import PIP_TEXTS
+    from bridge.shippower import Pips
+
+    p, host = _checks()
+    p.tick(1.0)                                                         # an engine without pips: nothing
+    pips = host.engine.pips = Pips(None)
+    pips._note("PW02", True, "left", name="GAMA_Hyun", total=21)
+    p.frame({}, 2.0)
+    pips._note("PW01", True, "moved", pip="SHD UP", before=2, after=3, used=19, total=21)
+    pips._note("PW01", False, "most", pip="SHD UP", used=19, total=21)
+    p.tick(3.0)
+    p.tick(4.0)
+    p.frame({}, 5.0)
+    assert [(m["code"], m["ok"], m["m"]["k"]) for m in host.sent] == [
+        ("PW02", True, "chk.pw_left"), ("PW01", True, "chk.pw_moved"), ("PW01", False, "chk.pw_most")]
+    assert host.sent[1]["m"]["p"] == {"pip": "SHD UP", "before": 2, "after": 3, "used": 19, "total": 21}
+    assert host.sent[1]["text"] == "Pips SHD UP: 2 -> 3, in use 19/21 (estimate)"
+    dash = Path(__file__).resolve().parent.parent / "dash"
+    for lang in ("en", "nl", "de", "fr"):                               # every kind of note has its text
+        texts = json.loads((dash / f"lang-{lang}.json").read_text(encoding="utf-8"))
+        assert all(f"chk.pw_{kind}" in texts for kind in PIP_TEXTS)
+
+
 # ---------------------------------------------------------------- docs/log-codes.md and the code agree
 def test_every_log_code_is_in_docs_log_codes():
     import re
@@ -284,7 +313,7 @@ def test_every_log_code_is_in_docs_log_codes():
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
     assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03",
-                                "FL01", "FL02", "FL03", "FG01", "FG02", "FG03", "GL01", "GL02"}
+                                "FL01", "FL02", "FL03", "FG01", "FG02", "FG03", "GL01", "GL02", "PW01", "PW02"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01

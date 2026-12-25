@@ -36,6 +36,7 @@ FIT_VERSION = 1
 LAST_FILE = "cache/power-last.json"   # the pips as you left each ship (by its number's hash)
 LAST_VERSION = 1
 LAST_KEEP = 200                       # ships kept; the oldest go first
+NOTES_KEEP = 20                       # PW01, PW02: the last notes, for the panel messages of the plugin checks
 POOLS = ("weapons", "engines", "shields")
 OTHERS = ("coolers", "radar", "life", "quantum", "tools")
 SYSTEMS = POOLS + OTHERS
@@ -423,13 +424,14 @@ class ShipPower:
         return (apply_fit(ship, fit) if fit else ship), data.get("defaults") or {}
 
 
-ON_DEMAND = ("quantum", "tools")      # only take power while in use: NAV, mining or salvage
+ON_DEMAND = ("quantum",)              # only takes power in NAV; tools take theirs in every SCM mode
+FIXED = ("life", "tools")             # never give a segment back to make the rest fit
 
 
 def start_levels(ship: dict, start: dict, own: dict | None = None) -> dict[str, int]:
     """Where the game puts the pips when you board: the pools at their default share, the coolers at
     least at theirs, the rest full. Is that more than the power plant makes (in SCM: the quantum drive
-    and tools not counted), the system furthest above its least gives one back, until it fits.
+    not counted), the system furthest above its least gives one back, until it fits.
     own: start positions you wrote down yourself (power.yaml), these win."""
     levels: dict[str, int] = {}
     for name in SYSTEMS:
@@ -445,8 +447,8 @@ def start_levels(ship: dict, start: dict, own: dict | None = None) -> dict[str, 
         levels[name] = max(least, min(most, want))
     over = sum(v for k, v in levels.items() if k not in ON_DEMAND) - int(ship.get("total", 0))
     while over > 0:
-        spare = [(levels[k] - ship[k][0]) / ship[k][1] for k in levels if k not in ON_DEMAND and k != "life"]
-        names = [k for k in levels if k not in ON_DEMAND and k != "life"]
+        names = [k for k in levels if k not in ON_DEMAND and k not in FIXED]
+        spare = [(levels[k] - ship[k][0]) / ship[k][1] for k in names]
         if not names or max(spare) <= 0:
             break
         levels[names[spare.index(max(spare))]] -= 1
@@ -472,6 +474,8 @@ class Pips:
         self.levels: dict[str, int] = {}
         self.ships: dict[str, str] = {}          # class (lower case) -> key of the ship last got from a terminal
         self.ship_key = ""                       # the key of the ship you sit in, '' when not known
+        self.noted = 0                           # PW01, PW02: how many notes so far
+        self.notes: tuple[dict, ...] = ()        # the last ones, for the plugin checks (its panel messages)
 
     def retrieved(self, ship_class: str, key: str) -> bool:
         """A ship got from a terminal (Game.log): the ship of that class from now on. True when it is known."""
@@ -493,8 +497,8 @@ class Pips:
         if last:
             for name, value in last["levels"].items():
                 if name in self.levels and isinstance(value, int) and not isinstance(value, bool):
-                    least, most = self.ship[name]
-                    self.levels[name] = max(least, min(most, value))
+                    # not raised to the least of the game files: the game itself can go below it (tools)
+                    self.levels[name] = max(0, min(self.ship[name][1], value))
         if found:
             import datetime as dt
 
@@ -506,9 +510,50 @@ class Pips:
                       else "base: a ship the bridge does not know yet" if self.ship_key else "base")
             how = [w for w, on in (("your fit, cache/power-fit.json", self.ship.get("fitted")),
                                    ("your start, power.yaml", bool(own))) if on]
-            log.info("Power %s: %d segments, start %s (%s)", ship_class, self.ship.get("total", 0),
+            log.info("PW02 OK - Power %s: %d segments, start %s (%s)", ship_class, self.ship.get("total", 0),
                      ", ".join(f"{k} {v}/{self.ship[k][1]}" for k, v in self.levels.items()),
                      "; ".join(how + [origin]))
+            self._note("PW02", True, "left" if last else "new" if self.ship_key else "base",
+                       name=ship_class, total=int(self.ship.get("total", 0)))
+
+    def _note(self, code: str, ok: bool, what: str, **values: Any) -> None:
+        """What the log just said, kept for the plugin checks. A new tuple each time: another thread may read it."""
+        self.noted += 1
+        self.notes = (*self.notes, {"n": self.noted, "code": code, "ok": ok, "what": what, **values})[-NOTES_KEEP:]
+
+    def _log_press(self, action: str, before: dict[str, int], used: int, on: dict[str, bool | None]) -> None:
+        """PW01: a pip key and what it did to the estimate (not what the game did: that is not sent)."""
+        pool, what = ACTIONS[action]
+        doing = f"{pool} {what}".strip()
+        key = f"{CODES[pool].upper()} {what.upper()}" if pool else "RESET"
+        if self.ship is None:
+            log.warning("PW01 FAIL - power pips: %s: no ship with known power, no estimate", doing)
+            self._note("PW01", False, "no_ship", pip=key)
+            return
+        total, now = int(self.ship.get("total", 0)), self.used(on)
+        moved = ", ".join(f"{k} {v} -> {self.levels[k]}" for k, v in before.items() if self.levels[k] != v)
+        use = {"used": now, "total": total}
+        if moved or what == "reset":
+            log.info("PW01 OK - power pips %s: %s (estimate): %s; in use %d -> %d of %d", self.ship_class, doing,
+                     moved or "already at the base", used, now, total)
+            if what == "reset":
+                self._note("PW01", True, "reset", pip=key, **use)
+            else:
+                self._note("PW01", True, "moved", pip=key, before=before[pool], after=self.levels[pool], **use)
+            return
+        level = before.get(pool)
+        if level is None:
+            why, reason = "no_system", f"this ship has no {pool}"
+        elif what in ("down", "min"):
+            why, reason = "least", "already at its least"
+        elif level >= self.ship[pool][1]:
+            why, reason = "most", "already at its most"
+        else:
+            why, reason = "full", "no segment free"
+        at = f"; {pool} {level} of {self.ship[pool][1]}" if level is not None else ""
+        log.warning("PW01 FAIL - power pips %s: %s (estimate): nothing changed, %s%s, in use %d of %d", self.ship_class,
+                    doing, reason, at, now, total)
+        self._note("PW01", False, why, pip=key, **use)
 
     def used(self, on: dict[str, bool | None]) -> int:
         """Segments in use by the systems that have power (unknown counts as on)."""
@@ -516,10 +561,13 @@ class Pips:
 
     def press(self, action: str, on: dict[str, bool | None]) -> bool:
         """One of ACTIONS was sent; True when the estimate changed."""
-        if self.ship is None or action not in ACTIONS:
+        if action not in ACTIONS:
+            return False
+        if self.ship is None:
+            self._log_press(action, {}, 0, on)
             return False
         pool, what = ACTIONS[action]
-        before = dict(self.levels)
+        before, used = dict(self.levels), self.used(on)
         if what == "reset":
             self.levels = dict(self.start)
         elif pool in self.levels:
@@ -538,6 +586,7 @@ class Pips:
         changed = self.levels != before
         if (changed or what == "reset") and self.ship_key and self.power:
             self.power.remember(self.ship_key, self.ship_class, self.levels)    # the game keeps it too
+        self._log_press(action, before, used, on)
         return changed
 
     def values(self, on: dict[str, bool | None]) -> dict[str, Any]:

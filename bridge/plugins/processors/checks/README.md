@@ -25,6 +25,8 @@ are in [docs/log-codes.md](../../../../docs/log-codes.md).
 | TU01 | you are in a turret | written by the core for everyone | whether the game sends its turret block |
 | TU02 | light amplification goes on or off | `TU02 OK - turret light amplification on (sent by the game)` | the same |
 | TU03 | you leave the turret | whether light amplification was seen on | the same |
+| PW01 | you press a pip key (panel, Companion or Razer) | written by the core for everyone (`bridge/shippower.py`): `PW01 OK - power pips GAMA_Hyun: shields up (estimate): shields 2 -> 3; in use 18 -> 19 of 21`; FAIL when nothing changed, with why | the key, before and after, and the segments in use; or why nothing changed |
+| PW02 | you board a ship whose power is known | written by the core for everyone: its segments and where the pips start | its segments, and whether the pips start as you left the ship or at the base |
 | LN02 | you press **Get the loaner list** on the fleet page | how many of your pledges the list gives a loaner (`logs/setup.log`) | the page's message says it too |
 
 The lines go to `logs/bridge.log` (LN02: `logs/setup.log`, the setup window's log), with the date and time.
@@ -40,5 +42,5 @@ Never in a line or a message: your handle, the ship's own name, an address or a 
 ## When it is off
 
 Nothing of it runs: no GV02, GV03, TU02, TU03 or LN02 lines and no messages on the panel. The short lines the
-core and the plugin `loaners` write for everyone (GS01, GS02, GV01, SE01, TU01, LN01) stay, and the fleet page's message is the
+core and the plugin `loaners` write for everyone (GS01, GS02, GV01, PW01, PW02, SE01, TU01, LN01) stay, and the fleet page's message is the
 short one ("Loaner list: 312 ships").
