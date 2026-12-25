@@ -10,6 +10,8 @@ Every two seconds it reads what the game added to Game.log (bridge/gamefiles.py,
 - how many vehicles the game lists for you at login (log.vehicles: two numbers, no names; plugin fleet);
 - the party: joined, members coming and going, the lead, invites, and how many party markers the game
   has loaded (log.party: a kind and a number, no names and no player ids; plugin party);
+- the ship you get from a terminal (its class and its number, kept only as a hash): to the core's power pips,
+  which start where you left that ship;
 - while there is no telemetry: why (the game did not start its telemetry service, the game closed …),
   once per change in the log, and to the panel's link lamp (bridge_telemetry, bridge_build).
 
@@ -60,7 +62,7 @@ class GameLogPlugin(Plugin):
                 self.reader = gamefiles.GameLog(path, self.loadout, self.on_notification,
                                                 identity=lambda handle: host.tell_identity(handle, "Game.log"),
                                                 notes=self.on_note, vehicles=self.on_vehicles,
-                                                party=self.on_party,
+                                                party=self.on_party, ships=self.on_ship,
                                                 me=lambda: (host.identity() or {}).get("handle"))
         self._next = time.monotonic() + FIRST_S
         self._seen: tuple | None = None
@@ -94,6 +96,16 @@ class GameLogPlugin(Plugin):
     def on_vehicles(self, when: float, listed: int, total: int) -> None:
         """How many vehicles the game lists for you: to the plugins that want it (fleet)."""
         self.offer("log.vehicles", [{"time": when, "listed": listed, "total": total}])
+
+    def on_ship(self, when: float, cls: str, entity: str) -> None:
+        """A ship you got from a terminal: the power pips start where you left this ship (bridge/shippower.py).
+        Its number only as a hash (ship_key), never in a log."""
+        from ....shippower import ship_key
+
+        with self.host.lock:
+            known = self.host.engine.pips.retrieved(cls, ship_key(entity))
+        log.info("Ship retrieved (Game.log): %s, %s", cls,
+                 "the power pips as you left it" if known else "not known to the bridge yet: the power pips at the base")
 
     def on_party(self, when: float, kind: str, value: int) -> None:
         """The party (gamefiles.party_note's kinds, the markers, a new log): to the plugins that want it

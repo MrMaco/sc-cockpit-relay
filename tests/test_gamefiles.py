@@ -200,3 +200,27 @@ def test_party_notes_one_by_one():
     assert note("Invite Expired", "Some_Pilot") == ("invite_expired", 0)
     assert note("Party Disbanded", "The Some_Pilot has been disbanded.") == ("disbanded", 0)
     assert note("Medical Bed", "Some text") is None
+
+
+def test_a_ship_from_a_terminal_by_its_number(tmp_path):
+    """SetVehicleSpawningInformations gives the vehicle's entity id; a later line names it <Class>_<id>: then
+    ships(epoch, class, id) once. An id nobody names for ten minutes is let go; other lines with the id are not
+    a class (the format of LIVE 5.0, ids and names made up)."""
+    log = tmp_path / "Game.log"
+    log.write_text(
+        "<2026-12-24T14:16:19.446Z> [Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> "
+        "SetVehicleSpawningInformations - VehicleEntityId: [2000000001748], LandingArea: Someone's Large Hangar "
+        "[Team_GameServices][ASOP]\n"
+        "<2026-12-24T14:16:20.000Z> [Notice] <Something> entity 2000000001748 waiting\n"
+        "<2026-12-24T14:16:25.000Z> [Notice] <Vehicle Control Flow> GAMA_Hyun_2000000001748[2000000001748] ready\n"
+        "<2026-12-24T14:16:26.000Z> [Notice] <Vehicle Control Flow> GAMA_Hyun_2000000001748[2000000001748] again\n"
+        "<2026-12-24T14:20:00.000Z> [Notice] <X> SetVehicleSpawningInformations - VehicleEntityId: [2000000009999], "
+        "LandingArea: pad\n"
+        "<2026-12-24T14:40:00.000Z> [Notice] <X> SetVehicleSpawningInformations - VehicleEntityId: [2000000005555], "
+        "LandingArea: pad\n"
+        "<2026-12-24T14:41:00.000Z> [Notice] <X> DRAK_Cutlass_Red_2000000005555 and RSI_Galaxy_2000000009999\n",
+        encoding="utf-8")
+    got = []
+    gamefiles.GameLog(log, ships=lambda when, cls, ent: got.append((cls, ent))).poll()
+    assert got == [("GAMA_Hyun", "2000000001748"), ("DRAK_Cutlass_Red", "2000000005555")]   # 9999: let go
+    assert gamefiles.GameLog(log).poll()["state"] == "starting"                              # without ships: fine

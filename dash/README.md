@@ -218,10 +218,14 @@ stands upright (an option of the block in the edit mode).
 
 How many segments the power plant makes and what each system can take comes from the game's own data
 (`python -m bridge.scdata` writes it to `cache/sc/power.json`). Where the pips are is an **estimate**:
-the telemetry does not report it, not in 5.0 either. The bridge starts them where the game starts them
-when you board (from the game's data: in 5.0 each pool at a fifth, in 4.x at half; when that is more
-than the plant makes, the system with the most to spare gives first) and
-counts the pips it sends itself. What you change another way, in the game's power screen or with your
+the telemetry does not report it, not in 5.0 either. The game keeps a ship's pips until you claim it; so does
+the bridge: it knows a ship by its number in `Game.log` (plugin [`gamelog`](../bridge/plugins/sources/gamelog/README.md#your-ships-by-their-number),
+kept only as a hash) and starts it where you left it (`cache/power-last.json`). A ship it does not know (claimed,
+new, after a wipe, or none got from a terminal yet) starts at the base, where the game starts them (from the
+game's data: in 5.0 each pool at a fifth, in 4.x at half; when that is more than the plant makes, the system
+with the most to spare gives first). `bridge.log` says which: `(as you left this ship, 25-12 02:14)`, `(base: a
+ship the bridge does not know yet)` or `(base)`. The bridge counts the pips it sends itself; `RESET` puts them at
+the base, as F8 does in the game. What you change another way, in the game's power screen or with your
 own keys, it does not see: `RESET` (or F8 in the game) makes it right again. If a ship starts
 differently in the game than the estimate, write its start in `power.yaml` in the project folder (as the
 game's power screen shows it right after boarding; not in git):

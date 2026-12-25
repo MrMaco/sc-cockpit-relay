@@ -104,6 +104,17 @@ Besides the names on the gear block, the plugin offers what you wear by slot as 
 it changes. The plugin [`figure`](../../processors/figure/README.md) uses it to find the models of your
 armour for the body status figure.
 
+## Your ships by their number
+
+When you get a ship from a terminal, the game logs its vehicle entity id (`SetVehicleSpawningInformations`) and
+soon names it with its class (`GAMA_Hyun_<id>`). Your own ship keeps that number across sessions until you
+claim it: a claim or a wipe gives a new one (your logs of 12-11 to 25-12-2026: one Galaxy kept its number
+through 11 sessions and 27 retrievals). The plugin tells the core's power pips which ship of a class you got,
+by the number's hash (from which the number does not come back), so the pips start where you left that ship,
+as in the game; `bridge.log` says `Ship retrieved (Game.log): GAMA_Hyun, …` with the class only. The number
+itself is not kept and never logged. A claim line names only an entitlement of your account, nothing about the
+ship, so it is not used.
+
 ## Your party
 
 The game logs every party change as a HUD notification: you joined or created a party, someone joined

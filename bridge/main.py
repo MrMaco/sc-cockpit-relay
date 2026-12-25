@@ -100,11 +100,11 @@ def build_engine(cfg: dict, schema) -> Engine:
         "shield_scale": cfg["shields"]["scale"],
         "shield_faces": cfg["shields"]["faces"],
     })
-    from .shippower import FILE as POWER_FILE, FIT_FILE, ShipPower
+    from .shippower import FILE as POWER_FILE, FIT_FILE, LAST_FILE, ShipPower
 
     power = ShipPower(config.resolve(config.per_channel("cache/sc", cfg.get("channel"))) / POWER_FILE,
                       own=config.resolve(cfg["paths"].get("power", "power.yaml")),
-                      fit=config.resolve(FIT_FILE))
+                      fit=config.resolve(FIT_FILE), last=config.resolve(LAST_FILE))
     engine = Engine(fm, ships, cfg, items=lambda: load_names(ini), power=power)
     engine.plugin_variables = plugins.variables(cfg)      # the values of the plugins that are on (Plugin.variables)
     return engine

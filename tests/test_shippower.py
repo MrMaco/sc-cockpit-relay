@@ -202,16 +202,59 @@ def test_your_parts_win_over_the_factory(power, tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="bridge.shippower")
     pips = Pips(p)
     pips.board("ANVL_Arrow")
-    assert "(your fit, cache/power-fit.json)" in caplog.records[-1].getMessage()
+    assert caplog.records[-1].getMessage().endswith("(your fit, cache/power-fit.json; base)")
     v = pips.values(ALL_ON)
     assert v["sc_pwr_fit"] == 1 and v["sc_pwr_total"] == 18 and v["sc_pip_radar_max"] == 0 and v["sc_pip_shd_max"] == 3
     (tmp_path / "power.yaml").write_text("ANVL_Arrow: {weapons: 1}\n")
     pips.board("")
     pips.board("ANVL_Arrow")
-    assert "(your fit, cache/power-fit.json; your start, power.yaml)" in caplog.records[-1].getMessage()
+    assert caplog.records[-1].getMessage().endswith("(your fit, cache/power-fit.json; your start, power.yaml; base)")
     fit.write_text("{broken")
     assert p.fit("ANVL_Arrow") == {} and "fitted" not in p.find("ANVL_Arrow")[0]
     fit.write_text(json.dumps({"version": 0, "ships": {"ANVL_Arrow": {"total": 18}}}))
     assert p.fit("ANVL_Arrow") == {}
     assert Pips(power).values({})["sc_pwr_fit"] == 0
     assert shippower.segments(4, 0.75) == (3, 4) and shippower.segments(0.6, 0) == (0, 1)
+
+
+def test_the_pips_as_you_left_a_ship(power, tmp_path, caplog):
+    """The game keeps a ship's pips until it is claimed; so does this, by the ship's number (a hash, from the
+    plugin gamelog): the same ship starts where you left it, one it does not know at the base; RESET goes to the
+    base and is kept; another class with that key does not count."""
+    import logging
+
+    last = tmp_path / "power-last.json"
+    p = ShipPower(tmp_path / "power.json", last=last)
+    caplog.set_level(logging.INFO, logger="bridge.shippower")
+    key = shippower.ship_key("2000000001748")
+    assert key == shippower.ship_key("2000000001748") and "1748" not in key and len(key) == 16
+    pips = Pips(p)
+    assert pips.retrieved("ANVL_Arrow", key) is False                   # not known yet
+    pips.board("ANVL_Arrow")
+    assert caplog.records[-1].getMessage().endswith("(base: a ship the bridge does not know yet)")
+    assert pips.press("pwr_eng_down", ALL_ON) and pips.press("pwr_wpn_up", ALL_ON)
+    kept = json.loads(last.read_text())["ships"][key]
+    assert kept["class"] == "ANVL_Arrow" and kept["levels"]["weapons"] == 3 and kept["levels"]["engines"] == 1
+    assert "2000000001748" not in last.read_text()                       # the number itself is nowhere
+    pips.board("")
+    assert pips.retrieved("ANVL_Arrow", key) is True
+    pips.board("ANVL_Arrow")
+    assert pips.levels["weapons"] == 3 and pips.levels["engines"] == 1
+    assert "(as you left this ship, " in caplog.records[-1].getMessage()
+    assert pips.press("pwr_reset", ALL_ON) and pips.levels == pips.start               # RESET: the base
+    assert json.loads(last.read_text())["ships"][key]["levels"] == pips.start
+    pips.board("")
+    pips.retrieved("ANVL_Arrow", shippower.ship_key("2000000002222"))              # claimed: a new number
+    pips.board("ANVL_Arrow")
+    assert pips.levels == pips.start and "(base: a ship the bridge" in caplog.records[-1].getMessage()
+    pips.board("")
+    pips.ships.clear()                                                    # no ship from a terminal seen
+    pips.board("ANVL_Arrow")
+    assert caplog.records[-1].getMessage().endswith("(base)") and not pips.press("pwr_nothing", ALL_ON)
+    assert p.remembered(key, "RSI_Aurora") is None                        # another class with that key
+    last.write_text("{broken")
+    assert p.remembered(key, "ANVL_Arrow") is None
+    for i in range(shippower.LAST_KEEP + 5):
+        p.remember(f"k{i}", "ANVL_Arrow", {"weapons": 1})
+    ships = json.loads(last.read_text())["ships"]
+    assert len(ships) == shippower.LAST_KEEP and "k0" not in ships and f"k{shippower.LAST_KEEP + 4}" in ships

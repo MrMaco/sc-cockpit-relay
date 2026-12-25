@@ -33,6 +33,9 @@ FILE = "power.json"
 VERSION = 1
 FIT_FILE = "cache/power-fit.json"     # the parts you chose per ship class (the fleet page's model window)
 FIT_VERSION = 1
+LAST_FILE = "cache/power-last.json"   # the pips as you left each ship (by its number's hash)
+LAST_VERSION = 1
+LAST_KEEP = 200                       # ships kept; the oldest go first
 POOLS = ("weapons", "engines", "shields")
 OTHERS = ("coolers", "radar", "life", "quantum", "tools")
 SYSTEMS = POOLS + OTHERS
@@ -247,6 +250,14 @@ def write(data: dict, out_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------- while the bridge runs
+def ship_key(entity: str) -> str:
+    """A ship's number (its vehicle entity id in Game.log) as kept here: a hash, from which the number does not
+    come back; the same ship gives the same key."""
+    import hashlib
+
+    return hashlib.sha256(f"sc-ship:{entity}".encode()).hexdigest()[:16]
+
+
 def read_fit(path: Path) -> dict:
     """cache/power-fit.json: {"version": 1, "ships": {class: {"total": 21, "shields": [3, 4], …, "parts": {port:
     class}, "mfd_total": 21 or null, "saved": "…"}}}; an empty one when it is missing or of another version."""
@@ -285,10 +296,11 @@ class ShipPower:
         GAMA_Hyun: {weapons: 2, engines: 2, shields: 6}
     """
 
-    def __init__(self, path: Path, own: Path | None = None, fit: Path | None = None):
+    def __init__(self, path: Path, own: Path | None = None, fit: Path | None = None, last: Path | None = None):
         self.path = Path(path)
         self.own_path = Path(own) if own else None
         self.fit_path = Path(fit) if fit else None
+        self.last_path = Path(last) if last else None       # cache/power-last.json: the pips as you left a ship
         self._stamp = None
         self._data: dict | None = None
         self._lower: dict[str, str] = {}
@@ -296,6 +308,42 @@ class ShipPower:
         self._own: dict[str, dict] = {}
         self._fit_stamp = None
         self._fit: dict[str, dict] = {}
+
+    def _last(self) -> dict:
+        try:
+            data = json.loads(self.last_path.read_text(encoding="utf-8")) if self.last_path else {}
+        except (OSError, ValueError):
+            data = {}
+        ok = isinstance(data, dict) and data.get("version") == LAST_VERSION and isinstance(data.get("ships"), dict)
+        return data if ok else {"version": LAST_VERSION, "ships": {}}
+
+    def remembered(self, key: str, ship_class: str) -> dict | None:
+        """The pips as you left the ship with this key ({"levels": {…}, "saved": "…"}), when it is of this class."""
+        got = self._last()["ships"].get(key) if key else None
+        if not isinstance(got, dict) or str(got.get("class") or "").lower() != ship_class.lower() \
+                or not isinstance(got.get("levels"), dict):
+            return None
+        return got
+
+    def remember(self, key: str, ship_class: str, levels: dict[str, int]) -> None:
+        """Keep the pips of the ship with this key (the newest LAST_KEEP ships)."""
+        if not key or self.last_path is None:
+            return
+        import datetime as dt
+
+        data = self._last()
+        data["ships"].pop(key, None)
+        data["ships"][key] = {"class": ship_class, "levels": dict(levels),
+                              "saved": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+        while len(data["ships"]) > LAST_KEEP:
+            data["ships"].pop(next(iter(data["ships"])))
+        try:
+            self.last_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.last_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            tmp.replace(self.last_path)
+        except OSError as err:
+            log.info("%s: %s", self.last_path.name, err)
 
     def fit(self, ship_class: str) -> dict:
         """The parts you chose for exactly this class (cache/power-fit.json), or {}; read again when it changed."""
@@ -410,14 +458,25 @@ def start_levels(ship: dict, start: dict, own: dict | None = None) -> dict[str, 
 
 
 class Pips:
-    """The estimate: per system its pips, from the start and the actions the bridge sent."""
+    """The estimate: per system its pips, from the start and the actions the bridge sent.
+
+    The game keeps a ship's pips until it is claimed: so does this, by the ship's number from Game.log (the
+    plugin gamelog: retrieved); a ship it does not know (claimed, new, after a wipe) starts at the base, where the
+    game starts them. RESET goes to the base, as F8 does in the game."""
 
     def __init__(self, power: ShipPower | None):
         self.power = power
         self.ship_class = ""
         self.ship: dict | None = None
-        self.start: dict[str, int] = {}
+        self.start: dict[str, int] = {}          # the base (RESET)
         self.levels: dict[str, int] = {}
+        self.ships: dict[str, str] = {}          # class (lower case) -> key of the ship last got from a terminal
+        self.ship_key = ""                       # the key of the ship you sit in, '' when not known
+
+    def retrieved(self, ship_class: str, key: str) -> bool:
+        """A ship got from a terminal (Game.log): the ship of that class from now on. True when it is known."""
+        self.ships[ship_class.lower()] = key
+        return bool(self.power and self.power.remembered(key, ship_class))
 
     def board(self, ship_class: str) -> None:
         """Another ship (or none): its start positions."""
@@ -429,12 +488,27 @@ class Pips:
         own = self.power.own(ship_class) if found else {}
         self.start = start_levels(found[0], found[1], own) if found else {}
         self.levels = dict(self.start)
+        self.ship_key = self.ships.get(ship_class.lower(), "") if found else ""
+        last = self.power.remembered(self.ship_key, ship_class) if self.ship_key else None
+        if last:
+            for name, value in last["levels"].items():
+                if name in self.levels and isinstance(value, int) and not isinstance(value, bool):
+                    least, most = self.ship[name]
+                    self.levels[name] = max(least, min(most, value))
         if found:
+            import datetime as dt
+
+            try:
+                when = dt.datetime.fromisoformat(str(last["saved"])).astimezone().strftime("%d-%m %H:%M") if last else ""
+            except ValueError:
+                when = "?"
+            origin = (f"as you left this ship, {when}" if last
+                      else "base: a ship the bridge does not know yet" if self.ship_key else "base")
             how = [w for w, on in (("your fit, cache/power-fit.json", self.ship.get("fitted")),
                                    ("your start, power.yaml", bool(own))) if on]
             log.info("Power %s: %d segments, start %s (%s)", ship_class, self.ship.get("total", 0),
                      ", ".join(f"{k} {v}/{self.ship[k][1]}" for k, v in self.levels.items()),
-                     "; ".join(how) or "estimate")
+                     "; ".join(how + [origin]))
 
     def used(self, on: dict[str, bool | None]) -> int:
         """Segments in use by the systems that have power (unknown counts as on)."""
@@ -461,7 +535,10 @@ class Pips:
             elif what == "min":
                 level = least
             self.levels[pool] = level
-        return self.levels != before
+        changed = self.levels != before
+        if (changed or what == "reset") and self.ship_key and self.power:
+            self.power.remember(self.ship_key, self.ship_class, self.levels)    # the game keeps it too
+        return changed
 
     def values(self, on: dict[str, bool | None]) -> dict[str, Any]:
         """The sc_pip_* and sc_pwr_* variables."""

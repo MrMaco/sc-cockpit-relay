@@ -125,6 +125,11 @@ MAX_TEXT = 120
 # event and nothing else. The party markers give the size: one per member the game has loaded for you,
 # your own included; none at all outside a party. Their lines carry the member's player id
 # (TrackedEntityId), which stays in GameLog.
+# A ship you get from a terminal (ASOP): its vehicle entity id, and a later line that names it as <Class>_<id>. Your
+# own ship keeps that id across sessions until it is claimed (a claim or a wipe gives a new one; Game.log of 12-11
+# to 25-12-2026)
+SPAWNING = re.compile(r"SetVehicleSpawningInformations - VehicleEntityId: \[(\d{6,})\]")
+SPAWNING_KEEP_S = 600.0
 PARTY_MARKER = re.compile(r"<CPartyMarkerComponent \w+> (Streamed in|Streaming out) party marker id (\d+)")
 PARTY_KINDS = ("joined", "created", "left", "member_joined", "member_left", "member_online", "member_offline",
                "leader", "launch", "launch_ask", "invite", "invite_expired", "declined", "disbanded", "kicked")
@@ -237,7 +242,7 @@ class GameLog:
     """Follows one Game.log and keeps what it says about the telemetry service. Reads only what is new."""
 
     def __init__(self, path: Path, loadout=None, notify=None, identity=None, notes=None, vehicles=None,
-                 party=None, me=None):
+                 party=None, me=None, ships=None):
         self.path = Path(path)
         self.loadout = loadout            # bridge/loadout.py: gear from AttachmentReceived lines
         self.notify = notify              # notify(epoch, title): the game's HUD notifications (death recap)
@@ -250,6 +255,9 @@ class GameLog:
         # are loaded, "log_start" when a new Game.log begins); no names, no player ids
         self.party = party
         self.me = me                      # me(): your handle or None, to tell whether a party note is about you
+        # ships(epoch, class, entity id): a ship you got from a terminal (SPAWNING), once a line names its class
+        self.ships = ships
+        self._spawning: dict[str, float] = {}               # entity id -> when it was asked for
         self._markers: set[str] = set()
         self._pending: tuple[float, str] | None = None     # a two-line notification's first line: (epoch, title)
         self._head = None
@@ -262,6 +270,7 @@ class GameLog:
             self.loadout.reset()
         self._markers = set()
         self._pending = None
+        self._spawning = {}
         self.build = None
         self.registered = False
         self.no_services = False
@@ -275,7 +284,23 @@ class GameLog:
         except ValueError:
             return 0.0
 
+    def _ship_line(self, line: str) -> None:
+        """A ship from a terminal: its id now, its class from the first line that names <Class>_<id>."""
+        m = SPAWNING.search(line)
+        if m:
+            when = self._when(line)
+            self._spawning = {k: t for k, t in self._spawning.items() if when - t < SPAWNING_KEEP_S}
+            self._spawning[m.group(1)] = when
+            return
+        for ent in [k for k in self._spawning if k in line]:
+            c = re.search(r"\b([A-Z]{2,5}_[A-Za-z0-9_]+?)_" + ent + r"\b", line)
+            if c:
+                del self._spawning[ent]
+                self.ships(self._when(line), c.group(1), ent)
+
     def _line(self, line: str) -> None:
+        if self.ships is not None and (self._spawning or "SetVehicleSpawningInformations" in line):
+            self._ship_line(line)
         if self._pending is not None:              # the second line of a two-line notification
             when, title = self._pending
             self._pending = None

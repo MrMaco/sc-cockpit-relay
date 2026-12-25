@@ -545,3 +545,23 @@ def test_game_log_writes_gear_json_and_says_gl02(cfg, caplog, tmp_path):
                    "GL02 OK - gear: undersuit taken off: helmet taken off (no line in Game.log)",
                    "GL02 OK - gear: undersuit changed: nothing else was on",
                    "GL02 OK - gear: core taken off: backpack with it (no line in Game.log)"]
+
+def test_game_log_tells_the_pips_which_ship_you_got(cfg, caplog):
+    """A ship from a terminal: the plugin gives the pips its class and the hash of its number; the log line has
+    the class only."""
+    import logging
+
+    from pluginhost import make
+
+    from bridge.shippower import ship_key
+
+    caplog.set_level(logging.INFO, logger="bridge.gamelog")
+    made, _ = make(cfg, "gamelog")
+    p = made[0]
+    got = []
+    p.host.engine.pips.retrieved = lambda cls, key: got.append((cls, key)) or False
+    p.on_ship(0.0, "GAMA_Hyun", "2000000001748")
+    assert got == [("GAMA_Hyun", ship_key("2000000001748"))]
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Ship retrieved")]
+    assert msg == ["Ship retrieved (Game.log): GAMA_Hyun, not known to the bridge yet: the power pips at the base"]
+    assert "1748" not in msg[0]
