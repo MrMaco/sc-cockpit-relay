@@ -565,3 +565,179 @@ def test_fl01_says_when_your_guns_are_not_the_factorys(tmp_path, monkeypatch, ca
     fly(fleet, "DRAK_Cutter", ["KLWE_LaserRepeater_S2"], 100)
     assert lines() == ["FL01 FAIL - weapons noted for DRAK_Cutter: the game files have no factory loadout for it"]
     assert loadouts.not_factory([["A", 2], ["B", 1]], {"a": 1, "c": 4}) == 2
+
+
+# ---------------------------------------------------------------- the parts in your own ship (parts.json, power-fit.json)
+def power_of(n, least=0.0, made=False):
+    amount = {"resource": "Power", "resourceAmountPerSecond": {"units": n}}
+    delta = {"generation": amount} if made else {"consumption": amount, "minimumConsumptionFraction": least}
+    return {"states": [{"name": "Online", "deltas": [delta]}]}
+
+
+class PartsCore:
+    """Records with attach, ports, power and a loadout: the Hyun-like ship has its ports' sizes in the database,
+    the other ship has its components on a module and no sizes."""
+
+    struct_index = {"SAttachableComponentParams": 1, "SEntityComponentDefaultLoadoutParams": 2,
+                    "SItemPortContainerComponentParams": 3, "ItemResourceComponentParams": 4}
+
+    def __init__(self):
+        self.names, self.recs, self.data = [], [], {1: [], 2: [], 3: [], 4: []}
+
+    def _add(self, sidx, value):
+        self.data[sidx].append(value)
+        return {"_ptr": next(k for k, v in self.struct_index.items() if v == sidx), "_inst": len(self.data[sidx]) - 1}
+
+    def add(self, cls, kind=None, size=None, grade=1, loc="", power=None, ports=None, entries=None, pools=None):
+        comps = []
+        if kind:
+            comps.append(self._add(1, {"AttachDef": {"Type": kind, "Size": size, "Grade": grade,
+                                                     "Localization": {"Name": loc}}}))
+        if ports is not None or pools is not None:
+            comps.append(self._add(3, {"Ports": [{"Name": n, "Types": [{"Type": t}], "MinSize": a, "MaxSize": b}
+                                                 for n, t, a, b in ports or []],
+                                       "resourceNetworkPowerPools": {"itemPools": pools or []}}))
+        if power is not None:
+            comps.append(self._add(4, power))
+        if entries is not None:
+            comps.append(self._add(2, {"loadout": {"entries": [{"itemPortName": p, "entityClassName": c}
+                                                               for p, c in entries]}}))
+        self.names.append(cls)
+        self.recs.append({"_record": f"EntityClassDefinition.{cls}", "Components": comps})
+
+    def records_of(self, struct):
+        return list(range(len(self.recs))) if struct == "EntityClassDefinition" else []
+
+    def record_name(self, i):
+        return self.recs[i]["_record"]
+
+    def record(self, i, depth=0):
+        return self.recs[i]
+
+    def find_name(self, name, depth=0):
+        cls = name.split(".", 1)[1]
+        return self.recs[self.names.index(cls)] if cls in self.names else None
+
+    def find(self, ref, depth=0):
+        return None
+
+    def instance(self, sidx, inst, depth=0):
+        return self.data[sidx][inst]
+
+
+def parts_core():
+    dc = PartsCore()
+    dc.add("POWR_JUST_S02_Diligence_SCItem", "PowerPlant", 2, 3, "@item_NameDiligence", power_of(19, made=True))
+    dc.add("POWR_S02_IASI_NameA_SCItem", "PowerPlant", 2, 1, "@item_NameHelios", power_of(21, made=True))
+    dc.add("POWR_S01_Small", "PowerPlant", 1, 1, "@item_NameSmall", power_of(12, made=True))
+    dc.add("POWR_S02_Template", "PowerPlant", 2, 1, "", power_of(19, made=True))
+    dc.add("SHLD_BASL_S02_Aspis_SCItem", "Shield", 2, 1, "@item_NameAspis", power_of(4, 0.75))
+    dc.add("COOL_S02", "Cooler", 2, 1, "@item_NameCool", power_of(4, 0.75))
+    dc.add("RADR_S02", "Radar", 2, 1, "@item_NameRadar", power_of(6, 1 / 6))
+    dc.add("Gun_S3", "WeaponGun", 3, 1, "@item_NameGun", power_of(0.65))
+    dc.add("GAMA_Hyun", ports=[("hardpoint_power_plant", "PowerPlant", 2, 2), ("hardpoint_shield_generator_01", "Shield", 2, 2),
+                               ("hardpoint_shield_generator_02", "Shield", 2, 2), ("hardpoint_cooler_01", "Cooler", 2, 2),
+                               ("hardpoint_radar", "Radar", 2, 2)],
+           pools=[{"itemType": "Shield", "maxItemCount": 2}],
+           entries=[("hardpoint_power_plant", "POWR_JUST_S02_Diligence_SCItem"),
+                    ("hardpoint_shield_generator_01", "SHLD_BASL_S02_Aspis_SCItem"),
+                    ("hardpoint_shield_generator_02", "SHLD_BASL_S02_Aspis_SCItem"),
+                    ("hardpoint_cooler_01", "COOL_S02"), ("hardpoint_radar", "RADR_S02"), ("hardpoint_gun", "Gun_S3")])
+    dc.add("Module_Power", "Module", 2, entries=[("hp_plant", "POWR_S01_Small")])
+    dc.add("TEST_Moduled", entries=[("hp_module", "Module_Power"), ("hp_shield", "SHLD_BASL_S02_Aspis_SCItem")])
+    return dc
+
+
+LABELS = {"item_namediligence": "Diligence", "item_namehelios": "Helios IP-20", "item_namesmall": "Small Plant",
+          "item_nameaspis": "Aspis", "item_namecool": "CoolCore", "item_nameradar": "Chernykh"}
+
+
+def test_a_ships_slots_and_what_fits_them(tmp_path):
+    """parts.py: the slots of the factory loadout (also on a module, with the port's path), their sizes from the
+    port (sizes 'game') or from the factory part ('factory'), the components that fit (templates left out), and
+    the power with your choice: a power plant's segments, an empty slot, the MFD's total."""
+    from bridge.plugins.processors.fleet import parts
+
+    data = parts.extract(parts_core(), LABELS, ["GAMA_Hyun", "TEST_Moduled", "TEST_None"], "4.5")
+    assert data["version"] == parts.VERSION and "POWR_S02_Template" not in data["parts"]
+    assert data["parts"]["POWR_S02_IASI_NameA_SCItem"] == {"name": "Helios IP-20", "type": "PowerPlant", "size": 2,
+                                                           "grade": 1, "made": 21.0, "used": 0.0, "least": 0.0}
+    hyun = data["vehicles"]["GAMA_Hyun"]
+    assert hyun["shield_pool"] == 2 and [s["port"] for s in hyun["slots"]] == [
+        "hardpoint_power_plant", "hardpoint_shield_generator_01", "hardpoint_shield_generator_02", "hardpoint_cooler_01",
+        "hardpoint_radar"]
+    assert hyun["slots"][0] == {"port": "hardpoint_power_plant", "type": "PowerPlant", "min": 2, "max": 2,
+                                "factory": "POWR_JUST_S02_Diligence_SCItem", "sizes": "game"}
+    moduled = data["vehicles"]["TEST_Moduled"]["slots"]
+    assert moduled[0] == {"port": "hp_module/hp_plant", "type": "PowerPlant", "min": 1, "max": 1,
+                          "factory": "POWR_S01_Small", "sizes": "factory"} and "TEST_None" not in data["vehicles"]
+    cat = data["parts"]
+    assert parts.options(hyun["slots"][0], cat) == ["POWR_JUST_S02_Diligence_SCItem", "POWR_S02_IASI_NameA_SCItem"]
+    assert parts.fit_numbers(hyun, cat, {}) == {"total": 19, "shields": [6, 8], "coolers": [3, 4], "radar": [1, 6]}
+    mine = {"hardpoint_power_plant": "POWR_S02_IASI_NameA_SCItem", "hardpoint_shield_generator_02": ""}
+    assert parts.fit_numbers(hyun, cat, mine) == {"total": 21, "shields": [3, 4], "coolers": [3, 4], "radar": [1, 6]}
+    assert parts.fit_numbers(hyun, cat, {**mine, "hardpoint_radar": ""}, total=23)["radar"] == [0, 0]
+    assert parts.fit_numbers(hyun, cat, {}, total=23)["total"] == 23
+    one = {**hyun, "shield_pool": 1}                                     # the pool powers one generator
+    assert parts.fit_numbers(one, cat, {})["shields"] == [3, 4]
+    path = parts.write(data, tmp_path / "sc")
+    assert path.name == "parts.json" and parts.load(path) == data
+    path.write_text(json.dumps({**data, "version": 0}))
+    assert parts.load(path) is None
+
+
+def test_the_model_window_saves_your_parts(tmp_path, caplog):
+    """window.py: the ship's slots with what fits and what is chosen; Save checks every choice, keeps the old
+    file in backups/power-fit/ and writes cache/power-fit.json, which the bridge reads (shippower); FL03 in
+    setup.log, also when it is not saved."""
+    import logging
+
+    from bridge import shippower
+    from bridge.plugins.processors.fleet import parts
+    from bridge.plugins.processors.fleet.window import Window
+
+    cfg = {"plugins": {"fleet": True, "models": False}}
+    setup = SimpleNamespace(project=tmp_path, cfg=lambda: cfg, language=lambda: "en")
+    w = Window(setup)
+    assert w.fit_of("GAMA_Hyun") == {"parts": None, "parts_file": False}
+    parts.write(parts.extract(parts_core(), LABELS, ["GAMA_Hyun"], "4.5"), tmp_path / "cache" / "sc")
+    assert w.fit_of("XYZ") == {"parts": None, "parts_file": True}
+    got = w.fit_of("gama_hyun")["parts"]
+    assert got["class"] == "GAMA_Hyun" and got["fit"] is None and got["factory"]["total"] == 19
+    plant = got["slots"][0]
+    assert plant["chosen"] == "POWR_JUST_S02_Diligence_SCItem" and [o["class"] for o in plant["options"]] == [
+        "POWR_JUST_S02_Diligence_SCItem", "POWR_S02_IASI_NameA_SCItem"]
+    assert plant["options"][1] == {"class": "POWR_S02_IASI_NameA_SCItem", "name": "Helios IP-20", "size": 2,
+                                   "grade": 1, "made": 21.0, "used": 0.0, "least": 0.0}
+    caplog.set_level(logging.INFO, logger="bridge.fleet")
+
+    def fl03():
+        out = [r.getMessage() for r in caplog.records if r.getMessage().startswith("FL03")]
+        caplog.clear()
+        return out
+
+    choice = {"hardpoint_power_plant": "POWR_S02_IASI_NameA_SCItem", "hardpoint_shield_generator_02": ""}
+    r = w.post("fit", {"ship": "GAMA_Hyun", "parts": choice, "total": None})
+    assert fl03() == ["FL03 OK - fit saved: GAMA_Hyun total 21 (Helios IP-20), shields 3/4, coolers 3/4, radar 1/6; "
+                      "2 of 5 slots not the factory part"]
+    assert r["saved"]["total"] == 21 and r["parts"]["fit"]["total"] == 21
+    assert [s["port"] for s in r["parts"]["slots"]] == ["hardpoint_power_plant", "hardpoint_shield_generator_01",
+                                                         "hardpoint_shield_generator_02", "hardpoint_cooler_01",
+                                                         "hardpoint_radar"]          # by kind: the power plant first
+    assert r["parts"]["slots"][2]["chosen"] == "" and r["parts"]["slots"][0]["chosen"] == "POWR_S02_IASI_NameA_SCItem"
+    assert r["parts"]["fit"]["shields"] == [3, 4] and "parts" not in r["parts"]["fit"]
+    fit = shippower.read_fit(tmp_path / shippower.FIT_FILE)
+    assert fit["ships"]["GAMA_Hyun"]["shields"] == [3, 4] and fit["ships"]["GAMA_Hyun"]["mfd_total"] is None
+    assert not (tmp_path / "backups" / "power-fit").exists()                 # nothing to keep the first time
+    w.post("fit", {"ship": "GAMA_Hyun", "parts": choice, "total": "22"})
+    assert fl03()[0].startswith("FL03 OK - fit saved: GAMA_Hyun total 22 (your MFD) (Helios IP-20)")
+    assert len(list((tmp_path / "backups" / "power-fit").glob("power-fit-*.json"))) == 1
+    power = shippower.ShipPower(tmp_path / "none.json", fit=tmp_path / shippower.FIT_FILE)
+    assert power.fit("GAMA_Hyun")["total"] == 22
+    for bad, why in (({"ship": "GAMA_Hyun", "parts": {"hardpoint_power_plant": "POWR_S01_Small"}}, "does not fit"),
+                     ({"ship": "GAMA_Hyun", "parts": {}, "total": "-3"}, "whole number"),
+                     ({"ship": "XYZ", "parts": {}}, "Read the game files")):
+        with pytest.raises(ValueError, match=why):
+            w.post("fit", bad)
+        assert fl03()[0].startswith(f"FL03 FAIL - fit not saved for {bad['ship']}: ")
+    assert shippower.read_fit(tmp_path / shippower.FIT_FILE)["ships"]["GAMA_Hyun"]["total"] == 22   # unchanged

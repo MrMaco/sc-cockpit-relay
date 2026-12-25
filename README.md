@@ -434,12 +434,15 @@ window, from the tray icon or with the command above. It is part of the plugin
 - **Model:** every ship in the game has this button. It opens the ship's wireframe (with the plugin
   [`models`](bridge/plugins/processors/models/README.md) on), its kind and size, when you last sat in one,
   its weapons as last seen (from the telemetry, with the date) and its factory loadout from the game data,
-  marked as the standard one, not necessarily yours.
+  marked as the standard one, not necessarily yours. Under **Your parts** you choose what is in your own
+  ship (power plant, shield generators, coolers, radar, life support, quantum drive, from what fits); the
+  panel's power pips use it from the next time you board ([more](bridge/plugins/processors/fleet/README.md#your-parts)).
 
 At the top the page says how many vehicles the game lists for you (from `Game.log`), and how many of
 those your fleet does not have yet. The fleet is kept in `cache/fleet.json`, the vehicles you sat in in
 `cache/fleet-seen.json` (with the weapons as last seen), the loaner list in `cache/fleet-loaners.json`,
-the factory loadouts in `cache/sc/loadouts.json`; none goes into git. Nothing here
+the factory loadouts in `cache/sc/loadouts.json`, the component slots in `cache/sc/parts.json` and your parts in
+`cache/power-fit.json`; none goes into git. Nothing here
 reads your RSI account.
 
 ## Turn on the game's telemetry

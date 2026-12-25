@@ -7,6 +7,8 @@ All of it is this plugin, and none of it runs while it is off:
   window.py   the fleet page, a page of the setup window (/fleet, dash/fleet.*; page_api): import a hangar
               export, answer what a ship you flew is, add and correct by hand, a ship's model with what is known
   loadouts.py the factory loadout of every vehicle (python -m bridge.scdata: game_data → cache/sc/loadouts.json)
+  parts.py    every vehicle's component slots and the components that fit them (game_data → cache/sc/parts.json);
+              the model window saves the parts you choose in cache/power-fit.json, for the power pips
   here        while the bridge runs: the vehicles you sit in (the telemetry's class name), the weapons the
               telemetry names in them (as last seen, once the same for STEADY_S) and how many vehicles the game
               lists for you (log.vehicles from the plugin gamelog), into cache/fleet-seen.json; the log line
@@ -147,18 +149,26 @@ class Fleet(Plugin):
 
     @classmethod
     def game_data(cls, game) -> list[str]:
-        """python -m bridge.scdata: the factory loadout of every vehicle in vehicles.json → loadouts.json."""
+        """python -m bridge.scdata: the factory loadout of every vehicle in vehicles.json → loadouts.json; its
+        component slots and the components that fit them → parts.json."""
         import json
 
         from ....scgeom import FILE as VEHICLES
-        from . import loadouts
+        from . import loadouts, parts
 
         try:
             index = json.loads((game.out_dir / VEHICLES).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return ["fleet: no vehicles.json yet, so no factory loadouts"]
-        data = loadouts.extract(game.dc, game.labels, list(index.get("vehicles") or {}), game.build)
-        return [f"factory loadouts of {len(data['vehicles'])} vehicles → {loadouts.write(data, game.out_dir)}"]
+        classes = list(index.get("vehicles") or {})
+        data = loadouts.extract(game.dc, game.labels, classes, game.build)
+        notes = [f"factory loadouts of {len(data['vehicles'])} vehicles → {loadouts.write(data, game.out_dir)}"]
+        fit = parts.extract(game.dc, game.labels, classes, game.build)
+        sized = sum(1 for v in fit["vehicles"].values() if any(s["sizes"] == "game" for s in v["slots"]))
+        notes.append(f"component slots of {len(fit['vehicles'])} vehicles ({sized} with the slots' sizes in the game "
+                     f"files, the rest by the factory part) and {len(fit['parts'])} components → "
+                     f"{parts.write(fit, game.out_dir)}")
+        return notes
 
     @classmethod
     def page_api(cls, setup):

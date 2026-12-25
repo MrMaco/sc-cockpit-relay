@@ -45,6 +45,8 @@ class Window:
             return self.change_ship(body)
         if path == "answer":
             return self.answer(body)
+        if path == "fit":
+            return self.save_fit(body)
         raise LookupError(path)
 
     # ------------------------------------------------------------ files
@@ -155,7 +157,112 @@ class Window:
                 "known": bool(found), "first": entry.get("first") or "", "last": entry.get("last") or "",
                 "weapons": weapons, "armed": entry.get("armed") or "",
                 "loadout": loadout, "loadouts": bool(lo), "build": lo.get("build") or "",
-                "model": models_on}
+                "model": models_on, **self.fit_of(cls)}
+
+    # ------------------------------------------------------------ the parts you choose (power-fit.json)
+    def _parts(self) -> dict:
+        from . import parts
+
+        return parts.load(self._cache_file(parts.FILE)) or {}
+
+    def _vehicle_parts(self, data: dict, cls: str) -> tuple[str, dict] | None:
+        vehicles = data.get("vehicles") or {}
+        key = cls if cls in vehicles else next((k for k in vehicles if k.lower() == cls.lower()), None)
+        return (key, vehicles[key]) if key else None
+
+    def fit_path(self) -> Path:
+        from ....shippower import FIT_FILE
+
+        return Path(self.setup.project) / FIT_FILE
+
+    def fit_of(self, cls: str) -> dict:
+        """For the model window: the ship's component slots, each with the components that fit it and the one
+        chosen (your saved fit, else the factory's), and your saved fit's numbers. Nothing without parts.json."""
+        from ....shippower import read_fit
+        from . import parts
+
+        data = self._parts()
+        found = self._vehicle_parts(data, cls) if data else None
+        if not found:
+            return {"parts": None, "parts_file": bool(data)}
+        key, vehicle = found
+        catalogue = data.get("parts") or {}
+        saved = read_fit(self.fit_path())["ships"].get(key) or next(
+            (v for k, v in read_fit(self.fit_path())["ships"].items() if k.lower() == key.lower()), None)
+        chosen = (saved or {}).get("parts") or {}
+        slots = []
+        order = {k: i for i, k in enumerate(parts.KINDS)}            # the power plant first
+        for slot in sorted(vehicle.get("slots") or [], key=lambda s: (order.get(s.get("type"), 99), s["port"])):
+            opts = parts.options(slot, catalogue)
+            slots.append({**slot, "chosen": chosen.get(slot["port"], slot.get("factory") or ""),
+                          "options": [{"class": c, **{k: catalogue[c].get(k) for k in
+                                                      ("name", "size", "grade", "made", "used", "least")}}
+                                      for c in opts]})
+        factory = parts.fit_numbers(vehicle, catalogue, {})
+        return {"parts": {"class": key, "slots": slots, "factory": factory,
+                          "fit": {k: v for k, v in saved.items() if k != "parts"} if saved else None}}
+
+    def save_fit(self, body: dict) -> dict:
+        """POST /api/fleet/fit {ship, parts: {port: class or ''}, total: what your MFD shows or null}: the power
+        with those parts → cache/power-fit.json (the old file first to backups/power-fit/ with date and time).
+        Logs FL03 in logs/setup.log; the bridge uses it from the next time you board that ship."""
+        import datetime as dt
+        import json
+        import shutil
+
+        from ....shippower import FIT_VERSION, read_fit
+        from . import parts
+
+        cls = str(body.get("ship") or "")
+        try:
+            data = self._parts()
+            found = self._vehicle_parts(data, cls) if data else None
+            if not found:
+                raise ValueError("No component slots for this ship: press Read the game files in the setup window.")
+            key, vehicle = found
+            catalogue = data.get("parts") or {}
+            wanted = body.get("parts") if isinstance(body.get("parts"), dict) else {}
+            choices: dict[str, str] = {}
+            for slot in vehicle.get("slots") or []:
+                c = wanted.get(slot["port"], slot.get("factory") or "")
+                c = str(c or "")
+                if c and c not in parts.options(slot, catalogue):
+                    raise ValueError(f"{c} does not fit {slot['port']}.")
+                choices[slot["port"]] = c
+            total = body.get("total")
+            if total in (None, ""):
+                total = None
+            elif isinstance(total, bool) or not isinstance(total, (int, float, str)) or not str(total).isdigit() \
+                    or not 0 < int(total) <= 999:
+                raise ValueError("The total is a whole number of segments, as your MFD shows it (1 to 999).")
+            else:
+                total = int(total)
+            numbers = parts.fit_numbers(vehicle, catalogue, choices, total)
+            path = self.fit_path()
+            if path.exists():
+                stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+                back = Path(self.setup.project) / "backups" / "power-fit" / f"power-fit-{stamp}.json"
+                back.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, back)
+            fit = read_fit(path)
+            saved = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+            fit["ships"] = {k: v for k, v in fit["ships"].items() if k.lower() != key.lower()}
+            fit["ships"][key] = {**numbers, "parts": choices, "mfd_total": total, "saved": saved}
+            fit["version"] = FIT_VERSION
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(fit, indent=1, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(path)
+        except (ValueError, OSError) as err:
+            log.warning("FL03 FAIL - fit not saved for %s: %s", cls or "?", err)
+            raise ValueError(str(err)) from None
+        plants = [catalogue[c]["name"] for p, c in choices.items() if c and catalogue.get(c, {}).get("type") == "PowerPlant"]
+        changed = sum(1 for s in vehicle.get("slots") or [] if choices[s["port"]] != (s.get("factory") or ""))
+        said = ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in numbers.items() if isinstance(v, list))
+        log.info("FL03 OK - fit saved: %s total %d%s (%s), %s; %d of %d slots not the factory part", key,
+                 numbers["total"], " (your MFD)" if total else "", ", ".join(plants) or "no power plant", said,
+                 changed, len(vehicle.get("slots") or []))
+        return {"saved": fit["ships"][key], **self.fit_of(key)}
 
     def _log_window(self, cls: str, models_on: bool, lo: dict, loadout, armed: str) -> None:
         """FL02: the model window was asked; FAIL when it has no model or no factory loadout (with why).

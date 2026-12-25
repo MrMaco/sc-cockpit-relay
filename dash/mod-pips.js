@@ -3,7 +3,8 @@
 // with keys (the game's Power Triangle: tap, or MIN/MAX), the others as they are. The bridge keeps the
 // pips (bridge/shippower.py): where the game starts them, plus what was sent from here, Companion or the
 // Razer. The telemetry does not report them, so they are an estimate; RESET (F8 in the game) makes it
-// right again. A system without power (the telemetry does say that) is drawn off.
+// right again. With the parts you chose on the fleet page (sc_pwr_fit) the total and the least and most come
+// from those, and the corner says so. A system without power (the telemetry does say that) is drawn off.
 //
 // Two stands: horizontal (a row per system) and vertical (a column per system, the pips upwards, MAX
 // and + above, - and MIN below). The screen sets one (dashboard.yaml: - {block: pips, orient: vertical},
@@ -111,8 +112,9 @@
   function relabel(ctx) {
     for (const b of blocks) {
       b.reset.textContent = ctx.t("pips.reset");
-      b.est.textContent = ctx.t("pips.estimate");
-      b.est.title = ctx.t("pips.estimate_title");
+      const fit = b.est.dataset.fit === "1";
+      b.est.textContent = ctx.t(fit ? "pips.fit" : "pips.estimate");
+      b.est.title = ctx.t(fit ? "pips.fit_title" : "pips.estimate_title");
       b.none.textContent = ctx.t("pips.none");
       b.strip.setAttribute("aria-label", ctx.t("pips.strip"));
       b.stand = "";
@@ -185,6 +187,12 @@
         c.dataset.pip = taken[i] || "";
         c.classList.toggle("over", i >= total);
       });
+      const fit = known && is1(V.sc_pwr_fit);         // the parts you chose on the fleet page
+      if (b.est.dataset.fit !== (fit ? "1" : "0")) {
+        b.est.dataset.fit = fit ? "1" : "0";
+        b.est.textContent = ctx.t(fit ? "pips.fit" : "pips.estimate");
+        b.est.title = ctx.t(fit ? "pips.fit_title" : "pips.estimate_title");
+      }
       b.count.textContent = known ? `${taken.length} / ${total}` : "—";
       b.count.classList.toggle("over", known && taken.length > total);
       b.count.title = known ? ctx.t("pips.used", { used: taken.length, total }) : "";

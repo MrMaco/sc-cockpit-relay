@@ -230,6 +230,11 @@ game's power screen shows it right after boarding; not in git):
 GAMA_Hyun: {weapons: 2, engines: 2, shields: 6}    # a class, or its start for all variants
 ```
 
+The power plant and the components are the factory's, unless you chose your own on the fleet page (the Model
+window, *Your parts*: plugin [`fleet`](../bridge/plugins/processors/fleet/README.md#your-parts)). Then the
+total and each system's least and most come from your parts (`cache/power-fit.json`), from the next time you
+board that ship, and the corner of the block says *your parts* instead of *estimate*.
+
 Once the telemetry reports the pips, the schema report says so (see [Screens](#screens)) and the
 block can show the real ones.
 

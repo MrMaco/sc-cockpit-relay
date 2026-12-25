@@ -183,3 +183,35 @@ def test_the_engine_counts_the_pips(full_engine, power):
 def test_power_variables_are_described(full_engine):
     names = full_engine.variable_names()
     assert {"sc_pwr_total", "sc_pwr_used", "sc_pip_known", "sc_pip_wpn", "sc_pip_shd_min", "sc_pip_qt_max"} <= set(names)
+
+
+def test_your_parts_win_over_the_factory(power, tmp_path, caplog):
+    """cache/power-fit.json (the fleet page's model window): the total and the systems it has, for exactly
+    that class; the log line and sc_pwr_fit say so; a broken or old file counts as none."""
+    import logging
+
+    fit = tmp_path / "power-fit.json"
+    p = ShipPower(tmp_path / "power.json", own=tmp_path / "power.yaml", fit=fit)
+    assert p.find("ANVL_Arrow")[0] == ARROW and p.fit("ANVL_Arrow") == {}
+    fit.write_text(json.dumps({"version": 1, "ships": {"ANVL_Arrow": {
+        "total": 18, "shields": [1, 3], "radar": [0, 0], "life": "x", "coolers": [4, 2], "parts": {"a": "b"}}}}))
+    ship = p.find("anvl_arrow")[0]
+    assert ship["total"] == 18 and ship["shields"] == [1, 3] and ship["radar"] == [0, 0] and ship["fitted"]
+    assert ship["life"] == ARROW["life"] and ship["coolers"] == ARROW["coolers"]       # not a [least, most]: kept
+    assert p.find("ANVL_Arrow_Collector")[0] == ARROW                                    # only that class
+    caplog.set_level(logging.INFO, logger="bridge.shippower")
+    pips = Pips(p)
+    pips.board("ANVL_Arrow")
+    assert "(your fit, cache/power-fit.json)" in caplog.records[-1].getMessage()
+    v = pips.values(ALL_ON)
+    assert v["sc_pwr_fit"] == 1 and v["sc_pwr_total"] == 18 and v["sc_pip_radar_max"] == 0 and v["sc_pip_shd_max"] == 3
+    (tmp_path / "power.yaml").write_text("ANVL_Arrow: {weapons: 1}\n")
+    pips.board("")
+    pips.board("ANVL_Arrow")
+    assert "(your fit, cache/power-fit.json; your start, power.yaml)" in caplog.records[-1].getMessage()
+    fit.write_text("{broken")
+    assert p.fit("ANVL_Arrow") == {} and "fitted" not in p.find("ANVL_Arrow")[0]
+    fit.write_text(json.dumps({"version": 0, "ships": {"ANVL_Arrow": {"total": 18}}}))
+    assert p.fit("ANVL_Arrow") == {}
+    assert Pips(power).values({})["sc_pwr_fit"] == 0
+    assert shippower.segments(4, 0.75) == (3, 4) and shippower.segments(0.6, 0) == (0, 1)

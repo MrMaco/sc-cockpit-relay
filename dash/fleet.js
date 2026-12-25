@@ -221,6 +221,68 @@ function shipInfo(d) {
       if (rows.length) out.push(el("h4", { text: t(`fl.model.group.${group}`) }), itemList(rows, withType));
     }
   }
+  out.push(...partsBlock(d));
+  return out;
+}
+
+// ------------------------------------------------------------------ the parts in your own ship (power-fit.json)
+// The game does not say what is in your ship's slots: you choose it here (window.py: fit_of, save_fit), from the
+// components that fit (cache/sc/parts.json). The bridge uses it for the power pips from the next time you board.
+const partPower = (o) => (o.made ? t("fl.parts.makes", { n: Math.round(o.made) })
+  : t("fl.parts.uses", { n: Math.max(1, Math.round(o.used || 0)), m: Math.min(Math.max(1, Math.round(o.used || 0)),
+    Math.ceil((o.least || 0) * Math.max(1, Math.round(o.used || 0)) - 1e-6)) }));
+const partText = (o) => [o.name, o.size !== null && o.size !== undefined ? `S${o.size}` : "",
+  o.grade !== null && o.grade !== undefined ? t("fl.model.grade", { g: o.grade }) : "", partPower(o)].filter(Boolean).join(" · ");
+const fitSummary = (f) => [t("fl.parts.total_is", { n: f.total }),
+  ...["shields", "coolers", "radar", "life", "quantum"].filter((k) => Array.isArray(f[k]))
+    .map((k) => `${t(`fl.parts.sys.${k}`)} ${f[k][0]}/${f[k][1]}`)].join(" · ");
+
+function partsBlock(d) {
+  const out = [el("h3", { text: t("fl.parts.title") })];
+  const p = d.parts;
+  if (!p) {
+    out.push(el("p", { class: "small", text: t(d.parts_file ? "fl.parts.none_ship" : "fl.parts.none_file") }));
+    return out;
+  }
+  out.push(el("p", { class: "small", text: t("fl.parts.hint") }));
+  if (p.fit) out.push(el("p", { class: "small on", text: t("fl.parts.saved_at", { date: day(p.fit.saved), what: fitSummary(p.fit) }) }));
+  else out.push(el("p", { class: "small", text: t("fl.parts.factory_is", { what: fitSummary(p.factory) }) }));
+  const form = el("form", { class: "partform" });
+  for (const slot of p.slots) {
+    const select = el("select", { name: slot.port, "aria-label": `${typeName(slot.type)} ${slot.port}` });
+    const factory = slot.options.find((o) => o.class === slot.factory);
+    const ordered = factory ? [factory, ...slot.options.filter((o) => o !== factory)] : slot.options;
+    for (const o of ordered) {
+      select.append(el("option", { value: o.class, selected: o.class === slot.chosen,
+        text: (o === factory ? `${t("fl.parts.factory")}: ` : "") + partText(o) }));
+    }
+    select.append(el("option", { value: "", selected: slot.chosen === "", text: t("fl.parts.empty") }));
+    form.append(el("label", {},
+      el("span", {}, el("b", { text: typeName(slot.type) }),
+        el("small", { text: [slot.port.replace(/^hardpoint_/i, ""), slot.sizes === "factory" ? t("fl.parts.sizes_factory") : ""].filter(Boolean).join(" · ") })),
+      select));
+  }
+  const total = el("input", { type: "number", min: "1", max: "999", step: "1", inputmode: "numeric", name: "total",
+    value: p.fit && p.fit.mfd_total ? String(p.fit.mfd_total) : "", placeholder: t("fl.parts.total_from") });
+  form.append(el("label", { class: "wide" },
+    el("span", {}, el("b", { text: t("fl.parts.total") }), el("small", { text: t("fl.parts.total_hint") })), total));
+  const save = el("button", { type: "submit", class: "key go", text: t("fl.parts.save") });
+  form.append(save);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const chosen = {};
+    for (const s of form.querySelectorAll("select")) chosen[s.name] = s.value;
+    save.disabled = true;
+    try {
+      const r = await api("/api/fleet/fit", { ship: p.class, parts: chosen, total: total.value.trim() || null });
+      toast(t("fl.parts.saved", { what: fitSummary(r.saved) }));
+      $("#shipInfo").replaceChildren(...shipInfo({ ...d, parts: r.parts }));
+    } catch (err) {
+      toast(t("fl.parts.not_saved", { why: err.message }), true);
+      save.disabled = false;
+    }
+  });
+  out.push(form);
   return out;
 }
 

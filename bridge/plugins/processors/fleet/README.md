@@ -12,12 +12,13 @@ else's. Pledges and loaners stay after a wipe; the rest goes. It lives on the
   the plugin [`gamelog`](../../sources/gamelog/README.md) (the data kind `log.vehicles`). For the loaners
   of your pledges the plugin [`loaners`](../../sources/loaners/README.md) (the data kind `fleet.loaner`). The game's
   names for the ships and which ships are in the game at all come from the game data (`global.ini` and
-  `vehicles.json`, from `python -m bridge.scdata`), and so does a ship's factory loadout (`loadouts.json`,
-  which this plugin makes there). A ship's model needs the plugin [`models`](../../processors/models/README.md).
+  `vehicles.json`, from `python -m bridge.scdata`), and so do a ship's factory loadout (`loadouts.json`)
+  and its component slots with what fits them (`parts.json`), which this plugin makes there. A ship's model needs the plugin [`models`](../../processors/models/README.md).
   Without any of them the page still works: you add your ships by hand.
 - **Code:** all of it is in `bridge/plugins/processors/fleet/`: `store.py` (its files and matching a
   ship to the game's names), `window.py` (the fleet page's side in the setup window; the page itself is
-  `dash/fleet.*`), `loadouts.py` (the factory loadouts from the game data) and `__init__.py` (what it notes
+  `dash/fleet.*`), `loadouts.py` (the factory loadouts from the game data), `parts.py` (the component slots and
+  what fits them) and `__init__.py` (what it notes
   while the bridge runs, and its part of reading the game files).
 
 ## Where the ships come from
@@ -88,6 +89,28 @@ with are not the factory's (the first time in a run and when they change; nothin
 **FL02** in `logs/setup.log` each time the Model window opens (the model, the date of the factory loadouts,
 when the weapons were seen). Only the game's class names, never your handle or your ship's own name.
 
+## Your parts
+
+The game does not say what is in your own ship: not the telemetry, not `Game.log` (it names only what your
+character carries). Under **Your parts** in the Model window you choose it, per slot: the power plant(s),
+shield generators, coolers, radar, life support and quantum drive. Each slot lists its factory part first,
+then every component that fits, with its power (what a power plant makes; what the others use and the least
+they need to start), and **empty** for a slot you left empty or switched off. **Total as your MFD shows** is
+for when the number after the slash at OUTPUT on your MFD's power screen differs from what the chosen power
+plants make: a crafted power plant can make more.
+
+Which sizes a slot takes comes from the game data where it has them (the Hyun: every slot size 2 only); most
+ships keep their slots in vehicle files that are encrypted in `Data.p4k`, which this does not read, so there a
+slot takes the size of its factory part (the window says *size of the factory part*). **Read the game files**
+makes the slots and the components (`cache/sc/parts.json`).
+
+**Save** writes your choice to `cache/power-fit.json` (the old file first to `backups/power-fit/` with the date
+and time) and logs **FL03** in `logs/setup.log`. The bridge uses it for the power pips from the next time you
+board that ship: the strip's total and each system's least and most come from your parts, and the block's
+corner says *your parts* instead of *estimate* (`sc_pwr_fit` = 1; see the panel's
+[power pips](../../../../dash/README.md#power-pips)). Where the pips are stays an estimate. Your choice changes
+nothing in the game; when you change parts in the game, change them here too.
+
 ## Not in the game yet
 
 A ship you pledged for that is not in your game files gets *not in the game yet*: a concept, or a ship
@@ -106,6 +129,8 @@ files again after a patch that brings a ship in. The vehicles the game lists for
 | `cache/fleet-seen.json` | this plugin, while the bridge runs | the vehicle classes you sat in (first and last time), the weapons the telemetry named there as last seen (classes and how many, and when), how many vehicles the game lists for you |
 | `cache/fleet-loaners.json` | the fleet page | RSI's loaner list: per row the ship and its loaners, the date and game version RSI gave it, when you got it and from which plugin |
 | `cache/sc/loadouts.json` | this plugin, when the game files are read | per vehicle class the factory loadout: item names, sizes, grades and how many |
+| `cache/sc/parts.json` | this plugin, when the game files are read | per vehicle class its component slots (port, type, sizes, factory part) and every component with its size, grade and power |
+| `cache/power-fit.json` | the fleet page (**Save** under *Your parts*); the bridge reads it | per vehicle class the parts you chose, the total and each system's least and most from them, your MFD's total if you gave one, when it was saved |
 
 One writer per file, so the page and the bridge never overwrite each other. Neither holds your handle,
 prices or anything else of an export file, and neither goes into git. Nothing here reads your RSI

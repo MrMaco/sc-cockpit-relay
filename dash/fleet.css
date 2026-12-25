@@ -13,7 +13,7 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .flmain .plate { min-height: 0; overflow: auto; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.toolbar input[type="search"], .addform input, .addform select, .ship select {
+.toolbar input[type="search"], .addform input, .addform select, .ship select, .partform select, .partform input {
   font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
   padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5);
 }
@@ -99,5 +99,14 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .loadlist .count { font-family: var(--code); color: var(--faint); text-align: right; }
 .loadlist .what small { display: block; color: var(--faint); font-size: .78rem; }
 @media (max-width: 800px) { .dlgbody { grid-template-columns: 1fr; } }
+/* the parts in your own ship: a choice per slot */
+.partform { display: grid; gap: 8px; margin-top: 6px; }
+.partform label { display: grid; gap: 3px; }
+.partform label span b { font-size: .86rem; }
+.partform label span small { margin-left: 8px; color: var(--faint); font-size: .76rem; }
+.partform select, .partform input { width: 100%; padding: 4px 6px; font-size: .85rem; }
+.partform input { max-width: 13em; }
+.partform .key { justify-self: start; }
+.dlginfo .small.on { color: var(--on); }
 
 :root { --nav: #5cc4ff; --boost: #ff9a3c; }   /* the panel's colours for the model (dash/model.js reads them) */

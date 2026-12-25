@@ -31,6 +31,8 @@ log = logging.getLogger("bridge.shippower")
 
 FILE = "power.json"
 VERSION = 1
+FIT_FILE = "cache/power-fit.json"     # the parts you chose per ship class (the fleet page's model window)
+FIT_VERSION = 1
 POOLS = ("weapons", "engines", "shields")
 OTHERS = ("coolers", "radar", "life", "quantum", "tools")
 SYSTEMS = POOLS + OTHERS
@@ -50,6 +52,8 @@ ACTIONS["pwr_reset"] = ("", "reset")
 
 DESCRIPTIONS = {
     "sc_pip_known": "0/1 · the ship's power is in power.json (python -m bridge.scdata): the pips below are filled",
+    "sc_pwr_fit": "0/1 · the total and each system's least and most come from the parts you chose for this ship "
+                  "on the fleet page (cache/power-fit.json), not from its factory loadout",
     "sc_pwr_total": "segments · what the power plant(s) make",
     "sc_pwr_used": "segments · estimated use of the systems that have power",
     **{f"sc_pip_{c}": f"segments · {s}: estimated, from the start and the pips the bridge moved"
@@ -154,6 +158,12 @@ def pools_of(dc, ptrs: dict[str, int]) -> tuple[int, int]:
     return weapons, shields
 
 
+def segments(used: float, least: float) -> tuple[int, int]:
+    """(least, most) pips of an item that uses this many segments and needs this share to start."""
+    most = max(1, round(used))
+    return min(most, math.ceil(least * most - 1e-6)), most
+
+
 def vehicle_power(items: _Items, entries: list, weapons_pool: int, shield_count: int) -> dict | None:
     """{'total': segments made, system: [least, most] ...} of a loadout; None without a power plant."""
     total = 0.0
@@ -175,9 +185,9 @@ def vehicle_power(items: _Items, entries: list, weapons_pool: int, shield_count:
                     if 0 <= shield_count <= shields_seen:
                         continue                    # more generators than the pool powers
                     shields_seen += 1
-                most = max(1, round(used))
+                low, most = segments(used, least)
                 pair = got.setdefault(what, [0, 0])
-                pair[0] += min(most, math.ceil(least * most - 1e-6))
+                pair[0] += low
                 pair[1] += most
             if depth < MAX_DEPTH:
                 nested = (e.get("loadout") or {}).get("entries") if isinstance(e.get("loadout"), dict) else None
@@ -237,8 +247,37 @@ def write(data: dict, out_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------- while the bridge runs
+def read_fit(path: Path) -> dict:
+    """cache/power-fit.json: {"version": 1, "ships": {class: {"total": 21, "shields": [3, 4], …, "parts": {port:
+    class}, "mfd_total": 21 or null, "saved": "…"}}}; an empty one when it is missing or of another version."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"version": FIT_VERSION, "ships": {}}
+    if not isinstance(data, dict) or data.get("version") != FIT_VERSION or not isinstance(data.get("ships"), dict):
+        return {"version": FIT_VERSION, "ships": {}}
+    return data
+
+
+def apply_fit(ship: dict, fit: dict) -> dict:
+    """The ship's power (power.json) with your parts' numbers instead of the factory's: the total and the
+    systems the fit has ([least, most]; [0, 0] = none fitted)."""
+    out = dict(ship)
+    total = fit.get("total")
+    if isinstance(total, int) and not isinstance(total, bool) and total > 0:
+        out["total"] = total
+    for name in SYSTEMS:
+        pair = fit.get(name)
+        if (isinstance(pair, list) and len(pair) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in pair)
+                and 0 <= pair[0] <= pair[1]):
+            out[name] = [pair[0], pair[1]]
+    out["fitted"] = True
+    return out
+
+
 class ShipPower:
-    """power.json, read again when it changes; own start positions from power.yaml (own: that file).
+    """power.json, read again when it changes; own start positions from power.yaml (own: that file); the parts
+    you chose on the fleet page from cache/power-fit.json (fit: that file), which win over the factory's.
 
     power.yaml, per ship class (or the start of one, for all its variants), the pips as the game's
     power screen shows them right after you board:
@@ -246,14 +285,33 @@ class ShipPower:
         GAMA_Hyun: {weapons: 2, engines: 2, shields: 6}
     """
 
-    def __init__(self, path: Path, own: Path | None = None):
+    def __init__(self, path: Path, own: Path | None = None, fit: Path | None = None):
         self.path = Path(path)
         self.own_path = Path(own) if own else None
+        self.fit_path = Path(fit) if fit else None
         self._stamp = None
         self._data: dict | None = None
         self._lower: dict[str, str] = {}
         self._own_stamp = None
         self._own: dict[str, dict] = {}
+        self._fit_stamp = None
+        self._fit: dict[str, dict] = {}
+
+    def fit(self, ship_class: str) -> dict:
+        """The parts you chose for exactly this class (cache/power-fit.json), or {}; read again when it changed."""
+        if self.fit_path is None:
+            return {}
+        try:
+            st = self.fit_path.stat()
+            stamp = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            self._fit_stamp, self._fit = None, {}
+            return {}
+        if stamp != self._fit_stamp:
+            self._fit_stamp = stamp
+            ships = read_fit(self.fit_path)["ships"]
+            self._fit = {str(k).lower(): v for k, v in ships.items() if isinstance(v, dict)}
+        return self._fit.get(ship_class.lower(), {})
 
     def own(self, ship_class: str) -> dict:
         """Your own start positions for this class (power.yaml), or {}."""
@@ -312,7 +370,9 @@ class ShipPower:
             key = self._lower[max(starts, key=len)] if starts else None
         if key is None:
             return None
-        return data["vehicles"][key], data.get("defaults") or {}
+        ship = data["vehicles"][key]
+        fit = self.fit(ship_class)
+        return (apply_fit(ship, fit) if fit else ship), data.get("defaults") or {}
 
 
 ON_DEMAND = ("quantum", "tools")      # only take power while in use: NAV, mining or salvage
@@ -370,9 +430,11 @@ class Pips:
         self.start = start_levels(found[0], found[1], own) if found else {}
         self.levels = dict(self.start)
         if found:
+            how = [w for w, on in (("your fit, cache/power-fit.json", self.ship.get("fitted")),
+                                   ("your start, power.yaml", bool(own))) if on]
             log.info("Power %s: %d segments, start %s (%s)", ship_class, self.ship.get("total", 0),
                      ", ".join(f"{k} {v}/{self.ship[k][1]}" for k, v in self.levels.items()),
-                     "yours, power.yaml" if own else "estimate")
+                     "; ".join(how) or "estimate")
 
     def used(self, on: dict[str, bool | None]) -> int:
         """Segments in use by the systems that have power (unknown counts as on)."""
@@ -405,6 +467,7 @@ class Pips:
         """The sc_pip_* and sc_pwr_* variables."""
         v: dict[str, Any] = {"sc_pip_known": int(self.ship is not None)}
         ship = self.ship or {}
+        v["sc_pwr_fit"] = 1 if ship.get("fitted") else 0
         v["sc_pwr_total"] = int(ship.get("total", 0)) if ship else ""
         v["sc_pwr_used"] = self.used(on) if ship else ""
         for name, code in CODES.items():
