@@ -73,16 +73,16 @@ def test_the_order_you_set_counts_and_an_empty_source_falls_through():
 
 def test_a_link_gets_only_what_you_share_and_never_other_players():
     src = P("rsi", "source", offers={"org.main": 1, "party.member": 1})
-    discord = P("discord", "link", wants={"org.main": 1, "party.member": 1})
-    b = bus({}, src, discord)
+    outlink = P("outlink", "link", wants={"org.main": 1, "party.member": 1})
+    b = bus({}, src, outlink)
     b.offer("rsi", "org.main", [{"sid": "X"}])
-    assert discord.got == []                                   # not shared: off
-    cfg = {"plugins": {"discord": {"share": ["org.main", "party.member"]}}}
-    b = bus(cfg, src, discord)
+    assert outlink.got == []                                   # not shared: off
+    cfg = {"plugins": {"outlink": {"share": ["org.main", "party.member"]}}}
+    b = bus(cfg, src, outlink)
     b.offer("rsi", "org.main", [{"sid": "X"}])
     b.offer("rsi", "party.member", [{"handle": "someone"}])
-    assert discord.got == [("org.main", [{"sid": "X"}], "rsi")]          # others never go to a link
-    assert catalogue.shared({"discord": {"share": ["org.main"]}}, "discord") == {"org.main"}
+    assert outlink.got == [("org.main", [{"sid": "X"}], "rsi")]          # others never go to a link
+    assert catalogue.shared({"outlink": {"share": ["org.main"]}}, "outlink") == {"org.main"}
 
 
 def test_a_want_of_another_version_does_not_link():

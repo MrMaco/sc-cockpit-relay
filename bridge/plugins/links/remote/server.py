@@ -49,7 +49,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
 from .... import dash as dashmod
-from ....system import locked
+from ....system import home_network, locked
 
 log = logging.getLogger("bridge.remote")
 
@@ -358,16 +358,6 @@ class RemoteStore:
 
 
 # ------------------------------------------------------------------ who may connect
-def home_network(addr: str) -> bool:
-    try:
-        ip = ipaddress.ip_address(addr.split("%")[0])
-    except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    return ip.is_private or ip.is_link_local or ip.is_loopback
-
-
 def host_ok(host_header: str, names: set[str]) -> bool:
     """Host must be an IP address or one of this computer's names (not someone else's domain)."""
     host = host_header.strip().lower()

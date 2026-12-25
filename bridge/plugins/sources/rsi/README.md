@@ -19,8 +19,7 @@ Once per session, as soon as the bridge knows who you are, it reads
 `https://robertsspaceindustries.com/citizens/<your handle>` and takes the main org from it: its SID, its
 name and your rank. That stays in memory only, never in a file or the log. An org you keep hidden on your
 page stays hidden. When the page cannot be read (no network, the site changed), it tries again after ten
-minutes. To show the SID in your Discord status, add `org` to the `share:` of the plugin
-[`discord`](../../links/discord/README.md).
+minutes.
 
 ## When it is off
 

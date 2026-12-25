@@ -52,7 +52,7 @@ def test_on_and_off(cfg):
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
         "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
         "missions": True, "crafting": True, "stock": True, "fleet": False, "hangarxplor": False, "loaners": False, "checks": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "details": True, "figure": True, "party": True, "sticks": False,
-        "discord": False, "rsi": False, "webhook": False}                 # links to the outside start off
+        "rsi": False}                                                     # what asks a website starts off
 
 
 class Broken(Plugin):
@@ -98,9 +98,9 @@ def test_a_plugin_that_fails_does_not_stop_the_others(cfg, caplog, monkeypatch):
 
 def test_the_core_does_not_import_a_plugin():
     """The core uses the plugins only through the base (bridge.plugins); simulate.py is the test bench of the
-    Companion pages, and the setup window manages the pairing store and tries the links (also while the
-    bridge is stopped); settings.py lists what the links may send."""
-    allowed = {"simulate.py": "plugins.links.companion", "setup.py": "plugins.", "settings.py": "plugins."}
+    Companion pages, and the setup window manages the pairing store of remote (also while the bridge is
+    stopped). Both go on when that plugin is not there (test_without_a_plugin.py)."""
+    allowed = {"simulate.py": "plugins.links.companion", "setup.py": "plugins.links.remote"}
     for f in sorted((ROOT / "bridge").glob("*.py")):
         tree = ast.parse(f.read_text())
         for node in ast.walk(tree):
@@ -368,7 +368,7 @@ def test_every_plugin_has_the_kind_of_its_folder():
              if p.is_dir() and p.name not in plugins.KINDS and not p.name.startswith("__")]
     assert loose == [], f"plugin folders outside a kind folder: {loose}"
     assert found["gamelog"].kind == "source" and found["missions"].kind == "processor"
-    assert found["discord"].kind == "link" and found["keybinds"].kind == "tool"
+    assert found["companion"].kind == "link" and found["keybinds"].kind == "tool"
 
 
 def test_every_plugin_is_described_and_linked():

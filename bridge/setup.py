@@ -54,7 +54,7 @@ from urllib.parse import parse_qs, urlsplit
 import yaml
 
 from . import __version__, config, devices, keybinds, system
-from .plugins.links.remote.server import RemoteStore, home_network
+from .system import home_network
 from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, telemetry_keys, user_cfg_state  # noqa: F401
 
 APP = "sc-cockpit-relay-setup"
@@ -552,6 +552,13 @@ def find_installs_windows(drives: str = "CDEFGHIJKLMNOPQRSTUVWXYZ", exists=os.pa
 
 # ------------------------------------------------------------------ jobs (one at a time)
 SKIP_IFACES = ("lo", "docker", "br-", "veth", "virbr", "lxc", "podman", "cni", "flannel", "vnet")
+
+
+def own_plugins() -> list[str]:
+    """The names of the plugins in private/plugins/ (their part of GET /status goes to the window too)."""
+    from .plugins import own
+
+    return list(own())
 
 
 def lan_addresses(run=subprocess.run) -> list[dict]:
@@ -1357,6 +1364,7 @@ class Setup:
                  "kind": cls.kind, "offers": sorted(cls.offers), "wants": sorted(cls.wants),
                  "missing": lost.get(name, []),
                  "outbound": bool(getattr(cls, "outbound", False)),
+                 "note": cls.note, "try": cls.try_label, "settings": bool(cls.own_settings),
                  "pages": [{"id": page, "title": title} for page, title in cls.pages.items()],
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
                 for name, cls in sorted(classes.items(), key=lambda kv: (kinds.get(kv[1].kind, len(kinds)),
@@ -1403,7 +1411,12 @@ class Setup:
                     "job": self.service_action("restart")}
         return {"message": f"{plugin.title} {word}. Start or restart the bridge to apply it."}
 
-    def remote_store(self) -> RemoteStore:
+    def remote_store(self):
+        """The pairing store of the plugin remote; SetupError without that plugin."""
+        try:
+            from .plugins.links.remote.server import RemoteStore
+        except ModuleNotFoundError:
+            raise SetupError("The plugin remote (the panel on other screens) is not here.") from None
         return RemoteStore(self.path("cache/remote.json"))
 
     def set_setting(self, path, value) -> dict:
@@ -1419,36 +1432,18 @@ class Setup:
         label = settings.one(self.cfg(), tuple(name.split(".")))["label"]
         return {"message": f"{label}: saved. The bridge uses it after a restart."}
 
-    # -------------------------------------------------- the links to the outside: a try from the window
-    def discord_test(self) -> dict:
-        """A test status in Discord for ten seconds (the plugin discord need not be on, nor the bridge)."""
-        from .plugins.links.discord.ipc import Client, DiscordError
+    # -------------------------------------------------- a plugin's own button (Plugin.try_it)
+    def try_plugin(self, name) -> dict:
+        """The button on a plugin's card; the plugin need not be on, nor the bridge."""
+        from .plugins import known
 
-        client = Client(self.cfg()["discord"].get("app_id", ""))
+        cls = known().get(str(name or ""))
+        if cls is None or not cls.try_label:
+            raise SetupError(f"There is nothing to try for '{name}'.")
         try:
-            place = client.connect()
-            client.set_activity({"details": "SC Cockpit Relay", "state": "A test of your status",
-                                 "assets": {"large_text": "Star Citizen"}})
-        except (DiscordError, OSError) as err:
-            client.close()
-            raise SetupError(f"Discord: {err}.") from None
-        threading.Timer(10.0, client.close).start()
-        return {"message": f"Discord shows a test status for 10 seconds ({place})."}
-
-    def webhook_test(self) -> dict:
-        """One test message to the webhook's address (never shown or logged)."""
-        from .plugins.links.webhook import body, send
-
-        url = str(self.cfg()["webhook"].get("url") or "")
-        if not url:
-            raise SetupError("The webhook has no address yet.")
-        try:
-            code = send(url, body(url, "test", {}))
-        except (ValueError, ConnectionError) as err:
-            raise SetupError(f"Webhook: no answer ({err}).") from None
-        if not 200 <= code < 300:
-            raise SetupError(f"Webhook: the address answered {code}; nothing was posted.")
-        return {"message": f"Webhook: sent (the address answered {code})."}
+            return {"message": cls.try_it(self.cfg())}
+        except (ValueError, OSError) as err:
+            raise SetupError(f"{cls.title}: {err}") from None
 
     def set_remote(self, on: bool) -> dict:
         on = bool(on)
@@ -1466,11 +1461,15 @@ class Setup:
             raise SetupError("Switch the home network on first.")
         return {"pin": self.remote_store().start_pairing(), "seconds": 300}
 
-    def remote(self, cfg: dict, bridge: dict | None) -> dict:
+    def remote(self, cfg: dict, bridge: dict | None) -> dict | None:
+        """The state of the panel on other screens; None without the plugin remote."""
+        try:
+            store = self.remote_store()
+        except SetupError:
+            return None
         r = cfg["remote"]
         port = int(r["port"])
         addrs = lan_addresses(self.run)
-        store = self.remote_store()
         listening = bool(isinstance(bridge, dict) and (bridge.get("remote") or {}).get("listening"))
         return {
             "enabled": bool(r["enabled"]), "port": port, "listening": listening,
@@ -1687,7 +1686,7 @@ class Setup:
                         "started": bridge.get("started"),
                         "game_actions": (bridge.get("game_actions") or {}).get("count"),
                         "now": now_from(bridge.get("values") or {}),
-                        "links": {k: bridge.get(k) for k in ("discord", "rsi", "webhook", "missions")
+                        "links": {k: bridge.get(k) for k in ("rsi", "missions", *own_plugins())
                                   if isinstance(bridge.get(k), dict)}}
                        if isinstance(bridge, dict) else {"up": False}),
             "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}", "plugin": companion_on},
@@ -1848,10 +1847,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, {"job": setup.service_action(path.rsplit("/", 1)[1])})
             if path == "/api/schema":
                 return self._json(200, {"job": setup.extract_schema(body.get("channel"))})
-            if path == "/api/discord/test":
-                return self._json(200, setup.discord_test())
-            if path == "/api/webhook/test":
-                return self._json(200, setup.webhook_test())
+            if path == "/api/plugins/try":
+                return self._json(200, setup.try_plugin(body.get("id")))
             if path == "/api/devices":
                 return self._json(200, setup.set_devices(body))
             if path == "/api/setting":

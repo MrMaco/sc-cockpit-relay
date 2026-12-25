@@ -1,9 +1,12 @@
 import copy
 import gzip
 import json
+import os
 from pathlib import Path
 
 import pytest
+
+os.environ.setdefault("SCCR_PRIVATE", "0")       # the public tests leave out private/plugins/ (docs/plugins.md)
 
 from bridge import config
 from bridge.engine import Engine

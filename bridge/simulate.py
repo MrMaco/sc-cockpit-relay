@@ -21,11 +21,15 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from . import config
-from .plugins.links.companion.module import LABEL as MODULE
-from .plugins.links.companion.variables import COMPANION_DEFAULTS
 from .engine import COMPANION_VARIABLES
 from .keyboard import ActionRunner, Action, FakeKeyboard, load_actions
 from .joystick import FakeJoystick
+
+try:
+    from .plugins.links.companion.module import LABEL as MODULE
+    from .plugins.links.companion.variables import COMPANION_DEFAULTS
+except ModuleNotFoundError:                      # without the plugin companion: nothing to simulate (main())
+    MODULE, COMPANION_DEFAULTS = None, {}
 
 A = "ANNUNCIATOR_STATE_"
 POLLED = ("sc_fader_left", "sc_fader_right", "sc_op_mode", "sc_salvage_sub", "sc_mining_sub")
@@ -599,6 +603,9 @@ def report(results: list[Result]) -> str:
 
 
 def main(cfg: dict | None = None) -> int:
+    if MODULE is None:
+        print("The simulation tries the Companion pages: it needs the plugin companion, which is not here.")
+        return 1
     results = Simulation(cfg).run()
     print(report(results))
     return 0 if all(r.ok for r in results) else 1

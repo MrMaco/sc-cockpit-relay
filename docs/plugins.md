@@ -42,12 +42,10 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`panelwin`](../bridge/plugins/tools/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/tools/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/tools/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/tools/keybinds/`; `keybinds.py` (also the keybinds window) |
 | [`sticks`](../bridge/plugins/sources/sticks/README.md) | the mode buttons on your joysticks set the work mode | `plugins.sticks.enabled` (on) | | `plugins/sources/sticks/`; `stickwatch.py` |
-| [`discord`](../bridge/plugins/links/discord/README.md) | your status in Discord (Rich Presence, through the Discord app on this PC) | `plugins.discord.enabled` (off) | | `plugins/links/discord/`; `plugins/share.py` |
 | [`rsi`](../bridge/plugins/sources/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/sources/rsi/` |
 | [`hangarxplor`](../bridge/plugins/sources/hangarxplor/README.md) | your pledged ships from a HangarXPLOR export, imported on the fleet page (`imports`) | `plugins.hangarxplor.enabled` (off) | | `plugins/sources/hangarxplor/` |
 | [`loaners`](../bridge/plugins/sources/loaners/README.md) | RSI's loaner list for the fleet page: asked when you press its button (`fetches`), or a saved copy (`imports`) | `plugins.loaners.enabled` (off) | | `plugins/sources/loaners/` |
 | [`checks`](../bridge/plugins/processors/checks/README.md) | for a test set-up: log lines with a code (GV02, GV03, TU02, TU03, LN02; [log-codes.md](log-codes.md)) and messages on the panel (`bridge_check`) | `plugins.checks.enabled` (off) | | `plugins/processors/checks/` |
-| [`webhook`](../bridge/plugins/links/webhook/README.md) | chosen moments to an address of yours | `plugins.webhook.enabled` (off) | | `plugins/links/webhook/`; `plugins/share.py` |
 
 No plugin needs another one: each works on the core alone (`Plugin.requires` stays for one that
 would). A plugin keeps the switch it had before it was one, so a `config.yaml` from before works the
@@ -67,13 +65,23 @@ Libraries that a plugin uses but tools or other plugins use too stay in `bridge/
 library there that a hook could now carry (`scgeom.py` for `models`, `signatures.py` for `scan`, which
 `scdata` calls itself). The core never imports them for itself.
 
+## Plugins of your own
+
+A plugin that does not belong in the public project goes in `private/plugins/`, laid out as `bridge/plugins/`
+(`private/plugins/links/<name>/`). The folder is not in git; the bridge finds it when it is there and runs the
+same without it. The core knows nothing of such a plugin, so it brings along what `bridge/config.py`,
+`bridge/settings.py` and `dash/setup.html` hold for the others: `own_settings` (its settings under
+`plugins.<name>` with their defaults), `settings_help`, `settings_labels`, `secrets`, `setting_choices()`, `check_setting()`, and
+for its card a `note` and a button (`try_label`, `try_it()`). In `status()` it can give `light` and `words` for
+its card. `SCCR_PRIVATE=0` leaves the folder out, as the tests do.
+
 ## Four kinds, in four folders
 
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
 | `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
 | `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks` |
-| `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on under `share:` | `companion`, `discord`, `webhook`, `remote` |
+| `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on | `companion`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 
 The folder gives the plugin its kind (`Plugin.kind`, `plugins.KINDS`); a new kind is a new folder there.
@@ -193,6 +201,8 @@ What the bridge calls (all optional):
 | `add_arguments(parser)` / `command(args, cfg)` | its own command-line tools (`--companion-all` …) |
 
 Rules a plugin keeps:
+- every plugin can be off, and can be missing altogether: the core, the setup window and the other plugins go
+  on without it (`tests/test_without_a_plugin.py` takes each one away in turn);
 - the core never imports a plugin (only the base, `bridge.plugins`; the setup window manages the
   pairing store of `remote` also while the bridge is stopped, and `simulate.py` tests the Companion
   pages); a plugin uses the bridge through the host, another plugin's data through the data kinds it

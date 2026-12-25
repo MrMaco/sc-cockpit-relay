@@ -32,6 +32,9 @@ logs/
 # Backups of your key bindings (keybinds window, bridge)
 backups/
 
+# Plugins of your own (docs/plugins.md): never in the public repository
+/private/
+
 # Scratch
 /tools/
 _to_delete/
@@ -48,3 +51,7 @@ windows/*.exe
 # Companion module: build output (the .tgz package is kept)
 companion-module/node_modules/
 companion-module/pkg/
+
+# Working notes and rules for Claude Code (personal, not in the public repo)
+notes/
+.claude/

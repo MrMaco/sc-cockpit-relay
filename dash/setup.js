@@ -683,7 +683,7 @@ function multiRow(it, id) {
     el("small", { class: "help", title: it.file, text: it.help }));
 }
 
-/** A secret (the webhook's address): typed once, then only "set" or "not set"; never shown again. */
+/** A secret (an address of a plugin): typed once, then only "set" or "not set"; never shown again. */
 function secretRow(it, id) {
   const input = el("input", { id, class: "in", type: "password", autocomplete: "off", spellcheck: "false",
     placeholder: it.set ? "set (type a new one to replace it)" : "not set" });
@@ -751,22 +751,10 @@ function pluginState(p) {
       if (!r.listening) return ["caution", "restart the bridge"];
       return ["on", `${(r.devices || []).length} paired`];
     }
-    case "discord": {
-      const d = ((b.links || {}).discord) || {};
-      if (!b.up) return ["off", "the bridge is stopped"];
-      if (d.error) return ["caution", d.error];
-      return d.connected ? ["on", d.showing ? "showing your status" : "connected"] : ["off", "waiting for the game"];
-    }
     case "rsi": {
       const r = ((b.links || {}).rsi) || {};
       if (!b.up) return ["off", "the bridge is stopped"];
       return r.state === "failed" ? ["caution", "could not read your page"] : [r.org ? "on" : "off", r.state || "waiting"];
-    }
-    case "webhook": {
-      const w = ((b.links || {}).webhook) || {};
-      if (!b.up) return ["off", "the bridge is stopped"];
-      if (!w.address) return ["caution", "no address yet"];
-      return [w.waiting ? "caution" : "on", w.waiting ? `${w.waiting} waiting` : (w.last || "ready")];
     }
     case "sticks":
       if (!(S.files || {}).sticks_exists) return ["off", "no stick layout of your own"];
@@ -776,8 +764,11 @@ function pluginState(p) {
       return !gd.exists ? ["caution", "game files not read"] : gd.stale ? ["caution", "game files are old"]
         : ["on", `game files of ${gd.date}`];
     }
-    default:
+    default: {
+      const own = (b.links || {})[p.id] || {};            // a plugin of your own says it itself (status(): light, words)
+      if (b.up && own.words) return [own.light || "on", own.words];
       return b.up ? ["on", "on"] : ["off", "the bridge is stopped"];
+    }
   }
 }
 
@@ -788,9 +779,18 @@ const PLUGIN_KINDS = {
   tool: ["Tools", "stand on their own"],
 };
 
+/** The card of a plugin of your own (private/plugins/): its note, settings and button come from the plugin. */
+function ownBody(p) {
+  if (!p.note && !p.settings && !p.try) return null;
+  return el("div", { "data-plugin": p.id },
+    p.note ? el("p", { class: "small", text: p.note }) : null,
+    p.settings ? el("div", { class: "form", "data-settings": `plugins.${p.id}` }) : null,
+    p.try ? el("div", { class: "keys" }, key(p.try, () => post("/api/plugins/try", { id: p.id }))) : null);
+}
+
 function pluginCard(p) {
   const body = document.querySelector(`#pluginBodies [data-plugin="${p.id}"]`)
-    || document.querySelector(`#pluginCards [data-plugin="${p.id}"]`);
+    || document.querySelector(`#pluginCards [data-plugin="${p.id}"]`) || ownBody(p);
   const state = el("span", { class: "pstate" }, el("i", { class: "dot", "aria-hidden": "true" }), el("span"));
   const sw = el("button", { type: "button", class: "sw", "data-switch": p.id,
     onclick: () => { const q = (S.plugins || []).find((x) => x.id === p.id); if (q) post("/api/plugins", { id: q.id, on: !q.on }); } });
@@ -881,26 +881,13 @@ function renderCompanion() {
 
 function renderLinks() {
   const b = S.bridge, links = b.links || {};
-  const app = val("discord.app_id", "");
-  const d = links.discord || {};
-  $("#discordLine").textContent = !app ? "No Application ID yet: nothing can be shown."
-    : !b.up ? "The bridge is stopped. Send a test works anyway."
-      : d.error ? `Discord: ${d.error}.` : d.connected ? `Connected to Discord (${d.place}).` : "Not connected to Discord now.";
-  $("#kDiscordTest").disabled = !app;
   const m = links.missions || {};
   $("#missionsLine").textContent = !b.up ? "The bridge is stopped." : !m.state ? ""
     : m.state !== "ready" ? `Game data: ${m.state}.`
       : `Open contracts this session: ${m.open || 0}. Blueprints you have: ${m.owned || 0}, ${m.session || 0} new this session.`;
   const r = links.rsi || {};
   $("#rsiLine").textContent = !b.up ? "The bridge is stopped." : r.state ? `Your page: ${r.state}.` : "";
-  const w = links.webhook || {};
-  const url = setting("webhook.url") || {};
-  $("#webhookLine").textContent = !url.set ? "No address yet."
-    : b.up && w.last ? `Last: ${w.last}. Sent ${w.sent || 0}, not sent ${w.failed || 0}.` : "An address is set.";
-  $("#kWebhookTest").disabled = !url.set;
 }
-$("#kDiscordTest").addEventListener("click", () => post("/api/discord/test", {}));
-$("#kWebhookTest").addEventListener("click", () => post("/api/webhook/test", {}));
 
 function renderSticks() {
   const f = S.files || {};
@@ -1136,8 +1123,8 @@ function renderPin() {
   if (!left) { stopPin(); toast("The pairing code expired.", true); return; }
   $("#pinCode").textContent = `${pin.code.slice(0, 3)} ${pin.code.slice(3)}`;
   $("#pinLeft").textContent = `Valid for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  const a = S && S.remote.addresses[0];
-  $("#pinUrl").textContent = a ? a.url : `port ${S ? S.remote.port : 8768} of this PC`;
+  const r = S && S.remote, a = r && r.addresses[0];
+  $("#pinUrl").textContent = a ? a.url : `port ${r ? r.port : 8768} of this PC`;
 }
 
 function stopPin() {

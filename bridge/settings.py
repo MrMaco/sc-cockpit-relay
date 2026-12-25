@@ -114,14 +114,19 @@ HELP: dict[str, str] = {
     "plugins.remote.port": "only the panel lives here, with a key per device",
     "plugins.sticks.rescan_s": "look again this often for a stick that was not found",
     "plugins.models.folder": "your own vehicle models",
-    "plugins.discord.app_id": "the Application ID of your own Discord app (Discord Developer Portal)",
-    "plugins.discord.share": "what goes out: ship, doing, playtime, location, org; never your handle",
-    "plugins.discord.every_s": "at most one change this often (not below 15)",
-    "plugins.discord.image": "optional: an image you uploaded to your Discord app (Rich Presence art)",
-    "plugins.webhook.url": "the address; a secret like a password, never in the log",
-    "plugins.webhook.events": "which moments: dead, downed, respawn, spawn, enter_seat, leave_seat, contract_done, qt_arrived",
-    "plugins.webhook.share": "what goes with it: ship, doing, playtime, location, org; never your handle",
 }
+
+
+def _own() -> dict:
+    """The plugins of private/plugins/, which bring their settings along (Plugin.own_settings)."""
+    from .plugins import own
+
+    return own()
+
+
+def _owner(path: tuple):
+    """The plugin of your own a setting belongs to, or None."""
+    return _own().get(path[0]) if len(path) == 2 else None
 
 
 def help_for(path: str) -> str | None:
@@ -129,6 +134,10 @@ def help_for(path: str) -> str | None:
     if path in HELP:
         return HELP[path]
     parts = path.split(".")
+    if len(parts) == 3 and parts[0] == "plugins" and parts[1] in _own():
+        note = _own()[parts[1]].settings_help.get(parts[2])
+        if note:
+            return note
     if len(parts) >= 3 and parts[0] == "plugins":
         return HELP.get(".".join(["plugins", "*"] + parts[2:]))
     return None
@@ -151,23 +160,20 @@ PLUGIN_SETTINGS: dict[str, list[tuple[str, ...]]] = {
     "remote": [("remote", "port"), ("remote", "host")],
     "sticks": [("sticks", "rescan_s")],
     "models": [("dash", "models")],
-    "discord": [("discord", "app_id"), ("discord", "share"), ("discord", "every_s"), ("discord", "image")],
-    "webhook": [("webhook", "url"), ("webhook", "events"), ("webhook", "share")],
 }
-SECRET = {("webhook", "url")}             # shown as set or not, never again as text (bridge/plugins/links/webhook)
+
+
+def plugin_settings() -> dict[str, list[tuple[str, ...]]]:
+    """PLUGIN_SETTINGS, and the settings of the plugins of your own."""
+    return {**PLUGIN_SETTINGS, **{n: [(n, k) for k in c.own_settings] for n, c in _own().items() if c.own_settings}}
 
 
 def multi_choices(path: tuple) -> list[dict] | None:
     """The items of a list setting you pick from (what goes out, which moments): [{id, label, example}]."""
-    if path[-1] == "share" and path[0] in ("discord", "webhook"):
-        from .plugins.share import ITEMS
+    cls = _owner(path)
+    return cls.setting_choices(path[1]) if cls else None
 
-        return [{"id": k, "label": label, "example": ex} for k, (label, ex, _) in ITEMS.items()]
-    if path == ("webhook", "events"):
-        from .plugins.links.webhook import EVENTS
 
-        return [{"id": k, "label": text, "example": k} for k, text in EVENTS.items()]
-    return None
 PAGES = ("pages",)                       # every page number of Companion is a setting of its own
 GROUP_TITLES = {"hits_and_hull": "Hits and hull", "warnings": "Warnings", "quantum_4x": "Quantum (only 4.x)",
                 "reading": "Reading the telemetry", "log": "Log"}
@@ -188,8 +194,6 @@ LABELS = {
     "host": "Address", "port": "Port", "surface": "Your button device in Companion", "max_rate_hz": "Updates a second per value",
     "fader_hz": "Read the strips", "input_hz": "Read the work mode", "rescan_s": "Look for sticks every",
     "models": "Folder with your own models",
-    "app_id": "Application ID", "share": "What goes out", "every_s": "At most one change every", "image": "Image",
-    "url": "Address", "events": "Moments",
 }
 UNITS = (("_ms", "ms"), ("_hz", "per second"), ("_s", "s"))
 
@@ -206,6 +210,9 @@ def _label(path: tuple) -> str:
         return "Your handle to Companion (sc_handle)"
     if path == ("joystick", "name"):
         return "Its name in the game"
+    own = _owner(path)
+    if own and key in own.settings_labels:
+        return own.settings_labels[key]
     return LABELS.get(key, key.replace("_", " ").capitalize())
 
 
@@ -219,7 +226,7 @@ def _unit(path: tuple) -> str:
 
 
 def _kind(path: tuple, default) -> str:
-    if path in SECRET:
+    if (cls := _owner(path)) and path[1] in cls.secrets:
         return "secret"
     if multi_choices(path) is not None:
         return "multi"
@@ -248,7 +255,7 @@ def editable() -> set[tuple]:
     """Every place the window may change."""
     from .config import ADVANCED, DEFAULTS
 
-    out = {p for ps in CORE_SECTIONS.values() for p in ps} | {p for ps in PLUGIN_SETTINGS.values() for p in ps}
+    out = {p for ps in CORE_SECTIONS.values() for p in ps} | {p for ps in plugin_settings().values() for p in ps}
     out |= {("pages", k) for k in DEFAULTS["pages"]}
     for section, keys in ADVANCED.values():
         out |= {(section, k) for k in keys}
@@ -257,9 +264,9 @@ def editable() -> set[tuple]:
 
 def one(cfg: dict, path: tuple) -> dict:
     """One setting for the window: where it is, what it is called and for, its value and its default."""
-    from .config import DEFAULTS, place_in_file
+    from .config import defaults, place_in_file
 
-    default = _get(DEFAULTS, path)
+    default = _get(defaults(), path)
     value = _get(cfg, path)
     file_place = ".".join(place_in_file(path, {}))
     kind = _kind(path, default)
@@ -278,7 +285,7 @@ def describe(cfg: dict) -> dict:
     advanced = [{"id": group, "title": GROUP_TITLES.get(group, group),
                  "settings": [one(cfg, (section, k)) for k in keys if k in DEFAULTS.get(section, {})]}
                 for group, (section, keys) in ADVANCED.items()]
-    plugins = {name: [one(cfg, p) for p in ps] for name, ps in PLUGIN_SETTINGS.items()}
+    plugins = {name: [one(cfg, p) for p in ps] for name, ps in plugin_settings().items()}
     plugins["companion"] += [one(cfg, ("pages", k)) for k in DEFAULTS["pages"]]
     return {"core": {name: [one(cfg, p) for p in ps] for name, ps in CORE_SECTIONS.items()},
             "advanced": advanced, "plugins": plugins}
@@ -286,14 +293,16 @@ def describe(cfg: dict) -> dict:
 
 def coerce(path: str, raw):
     """A value from the window for a setting, checked against what its default is. Raises ValueError."""
-    from .config import DEFAULTS
+    from .config import defaults
 
     parts = tuple(str(path or "").split("."))
     if parts not in editable():
         raise ValueError(f"'{path}' cannot be changed here; it stays in config.yaml")
-    default = _get(DEFAULTS, parts)
+    default = _get(defaults(), parts)
     kind = _kind(parts, default)
     text = "" if raw is None else str(raw).strip()
+    if cls := _owner(parts):
+        cls.check_setting(parts[1], text)
     if kind == "bool":
         if isinstance(raw, bool):
             return raw
@@ -337,8 +346,6 @@ def coerce(path: str, raw):
         return items
     if len(text) > 300 or "\n" in text:
         raise ValueError("one short line")
-    if parts == ("discord", "app_id") and text and not text.isdigit():
-        raise ValueError("the Application ID: only digits")
     if parts == ("telemetry", "address") and not re.fullmatch(r"[\w.\-]+:\d{1,5}", text):
         raise ValueError("host:port, e.g. 127.0.0.1:2942")
     return text

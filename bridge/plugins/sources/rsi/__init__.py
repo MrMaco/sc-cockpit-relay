@@ -3,8 +3,7 @@
 Once per session, after the bridge knows who you are (bridge/privacy.py: the telemetry, Game.log or
 identity.handle), it reads https://robertsspaceindustries.com/citizens/<your handle> and takes your main
 org from it: its SID, its name and your rank. Kept in memory only, never in a file or the log, and given
-to the panel, Companion and the other links as sc_org, sc_org_name and sc_org_rank (the Discord status
-shows the SID when you add "org" to its share:). An org you keep hidden on your page stays hidden.
+to the panel and Companion as sc_org, sc_org_name and sc_org_rank. An org you keep hidden on your page stays hidden.
 Off by default: it is the one part of the bridge that asks a website something.
 """
 from __future__ import annotations

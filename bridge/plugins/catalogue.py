@@ -88,7 +88,7 @@ def clean(kind: Kind, records: Any) -> list[dict]:
 
 
 def shared(cfg: dict, plugin: str) -> set[str]:
-    """The data kinds a link's share: names (plugins: {discord: {share: [...]}} or discord: {share: ...})."""
+    """The data kinds a link's share: names (plugins: {<name>: {share: [...]}} or <name>: {share: ...})."""
     for part in ((cfg.get("plugins") or {}).get(plugin), cfg.get(plugin)):
         if isinstance(part, dict) and isinstance(part.get("share"), (list, tuple)):
             return {str(s) for s in part["share"]}

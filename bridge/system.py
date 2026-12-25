@@ -256,3 +256,17 @@ def default_game_paths() -> tuple[str, str]:
     if IS_WINDOWS:
         return "", "C:/Program Files/Roberts Space Industries/StarCitizen"
     return "~/Games/star-citizen", "drive_c/Program Files/Roberts Space Industries/StarCitizen"
+
+
+# ------------------------------------------------------------------ the home network
+def home_network(addr: str) -> bool:
+    """An address of this PC, the home network or a link-local one (not the internet)."""
+    import ipaddress
+
+    try:
+        ip = ipaddress.ip_address(addr.split("%")[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_private or ip.is_link_local or ip.is_loopback

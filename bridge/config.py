@@ -141,20 +141,7 @@ DEFAULTS: dict = {
         "hangarxplor": False,     # pledged ships from a HangarXPLOR export, imported on the fleet page
         "loaners": False,         # RSI's loaner list for the fleet page (asks a website, only when you press its button)
         "checks": False,          # test checks: log lines with a code and messages on the panel while you test
-        "discord": False,         # your status in Discord (a link to the outside: off until you switch it on)
         "rsi": False,             # your org and rank from your public RSI page (asks a website)
-        "webhook": False,         # chosen moments to an address of yours (sends to the internet)
-    },
-    "discord": {                  # bridge/plugins/links/discord: what goes out is share: (bridge/plugins/share.py)
-        "app_id": "",             # the Application ID of your own Discord app (its name is what friends see)
-        "share": ["ship", "doing", "playtime"],
-        "every_s": 15,            # at most one change this often (not below 15)
-        "image": "",              # optional: the name of an image you uploaded to your Discord app
-    },
-    "webhook": {                  # bridge/plugins/links/webhook
-        "url": "",                # a secret, like a password: never in the log
-        "events": ["dead", "downed", "contract_done"],
-        "share": ["ship"],
     },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)
@@ -221,7 +208,7 @@ def load(path: str | os.PathLike | None = None) -> dict:
     p = Path(path) if path else PROJECT_DIR / "config.yaml"
     user = load_yaml(p) if p.exists() else {}
     inside, moved = to_internal(user)
-    cfg = deep_merge(DEFAULTS, inside)
+    cfg = deep_merge(defaults(), inside)
     cfg["_moved"] = moved
     if IS_WINDOWS and str(cfg["paths"]["game_root"]).lower().startswith("drive_c"):
         # a config.yaml from the Linux example: on Windows there is no Wine prefix, the game folder is plain
@@ -264,8 +251,32 @@ OLD = {                                          # older places, and where they 
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
 PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "figure", "party", "missions", "crafting", "stock",
-                "fleet", "keybinds", "sticks", "remote", "discord", "rsi", "hangarxplor", "loaners", "checks", "webhook")
-OWN_SECTIONS = ("discord", "rsi", "webhook")      # plugins whose settings are a section of their own name, inside too
+                "fleet", "keybinds", "sticks", "remote", "rsi", "hangarxplor", "loaners", "checks")
+OWN_SECTIONS = ("rsi",)                            # plugins whose settings are a section of their own name, inside too
+
+
+def _own() -> dict:
+    """The plugins of private/plugins/: the core does not know them, they bring their settings along."""
+    from .plugins import own
+
+    return own()
+
+
+def defaults() -> dict:
+    """DEFAULTS, with the switch and the settings of the plugins in private/plugins/."""
+    extra = _own()
+    if not extra:
+        return DEFAULTS
+    return deep_merge(DEFAULTS, {"plugins": {n: c.default for n, c in extra.items()},
+                                 **{n: dict(c.own_settings) for n, c in extra.items() if c.own_settings}})
+
+
+def _sections_of(tree: dict) -> set[str]:
+    """Sections of their own name: known here, brought by a plugin of your own, or of a plugin in the file that
+    is not here (its settings stay with its switch, for when it is back)."""
+    listed = tree.get("plugins") if isinstance(tree.get("plugins"), dict) else {}
+    taken = {*CORE, *SWITCHES, *SECTIONS, *SECTIONS.values(), "companion"}
+    return {*OWN_SECTIONS, *_own(), *(n for n in listed if isinstance(tree.get(n), dict))} - taken
 
 
 def _put(out: dict, path: tuple, value) -> None:
@@ -359,7 +370,8 @@ def _new_place(path: tuple, user: dict) -> tuple:
     for name, section in SECTIONS.items():
         if head == section:
             return ("plugins", name) + path[1:]
-    if head in PLUGIN_ORDER and head not in CORE:       # a plugin's own section: remote, discord, webhook …
+    if (head in PLUGIN_ORDER or head in _sections_of(user) or head in (user.get("plugins") or {})) \
+            and head not in CORE:                          # a plugin's own section: remote, rsi …
         return ("plugins", head) + path[1:]
     return path
 
@@ -406,7 +418,8 @@ def to_file(user: dict) -> dict:
             plugins.setdefault(name, {}).update(inside[section])
     if inside.get("companion"):
         plugins.setdefault("companion", {}).update(inside["companion"])
-    for name in OWN_SECTIONS:                             # a newer plugin with a section of its own name
+    own_sections = _sections_of(inside)
+    for name in sorted(own_sections):                     # a newer plugin with a section of its own name
         if isinstance(inside.get(name), dict) and inside[name]:
             plugins.setdefault(name, {}).update(inside[name])
     for (name, key), where in SPECIAL.items():
@@ -419,7 +432,7 @@ def to_file(user: dict) -> dict:
         order = {n: i for i, n in enumerate(PLUGIN_ORDER)}
         out["plugins"] = dict(sorted(plugins.items(), key=lambda kv: (order.get(kv[0], len(order)), kv[0])))
     known = {"channel", "paths", "plugins", "advanced", "thresholds", "shields", "log", "pages", "faders",
-             "companion", "remote", "keybinds", "sticks", *CORE, *SECTIONS.values(), *OWN_SECTIONS}
+             "companion", "remote", "keybinds", "sticks", *CORE, *SECTIONS.values(), *own_sections}
     for key, value in inside.items():                     # anything else stays, at the end
         if key not in known:
             out[key] = value
@@ -492,7 +505,7 @@ def migrate(path: Path, write: bool = False, backups: Path | None = None) -> tup
     return new_text, backup
 
 
-SECRETS = ("passphrase", "url")                 # never printed: the telemetry passphrase, the webhook address
+SECRETS = ("passphrase", "url")                 # never printed: the telemetry passphrase, a plugin's secret address
 
 
 def _hide_secrets(line: str) -> str:

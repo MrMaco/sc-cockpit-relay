@@ -10,7 +10,7 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. 23 come with the project and 14 of them are on from the start, so after
+3D model and the rest. 21 come with the project and 14 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
@@ -82,24 +82,22 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | yes (21-12-2026) | |
 | [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | not yet | |
 | [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | **no** | no use from 5.0 | |
-| [Discord status](bridge/plugins/links/discord/README.md) (`discord`) | your ship and what you do as your Discord status | **no** | not yet | |
 | [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | yes (24-12-2026) | |
 | [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | works; does not depend on the game (17-12-2026) | |
 | [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | yes (24-12-2026) | |
 | [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | yes (24-12-2026) | |
-| [Webhook](bridge/plugins/links/webhook/README.md) (`webhook`) | chosen moments to your org's site or a Discord channel | **no** | not yet | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
 (`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
-`discord`, `webhook`, `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
+`remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
 ([offers and wants](docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)).
 
-The panel on other screens and the three links to the outside (Discord, RSI org, webhook) start off:
-they are the parts of the bridge that reach beyond this PC. Each sends only what you switch on under its
-`share:`, and your handle never goes out (`bridge/plugins/share.py`). Switch any plugin under **Plugins** in the setup window (that
+The panel on other screens and the RSI plugins start off: they are the parts of the bridge that reach beyond
+this PC. The bridge does not send your telemetry to other players or to a service on the internet; only the RSI org
+plugin asks RSI's own site for your public page, by your handle. Switch any plugin under **Plugins** in the setup window (that
 restarts the bridge), or in `config.yaml`:
 
 ```yaml
@@ -834,16 +832,10 @@ The panel on a tablet, phone, smart TV or another computer in your home network,
 **off** from the start (`plugins.remote.enabled`): switch it on in the setup window, on the card **Panel on other screens**.
 [Full description](bridge/plugins/links/remote/README.md).
 
-### Discord status
-
-Your ship and what you do as your Discord status, with the time you have been playing; only what you
-choose goes out, never your handle, and at most once every 15 seconds. Plugin `discord`, **off** from the
-start; it needs a Discord app of your own (its Application ID). [Full description](bridge/plugins/links/discord/README.md).
-
 ### RSI org
 
 Your org and rank from your public citizen page, read once per session and kept in memory only, for the
-panel, Companion and the other links. Plugin `rsi`, **off** from the start.
+panel and Companion. Plugin `rsi`, **off** from the start.
 [Full description](bridge/plugins/sources/rsi/README.md).
 
 ### HangarXPLOR import
@@ -867,12 +859,6 @@ writes what happened to the log with a code and shows a short message on the pan
 and what the log says can be compared. Plugin `checks`, **off** from the start. The codes, also the short
 ones written for everyone: [docs/log-codes.md](docs/log-codes.md).
 [Full description](bridge/plugins/processors/checks/README.md).
-
-### Webhook
-
-Chosen moments (died, went down, contract done, quantum jump done …) to an address of yours: your org's
-site or a Discord channel. The address is a secret and never goes to the log. Plugin `webhook`, **off**
-from the start. [Full description](bridge/plugins/links/webhook/README.md).
 
 ### Key binding backups
 

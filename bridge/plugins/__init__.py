@@ -20,6 +20,10 @@ Plugin.offers, Plugin.wants, self.offer(), on_data()). An error in a plugin is l
 A plugin may keep the switch it had before it was one (Plugin.switch): the panel in the home network
 is still remote.enabled.
 
+Plugins of your own go in private/plugins/, laid out as this folder (links/<name>/ and so on). It is not in
+git; the bridge finds them when the folder is there and runs the same without it. Such a plugin brings its
+settings along (Plugin.own_settings), because the core knows nothing of it.
+
 Loading a package must stay light (the setup window and --check list every plugin): heavy imports
 belong in __init__ of the plugin object, start() or the hooks.
 """
@@ -27,6 +31,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import pkgutil
 import time
 from dataclasses import dataclass
@@ -34,6 +39,25 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 log = logging.getLogger("bridge.plugins")
+
+
+def _private() -> Path | None:
+    """private/plugins/ in the project folder, when it is there. SCCR_PRIVATE: another folder, or 0 for none."""
+    other = os.environ.get("SCCR_PRIVATE", "").strip()
+    if other == "0":
+        return None
+    folder = Path(other) if other else Path(__file__).resolve().parents[2] / "private" / "plugins"
+    return folder if folder.is_dir() else None
+
+
+PRIVATE = _private()
+if PRIVATE:
+    __path__.append(str(PRIVATE))                # a module next to the kind folders there (private/plugins/x.py)
+
+
+def private_folder(kind_folder: str) -> list[str]:
+    """The same kind folder in private/plugins/: each kind folder here looks there too."""
+    return [str(PRIVATE / kind_folder)] if PRIVATE and (PRIVATE / kind_folder).is_dir() else []
 
 
 @dataclass
@@ -111,6 +135,14 @@ class Plugin:
     pages: dict[str, str] = {}                # pages of its own in the setup window: name -> title (/<name>,
     #                                           dash/<name>.html; also the tray menu and --page)
     page_files: tuple[str, ...] = ()          # the other files of dash/ those pages load (js, css)
+    # ---- for a plugin the core does not know (private/plugins/): what config.py, settings.py and the setup
+    #      window have for the ones that come with the project
+    own_settings: dict[str, Any] = {}         # its settings under plugins.<name>: key -> default
+    settings_help: dict[str, str] = {}        # key -> the line that explains it
+    settings_labels: dict[str, str] = {}      # key -> what the window calls it (default: the key in words)
+    secrets: tuple[str, ...] = ()             # keys the window never shows again (an address that is a secret)
+    note: str = ""                            # a few sentences on its card in the setup window
+    try_label: str = ""                       # a button on its card (try_it)
 
     def __init__(self, host: Host) -> None:
         self.host = host
@@ -203,6 +235,21 @@ class Plugin:
         return None
 
     @classmethod
+    def setting_choices(cls, key: str) -> list[dict] | None:
+        """The items of a list setting you pick from: [{id, label, example}]; None: a plain setting."""
+        return None
+
+    @classmethod
+    def check_setting(cls, key: str, text: str) -> None:
+        """Raises ValueError (with what it should be) for a value it cannot use."""
+
+    @classmethod
+    def try_it(cls, cfg: dict) -> str:
+        """Its button in the setup window (try_label), also while it is off or the bridge is stopped: what
+        happened, in a line. ValueError or OSError: what went wrong."""
+        raise ValueError("there is nothing to try")
+
+    @classmethod
     def page_api(cls, setup) -> Any:
         """The setup window's side of its pages, made once per window (also while the bridge is stopped): an
         object with get(path, query) and post(path, body) for /api/<name>/... (path: what comes after it).
@@ -242,6 +289,14 @@ def known() -> dict[str, type[Plugin]]:
                 cls.kind = kind
                 found[cls.name] = cls
     return found
+
+
+def own() -> dict[str, type[Plugin]]:
+    """The plugins of private/plugins/ (none without that folder, and then nothing is loaded)."""
+    if not PRIVATE:
+        return {}
+    names = {p.name for f in KINDS for d in private_folder(f) for p in Path(d).iterdir() if p.is_dir()}
+    return {n: c for n, c in known().items() if n in names}
 
 
 def prefixes_of(cls) -> tuple[str, ...]:

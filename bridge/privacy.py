@@ -1,8 +1,7 @@
 """Who you are in the game, kept out of every file.
 
 Star Citizen 5.0 sends your handle in every telemetry frame (actor.state.player_name), and Game.log has
-it in the login line. The bridge needs it only for links you switch on yourself (an org look-up, a status
-in Discord), so it takes it out of each frame before anything else sees the frame: the black box, the
+it in the login line. The bridge needs it only for links you switch on yourself (an org look-up), so it takes it out of each frame before anything else sees the frame: the black box, the
 recordings of capture.py, the log and the plugins get the frame without it. What it found stays in
 memory, in Identity; a plugin asks for it with host.identity().
 
