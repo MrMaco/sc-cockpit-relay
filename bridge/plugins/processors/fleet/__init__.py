@@ -161,9 +161,9 @@ class Fleet(Plugin):
         except (OSError, ValueError):
             return ["fleet: no vehicles.json yet, so no factory loadouts"]
         classes = list(index.get("vehicles") or {})
-        data = loadouts.extract(game.dc, game.labels, classes, game.build)
+        data = loadouts.extract(game.dc, game.labels, classes, game.build, getattr(game, "db", None))
         notes = [f"factory loadouts of {len(data['vehicles'])} vehicles → {loadouts.write(data, game.out_dir)}"]
-        fit = parts.extract(game.dc, game.labels, classes, game.build)
+        fit = parts.extract(game.dc, game.labels, classes, game.build, getattr(game, "db", None))
         sized = sum(1 for v in fit["vehicles"].values() if any(s["sizes"] == "game" for s in v["slots"]))
         notes.append(f"component slots of {len(fit['vehicles'])} vehicles ({sized} with the slots' sizes in the game "
                      f"files, the rest by the factory part) and {len(fit['parts'])} components → "

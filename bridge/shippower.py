@@ -145,12 +145,14 @@ class _Items:
         return kind, power, own
 
 
-def pools_of(dc, ptrs: dict[str, int]) -> tuple[int, int]:
-    """(weapons pool size, shield generators that share the shields pool; -1 = all) of a vehicle."""
-    sidx = dc.struct_index.get("SItemPortContainerComponentParams")
-    if sidx is None or "SItemPortContainerComponentParams" not in ptrs:
+def pools_of(dc, ptrs: dict[str, int], db=None) -> tuple[int, int]:
+    """(weapons pool size, shield generators that share the shields pool; -1 = all) of a vehicle. db: the run's
+    reader (bridge/gamedb.py), which keeps what it read for the next part."""
+    from .gamedb import GameDB
+
+    d = (db or GameDB(dc)).part(ptrs, "SItemPortContainerComponentParams", 4)
+    if d is None:
         return 0, -1
-    d = dc.instance(sidx, ptrs["SItemPortContainerComponentParams"], depth=4)
     weapons, shields = 0, -1
     for pool in (d.get("resourceNetworkPowerPools") or {}).get("itemPools") or []:
         if not isinstance(pool, dict):

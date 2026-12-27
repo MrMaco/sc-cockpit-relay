@@ -24,6 +24,8 @@ import json
 import time
 from pathlib import Path
 
+from ....gamedb import ATTACH, GameDB, components as _components
+
 VERSION = 1
 FILE = "parts.json"
 MAX_DEPTH = 4
@@ -32,10 +34,10 @@ SYSTEMS = {"Shield": "shields", "Cooler": "coolers", "Radar": "radar", "LifeSupp
            "QuantumDrive": "quantum"}
 
 
-def _class_of(dc, entry: dict) -> str:
+def _class_of(db: GameDB, entry: dict) -> str:
     name = str(entry.get("entityClassName") or "")
     if not name and isinstance(entry.get("entityClassReference"), dict):
-        rec = dc.find(entry["entityClassReference"], depth=0)
+        rec = db.record(entry["entityClassReference"], 0)
         name = str((rec or {}).get("_record") or "").split(".", 1)[-1]
     return name
 
@@ -43,38 +45,31 @@ def _class_of(dc, entry: dict) -> str:
 class _Reader:
     """Items by class: (type, size, the specs of its own ports, its own loadout entries)."""
 
-    def __init__(self, dc):
+    def __init__(self, dc, db: GameDB | None = None):
         self.dc = dc
+        self.db = db or GameDB(dc)
         self.memo: dict[str, tuple | None] = {}
 
     def get(self, cls: str):
         if cls in self.memo:
             return self.memo[cls]
-        from ....scgeom import _components
-
-        dc, si = self.dc, self.dc.struct_index
-        rec = dc.find_name(f"EntityClassDefinition.{cls}", depth=0)
+        rec = self.db.entity(cls)
         if rec is None:
             self.memo[cls] = None
             return None
         p = _components(rec)
         kind, size = "", None
-        if "SAttachableComponentParams" in p and "SAttachableComponentParams" in si:
-            a = dc.instance(si["SAttachableComponentParams"], p["SAttachableComponentParams"], depth=3)
-            d = a.get("AttachDef") or {}
+        d = self.db.attach(p)
+        if d:
             kind, size = str(d.get("Type") or ""), d.get("Size")
         ports: dict[str, tuple] = {}
-        if "SItemPortContainerComponentParams" in p and "SItemPortContainerComponentParams" in si:
-            c = dc.instance(si["SItemPortContainerComponentParams"], p["SItemPortContainerComponentParams"], depth=5)
+        c = self.db.part(p, "SItemPortContainerComponentParams", 5)
+        if c is not None:
             for port in c.get("Ports") or []:
                 if isinstance(port, dict) and port.get("Name"):
                     types = [str(t.get("Type")) for t in port.get("Types") or [] if isinstance(t, dict)]
                     ports[str(port["Name"]).lower()] = (types, port.get("MinSize"), port.get("MaxSize"))
-        own = []
-        if "SEntityComponentDefaultLoadoutParams" in p and "SEntityComponentDefaultLoadoutParams" in si:
-            lo = dc.instance(si["SEntityComponentDefaultLoadoutParams"], p["SEntityComponentDefaultLoadoutParams"],
-                             depth=4 + 3 * MAX_DEPTH)
-            own = list((lo.get("loadout") or {}).get("entries") or [])
+        own = self.db.loadout(p, 4 + 3 * MAX_DEPTH)
         self.memo[cls] = (kind, size, ports, own)
         return self.memo[cls]
 
@@ -90,7 +85,7 @@ def slots_of(rd: _Reader, vehicle: str) -> list[dict]:
         for e in entries or []:
             if not isinstance(e, dict) or not e.get("itemPortName"):
                 continue
-            cls = _class_of(rd.dc, e)
+            cls = _class_of(rd.db, e)
             it = rd.get(cls) if cls else None
             if it is None:
                 continue
@@ -111,30 +106,27 @@ def slots_of(rd: _Reader, vehicle: str) -> list[dict]:
     return out
 
 
-def catalogue(dc, labels: dict[str, str]) -> dict[str, dict]:
+def catalogue(dc, labels: dict[str, str], db: GameDB | None = None) -> dict[str, dict]:
     """Every component of KINDS: name, type, size, grade and its power (templates left out)."""
     from .... import shippower
-    from ....scgeom import _components
 
-    si = dc.struct_index
+    db = db or GameDB(dc, labels)
     out: dict[str, dict] = {}
-    if "SAttachableComponentParams" not in si:
+    if ATTACH not in dc.struct_index:
         return out
-    for i in dc.records_of("EntityClassDefinition"):
-        cls = dc.record_name(i).split(".", 1)[-1]
+    for _i, cls, p in db.entities():
         if "template" in cls.lower():
             continue
-        p = _components(dc.record(i, depth=0))
-        if "SAttachableComponentParams" not in p:
+        if ATTACH not in p:
             continue
-        d = dc.instance(si["SAttachableComponentParams"], p["SAttachableComponentParams"], depth=4).get("AttachDef") or {}
+        d = db.attach(p)
         kind = str(d.get("Type") or "")
         if kind not in KINDS:
             continue
         made = used = least = 0.0
-        if "ItemResourceComponentParams" in p and "ItemResourceComponentParams" in si:
-            made, used, least = shippower.item_power(dc.instance(si["ItemResourceComponentParams"],
-                                                                 p["ItemResourceComponentParams"], depth=7))
+        res = db.part(p, "ItemResourceComponentParams", 7)
+        if res is not None:
+            made, used, least = shippower.item_power(res)
         loc = d.get("Localization") or {}
         key = str((loc.get("Name") if isinstance(loc, dict) else "") or "").lstrip("@").lower()
         label = labels.get(key, "")
@@ -143,20 +135,19 @@ def catalogue(dc, labels: dict[str, str]) -> dict[str, dict]:
     return out
 
 
-def extract(dc, labels: dict[str, str], classes: list[str], build: str = "") -> dict:
+def extract(dc, labels: dict[str, str], classes: list[str], build: str = "", db: GameDB | None = None) -> dict:
     from .... import shippower
-    from ....scgeom import _components
 
-    rd = _Reader(dc)
+    rd = _Reader(dc, db or GameDB(dc, labels))
     vehicles = {}
     for cls in classes:
         slots = slots_of(rd, cls)
         if not slots:
             continue
-        rec = dc.find_name(f"EntityClassDefinition.{cls}", depth=0)
-        _weapons, shields = shippower.pools_of(dc, _components(rec)) if rec else (0, -1)
+        rec = rd.db.entity(cls)
+        _weapons, shields = shippower.pools_of(dc, _components(rec), rd.db) if rec else (0, -1)
         vehicles[cls] = {"shield_pool": shields, "slots": slots}
-    return {"version": VERSION, "build": build, "made": int(time.time()), "parts": catalogue(dc, labels),
+    return {"version": VERSION, "build": build, "made": int(time.time()), "parts": catalogue(dc, labels, rd.db),
             "vehicles": vehicles}
 
 

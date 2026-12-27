@@ -28,6 +28,8 @@ import re
 import time
 from pathlib import Path
 
+from ....gamedb import ATTACH, GameDB, components as _components
+
 VERSION = 2                    # 2: every row has its class and type
 FILE = "loadouts.json"
 MAX_DEPTH = 4
@@ -41,14 +43,11 @@ GROUPS = (("weapons", WEAPONS), ("missiles", MISSILES), ("components", COMPONENT
 EMPTY_NAME = re.compile(r"^(<=.*=>|@?LOC_\w*|)$", re.I)
 
 
-def _components(rec: dict) -> dict[str, int]:
-    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
-
-
 class _Reader:
-    def __init__(self, dc, labels: dict[str, str]):
+    def __init__(self, dc, labels: dict[str, str], db: GameDB | None = None):
         self.dc = dc
         self.labels = labels
+        self.db = db or GameDB(dc, labels)
         self.memo: dict[str, dict | None] = {}
 
     def item(self, entry: dict) -> dict | None:
@@ -63,23 +62,21 @@ class _Reader:
         return self.memo[key]
 
     def _read(self, name: str, ref) -> dict | None:
-        dc, si = self.dc, self.dc.struct_index
-        rec = dc.find_name(f"EntityClassDefinition.{name}", depth=0) if name else dc.find(ref, depth=0)
+        rec = self.db.entity(name) if name else self.db.record(ref, 0)
         if rec is None:
             return None
         ptrs = _components(rec)
         cls = str(rec.get("_record") or name).split(".", 1)[-1]
-        if "SAttachableComponentParams" not in ptrs or "SAttachableComponentParams" not in si:
+        if ATTACH not in ptrs or ATTACH not in self.dc.struct_index:
             return {"name": cls, "class": cls, "type": "", "size": None, "grade": None, "own": []}
-        a = (dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=4)
-             .get("AttachDef") or {})
+        a = self.db.attach(ptrs)
         loc = a.get("Localization") or {}
         key = str((loc.get("Name") if isinstance(loc, dict) else "") or "").lstrip("@").lower()
         label = self.labels.get(key, "")
         kind = str(a.get("Type") or "")
         own = []
         if kind in MOUNTS:
-            own = _entries(dc, ptrs)
+            own = _entries(self.db, ptrs)
         return {"name": label if label and not EMPTY_NAME.match(label) else cls, "class": cls, "type": kind,
                 "size": _int(a.get("Size")), "grade": _int(a.get("Grade")), "own": own}
 
@@ -91,12 +88,8 @@ def _int(v) -> int | None:
         return None
 
 
-def _entries(dc, ptrs: dict[str, int]) -> list:
-    sidx = dc.struct_index.get("SEntityComponentDefaultLoadoutParams")
-    if sidx is None or "SEntityComponentDefaultLoadoutParams" not in ptrs:
-        return []
-    lo = dc.instance(sidx, ptrs["SEntityComponentDefaultLoadoutParams"], depth=4 + 3 * MAX_DEPTH)
-    return list((lo.get("loadout") or {}).get("entries") or [])
+def _entries(db: GameDB, ptrs: dict[str, int]) -> list:
+    return db.loadout(ptrs, 4 + 3 * MAX_DEPTH)
 
 
 def vehicle(rd: _Reader, entries: list) -> dict:
@@ -146,14 +139,14 @@ def vehicle(rd: _Reader, entries: list) -> dict:
     return {g: rows for g, rows in out.items() if rows}
 
 
-def extract(dc, labels: dict[str, str], classes: list[str], build: str = "") -> dict:
-    rd = _Reader(dc, labels)
+def extract(dc, labels: dict[str, str], classes: list[str], build: str = "", db: GameDB | None = None) -> dict:
+    rd = _Reader(dc, labels, db)
     vehicles = {}
     for cls in classes:
-        rec = dc.find_name(f"EntityClassDefinition.{cls}", depth=0)
+        rec = rd.db.entity(cls)
         if rec is None:
             continue
-        got = vehicle(rd, _entries(dc, _components(rec)))
+        got = vehicle(rd, _entries(rd.db, _components(rec)))
         if got:
             vehicles[cls] = got
     return {"version": VERSION, "build": build, "made": int(time.time()), "vehicles": vehicles}
