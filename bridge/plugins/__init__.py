@@ -99,6 +99,8 @@ class GameData:
     build: str = ""                              # the game's version, e.g. 4.10.2
     entry: Callable[[str], Any] = lambda path: None   # entry("Objects/…"): where that file is in Data.p4k (scdata.Entry)
     p4k_size: int = 0                            # Data.p4k's size, to see later that it changed
+    db: Any = None                               # the run's reader of dc for every part (bridge/gamedb.py: GameDB):
+    #                                              what more than one part reads is read once; None: make your own
 
 
 @dataclass
