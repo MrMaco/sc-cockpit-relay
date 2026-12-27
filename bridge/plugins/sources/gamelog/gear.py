@@ -33,29 +33,28 @@ ITEM_TYPES = ("FPS_Consumable", "WeaponAttachment", "WeaponPersonal", "FPS_Deplo
 _NAME = re.compile(r'"Name": "([^"]+)"')
 
 
-def index(dc, build: str = "") -> dict:
-    from ....scgeom import _components
+def index(dc, build: str = "", db=None) -> dict:
+    """gear.json (see the module); db: the run's reader of dc (bridge/gamedb.py)."""
+    from ....gamedb import ATTACH, GameDB
 
+    db = db or GameDB(dc)
     si = dc.struct_index
     ports: dict[str, list[str]] = {}
     items: dict[str, list[str]] = {}
-    if "SAttachableComponentParams" in si:
-        for i in dc.records_of("EntityClassDefinition"):
-            rec = dc.record(i, depth=0)
-            ptrs = _components(rec)
-            if "SAttachableComponentParams" not in ptrs:
+    if ATTACH in si:
+        for i, name, ptrs in db.entities():
+            if ATTACH not in ptrs:
                 continue
-            a = dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            d = a.get("AttachDef") or {}
+            d = db.attach(ptrs)
             kind = str(d.get("Type") or "")
-            cls = str(rec.get("_record") or "").split(".", 1)[-1].lower()
+            cls = name.lower()
             if kind in ITEM_TYPES:
                 items[cls] = [f"{kind}/{d.get('SubType') or ''}", name_key((d.get("Localization") or {}).get("Name"))]
                 continue
-            if kind not in TYPES or "/characters/human/" not in dc.text(dc.records[i][1]).lower():
+            if kind not in TYPES or "/characters/human/" not in db.file_of(i).lower():
                 continue
             key = next((k for k in ptrs if "ItemPortContainer" in k and k in si), None)
-            names = set(_NAME.findall(json.dumps(dc.instance(si[key], ptrs[key], depth=6)))) if key else set()
+            names = set(_NAME.findall(json.dumps(db.part(ptrs, key, 6)))) if key else set()
             ports[cls] = [p for p in PORTS if p in names]
     return {"version": VERSION, "build": build, "made": int(time.time()), "ports": ports, "items": items}
 

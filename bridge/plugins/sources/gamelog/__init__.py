@@ -207,7 +207,7 @@ class GameLogPlugin(Plugin):
         (gear.py)."""
         from . import gear
 
-        data = gear.index(game.dc, game.build)
+        data = gear.index(game.dc, game.build, getattr(game, "db", None))
         packs = sum(1 for ports in data["ports"].values() if "backpack" in ports)
         return [f"{len(data['ports'])} cores ({packs} with a backpack) and {len(data['items'])} pocket items "
                 f"→ {gear.write(data, game.out_dir)}"]
