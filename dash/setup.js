@@ -788,9 +788,22 @@ function ownBody(p) {
     p.try ? el("div", { class: "keys" }, key(p.try, () => post("/api/plugins/try", { id: p.id }))) : null);
 }
 
+/** Read the game files on the card of every plugin that has its own part of it (reads_game), as on Ship models:
+ * when they were read, and the key that reads them (one job for every plugin, python -m bridge.scdata). */
+function gameBlock(p) {
+  return el("div", { "data-gd": p.id },
+    el("p", { class: "small", "data-gd-line": "" }),
+    el("div", { class: "keys" }, key("Read the game files", () => post("/api/gamedata", { channel: S.config.channel }),
+      { "data-gd-key": "", "data-job": "" })));
+}
+
 function pluginCard(p) {
-  const body = document.querySelector(`#pluginBodies [data-plugin="${p.id}"]`)
+  let body = document.querySelector(`#pluginBodies [data-plugin="${p.id}"]`)
     || document.querySelector(`#pluginCards [data-plugin="${p.id}"]`) || ownBody(p);
+  if (p.reads_game && p.id !== "models") {
+    if (!body) body = el("div", { "data-plugin": p.id });
+    if (!body.querySelector("[data-gd]")) body.prepend(gameBlock(p));
+  }
   const state = el("span", { class: "pstate" }, el("i", { class: "dot", "aria-hidden": "true" }), el("span"));
   const sw = el("button", { type: "button", class: "sw", "data-switch": p.id,
     onclick: () => { const q = (S.plugins || []).find((x) => x.id === p.id); if (q) post("/api/plugins", { id: q.id, on: !q.on }); } });
@@ -908,6 +921,17 @@ function renderModels() {
   k.textContent = gd.exists ? "Read the game files again" : "Read the game files";
   k.dataset.off = c ? "0" : "1";
   k.toggleAttribute("data-job", true);
+  // the same on every card of a plugin that reads the game files (gameBlock)
+  for (const line of document.querySelectorAll("[data-gd-line]")) {
+    line.textContent = !c ? "No game folder for this channel."
+      : !gd.exists ? "Its part comes from your game files, which were not read yet. Reading reads them for every plugin at once; the game may run meanwhile."
+        : gd.stale ? `The game files were read on ${gd.date}, before the last patch. Read them again for what changed.`
+          : `Read from your game files on ${gd.date}, for every plugin at once.`;
+  }
+  for (const b of document.querySelectorAll("[data-gd-key]")) {
+    b.textContent = gd.exists ? "Read the game files again" : "Read the game files";
+    b.dataset.off = c ? "0" : "1";
+  }
 }
 $("#kGameData").addEventListener("click", () => post("/api/gamedata", { channel: S.config.channel }));
 

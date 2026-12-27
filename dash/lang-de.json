@@ -710,6 +710,7 @@
   "ms.new_bp": "Neuer Blueprint: {names}",
   "ms.reading": "Spieldateien werden gelesen…",
   "ms.read_failed": "Das Lesen der Spieldateien hat nicht geklappt: siehe das Log im Setup-Fenster.",
+  "gd.read_done": "Die Spieldateien sind gelesen.",
   "ms.owned_of": "{n} von {all}",
   "ms.all_kinds": "Alle Arten",
   "ms.all_types": "Alle Missionsarten",

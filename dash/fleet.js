@@ -417,6 +417,9 @@ function wire() {
     $("#addName").value = "";
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) load().catch(() => {}); });
+  // Read the game files (gamedata.js): the setup's channel
+  GameFiles.wire($("#readGameTop"), () => "", async () => { await load(); toast(t("gd.read_done")); },
+    (msg) => toast(msg, true));
   $("#shipDlgClose").addEventListener("click", () => $("#shipDlg").close());
 }
 

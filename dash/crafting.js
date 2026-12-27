@@ -120,21 +120,15 @@ function showNotice(text, canRead) {
   $("#notice").hidden = false;
 }
 
+// Read the game files (gamedata.js): the notice's key when there is no game data, and the key at the top
 async function readGame() {
   const btn = $("#readGame");
   btn.disabled = true;
   try {
-    await api("/api/gamedata", { channel: S.channel });
     showNotice(t("ms.reading"), false);
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const { job } = await api("/api/job");
-      if (job && !job.running) {
-        if (job.rc !== 0) throw new Error(t("ms.read_failed"));
-        break;
-      }
-    }
+    await GameFiles.read(S.channel);
     await load();
+    toast(t("gd.read_done"));
   } catch (err) {
     showNotice(err.message, true);
   } finally {
@@ -659,6 +653,8 @@ function wire() {
   $("#mineOnly").addEventListener("change", () => { S.shown = PAGE; renderRecipes(); });
   $("#more").addEventListener("click", () => { S.shown += PAGE; renderRecipes(); });
   $("#readGame").addEventListener("click", readGame);
+  GameFiles.wire($("#readGameTop"), () => S.channel, async () => { await load(); toast(t("gd.read_done")); },
+    (msg) => toast(msg, true));
   $("#clear").addEventListener("click", () => {
     if (window.confirm(t("cr.list.clear_ask"))) changeList({ op: "clear" });
   });

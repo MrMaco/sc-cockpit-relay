@@ -710,6 +710,7 @@
   "ms.new_bp": "Nieuwe blueprint: {names}",
   "ms.reading": "Spelbestanden worden gelezen…",
   "ms.read_failed": "Het lezen van de spelbestanden lukte niet: zie het log in het setupvenster.",
+  "gd.read_done": "De spelbestanden zijn gelezen.",
   "ms.owned_of": "{n} van {all}",
   "ms.all_kinds": "Alle soorten",
   "ms.all_types": "Alle soorten missies",

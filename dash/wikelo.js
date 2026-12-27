@@ -288,6 +288,11 @@ function wire() {
     track("clear", null);
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) load().catch(() => {}); });
+  // Read the game files (gamedata.js), for the page's channel
+  GameFiles.wire($("#readGameTop"), () => (S.data ? S.data.channel : ""), async () => {
+    await load();
+    toast(t("gd.read_done"));
+  }, (msg) => toast(msg, true));
 }
 
 wire();

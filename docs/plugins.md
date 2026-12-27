@@ -187,7 +187,10 @@ kept for the rest of the run:
 What a part makes of it stays its own: its file, its rules for a name, its walk through a loadout. The reader
 knows nothing of the plugins. Every answer is shared, so a part never changes what it gets. A plugin that
 makes its own reader (`GameDB(game.dc, game.labels)`) works the same, only without what the others read.
-Read the game files ends with `GD01` ([log codes](log-codes.md)): how long each part took.
+Read the game files ends with `GD01` ([log codes](log-codes.md)): how long each part took. A plugin with its own `game_data` gets the key
+**Read the game files** on its card in the setup window by itself (`reads_game` in `/api/plugins`); its pages can
+add it at the top with `dash/gamedata.js` (`GameFiles.wire`), as crafting, missions, fleet and wikelo do. Every key
+starts the same job, which reads the game files for every plugin at once.
 
 What a plugin gets from the bridge (`bridge.plugins.Host`):
 

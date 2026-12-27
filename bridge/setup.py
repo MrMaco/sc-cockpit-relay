@@ -70,7 +70,7 @@ IMPORT_LIMIT = 4 << 20                                       # a hangar export o
 LOG_CODE = re.compile(r"^[A-Z]{2}\d{2} (OK|FAIL) - ")
 SETUP_LOG = "setup.log"
 PAGE_FILES = {"setup.css", "setup.js", "first.js", "favicon.svg", "b612-400.woff2", "b612-700.woff2",
-              "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js",
+              "b612-mono-400.woff2", "b612-mono-700.woff2", "keybinds.css", "keybinds.js", "i18n.js", "gamedata.js",
               "lang-en.json", "lang-nl.json", "lang-de.json", "lang-fr.json"}
 PAGES = {"/": "setup.html", "/setup.html": "setup.html", "/keybinds": "keybinds.html", "/keybinds.html": "keybinds.html",
          "/first": "first.html", "/first.html": "first.html"}
@@ -84,6 +84,14 @@ HIDDEN_OK = {".local", ".wine", ".steam", ".var", "share", ".games"}
 
 class SetupError(Exception):
     """A request the setup cannot do; the message is shown to the user."""
+
+
+def reads_game(cls) -> bool:
+    """Whether a plugin has its own part of Read the game files (Plugin.game_data): its card and pages offer it."""
+    from .plugins import Plugin
+
+    own = getattr(cls.game_data, "__func__", None)
+    return own is not None and own is not Plugin.game_data.__func__
 
 
 class Busy(SetupError):
@@ -863,8 +871,9 @@ class Setup:
                 "date": dt.datetime.fromtimestamp(made).strftime("%Y-%m-%d %H:%M")}
 
     def read_game_data(self, channel: str) -> dict:
-        """python -m bridge.scdata for a channel: the default key bindings, the texts, the ship models."""
-        ch = str(channel or "").upper()
+        """python -m bridge.scdata for a channel (none: the setup's): the default key bindings, the texts, and every
+        part of the game data (the core's and every plugin's that is on)."""
+        ch = str(channel or self.cfg().get("channel") or "LIVE").upper()
         found = next((c for c in self.channels(self.cfg()) if c["name"] == ch), None)
         if found is None:
             raise SetupError(f"No game folder for channel {channel}.")
@@ -1370,6 +1379,7 @@ class Setup:
                  "outbound": bool(getattr(cls, "outbound", False)),
                  "note": cls.note, "try": cls.try_label, "settings": bool(cls.own_settings),
                  "pages": [{"id": page, "title": title} for page, title in cls.pages.items()],
+                 "reads_game": reads_game(cls),
                  "needs": [classes[r].title if r in classes else r for r in needs(cfg, cls, classes)]}
                 for name, cls in sorted(classes.items(), key=lambda kv: (kinds.get(kv[1].kind, len(kinds)),
                                                                         order.get(kv[0], len(order)), kv[0]))]

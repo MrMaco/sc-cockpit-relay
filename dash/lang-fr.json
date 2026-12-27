@@ -710,6 +710,7 @@
   "ms.new_bp": "Nouveau blueprint : {names}",
   "ms.reading": "Lecture des fichiers du jeu…",
   "ms.read_failed": "La lecture des fichiers du jeu a échoué : vois le journal de la fenêtre de configuration.",
+  "gd.read_done": "Les fichiers du jeu sont lus.",
   "ms.owned_of": "{n} sur {all}",
   "ms.all_kinds": "Tous les types",
   "ms.all_types": "Tous les types de mission",

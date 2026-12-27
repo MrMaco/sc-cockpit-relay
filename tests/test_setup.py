@@ -14,6 +14,8 @@ import yaml
 from bridge import config, setup
 from conftest import ROOT
 
+DASH = ROOT / "dash"
+
 GAME_ROOT = "drive_c/Program Files/Roberts Space Industries/StarCitizen"
 
 
@@ -875,6 +877,27 @@ def test_a_plugin_that_is_off_has_no_page(server, env):
     assert not (env["project"] / "cache" / "blueprints.json").exists()
     mine = next(p for p in st.plugins(st.cfg()) if p["id"] == "missions")
     assert mine["on"] is False and mine["pages"] == [{"id": "missions", "title": "Missions"}]
+
+
+def test_read_the_game_files_on_every_plugin_that_reads_them(server, env):
+    """Every plugin with its own part of Read the game files (Plugin.game_data) says so (its card in the setup window
+    gets the key), its pages have the key at the top with gamedata.js, and a read without a channel is the setup's
+    (27-12-2026)."""
+    st = env["setup"]
+    reads = {p["id"] for p in st.plugins(st.cfg()) if p["reads_game"]}
+    assert reads == {"crafting", "figure", "fleet", "gamelog", "missions", "wikelo"}     # models: the core's own key
+    assert call(server, "/gamedata.js")[0] == 200
+    for page in ("crafting", "missions", "fleet", "wikelo"):
+        html = (DASH / f"{page}.html").read_text(encoding="utf-8")
+        assert 'id="readGameTop"' in html and '<script src="gamedata.js"></script>' in html, page
+        assert html.index("gamedata.js") < html.index(f"{page}.js"), page
+        assert "GameFiles.wire(" in (DASH / f"{page}.js").read_text(encoding="utf-8"), page
+    seen = {}
+    st.jobs.run = lambda title, argv, cwd, env=None: seen.update(title=title, argv=argv) or {}
+    st.read_game_data("")
+    assert seen["title"] == "Read the game files (LIVE)" and "bridge.scdata" in seen["argv"]
+    with pytest.raises(setup.SetupError, match="No game folder for channel eptu"):
+        st.read_game_data("eptu")
 
 
 def test_the_plugins_come_by_kind_with_what_they_offer_and_want(env):
