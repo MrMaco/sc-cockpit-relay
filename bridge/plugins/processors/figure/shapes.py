@@ -48,10 +48,13 @@ def norm(path: str) -> str:
 
 
 # ---------------------------------------------------------------- scdata: cache/sc/figure.json
-def index(dc, read, entry, p4k_size: int, build: str = "") -> dict:
-    """figure.json (see the module): read(path) gives a file under Data/ (or None), entry(path) where it is."""
-    from ....scgeom import _components, cdf_skins, mesh_names
+def index(dc, read, entry, p4k_size: int, build: str = "", db=None) -> dict:
+    """figure.json (see the module): read(path) gives a file under Data/ (or None), entry(path) where it is; db:
+    the run's reader of dc (bridge/gamedb.py)."""
+    from ....gamedb import ATTACH, GameDB
+    from ....scgeom import cdf_skins, mesh_names
 
+    db = db or GameDB(dc)
     meshes: dict[str, list] = {}
 
     def keep(skin: str) -> str:
@@ -80,19 +83,16 @@ def index(dc, read, entry, p4k_size: int, build: str = "") -> dict:
     body = {sex: {p: k for p, k in parts.items() if k} for sex, parts in body.items()}
     armour: dict[str, dict] = {}
     si = dc.struct_index
-    if "SAttachableComponentParams" in si and "SGeometryResourceParams" in si:
-        for i in dc.records_of("EntityClassDefinition"):
-            if "/characters/human/" not in dc.text(dc.records[i][1]).lower():
+    if ATTACH in si and "SGeometryResourceParams" in si:
+        for i, name, ptrs in db.entities():
+            if "/characters/human/" not in db.file_of(i).lower():
                 continue
-            rec = dc.record(i, depth=0)
-            ptrs = _components(rec)
-            if "SAttachableComponentParams" not in ptrs or "SGeometryResourceParams" not in ptrs:
+            if ATTACH not in ptrs or "SGeometryResourceParams" not in ptrs:
                 continue
-            a = dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            slot = SLOTS.get(str((a.get("AttachDef") or {}).get("Type") or ""))
+            slot = SLOTS.get(str(db.attach(ptrs).get("Type") or ""))
             if not slot:
                 continue
-            g = json.dumps(dc.instance(si["SGeometryResourceParams"], ptrs["SGeometryResourceParams"], depth=6))
+            g = json.dumps(db.part(ptrs, "SGeometryResourceParams", 6))
             # the model worn on the body first: a _prop is the item lying loose (the odyssey helmet's lies at
             # the feet, 24-12-2026); one that has only a _prop is kept and then fails placed() (drawn shape)
             paths = sorted(CHAR_PATH.findall(g), key=lambda p: "_prop" in p.lower())
@@ -102,7 +102,7 @@ def index(dc, read, entry, p4k_size: int, build: str = "") -> dict:
                 if got:
                     item[sex] = got
             if len(item) > 1:
-                armour[str(rec.get("_record") or "").split(".", 1)[-1].lower()] = item
+                armour[name.lower()] = item
     used = {k for parts in body.values() for k in parts.values()} | {
         v for item in armour.values() for s, v in item.items() if s != "slot"}
     return {"version": VERSION, "build": build, "p4k_size": p4k_size, "made": int(time.time()),

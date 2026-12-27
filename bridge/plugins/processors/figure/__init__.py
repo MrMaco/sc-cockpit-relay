@@ -237,7 +237,8 @@ class Figure(Plugin):
         """python -m bridge.scdata: where the body's parts and every armour item's models are → figure.json."""
         from . import shapes
 
-        data = shapes.index(game.dc, game.read, game.entry, game.p4k_size, game.build)
+        data = shapes.index(game.dc, game.read, game.entry, game.p4k_size, game.build,
+                            getattr(game, "db", None))
         body = {sex: len(parts) for sex, parts in data["body"].items()}
         return [f"body status shapes: {body.get('male', 0)} + {body.get('female', 0)} body parts, "
                 f"{len(data['armour'])} armour items → {shapes.write(data, game.out_dir)}"]
