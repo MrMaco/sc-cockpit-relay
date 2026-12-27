@@ -10,7 +10,7 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. 21 come with the project and 14 of them are on from the start, so after
+3D model and the rest. 22 come with the project and 15 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
@@ -77,6 +77,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Missions and blueprints](bridge/plugins/processors/missions/README.md) (`missions`) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | yes | yes (24-12-2026) | missions |
 | [Crafting helper](bridge/plugins/processors/crafting/README.md) (`crafting`) | every recipe and a shopping list with the quality to look for per slot (the crafting window), and the blueprint you tap in the missions search in full | yes | yes (24-12-2026) | blueprint |
 | [Inventory](bridge/plugins/processors/stock/README.md) (`stock`) | what you hold, filled in by you (the inventory page), so the crafting window shows what you can make with it | yes | not yet | |
+| [Wikelo collector](bridge/plugins/processors/wikelo/README.md) (`wikelo`) | Wikelo's collection contracts from your game files: what each asks and gives and the rank it needs, a tracker and one shopping list against what you hold (the Wikelo page) | yes | not yet | |
 | [Fleet](bridge/plugins/processors/fleet/README.md) (`fleet`) | your ships sorted into pledged, loaner and bought or earned in the game, to see what a wipe keeps (the fleet page) | **no** | yes (24-12-2026) | |
 | [Panel windows on this PC](bridge/plugins/tools/panelwin/README.md) (`panelwin`) | shows the panel windows with the game, `/panel/toggle` for a button | yes | yes (24-12-2026) | |
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | yes (21-12-2026) | |
@@ -89,7 +90,7 @@ keys for the panel and for whatever else sends `/key/<action>`.
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
 something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
-(`missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
+(`missions`, `crafting`, `stock`, `wikelo`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
 `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
@@ -403,6 +404,24 @@ The game does not tell what you hold (its telemetry has no inventory, `Game.log`
 you move it, without an amount or a quality), so the bridge cannot fill this in. The form offers the names
 the recipes use. Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git, and never in a list
 you share.
+
+## Wikelo page
+
+```sh
+.venv/bin/python -m bridge.setup --page wikelo
+```
+
+Wikelo's collection contracts, from your own game files: per contract what he asks (items, and commodities in
+SCU), what he gives (a ship, gear, a blueprint, reputation) and the rank with him it needs. Search a contract
+or an item; tap an item to see how many contracts ask for it and which ones give it (a Wikelo Favor comes from
+Turn Things to Favor, 50 Carinite). **Track** the contracts you want: the shopping list adds up what they ask,
+with what you hold from the [inventory page](#inventory-page) and what you still need. When `Game.log` or a
+log in `logbackups/` says you accepted or completed one of his contracts, the contract shows it, with the time
+(only those notifications' own text is read). Open it with **Wikelo** at the top of the setup window, from the
+tray icon or with the command above. It is part of the plugin
+[`wikelo`](bridge/plugins/processors/wikelo/README.md) (on by default); while that is off, the page is not
+there. The contracts come from **Read the game files** (`cache/sc/wikelo.json`); your tracker is kept in
+`cache/wikelo-tracked.json` (`wikelo-tracked-PTU.json` for PTU), not in git.
 
 ## Fleet page
 
@@ -809,6 +828,13 @@ What you hold, per lot (material or item, SCU or pieces, quality, where), filled
 [inventory page](#inventory-page): the game does not tell it. The crafting window's tab **What I can make**
 counts your blueprints against it. Plugin `stock`, on from the start (`plugins.stock`).
 [Full description](bridge/plugins/processors/stock/README.md).
+
+### Wikelo collector
+
+Wikelo's collection contracts from your game files, on the [Wikelo page](#wikelo-page): what each asks and
+gives and the rank it needs, a tracker and one shopping list against what you hold. A line in the bridge log
+(WK02) when `Game.log` says you accepted or completed one of his contracts. Plugin `wikelo`, on from the start
+(`plugins.wikelo`). [Full description](bridge/plugins/processors/wikelo/README.md).
 
 ### Fleet
 

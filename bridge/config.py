@@ -137,6 +137,7 @@ DEFAULTS: dict = {
         "missions": True,         # what the contract you took can still give you in blueprints
         "crafting": True,         # recipes from the game files and a shopping list (the crafting window)
         "stock": True,            # what you hold, filled in by you (the inventory page), for the crafting window
+        "wikelo": True,           # Wikelo's collection contracts: what each asks and gives, a tracker (the Wikelo page)
         "fleet": False,           # your ships: pledged, loaner, bought in-game (the fleet page)
         "hangarxplor": False,     # pledged ships from a HangarXPLOR export, imported on the fleet page
         "loaners": False,         # RSI's loaner list for the fleet page (asks a website, only when you press its button)
@@ -251,7 +252,7 @@ OLD = {                                          # older places, and where they 
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
 PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "figure", "party", "missions", "crafting", "stock",
-                "fleet", "keybinds", "sticks", "remote", "rsi", "hangarxplor", "loaners", "checks")
+                "wikelo", "fleet", "keybinds", "sticks", "remote", "rsi", "hangarxplor", "loaners", "checks")
 OWN_SECTIONS = ("rsi",)                            # plugins whose settings are a section of their own name, inside too
 
 

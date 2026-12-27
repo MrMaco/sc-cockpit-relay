@@ -37,6 +37,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`missions`](../bridge/plugins/processors/missions/README.md) | what missions pay and the blueprints you have (the missions window), and what the contract you took can still give you | `plugins.missions.enabled` (on) | the blueprint line of the contract block; the setup window's page `/missions` | `plugins/processors/missions/` (all of it: `data.py` for `scdata`, `owned.py`, `rep.py`, `window.py`, `search.py`) |
 | [`crafting`](../bridge/plugins/processors/crafting/README.md) | every recipe from the game files and a shopping list with the quality to look for per slot (the crafting window); the blueprint tapped in the missions search in full | `plugins.crafting.enabled` (on) | the setup window's page `/crafting`; block `blueprint`; `GET /dash/recipe` | `plugins/processors/crafting/` (all of it: `data.py` for `scdata`, `shop.py`, `share.py`, `make.py`, `window.py`, `panel.py`); `dash/mod-blueprint.js` |
 | [`stock`](../bridge/plugins/processors/stock/README.md) | what you hold, filled in by you (the inventory page), for the crafting window's What I can make | `plugins.stock.enabled` (on) | the setup window's page `/stock` | `plugins/processors/stock/` (all of it: `store.py`, `window.py`) |
+| [`wikelo`](../bridge/plugins/processors/wikelo/README.md) | Wikelo's collection contracts: what each asks and gives and the rank it needs, a tracker and a shopping list against what you hold (the Wikelo page); log lines WK01, WK02 | `plugins.wikelo.enabled` (on) | the setup window's page `/wikelo`; wants `log.mission`; `wikelo.json` from `scdata` | `plugins/processors/wikelo/` (all of it: `data.py` for `scdata`, `track.py`, `window.py`) |
 | [`fleet`](../bridge/plugins/processors/fleet/README.md) | your ships sorted into pledged, loaner and bought or earned in the game (the fleet page); notes the vehicles you sit in | `plugins.fleet.enabled` (off) | the setup window's page `/fleet`; `loadouts.json` and `parts.json` from `scdata`; writes `cache/power-fit.json` (your parts, for the power pips) | `plugins/processors/fleet/` (all of it: `store.py`, `window.py`, `loadouts.py`, `parts.py`) |
 | [`remote`](../bridge/plugins/links/remote/README.md) | the core's panel on other screens in the home network (port 8768, pairing, starters) | `plugins.remote.enabled` (off) | | `plugins/links/remote/` |
 | [`panelwin`](../bridge/plugins/tools/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/tools/panelwin/`; the tool `panel.py`, `displays.py` |
@@ -80,7 +81,7 @@ its card. `SCCR_PRIVATE=0` leaves the folder out, as the tests do.
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
 | `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
-| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks` |
+| `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `wikelo`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on | `companion`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
 
@@ -99,7 +100,7 @@ names only: the same name, or no link.
 | Data kind | Fields | Class | Offered by | Wanted by |
 | --- | --- | --- | --- | --- |
 | `log.notification` | time, title | game | `gamelog` | `blackbox` |
-| `log.mission` | time, kind, text, mission | game | `gamelog` | `missions` |
+| `log.mission` | time, kind, text, mission | game | `gamelog` | `missions`, `wikelo` |
 | `log.respawn` | time, location | game | `gamelog` | `blackbox` |
 | `log.vehicles` | time, listed, total | game | `gamelog` | `fleet` |
 | `log.party` | time, kind, value | game | `gamelog` | `party` |
@@ -107,7 +108,7 @@ names only: the same name, or no link.
 | `org.main` | name, sid, rank | personal | `rsi` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 | `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |
-| `stock.lot` | id, what, kind, name, amount, quality, where | personal | `stock` (asked by a page) | `crafting` |
+| `stock.lot` | id, what, kind, name, amount, quality, where | personal | `stock` (asked by a page) | `crafting`, `wikelo` |
 | `blueprints.owned` | blueprint, how | personal | `missions` (asked by a page) | `crafting` |
 
 What the bus (`catalogue.Bus`) holds to:

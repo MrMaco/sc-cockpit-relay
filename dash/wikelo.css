@@ -1,0 +1,78 @@
+/* SC Cockpit Relay Wikelo: the same overhead plate as the setup (setup.css). Left Wikelo's contracts as cards
+   (what each asks, what it gives); right your tracker and the shopping list. */
+
+body.wkpage { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.strip .back { text-decoration: none; }
+.strip .where { margin-left: auto; }
+
+.wkmain {
+  flex: 1; min-height: 0; display: grid; gap: var(--gap); padding: var(--gap); width: 100%; margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); max-width: none; align-items: stretch;
+}
+.wkmain .plate { min-height: 0; overflow: auto; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.toolbar input[type="search"] {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5); flex: 1 1 260px; min-width: 0;
+}
+.toolbar .kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
+.check input { accent-color: var(--on); width: auto; }
+.empty-note { color: var(--faint); margin: 10px 0 0; }
+#summary { margin-top: 8px; }
+
+.lookup {
+  margin: 10px 0 0; padding: 8px 12px; border-radius: 4px; background: var(--well);
+  box-shadow: inset 3px 0 0 var(--on);
+}
+.lookup .from { color: var(--faint); }
+
+button.link {
+  background: none; border: 0; padding: 0; cursor: pointer; color: inherit; text-align: left;
+  text-decoration: underline; text-decoration-color: #4b555b; text-underline-offset: 3px;
+}
+button.link:hover { text-decoration-color: var(--on); }
+
+.cards { display: grid; gap: 10px; margin-top: 12px; }
+.wkcard { background: var(--well); border-radius: 5px; padding: 10px 14px; box-shadow: inset 0 0 0 1px #2b3236; }
+.wkcard.on { box-shadow: inset 0 0 0 1px var(--on), inset 3px 0 0 var(--on); }
+.wkcard header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.wkcard h3 { margin: 0; font-size: 1rem; }
+.wkcard header .key { margin-left: auto; }
+.kindchip, .rank, .logchip { font-size: .78rem; color: var(--faint); }
+.rank::before { content: "· "; }
+.logchip { padding: 0 6px; border-radius: 3px; border: 1px solid #3a4247; }
+.logchip[data-s="accepted"] { border-color: var(--caution); color: var(--caution); }
+.logchip[data-s="completed"] { border-color: var(--on); color: var(--on); }
+.wkcard .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px 18px; margin-top: 6px; }
+.wkcard h4 { margin: 0 0 2px; font-size: .78rem; font-weight: 400; color: var(--faint); }
+.asks, .gives { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+.asks li, .gives li { padding: 1px 0; }
+.asks .n { display: inline-block; min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
+.asks small { margin-left: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.asks li[data-ok="1"] small { color: var(--on); }
+.gives .bp, .gives .rep { color: var(--faint); }
+
+.side .box + .box { margin-top: 18px; }
+.side h3 { margin: 0 0 6px; font-size: 1rem; }
+.tracked { list-style: none; margin: 6px 0; padding: 0; }
+.tracked li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid #2b3236; }
+.tracked li .key { margin-left: auto; }
+.formkeys { display: flex; gap: 8px; }
+
+.shop { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: .9rem; }
+.shop th { text-align: right; font-weight: 400; color: var(--faint); font-size: .78rem; padding: 2px 4px; }
+.shop th:first-child { text-align: left; }
+.shop td { padding: 5px 4px; border-bottom: 1px solid #2b3236; vertical-align: top; }
+.shop td small { display: block; color: var(--faint); font-size: .76rem; }
+.shop .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shop tr[data-short="1"] td:last-child { color: var(--caution); font-weight: 700; }
+.shop tr:not([data-short="1"]) td:last-child { color: var(--on); }
+#logNote { margin-top: 14px; }
+
+@media (max-width: 860px) {
+  body.wkpage { height: auto; overflow: auto; }
+  .wkmain { grid-template-columns: 1fr; }
+  .wkcard .cols { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay Wikelo</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="wikelo.css">
+</head>
+<body class="wkpage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="wk.title">Wikelo</span></h1>
+  <p class="ann" id="annTracked" data-s="off"><i></i><span data-i18n="wk.tracked">Tracked</span><small id="annTrackedText">…</small></p>
+  <p class="ann" id="annShort" data-s="off"><i></i><span data-i18n="wk.to_get">To get</span><small id="annShortText">…</small></p>
+  <p class="where" id="chan"></p>
+  <a class="key back" href="/stock" id="toStock" hidden data-i18n="wk.to_stock">Inventory</a>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<main class="wkmain" id="main">
+  <section class="plate contracts" aria-labelledby="listHead">
+    <h2 id="listHead" data-i18n="wk.contracts">Wikelo's contracts</h2>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Contract, item or what it gives" autocomplete="off"
+             data-i18n-attr="placeholder:wk.search;aria-label:wk.search">
+      <div class="kinds" role="radiogroup" aria-label="Kind" data-i18n-attr="aria-label:wk.kind">
+        <label class="check"><input type="radio" name="kind" value="" checked> <span data-i18n="wk.kind.all">All</span></label>
+        <label class="check"><input type="radio" name="kind" value="vehicle"> <span data-i18n="wk.kind.vehicle">Ships and vehicles</span></label>
+        <label class="check"><input type="radio" name="kind" value="item"> <span data-i18n="wk.kind.item">Gear and weapons</span></label>
+        <label class="check"><input type="radio" name="kind" value="other"> <span data-i18n="wk.kind.other">Favors and more</span></label>
+      </div>
+      <label class="check"><input type="checkbox" id="onlyTracked"> <span data-i18n="wk.only_tracked">Only what I track</span></label>
+    </div>
+    <p class="small" id="summary"></p>
+    <p class="lookup" id="lookup" hidden></p>
+    <p class="empty-note" id="noData" hidden data-i18n="wk.no_data">No Wikelo data yet: read the game files in the setup window (Star Citizen installation, Read the game files).</p>
+    <p class="empty-note" id="noHits" hidden data-i18n="wk.no_hits">No contract fits. Clear the search or pick All.</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="plate side" aria-labelledby="trackHead">
+    <section class="box">
+      <h3 id="trackHead" data-i18n="wk.tracker">Your tracker</h3>
+      <p class="small" id="trackEmpty" data-i18n="wk.track_empty">Nothing tracked yet. Press Track on a contract: its items go on the shopping list below.</p>
+      <ul class="tracked" id="trackedList"></ul>
+      <div class="formkeys">
+        <button type="button" class="key" id="clear" hidden data-i18n="wk.clear">Clear the tracker</button>
+      </div>
+    </section>
+    <section class="box">
+      <h3 data-i18n="wk.shopping">Shopping list</h3>
+      <p class="small" id="shopNote"></p>
+      <table class="shop" id="shop" hidden>
+        <thead><tr><th data-i18n="wk.col.what">What</th><th data-i18n="wk.col.need">Need</th>
+          <th data-i18n="wk.col.have">Have</th><th data-i18n="wk.col.short">Still</th></tr></thead>
+        <tbody id="shopRows"></tbody>
+      </table>
+    </section>
+    <p class="small" id="logNote"></p>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="wikelo.js"></script>
+</body>
+</html>
