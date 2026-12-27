@@ -403,7 +403,7 @@ class Missions(Plugin):
         """python -m bridge.scdata: every contract with what it pays and every blueprint → missions.json."""
         from . import data
 
-        found = data.extract(game.dc, game.labels, game.build)
+        found = data.extract(game.dc, game.labels, game.build, getattr(game, "db", None))
         return [f"{data.summary(found)} → {data.write(found, game.out_dir)}"]
 
     @classmethod

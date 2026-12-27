@@ -35,41 +35,16 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ....gamedb import GameDB, ref as _is_ref, words
+
 FILE = "wikelo.json"
 VERSION = 1
-NO_REF = "00000000000000000000000000000000"
 CONTRACT_TYPES = ("CareerContract", "Contract", "ContractLegacy")
 FACTION = "wikelo"                          # in the faction's record name: FactionReputation_Wikelo
 GIVER = "collector"                         # in the generator's and the handlers' names: TheCollector
-EMPTY_TEXT = re.compile(r"^(<=.*=>|@?LOC_\w+|)$", re.I)
 # the handler's debugName (TheCollector_Vehicles …) -> the kind the page filters on
 KINDS = (("vehicle", "vehicle"), ("ship", "vehicle"), ("item", "item"))
 ORDER = ("vehicle", "item", "other")        # how the page lists them: his ships first
-
-
-def _is_ref(v: Any) -> str | None:
-    rid = v.get("_ref") if isinstance(v, dict) else None
-    return rid if rid and rid != NO_REF else None
-
-
-def _components(rec: dict) -> dict[str, int]:
-    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
-
-
-def words(name: str) -> str:
-    """TheCollector_Vehicles → The Collector Vehicles."""
-    s = re.sub(r"[_\s]+", " ", str(name or "")).strip()
-    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)
-    return re.sub(r"\s+", " ", s)
-
-
-def text_of(key: Any, labels: dict[str, str]) -> str:
-    """A text key (@Name) in global.ini; '' for none or a placeholder."""
-    if not isinstance(key, str) or not key.strip():
-        return ""
-    k = key.strip()
-    s = labels.get(k.lstrip("@").lower(), "" if k.startswith("@") else k).strip()
-    return "" if EMPTY_TEXT.match(s) else s
 
 
 def norm(text: str) -> str:
@@ -84,25 +59,21 @@ def kind_of(series: str) -> str:
 
 
 class Reader:
-    """Reads Wikelo's contracts from a DataCore, remembering what it looked up."""
+    """Reads Wikelo's contracts through the run's reader of the game database (bridge/gamedb.py), keeping what
+    it made of them."""
 
-    def __init__(self, dc, labels: dict[str, str]):
+    def __init__(self, dc, labels: dict[str, str], db: GameDB | None = None):
         self.dc, self.labels = dc, labels
+        self.db = db or GameDB(dc, labels)
         self.items: dict[str, dict | None] = {}     # record id -> {cls, name}
         self.memo: dict[tuple, Any] = {}
         self.unknown: dict[str, int] = {}           # kinds of orders or results it does not read: how often
 
     def text(self, key) -> str:
-        return text_of(key, self.labels)
+        return self.db.text(key)
 
     def record(self, ref, depth: int = 0) -> dict:
-        rid = _is_ref(ref)
-        if not rid:
-            return {}
-        key = ("rec", rid, depth)
-        if key not in self.memo:
-            self.memo[key] = self.dc.find(rid, depth=depth) or {}
-        return self.memo[key]
+        return (self.db.record(ref, depth) or {}) if _is_ref(ref) else {}
 
     def name_of(self, ref) -> str:
         """A record's name without its type: FactionReputation_Wikelo."""
@@ -118,18 +89,13 @@ class Reader:
         return self.items[rid]
 
     def _item(self, rid: str) -> dict | None:
-        rec = self.dc.find(rid, depth=0)
+        rec = self.db.record(rid, 0)
         if rec is None:
             return None
         cls = str(rec.get("_record") or "").split(".", 1)[-1]
-        name = ""
-        si, ptrs = self.dc.struct_index, _components(rec)
-        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
-            a = self.dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            name = self.text(((a.get("AttachDef") or {}).get("Localization") or {}).get("Name"))
-        if not name and "VehicleComponentParams" in ptrs and "VehicleComponentParams" in si:
-            v = self.dc.instance(si["VehicleComponentParams"], ptrs["VehicleComponentParams"], depth=1)
-            name = self.text(v.get("vehicleName"))
+        name = self.text((self.db.attach(rec).get("Localization") or {}).get("Name"))
+        if not name:
+            name = self.text((self.db.part(rec, "VehicleComponentParams", 1) or {}).get("vehicleName"))
         if not name:
             name = (self.labels.get(f"item_name_{cls.lower()}") or self.labels.get(f"item_name{cls.lower()}")
                     or words(cls))
@@ -306,16 +272,13 @@ def _is_wikelo(rd: Reader, ref) -> bool:
     return FACTION in rd.name_of(ref).lower() if _is_ref(ref) else False
 
 
-def extract(dc, labels: dict[str, str], build: str = "") -> dict:
+def extract(dc, labels: dict[str, str], build: str = "", db: GameDB | None = None) -> dict:
     """Every released Wikelo contract: what it asks, what it gives, the rank it needs; and per item the
     contracts that give it ("from"), so a shopping list can say where to get a Wikelo Favor."""
-    rd = Reader(dc, labels)
+    rd = Reader(dc, labels, db)
     contracts: list[dict] = []
     seen: set[str] = set()
-    templates: dict[str, dict] = {}
-    for g in dc.records_of("ContractGenerator"):
-        rec = dc.record(g, depth=14)
-        giver = dc.record_name(g).split(".", 1)[-1]
+    for giver, rec in rd.db.generators():
         for h in rec.get("generators") or []:
             if not isinstance(h, dict) or not _released(h):
                 continue
@@ -336,9 +299,7 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                     continue
                 seen.add(cid)
                 tid = _is_ref(c.get("template"))
-                if tid and tid not in templates:
-                    templates[tid] = dc.find(tid, depth=8) or {}
-                template = templates.get(tid, {}) if tid else {}
+                template = (rd.db.record(tid, 8) or {}) if tid else {}
                 items, auec, rep = rd.gives(results)
                 title = rd.text(_title(c.get("paramOverrides"))) or rd.text(handler_title)
                 debug = str(c.get("debugName") or "")

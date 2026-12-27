@@ -35,6 +35,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ....gamedb import GameDB, ref as _is_ref, text_of, words  # noqa: F401  (text_of: missions.text_of)
+
 log = logging.getLogger("bridge.missions")
 
 FILE = "missions.json"
@@ -42,8 +44,6 @@ VERSION = 2                      # 2: reputation (reps, need, rep[].key)
 CONTRACT_TYPES = ("CareerContract", "Contract", "ContractLegacy")
 DIFFICULTIES = ("VeryEasy", "Easy", "Medium", "Hard", "VeryHard", "Super", "Extreme", "Intro")
 PLACEHOLDER = re.compile(r"~\w+\(([^)|]*)(?:\|[^)]*)?\)")
-EMPTY_TEXT = re.compile(r"^(<=.*=>|@?LOC_\w+|)$", re.I)
-NO_REF = "00000000000000000000000000000000"
 SYSTEMS = ("Stanton", "Pyro", "Nyx", "Castra", "Terra", "Magnus")
 # AttachDef.Type -> what it is, for the page's filter
 KINDS = {
@@ -61,31 +61,6 @@ KINDS = {
     "SalvageHead": "Salvage", "TractorBeam": "Tool", "FPS_Consumable": "Consumable", "Food": "Consumable",
     "Drink": "Consumable", "Gadget": "Tool", "Paints": "Paint",
 }
-
-
-def _is_ref(v: Any) -> str | None:
-    rid = v.get("_ref") if isinstance(v, dict) else None
-    return rid if rid and rid != NO_REF else None
-
-
-def _components(rec: dict) -> dict[str, int]:
-    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
-
-
-def words(name: str) -> str:
-    """ShipAmbush → Ship Ambush; Eckhart_KillNPC → Eckhart Kill NPC."""
-    s = re.sub(r"[_\s]+", " ", str(name or "")).strip()
-    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)
-    return re.sub(r"\s+", " ", s)
-
-
-def text_of(key: Any, labels: dict[str, str]) -> str:
-    """A text key (@Name) in global.ini; '' for none or a placeholder."""
-    if not isinstance(key, str) or not key.strip():
-        return ""
-    k = key.strip()
-    s = labels.get(k.lstrip("@").lower(), "" if k.startswith("@") else k).strip()
-    return "" if EMPTY_TEXT.match(s) else s
 
 
 def title_pattern(title: str) -> re.Pattern:
@@ -140,10 +115,12 @@ class Titles:
 
 
 class Reader:
-    """Reads contracts and blueprints from a DataCore, remembering what it looked up."""
+    """Reads contracts and blueprints through the run's reader of the game database (bridge/gamedb.py), keeping
+    what it made of them."""
 
-    def __init__(self, dc, labels: dict[str, str]):
+    def __init__(self, dc, labels: dict[str, str], db: GameDB | None = None):
         self.dc, self.labels = dc, labels
+        self.db = db or GameDB(dc, labels)
         self.items: dict[str, dict | None] = {}
         self.blueprints: dict[str, dict] = {}       # record name -> info
         self.bp_names: dict[str, str] = {}          # record id -> record name
@@ -153,27 +130,14 @@ class Reader:
         self.memo: dict[tuple, Any] = {}
 
     def text(self, key) -> str:
-        return text_of(key, self.labels)
+        return self.db.text(key)
 
     def _name(self, ref) -> str:
         """A record's name without its type: MissionLocality.Nyx → Nyx."""
-        rid = _is_ref(ref)
-        if not rid:
-            return ""
-        key = ("name", rid)
-        if key not in self.memo:
-            rec = self.dc.find(rid, depth=0) or {}
-            self.memo[key] = str(rec.get("_record") or "").split(".", 1)[-1]
-        return self.memo[key]
+        return self.db.name_of(ref) if _is_ref(ref) else ""
 
     def record(self, ref, depth: int = 1) -> dict:
-        rid = _is_ref(ref)
-        if not rid:
-            return {}
-        key = ("rec", rid, depth)
-        if key not in self.memo:
-            self.memo[key] = self.dc.find(rid, depth=depth) or {}
-        return self.memo[key]
+        return (self.db.record(ref, depth) or {}) if _is_ref(ref) else {}
 
     # ------------------------------------------------------------ items and blueprints
     def item(self, ref) -> dict | None:
@@ -186,15 +150,13 @@ class Reader:
         return self.items[rid]
 
     def _item(self, rid: str) -> dict | None:
-        rec = self.dc.find(rid, depth=0)
+        rec = self.db.record(rid, 0)
         if rec is None:
             return None
         cls = str(rec.get("_record") or "").split(".", 1)[-1]
         out = {"cls": cls, "name": "", "type": "", "kind": "", "size": None, "grade": None}
-        si, ptrs = self.dc.struct_index, _components(rec)
-        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
-            a = self.dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            d = a.get("AttachDef") or {}
+        d = self.db.attach(rec)
+        if d:
             out["type"] = str(d.get("Type") or "")
             out["name"] = self.text((d.get("Localization") or {}).get("Name"))
             for k in ("size", "grade"):
@@ -212,7 +174,7 @@ class Reader:
         if not rid:
             return None
         if rid not in self.bp_names:
-            self.bp_names[rid] = self.add_blueprint(self.dc.find(rid, depth=3) or {})
+            self.bp_names[rid] = self.add_blueprint(self.db.record(rid, 3) or {})
         return self.bp_names[rid] or None
 
     def add_blueprint(self, rec: dict) -> str:
@@ -232,7 +194,7 @@ class Reader:
         if not rid:
             return None
         if rid not in self.pool_names:
-            rec = self.dc.find(rid, depth=2) or {}
+            rec = self.db.record(rid, 2) or {}
             name = str(rec.get("_record") or "").split(".", 1)[-1] or rid
             entries = []
             for r in rec.get("blueprintRewards") or []:
@@ -263,8 +225,7 @@ class Reader:
         """The reputation scope (record) a standing belongs to, from every SReputationScopeParams; {} if none."""
         if "scope_of" not in self.memo:
             found = {}
-            for i in self.dc.records_of("SReputationScopeParams"):
-                r = self.dc.record(i, depth=2)
+            for _name, r in self.db.records("SReputationScopeParams", 2):
                 for ref in (r.get("standingMap") or {}).get("standings") or []:
                     if _is_ref(ref):
                         found[_is_ref(ref)] = r
@@ -449,17 +410,15 @@ def _released(o: dict) -> bool:
     return not (o.get("notForRelease") or o.get("workInProgress"))
 
 
-def extract(dc, labels: dict[str, str], build: str = "") -> dict:
+def extract(dc, labels: dict[str, str], build: str = "", db: GameDB | None = None) -> dict:
     """Every released contract with what it pays, and every blueprint. The contracts the game marks not for
     release (notForRelease, workInProgress: on the contract or its whole handler) go apart, in "off_contracts"
     with their own "off_pools": the game does not offer them, so nothing counts them; the missions window shows
     them only when asked (24-12-2026: the Mirage shield is only in EckhartSecurity_EscortShips_Nyx(NFR))."""
-    rd = Reader(dc, labels)
+    rd = Reader(dc, labels, db)
     contracts, off_contracts = [], []
     seen, seen_off = set(), set()
-    for g in dc.records_of("ContractGenerator"):
-        rec = dc.record(g, depth=14)
-        giver = dc.record_name(g).split(".", 1)[-1]
+    for giver, rec in rd.db.generators():
         for h in rec.get("generators") or []:
             if not isinstance(h, dict):
                 continue
@@ -514,15 +473,15 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                 (off_contracts if off else contracts).append(entry)
     off_contracts = [c for c in off_contracts if c["id"] not in seen]      # released elsewhere: that one counts
     # every blueprint that makes an item, also those no mission gives
-    for i in dc.records_of("CraftingBlueprintRecord"):
-        rd.add_blueprint(dc.record(i, depth=3))
+    for _name, rec in rd.db.records("CraftingBlueprintRecord", 3):
+        rd.add_blueprint(rec)
     for c in contracts:
         for b in c["blueprints"]:
             for name, _w in rd.pools.get(b["pool"], []):
                 rd.blueprints[name]["missions"] += 1
     defaults = []
-    for i in dc.records_of("CraftingGlobalParams"):
-        sel = (dc.record(i, depth=3).get("defaultBlueprintSelection") or {})
+    for _name, rec in rd.db.records("CraftingGlobalParams", 3):
+        sel = (rec.get("defaultBlueprintSelection") or {})
         for r in sel.get("blueprintRecords") or []:
             n = rd.blueprint(r)
             if n and n not in defaults:
