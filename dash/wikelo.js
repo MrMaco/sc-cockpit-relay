@@ -197,7 +197,7 @@ function waysTotal(r) {
 }
 
 function asksList(c) {
-  return el("ul", { class: "asks" }, ...c.asks.map((a) => {
+  return el("ul", { class: "wkasks" }, ...c.asks.map((a) => {
     const have = S.data.have[a.cls] || 0;
     const ways = waysOf(a.cls).filter((w) => w.id !== c.id);
     return el("li", { data: { ok: S.data.stock && have >= a.min ? "1" : "" } },
@@ -218,7 +218,7 @@ function givesList(c) {
   }
   if (c.rep) out.push(el("li", { class: "rep", text: t("wk.rep", { n: c.rep }) }));
   if (c.auec) out.push(el("li", { text: t("wk.auec", { n: nf().format(c.auec) }) }));
-  return out.length ? el("ul", { class: "gives" }, ...out) : el("p", { class: "small", text: t("wk.gives_nothing") });
+  return out.length ? el("ul", { class: "wkgives" }, ...out) : el("p", { class: "small", text: t("wk.gives_nothing") });
 }
 
 function card(c, on) {

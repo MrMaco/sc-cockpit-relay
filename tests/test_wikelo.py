@@ -292,6 +292,18 @@ def test_the_page_uses_known_keys():
     assert not re.search(r"\?\.[a-zA-Z_(\[]|\?\?", js)                    # Chromium 69: no ?. or ??
 
 
+def test_the_page_shares_only_the_plate_with_the_setup_window():
+    """setup.css styles .asks as the box of a screen that asks to be allowed (a yellow frame, a grid): a list of
+    the page with that name took it over (27-12-2026). The page shares only what it means to."""
+    css = re.sub(r"/\*.*?\*/", "", (DASH / "setup.css").read_text(encoding="utf-8"), flags=re.S)
+    setup = set(re.findall(r"\.([a-zA-Z][\w-]*)", css))
+    src = (DASH / "wikelo.js").read_text(encoding="utf-8") + (DASH / "wikelo.html").read_text(encoding="utf-8")
+    used = {name for m in re.findall(r'class["\']?\s*[:=]\s*["`]([^"`]+)["`]', src)
+            for name in re.findall(r"[a-zA-Z][\w-]*", m)}
+    assert {"wkasks", "wkgives", "wkcard"} <= used
+    assert used & setup <= {"ann", "key", "go", "plate", "small", "small-key", "strip", "toast", "where", "back", "box"}
+
+
 # ------------------------------------------------------------------ while you play: the bridge log
 def test_game_log_gives_a_line_for_his_contracts(cfg, tmp_path, monkeypatch, caplog):
     from bridge import config

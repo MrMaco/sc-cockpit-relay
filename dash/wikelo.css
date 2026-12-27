@@ -1,5 +1,6 @@
 /* SC Cockpit Relay Wikelo: the same overhead plate as the setup (setup.css). Left Wikelo's contracts as cards
-   (what each asks, what it gives); right your tracker and the shopping list. */
+   (what each asks, what it gives); right your tracker and the shopping list. Its own classes start with wk where
+   setup.css has the same name for something else (.asks there is the box of a screen that asks to be allowed). */
 
 body.wkpage { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 .strip .back { text-decoration: none; }
@@ -47,14 +48,14 @@ button.link:hover { text-decoration-color: var(--on); }
 .logchip[data-s="completed"] { border-color: var(--on); color: var(--on); }
 .wkcard .cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 4px 18px; margin-top: 6px; }
 .wkcard h4 { margin: 0 0 2px; font-size: .78rem; font-weight: 400; color: var(--faint); }
-.asks, .gives { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
-.asks li, .gives li { padding: 1px 0; }
-.asks .n { display: inline-block; min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
-.asks small { margin-left: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.asks small.ways { display: block; margin: 0 0 3px 4.9em; font-size: .78rem; line-height: 1.35; }
+.wkasks, .wkgives { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+.wkasks li, .wkgives li { padding: 1px 0; }
+.wkasks .n { display: inline-block; min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
+.wkasks small { margin-left: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.wkasks small.ways { display: block; margin: 0 0 3px 4.9em; font-size: .78rem; line-height: 1.35; }
 .shop small.ways { color: var(--engrave); opacity: .8; }
-.asks li[data-ok="1"] small { color: var(--on); }
-.gives .bp, .gives .rep { color: var(--faint); }
+.wkasks li[data-ok="1"] small { color: var(--on); }
+.wkgives .bp, .wkgives .rep { color: var(--faint); }
 
 .side .box + .box { margin-top: 18px; }
 .side h3 { margin: 0 0 6px; font-size: 1rem; }
