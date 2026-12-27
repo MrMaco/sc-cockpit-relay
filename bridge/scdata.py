@@ -376,12 +376,41 @@ def load_actions(out_dir: Path) -> list[ActionInfo]:
 
 
 # ---------------------------------------------------------------- opdrachtregel
+def peak_memory_mb() -> int | None:
+    """The most memory this process used so far, in MB (None where the system does not tell: Windows)."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(peak // (1 << 20) if sys.platform == "darwin" else peak // 1024)   # macOS: bytes; Linux: KB
+
+
+def gd01(started: float, loaded: float, times: list[tuple[str, float, bool]]) -> str:
+    """The run's log line (docs/log-codes.md): how long it took, each part, which failed, the peak memory."""
+    import time
+
+    failed = [name for name, _s, ok in times if not ok]
+    parts = ", ".join(f"{name} {s:.1f} s" + ("" if ok else " FAILED") for name, s, ok in times)
+    peak = peak_memory_mb()
+    head = (f"GD01 OK - game data read in {time.monotonic() - started:.1f} s" if not failed else
+            f"GD01 FAIL - game data read in {time.monotonic() - started:.1f} s, {len(failed)} of {len(times)} parts "
+            f"failed ({', '.join(failed)})")
+    return f"{head}: the database {loaded:.1f} s; {parts}" + (f"; peak memory {peak} MB" if peak else "")
+
+
 def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: str = "",
                       plugins_on: tuple = ()) -> list[str]:
     """From the game database: signatures.json and vehicles.json, and what the plugins in plugins_on make of it
-    (Plugin.game_data); a line per file for the summary. A part that fails says so and never stops the rest."""
-    from . import datacore, scanim, scgeom, shippower, signatures
+    (Plugin.game_data); a line per file for the summary. A part that fails says so and never stops the rest.
+    Every part reads the database through one reader (bridge/gamedb.py: GameDB), so what more than one of them
+    needs is read once; the last line is GD01: how long each part took."""
+    import time
 
+    from . import datacore, scanim, scgeom, shippower, signatures
+    from .gamedb import GameDB
+
+    started = time.monotonic()
     entry = pak.find(DATACORE_SUFFIX)
     if entry is None:
         return ["signatures, vehicle shapes: Data/Game2.dcb not found"]
@@ -389,14 +418,26 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
         dc = datacore.DataCore(pak.read(entry))
     except (datacore.DataCoreError, ScDataError) as err:
         return [f"signatures, vehicle shapes: the game database could not be read ({err})"]
+    db = GameDB(dc, labels)
+    loaded = time.monotonic() - started
+    times: list[tuple[str, float, bool]] = []
     notes = []
+
+    def timed(name: str, t0: float, before: int) -> None:
+        ok = not any(": the game database could not be read" in n or ": the game files could not be read" in n
+                     for n in notes[before:])
+        times.append((name, time.monotonic() - t0, ok))
+
+    t0, before = time.monotonic(), len(notes)
     try:
-        data = signatures.extract(dc, labels, build)
+        data = signatures.extract(dc, labels, build, db)
         signatures.write(data, out_dir)
         notes.append(f"{len(data['deposits'])} scan signatures at {len(data['locations'])} places "
                      f"→ {out_dir / signatures.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"signatures: the game database could not be read ({err})")
+    timed("signatures", t0, before)
+    t0, before = time.monotonic(), len(notes)
     try:
         by_name = {e.name.lower().replace("\\", "/"): e for e in pak.entries}
 
@@ -404,7 +445,7 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
             e = by_name.get("data/" + path.lower().replace("\\", "/"))
             return pak.read(e) if e else None
 
-        found = scgeom.vehicles(dc, labels, read)
+        found = scgeom.vehicles(dc, labels, read, db)
         moving = scanim.add_poses(found, read)
         index = scgeom.index(pak.entries, found, pak.path.stat().st_size, build)
         scgeom.write(index, out_dir)
@@ -413,12 +454,15 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
                      f"on them, {moving} with parts that move for landing or VTOL) → {out_dir / scgeom.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"vehicle shapes: the game database could not be read ({err})")
+    timed("vehicle shapes", t0, before)
+    t0, before = time.monotonic(), len(notes)
     try:
-        power = shippower.extract(dc, build)
+        power = shippower.extract(dc, build, db)
         shippower.write(power, out_dir)
         notes.append(f"power of {len(power['vehicles'])} vehicles (pips) → {out_dir / shippower.FILE}")
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"power pips: the game database could not be read ({err})")
+    timed("power", t0, before)
     if plugins_on:
         from .plugins import GameData
 
@@ -430,12 +474,15 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
 
         game = GameData(dc=dc, labels=labels, read=read_file, out_dir=out_dir, build=build,
                         entry=lambda path: files.get("data/" + path.lower().replace("\\", "/")),
-                        p4k_size=pak.path.stat().st_size)
+                        p4k_size=pak.path.stat().st_size, db=db)
         for cls in plugins_on:
+            t0, before = time.monotonic(), len(notes)
             try:
                 notes += cls.game_data(game)
             except Exception as err:  # noqa: BLE001  (a plugin's part must not stop the rest)
                 notes.append(f"{cls.name}: the game files could not be read ({type(err).__name__}: {err})")
+            timed(cls.name, t0, before)
+    notes.append(gd01(started, loaded, times))
     return notes
 
 

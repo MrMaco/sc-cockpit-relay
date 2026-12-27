@@ -633,9 +633,13 @@ class Jobs:
             return self.job
 
     def _line(self, job: dict, text: str) -> None:
+        line = text.rstrip("\n")
         with self.lock:
-            job["output"].append(text.rstrip("\n"))
+            job["output"].append(line)
             del job["output"][:-self.MAX_LINES]
+        if LOG_CODE.match(line):                  # a line with a code (GD01 of Read the game files): setup.log too
+            log = logging.getLogger("bridge.setup.jobs")
+            (log.info if " OK - " in line[:10] else log.warning)(line)
 
     def _end(self, job: dict, rc: int, result=None) -> None:
         with self.lock:

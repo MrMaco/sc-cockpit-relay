@@ -32,6 +32,8 @@ import struct
 from pathlib import Path
 from typing import Callable
 
+from .gamedb import GameDB, components as _components
+
 log = logging.getLogger("bridge.scgeom")
 
 SIG = b"#ivo"
@@ -372,19 +374,17 @@ SHAPES = (".cga", ".cgf", ".skin")
 MAX_DEPTH = 4                  # ports in ports in ports: a turret, its gimbal, its gun, the gun's barrel
 
 
-def _components(rec: dict) -> dict[str, int]:
-    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
-
-
 def _geometry(g: dict) -> str:
     return str((((g.get("Geometry") or {}).get("Geometry") or {}).get("Geometry") or {}).get("path") or "")
 
 
 class _Items:
-    """Items of the game database by class name or reference: (type, geometry, own loadout entries)."""
+    """Items of the game database by class name or reference: (type, geometry, own loadout entries), through the
+    run's reader of the game database (bridge/gamedb.py)."""
 
-    def __init__(self, dc):
+    def __init__(self, dc, db: GameDB | None = None):
         self.dc = dc
+        self.db = db or GameDB(dc)
         self.memo: dict[str, tuple[str, str, list] | None] = {}
 
     def get(self, entry: dict) -> tuple[str, str, list] | None:
@@ -398,29 +398,22 @@ class _Items:
         return self.memo[key]
 
     def _read(self, name: str, ref) -> tuple[str, str, list] | None:
-        dc, si = self.dc, self.dc.struct_index
-        rec = dc.find_name(f"EntityClassDefinition.{name}", depth=0) if name else dc.find(ref, depth=0)
+        rec = self.db.entity(name) if name else self.db.record(ref, 0)
         if rec is None:
             return None
         ptrs = _components(rec)
-        kind = geometry = ""
-        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
-            a = dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            kind = str((a.get("AttachDef") or {}).get("Type") or "")
+        geometry = ""
+        kind = str(self.db.attach(ptrs).get("Type") or "")
         if kind not in PART_GROUPS:
             return (kind, "", [])                  # inside the hull: nothing more needed
         if "SGeometryResourceParams" in ptrs:
-            geometry = _geometry(dc.instance(si["SGeometryResourceParams"], ptrs["SGeometryResourceParams"], depth=5))
-        return (kind, geometry, loadout_entries(dc, ptrs))
+            geometry = _geometry(self.db.part(ptrs, "SGeometryResourceParams", 5) or {})
+        return (kind, geometry, loadout_entries(self.dc, ptrs, self.db))
 
 
-def loadout_entries(dc, ptrs: dict[str, int]) -> list:
+def loadout_entries(dc, ptrs: dict[str, int], db: GameDB | None = None) -> list:
     """The default loadout of an entity: its entries ({itemPortName, entityClassName, loadout ...})."""
-    sidx = dc.struct_index.get("SEntityComponentDefaultLoadoutParams")
-    if sidx is None or "SEntityComponentDefaultLoadoutParams" not in ptrs:
-        return []
-    lo = dc.instance(sidx, ptrs["SEntityComponentDefaultLoadoutParams"], depth=4 + 3 * MAX_DEPTH)
-    return list((lo.get("loadout") or {}).get("entries") or [])
+    return (db or GameDB(dc)).loadout(ptrs, 4 + 3 * MAX_DEPTH)
 
 
 def parts(items: _Items, entries: list) -> list[list]:
@@ -518,7 +511,8 @@ def cdf_skins(cdf: bytes) -> list[str]:
 
 
 # ---------------------------------------------------------------- which vehicle has which geometry
-def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | None = None) -> dict[str, dict]:
+def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | None = None,
+             db: GameDB | None = None) -> dict[str, dict]:
     """Every vehicle in the game database (an entity with VehicleComponentParams) with its geometry
     file, its name from global.ini (keys in lower case), its box, how it moves and its parts. read:
     a file from Data.p4k by its name (for the landing legs' .cdf files)."""
@@ -528,7 +522,7 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
     out: dict[str, dict] = {}
     if vc is None or geo is None:
         return out
-    items = _Items(dc)
+    items = _Items(dc, db or GameDB(dc, names))
 
     def skin_of(path: str) -> list[str]:
         data = read(path) if read else None
@@ -538,22 +532,20 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
             log.debug("%s: %s", path, err)
             return []
 
-    for i in dc.records_of("EntityClassDefinition"):
-        rec = dc.record(i, depth=0)                   # only the component pointers: quick
-        ptrs = _components(rec)
+    for _i, cls, ptrs in items.db.entities():          # only the component pointers: quick
         if "VehicleComponentParams" not in ptrs or "SGeometryResourceParams" not in ptrs:
             continue
-        v = dc.instance(vc, ptrs["VehicleComponentParams"], depth=2)
-        path = _geometry(dc.instance(geo, ptrs["SGeometryResourceParams"], depth=5))
+        v = items.db.part(ptrs, "VehicleComponentParams", 2)
+        path = _geometry(items.db.part(ptrs, "SGeometryResourceParams", 5))
         if not path.lower().endswith((".cga", ".cgf")):
             continue
         box = v.get("maxBoundingBoxSize") or {}
         name = names.get(str(v.get("vehicleName") or "").lstrip("@").lower(), "")
-        found = parts(items, loadout_entries(dc, ptrs)) + landing_gear(dc, v.get("landingSystem"), skin_of)
+        found = parts(items, loadout_entries(dc, ptrs, items.db)) + landing_gear(dc, v.get("landingSystem"), skin_of)
         try:
             turns = leg_turns(dc, v.get("landingSystem"))
         except (KeyError, ValueError, TypeError) as err:
-            log.debug("%s: %s", rec["_record"], err)
+            log.debug("%s: %s", cls, err)
             turns = {}
         adb = ""
         if anim is not None and "SAnimationControllerParams" in ptrs:
@@ -561,9 +553,9 @@ def vehicles(dc, names: dict[str, str], read: Callable[[str], bytes | None] | No
         try:
             also = landing_also(dc, ptrs) if adb else []
         except (KeyError, ValueError, IndexError, TypeError, AttributeError) as err:
-            log.debug("%s: %s", rec["_record"], err)
+            log.debug("%s: %s", cls, err)
             also = []
-        out[rec["_record"].split(".", 1)[-1]] = {
+        out[cls] = {
             "geometry": path.replace("\\", "/"),
             "name": " ".join(name.replace("\\n", " ").split()),
             "box": [round(float(box.get(k) or 0), 2) for k in "xyz"],

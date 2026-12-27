@@ -436,7 +436,7 @@ def test_scdata_gives_the_plugins_that_are_on_the_game_files(tmp_path, monkeypat
     monkeypatch.setattr(datacore, "DataCore", lambda raw: "the database")
     for mod, fn in ((signatures, "extract"), (shippower, "extract")):
         monkeypatch.setattr(mod, fn, fails)
-    monkeypatch.setattr(scgeom, "vehicles", lambda dc, labels, read: {})          # the ship models do their part
+    monkeypatch.setattr(scgeom, "vehicles", lambda dc, labels, read, db=None: {})  # the ship models do their part
     monkeypatch.setattr(scanim, "add_poses", lambda found, read: 0)
     monkeypatch.setattr(scgeom, "index", lambda *a: {"vehicles": {"V": {"parts": [[0, 0, 0, "x"]]}}, "files": {}})
     monkeypatch.setattr(scgeom, "write", lambda index, out: None)
@@ -461,6 +461,10 @@ def test_scdata_gives_the_plugins_that_are_on_the_game_files(tmp_path, monkeypat
     notes = scdata.extract_game_data(Pak(), {"a": "b"}, tmp_path, "4.10", (Mine, Broken))
     assert seen == [("the database", {"a": "b"}, tmp_path, "4.10", None)]
     assert "mine → mine.json" in notes and any(n.startswith("broken_data: the game files could not be read") for n in notes)
+    # the last line: GD01, each part with its time, the ones that failed
+    assert notes[-1].startswith("GD01 FAIL - game data read in ")
+    assert "3 of 5 parts failed (signatures, power, broken_data): the database " in notes[-1]
+    assert all(f"{p} " in notes[-1] for p in ("signatures", "vehicle shapes", "power", "mine", "broken_data"))
 
 
 def test_game_log_says_gl01_when_pockets_are_counted_again(cfg, caplog):

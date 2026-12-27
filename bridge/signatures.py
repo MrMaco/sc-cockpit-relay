@@ -86,8 +86,12 @@ def _loc(key: str, names: dict[str, str]) -> str:
 
 
 # ---------------------------------------------------------------- from the game files
-def extract(dc, names: dict[str, str], build: str = "") -> dict:
-    """signatures.json from a DataCore (bridge/datacore.py) and global.ini (keys in lower case)."""
+def extract(dc, names: dict[str, str], build: str = "", db=None) -> dict:
+    """signatures.json from a DataCore (bridge/datacore.py) and global.ini (keys in lower case); db: the run's
+    reader of dc (bridge/gamedb.py)."""
+    from .gamedb import GameDB
+
+    db = db or GameDB(dc, names)
     deposits: dict[str, dict] = {}
     locations: dict[str, dict] = {}
     clusters: dict[str, list] = {}
@@ -95,7 +99,7 @@ def extract(dc, names: dict[str, str], build: str = "") -> dict:
     def cluster_of(ref) -> list:
         rid = ref.get("_ref") if isinstance(ref, dict) else ""
         if rid not in clusters:
-            preset = dc.find(ref, depth=3)
+            preset = db.record(ref, 3)
             sizes = []
             for c in (preset or {}).get("clusterParamsArray") or []:
                 sizes.append([int(c.get("minSize") or 1), int(c.get("maxSize") or 1),
@@ -104,7 +108,7 @@ def extract(dc, names: dict[str, str], build: str = "") -> dict:
         return clusters[rid]
 
     def deposit(entity_ref, kind: str) -> str | None:
-        ent = dc.find(entity_ref, depth=6)
+        ent = db.record(entity_ref, 6)
         if ent is None:
             return None
         rid = ent["_record"].split(".", 1)[-1]
@@ -118,7 +122,7 @@ def extract(dc, names: dict[str, str], build: str = "") -> dict:
                 sig = ((comp.get("radarProperties") or {}).get("baseSignatureParams") or {}).get("signatures") or []
                 rs = float(sig[RS]) if len(sig) > RS else 0.0
             elif comp.get("_type") == "MineableParams":
-                composition = dc.find(comp.get("composition"), depth=2)
+                composition = db.record(comp.get("composition"), 2)
                 if composition:
                     name = _loc(str(composition.get("depositName") or ""), names)
         if rs <= 0:
@@ -128,8 +132,7 @@ def extract(dc, names: dict[str, str], build: str = "") -> dict:
                          "where": "asteroid" if "Asteroid" in rid else "surface" if "Surface" in rid else ""}
         return rid
 
-    for i in dc.records_of("HarvestableProviderPreset"):
-        rec = dc.record(i, depth=4)
+    for _name, rec in db.records("HarvestableProviderPreset", 4):
         key = rec["_record"].split(".", 1)[-1]
         short = key[4:] if key.startswith("HPP_") else key
         here: dict[str, dict] = {}
@@ -142,7 +145,7 @@ def extract(dc, names: dict[str, str], build: str = "") -> dict:
             elements = group.get("harvestables") or []
             total = sum(float(e.get("relativeProbability") or 0) for e in elements) or 1.0
             for el in elements:
-                preset = dc.find(el.get("harvestable"), depth=1)
+                preset = db.record(el.get("harvestable"), 1)
                 ent_ref = preset.get("entityClass") if preset else el.get("harvestableEntityClass")
                 rid = deposit(ent_ref, kind)
                 if rid is None:

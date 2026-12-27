@@ -43,6 +43,21 @@ def test_setup_log_keeps_code_lines_and_warnings_only(tmp_path, clean_root):
     assert setup_mod.LOG_CODE.match("GV01 FAIL - x") and not setup_mod.LOG_CODE.match("GV01 ok - x")
 
 
+def test_a_code_line_in_a_jobs_output_goes_to_setup_log_too(caplog):
+    """Read the game files runs as a job (python -m bridge.scdata): its GD01 line is in its output on the page and,
+    as every line with a code, in logs/setup.log (27-12-2026)."""
+    jobs = setup_mod.Jobs()
+    job = jobs._new("Read the game files (LIVE)")
+    caplog.set_level(logging.INFO, logger="bridge.setup.jobs")
+    for line in ("76 Wikelo contracts … → cache/sc/wikelo.json\n", "GD01 OK - game data read in 31.8 s: …\n",
+                 "GD01 FAIL - game data read in 9.0 s, 1 of 9 parts failed (fleet): …\n"):
+        jobs._line(job, line)
+    assert job["output"][1] == "GD01 OK - game data read in 31.8 s: …"
+    got = [(r.levelname, r.getMessage()) for r in caplog.records if r.name == "bridge.setup.jobs"]
+    assert got == [("INFO", "GD01 OK - game data read in 31.8 s: …"),
+                   ("WARNING", "GD01 FAIL - game data read in 9.0 s, 1 of 9 parts failed (fleet): …")]
+
+
 # ---------------------------------------------------------------- the loaner list (LN01 everyone, LN02 with checks)
 def _opener(answers):
     import io
@@ -314,7 +329,7 @@ def test_every_log_code_is_in_docs_log_codes():
                            flags=re.MULTILINE))
     assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03",
                                 "FL01", "FL02", "FL03", "FG01", "FG02", "FG03", "GL01", "GL02", "PW01", "PW02",
-                                "WK01", "WK02"}
+                                "WK01", "WK02", "GD01"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01

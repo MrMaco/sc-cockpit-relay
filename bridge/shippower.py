@@ -71,7 +71,9 @@ DESCRIPTIONS = {
 
 # ---------------------------------------------------------------- from the game database
 def _components(rec: dict) -> dict[str, int]:
-    return {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
+    from .gamedb import components
+
+    return components(rec)
 
 
 def _amount(delta: dict, key: str) -> float | None:
@@ -109,10 +111,14 @@ def item_power(resource: dict) -> tuple[float, float, float]:
 
 
 class _Items:
-    """Items by class name or reference: (type, (made, used, least), own loadout entries)."""
+    """Items by class name or reference: (type, (made, used, least), own loadout entries), through the run's
+    reader of the game database (bridge/gamedb.py)."""
 
-    def __init__(self, dc):
+    def __init__(self, dc, db=None):
+        from .gamedb import GameDB
+
         self.dc = dc
+        self.db = db or GameDB(dc)
         self.memo: dict[str, tuple | None] = {}
 
     def get(self, entry: dict):
@@ -124,24 +130,14 @@ class _Items:
         return self.memo.get(key)
 
     def _read(self, name: str, ref):
-        dc, si = self.dc, self.dc.struct_index
-        rec = dc.find_name(f"EntityClassDefinition.{name}", depth=0) if name else dc.find(ref, depth=0)
+        rec = self.db.entity(name) if name else self.db.record(ref, 0)
         if rec is None:
             return None
         ptrs = _components(rec)
-        kind = ""
-        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
-            a = dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            kind = str((a.get("AttachDef") or {}).get("Type") or "")
-        power = (0.0, 0.0, 0.0)
-        if "ItemResourceComponentParams" in ptrs and "ItemResourceComponentParams" in si:
-            power = item_power(dc.instance(si["ItemResourceComponentParams"], ptrs["ItemResourceComponentParams"],
-                                           depth=7))
-        own = []
-        lo = si.get("SEntityComponentDefaultLoadoutParams")
-        if lo is not None and "SEntityComponentDefaultLoadoutParams" in ptrs:
-            d = dc.instance(lo, ptrs["SEntityComponentDefaultLoadoutParams"], depth=4 + 3 * MAX_DEPTH)
-            own = list((d.get("loadout") or {}).get("entries") or [])
+        kind = str(self.db.attach(ptrs).get("Type") or "")
+        res = self.db.part(ptrs, "ItemResourceComponentParams", 7)
+        power = item_power(res) if res is not None else (0.0, 0.0, 0.0)
+        own = self.db.loadout(ptrs, 4 + 3 * MAX_DEPTH)
         return kind, power, own
 
 
@@ -224,25 +220,23 @@ def defaults(dc) -> dict:
     return out
 
 
-def extract(dc, build: str = "") -> dict:
-    """power.json: per vehicle its power plant's segments and per system [least, most]."""
+def extract(dc, build: str = "", db=None) -> dict:
+    """power.json: per vehicle its power plant's segments and per system [least, most]. db: the run's reader of
+    dc (bridge/gamedb.py)."""
     vc = dc.struct_index.get("VehicleComponentParams")
     found: dict[str, dict] = {}
     if vc is None:
         return {"version": VERSION, "build": build, "defaults": defaults(dc), "vehicles": found}
-    items = _Items(dc)
+    items = _Items(dc, db)
     lo = dc.struct_index.get("SEntityComponentDefaultLoadoutParams")
-    for i in dc.records_of("EntityClassDefinition"):
-        rec = dc.record(i, depth=0)
-        ptrs = _components(rec)
+    for _i, name, ptrs in items.db.entities():
         if "VehicleComponentParams" not in ptrs or lo is None or "SEntityComponentDefaultLoadoutParams" not in ptrs:
             continue
-        d = dc.instance(lo, ptrs["SEntityComponentDefaultLoadoutParams"], depth=4 + 3 * MAX_DEPTH)
-        entries = list((d.get("loadout") or {}).get("entries") or [])
-        weapons, shields = pools_of(dc, ptrs)
+        entries = items.db.loadout(ptrs, 4 + 3 * MAX_DEPTH)
+        weapons, shields = pools_of(dc, ptrs, items.db)
         power = vehicle_power(items, entries, weapons, shields)
         if power:
-            found[rec["_record"].split(".", 1)[-1]] = power
+            found[name] = power
     return {"version": VERSION, "build": build, "defaults": defaults(dc), "vehicles": dict(sorted(found.items()))}
 
 

@@ -164,9 +164,30 @@ that could; `GET /status` has `data`: per kind, the plugin whose records count n
 | panel | `Plugin.blocks`, `Plugin.block_options`, `Plugin.dash_paths` | blocks of the core's panel that come with it (on no screen while it is off: `layout.blocks_off`), what a screen can set on them (`{block: {option: (default, …)}}`, also in the panel's edit mode), and `GET /dash/<path>` it answers, here and on the home-network panel |
 | its values | `Plugin.variables` | name → what it is, for what it publishes: Companion's variable list and `--list-variables` (`plugins.variables(cfg)`; the engine gets them in `build_engine`) |
 | setup window pages | `Plugin.pages`, `Plugin.page_files`, `page_api()` | pages of its own (`/<page>`, `dash/<page>.html`, and the files they load), a button next to *Keybinds*, a line in the tray menu and `--page <page>`; their API `/api/<name>/…` is its own code (`page_api`); while it is off none of it is there |
-| game files | `game_data(game)` | its part of `python -m bridge.scdata`: it gets the game database and texts (`GameData`) and writes its own files to `game.out_dir` |
+| game files | `game_data(game)` | its part of `python -m bridge.scdata`: it gets the game database and texts (`GameData`) and writes its own files to `game.out_dir`; it reads the database through `game.db` (`bridge/gamedb.py`), the one reader of the run, so what more than one part needs is read once |
 | tests | `tests/test_<name>*.py`, `tests/test_plugins.py` | `tests/pluginhost.py` makes plugins and the endpoints as the bridge does |
 | for users | `bridge/plugins/<kind>/<name>/README.md` | what it does, its switch, what it needs, how to use it, its endpoints and files, and what happens when it is off; the main README links it (a test checks both) |
+
+### Reading the game database: `game.db`
+
+`python -m bridge.scdata` opens `Data.p4k`, the game database (`Game2.dcb`) and the texts (`global.ini`) once,
+and its own parts (scan signatures, vehicle shapes, power) and every plugin's `game_data` read the database
+through one reader, `game.db` (`bridge/gamedb.py`: `GameDB`). What more than one part needs is read once and
+kept for the rest of the run:
+
+| `game.db` | What |
+| --- | --- |
+| `record(ref, depth)`, `name_of(ref)` | the record a reference points to, read to that depth; its name without its type |
+| `entity(class_name)`, `entry(loadout_entry)` | an entity by its class name, or the item a loadout entry names (depth 0: its component pointers) |
+| `part(entity, struct, depth)`, `attach(entity)`, `loadout(entity, depth)` | one component of an entity, read to exactly that depth (kept for the run only for the kinds more than one part reads: a default loadout, an item's power); what the parts read of an item's `AttachDef` (type, subtype, size, grade, name key), kept for every item; its default loadout entries |
+| `entities()` | every `EntityClassDefinition` once: its index, class name and component pointers |
+| `records(struct, depth)`, `generators()` | every record of a type; the contract givers, read whole (kept: missions and wikelo both read them) |
+| `text(key)`, `label(key)` | a text of `global.ini` (`@key`; '' for a placeholder), or its raw line |
+
+What a part makes of it stays its own: its file, its rules for a name, its walk through a loadout. The reader
+knows nothing of the plugins. Every answer is shared, so a part never changes what it gets. A plugin that
+makes its own reader (`GameDB(game.dc, game.labels)`) works the same, only without what the others read.
+Read the game files ends with `GD01` ([log codes](log-codes.md)): how long each part took.
 
 What a plugin gets from the bridge (`bridge.plugins.Host`):
 
@@ -197,7 +218,7 @@ What the bridge calls (all optional):
 | `get(path, request)` / `post(path, request)` | `GET` / `POST /<prefix>/…` on the local endpoints (127.0.0.1) |
 | `dash_get(name, query)` | `GET /dash/<name>` for its `dash_paths` |
 | `check(cfg, report)` | `python -m bridge --check`: its own section; also when the bridge is not running |
-| `game_data(game)` | `python -m bridge.scdata` after it read the game files (`GameData`: `dc`, `labels`, `read`, `out_dir`, `build`); only for a plugin that is on |
+| `game_data(game)` | `python -m bridge.scdata` after it read the game files (`GameData`: `dc`, `labels`, `read`, `out_dir`, `build`, `db`); only for a plugin that is on |
 | `page_api(setup)` | the setup window, once per window: an object with `get(path, query)` and `post(path, body)` for `/api/<name>/…` (ValueError: 400, LookupError: 404) |
 | `add_arguments(parser)` / `command(args, cfg)` | its own command-line tools (`--companion-all` …) |
 
