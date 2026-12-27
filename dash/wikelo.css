@@ -51,6 +51,8 @@ button.link:hover { text-decoration-color: var(--on); }
 .asks li, .gives li { padding: 1px 0; }
 .asks .n { display: inline-block; min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--faint); }
 .asks small { margin-left: 8px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.asks small.ways { display: block; margin: 0 0 3px 4.9em; font-size: .78rem; line-height: 1.35; }
+.shop small.ways { color: var(--engrave); opacity: .8; }
 .asks li[data-ok="1"] small { color: var(--on); }
 .gives .bp, .gives .rep { color: var(--faint); }
 

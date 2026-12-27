@@ -181,6 +181,12 @@ def test_the_shopping_list_counts_what_you_hold():
     assert by["Carinite (Pure)"]["short"] == 0
     assert [r["short"] > 0 for r in rows] == [True, True, False, False]          # what you still need first
     assert window.shopping(d, [], have) == []
+    # the ways to get it from his own contracts: what they cost for what you still need
+    assert by["Wikelo Favor"]["ways"] == [{"id": "favor", "title": "Turn Things to Favor", "per": 1, "runs": 30,
+                                           "cost": [{"name": "Carinite", "unit": "", "each": 50, "total": 1500}]}]
+    assert by["Copper"]["ways"] == []
+    assert window.ways(d, "Carryable_1H_CY_banu_favour_Wikelo", 0)[0]["runs"] == 0     # enough: the price each only
+    assert window.own_sources(d) == ["Wikelo Favor"]
 
 
 # ------------------------------------------------------------------ the tracker and the game's logs
@@ -244,7 +250,8 @@ def test_the_wikelo_page_looks_up_and_tracks(server, env, caplog):
     assert state["have"] == {"Carryable_1H_CY_banu_favour_Wikelo": 6.0} and state["scan"]["read"] == 1
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("WK01"))
     assert line.startswith("WK01 OK - Wikelo page opened (LIVE): 4 contracts, 0 tracked, 0 things still to get;")
-    assert "1 of 1 logs read now, 3 Wikelo notes kept (3 new); inventory: 1 lots" in line
+    assert "1 of 1 logs read now, 3 Wikelo notes kept (3 new); inventory: 1 lots; 1 items his own contracts give: " \
+           "Wikelo Favor" in line
 
     assert call(server, "/api/wikelo/track", {"op": "add", "id": "f8"})[0] == 403                # the token
     for bad in ({"op": "add", "id": "nope"}, {"op": "eat", "id": "f8"}):
@@ -255,6 +262,7 @@ def test_the_wikelo_page_looks_up_and_tracks(server, env, caplog):
     assert code == 200 and got["changed"] and got["tracked"] == ["f8"]
     favor = next(r for r in got["list"] if r["name"] == "Wikelo Favor")
     assert (favor["need"], favor["have"], favor["short"], favor["from"]) == (40, 6.0, 34.0, ["Turn Things to Favor"])
+    assert favor["ways"][0]["runs"] == 34 and favor["ways"][0]["cost"][0]["total"] == 1700
     assert "WK02 OK - tracker (LIVE): added F8 War Mod; 1 tracked" in [r.getMessage() for r in caplog.records]
     assert (env["project"] / "cache" / "wikelo-tracked.json").exists()
     got = json.loads(call(server, "/api/wikelo/track", {"op": "clear"}, tok)[2])
@@ -279,6 +287,7 @@ def test_the_page_uses_known_keys():
     assert [k for k in keys if k not in en and f"{k}.one" not in en] == [] and "tray.wikelo" in en
     assert all(f"wk.kind.{k}" in en for k in ("vehicle", "item", "other"))
     assert all(f"wk.state.{s}" in en for s in ("failed", "withdrawn", "abandoned"))
+    assert all(k in en for k in ("wk.each", "wk.for_n", "wk.still_from"))
     js = (DASH / "wikelo.js").read_text(encoding="utf-8")
     assert not re.search(r"\?\.[a-zA-Z_(\[]|\?\?", js)                    # Chromium 69: no ?. or ??
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import math
 from pathlib import Path
 
 from . import data, track
@@ -45,9 +46,40 @@ def holding(items: dict, lots: list[dict]) -> dict[str, float]:
     return out
 
 
+def per_run(contract: dict, cls: str) -> int:
+    """How many of an item one run of a contract gives (its own results, not one of a group)."""
+    return sum(int(g.get("amount") or 0) for g in contract.get("gives") or [] if g.get("cls") == cls)
+
+
+def ways(game: dict, cls: str, short: float) -> list[dict]:
+    """The ways to get an item from Wikelo's own contracts (a Wikelo Favor: Turn Things to Favor …): [{id, title,
+    per: how many one run gives, runs: how many runs for what you still need (short), cost: [{name, unit, each,
+    total}]}]; [] when none of his contracts gives it."""
+    by_id = {c["id"]: c for c in game.get("contracts") or []}
+    out = []
+    for cid in ((game.get("items") or {}).get(cls) or {}).get("from") or []:
+        src = by_id.get(cid)
+        per = per_run(src, cls) if src else 0
+        if per <= 0:
+            continue
+        runs = math.ceil(short / per) if short > 0 else 0
+        out.append({"id": cid, "title": src["title"], "per": per, "runs": runs,
+                    "cost": [{"name": a["name"], "unit": a.get("unit") or "", "each": a["min"],
+                              "total": round(a["min"] * runs, 4)} for a in src.get("asks") or []]})
+    return out
+
+
+def own_sources(game: dict) -> list[str]:
+    """The names of the items his contracts ask that another of his contracts gives (Polaris Bit, Wikelo Favor)."""
+    asked = {a["cls"] for c in game.get("contracts") or [] for a in c.get("asks") or []}
+    items = game.get("items") or {}
+    return sorted((items[cls]["name"] for cls in asked if cls in items and ways(game, cls, 0)), key=norm)
+
+
 def shopping(game: dict, tracked: list[str], have: dict[str, float]) -> list[dict]:
     """What the contracts you track ask together, against what you hold: [{cls, name, unit, need, have, short,
-    for: [their titles], from: [titles of Wikelo contracts that give it]}], the ones still short first."""
+    for: [their titles], from: [titles of Wikelo contracts that give it], ways: what those cost for what you
+    still need (ways())}], the ones still short first."""
     by_id = {c["id"]: c for c in game.get("contracts") or []}
     items = game.get("items") or {}
     rows: dict[str, dict] = {}
@@ -65,6 +97,7 @@ def shopping(game: dict, tracked: list[str], have: dict[str, float]) -> list[dic
         row["have"] = have.get(cls, 0)
         row["short"] = round(max(0.0, row["need"] - row["have"]), 4)
         row["from"] = [by_id[i]["title"] for i in (items.get(cls) or {}).get("from") or [] if i in by_id]
+        row["ways"] = ways(game, cls, row["short"])
     return sorted(rows.values(), key=lambda r: (r["short"] <= 0, norm(r["name"])))
 
 
@@ -154,10 +187,12 @@ class Window:
             "list": shop, "logs": logs, "scan": scan, "max_tracked": track.MAX_TRACKED,
         })
         if opened:
+            own = own_sources(game)
             log.info("WK01 OK - Wikelo page opened (%s): %d contracts, %d tracked, %d things still to get; Game.log: "
-                     "%d of %d logs read now, %d Wikelo notes kept (%d new); inventory: %s", ch, len(contracts),
-                     len(tracked), sum(1 for r in shop if r["short"] > 0), scan["read"], scan["logs"], len(seen),
-                     scan["new"], f"{len(lots)} lots" if source else "off")
+                     "%d of %d logs read now, %d Wikelo notes kept (%d new); inventory: %s; %d items his own "
+                     "contracts give: %s", ch, len(contracts), len(tracked), sum(1 for r in shop if r["short"] > 0),
+                     scan["read"], scan["logs"], len(seen), scan["new"], f"{len(lots)} lots" if source else "off",
+                     len(own), ", ".join(own) or "none")
         return out
 
     def change(self, body: dict) -> dict:

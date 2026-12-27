@@ -40,7 +40,13 @@ rank. Per item it also keeps which of his contracts give it: a Wikelo Favor come
   it, how many give it, and which ones give it.
 - **Track** puts a contract on your tracker. The **shopping list** adds up what the tracked contracts ask, with
   what you hold (from the inventory page) and what you still need; for each thing it says for which contracts
-  it is and which of Wikelo's contracts give it.
+  it is.
+- **Get it from:** two things he asks are given by his own contracts. A Wikelo Favor comes from Turn Things to
+  Favor (50 Carinite), Trade Council Scrip for Favors? (50 Council Scrip), Trade Merc Scrip for Favors? (50 MG
+  Scrip) and Trade Worm Parts for Favors? (12 Irradiated Valakkar Pearl (Grade AA)); a Polaris Bit from Want
+  Polaris? (48 SCU Quantainium). On every card that asks for one, the line under it names those contracts with
+  their price each; on the shopping list, what they cost for what you still need (34 Favors: 1,700 Carinite, or
+  1,700 Council Scrip …). Which way you take is yours: nothing of it goes on the list by itself.
 - What the game's logs say: when `Game.log` (and the logs in `logbackups/`) has *Contract Accepted* or
   *Contract Complete* with one of Wikelo's titles, the contract shows *accepted* or *completed* with the time.
   Only those notifications' own text is read, and only Wikelo's are kept: no handle, nothing of other players.

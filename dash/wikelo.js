@@ -168,12 +168,42 @@ function logChip(id) {
   return el("span", { class: "logchip", data: { s: st.state } }, text);
 }
 
+// the ways to get an item from his own contracts (a Wikelo Favor: Turn Things to Favor …), as the shopping list's
+// "ways" (window.py): [{id, title, per, cost: [{name, unit, each}]}]
+function waysOf(cls) {
+  const d = S.data;
+  const out = [];
+  for (const id of (d.items[cls] || {}).from || []) {
+    const c = d.contracts.find((x) => x.id === id);
+    if (!c) continue;
+    const per = c.gives.filter((g) => g.cls === cls).reduce((n, g) => n + (g.amount || 0), 0);
+    if (per > 0) out.push({ id, title: c.title, per, cost: c.asks.map((a) => ({ name: a.name, unit: a.unit || "", each: a.min })) });
+  }
+  return out;
+}
+
+const costText = (w, total) => w.cost.map((x) => `${amount(total ? x.total : x.each, x.unit)} ${x.name}`).join(" + ");
+
+// "Get it from: Turn Things to Favor (50× Carinite each) · …"
+function waysLine(ways) {
+  return el("small", { class: "ways" }, `${t("wk.get_from")} `, ...ways.map((w, i) => [i ? " · " : "", itemLink(w.title),
+    ` (${costText(w, false)} ${w.per === 1 ? t("wk.each") : t("wk.for_n", { n: w.per })})`]));
+}
+
+// "For the 34 you still need: Turn Things to Favor 34×: 1,700× Carinite · …"
+function waysTotal(r) {
+  return el("small", { class: "ways" }, `${t("wk.still_from", { n: nf().format(r.short) + (r.unit === "scu" ? " SCU" : "") })} `,
+    ...r.ways.map((w, i) => [i ? " · " : "", itemLink(w.title), ` ${nf().format(w.runs)}×: ${costText(w, true)}`]));
+}
+
 function asksList(c) {
   return el("ul", { class: "asks" }, ...c.asks.map((a) => {
     const have = S.data.have[a.cls] || 0;
+    const ways = waysOf(a.cls).filter((w) => w.id !== c.id);
     return el("li", { data: { ok: S.data.stock && have >= a.min ? "1" : "" } },
       el("span", { class: "n", text: amount(a.min, a.unit) }), " ", itemLink(a.name),
-      S.data.stock ? el("small", { text: t("wk.have", { have: nf().format(have) }) }) : null);
+      S.data.stock ? el("small", { text: t("wk.have", { have: nf().format(have) }) }) : null,
+      ways.length ? waysLine(ways) : null);
   }));
 }
 
@@ -223,7 +253,7 @@ function renderSide() {
   $("#shopRows").replaceChildren(...d.list.map((r) => el("tr", { data: { short: r.short > 0 ? "1" : "" } },
     el("td", {}, itemLink(r.name),
       el("small", { text: t("wk.for", { names: r.for.join(", ") }) }),
-      r.from.length ? el("small", { text: `${t("wk.get_from")} ${r.from.join(", ")}` }) : null),
+      r.ways.length ? (r.short > 0 ? waysTotal(r) : waysLine(r.ways)) : null),
     el("td", { class: "n", text: amount(r.need, r.unit) }),
     el("td", { class: "n", text: d.stock ? nf().format(r.have) : "–" }),
     el("td", { class: "n", text: r.short > 0 ? nf().format(r.short) : "✓" }))));
