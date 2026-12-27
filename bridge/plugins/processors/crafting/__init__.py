@@ -95,7 +95,7 @@ class Crafting(Plugin):
         """python -m bridge.scdata: every recipe with its slots and what quality does → crafting.json."""
         from . import data
 
-        found = data.extract(game.dc, game.labels, game.build)
+        found = data.extract(game.dc, game.labels, game.build, getattr(game, "db", None))
         return [f"{data.summary(found)} → {data.write(found, game.out_dir)}"]
 
     @classmethod

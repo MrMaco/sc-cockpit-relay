@@ -38,16 +38,14 @@ cache/sc/crafting.json (not in git), which the crafting window (window.py) and t
 from __future__ import annotations
 
 import json
-import re
 import time
 from pathlib import Path
-from typing import Any
+
+from ....gamedb import GameDB, components, ref as _ref, short as _short, words
 
 FILE = "crafting.json"
 VERSION = 2                      # 2: best, the quality from which a stat is at its most
 Q_MAX = 1000
-NO_REF = "00000000000000000000000000000000"
-EMPTY_TEXT = re.compile(r"^(<=.*=>|@?LOC_\w+|)$", re.I)
 
 # which component an item needs for a stat to change; the rest are weapon stats (SCItemWeaponComponentParams)
 STAT_NEEDS = {
@@ -90,31 +88,6 @@ def kind_of(attach_type: str) -> str:
     if attach_type.startswith("Char_Clothing_"):
         return "armour"
     return KIND_OF.get(attach_type, "other")
-
-
-def _ref(v: Any) -> str | None:
-    rid = v.get("_ref") if isinstance(v, dict) else None
-    return rid if rid and rid != NO_REF else None
-
-
-def _short(record_name: Any) -> str:
-    return str(record_name or "").split(".", 1)[-1]
-
-
-def words(name: str) -> str:
-    """volt_sniper_energy_01 → volt sniper energy 01; SupportStructure → Support Structure."""
-    s = re.sub(r"[_\s]+", " ", str(name or "")).strip()
-    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", s)
-    return re.sub(r"\s+", " ", s)
-
-
-def text_of(key: Any, labels: dict[str, str]) -> str:
-    """A text key (@Name) in global.ini; '' for none or a placeholder."""
-    if not isinstance(key, str) or not key.strip():
-        return ""
-    k = key.strip()
-    s = labels.get(k.lstrip("@").lower(), "" if k.startswith("@") else k).strip()
-    return "" if EMPTY_TEXT.match(s) else s
 
 
 # ---------------------------------------------------------------- curves
@@ -190,8 +163,12 @@ def best_point(curve: list[list], better: int) -> int:
 
 # ---------------------------------------------------------------- reading the game database
 class Reader:
-    def __init__(self, dc, labels: dict[str, str]):
+    """Reads recipes through the run's reader of the game database (bridge/gamedb.py), keeping what it made of
+    them."""
+
+    def __init__(self, dc, labels: dict[str, str], db: GameDB | None = None):
         self.dc, self.labels = dc, labels
+        self.db = db or GameDB(dc, labels)
         self.items: dict[str, dict | None] = {}
         self.names: dict[str, str] = {}
         self.materials: dict[str, dict] = {}
@@ -199,15 +176,10 @@ class Reader:
         self.stat_ids: dict[str, str] = {}
 
     def text(self, key) -> str:
-        return text_of(key, self.labels)
+        return self.db.text(key)
 
     def name_of(self, ref) -> str:
-        rid = _ref(ref)
-        if not rid:
-            return ""
-        if rid not in self.names:
-            self.names[rid] = _short((self.dc.find(rid, depth=0) or {}).get("_record"))
-        return self.names[rid]
+        return self.db.name_of(ref) if _ref(ref) else ""
 
     def item(self, ref) -> dict | None:
         """{cls, name, type, kind, size, grade, has: [components]} of an item; None if it is not there."""
@@ -219,16 +191,14 @@ class Reader:
         return self.items[rid]
 
     def _item(self, rid: str) -> dict | None:
-        rec = self.dc.find(rid, depth=0)
+        rec = self.db.record(rid, 0)
         if rec is None:
             return None
         cls = _short(rec.get("_record"))
-        ptrs = {c["_ptr"]: c["_inst"] for c in rec.get("Components") or [] if isinstance(c, dict) and "_ptr" in c}
+        ptrs = components(rec)
         out = {"cls": cls, "name": "", "type": "", "size": None, "grade": None, "has": sorted(ptrs)}
-        si = self.dc.struct_index
-        if "SAttachableComponentParams" in ptrs and "SAttachableComponentParams" in si:
-            a = self.dc.instance(si["SAttachableComponentParams"], ptrs["SAttachableComponentParams"], depth=3)
-            d = (a or {}).get("AttachDef") or {}
+        d = self.db.attach(ptrs)
+        if d:
             out["type"] = str(d.get("Type") or "")
             out["name"] = self.text((d.get("Localization") or {}).get("Name"))
             for k in ("size", "grade"):
@@ -245,7 +215,7 @@ class Reader:
         rid = _ref(ref)
         if not rid:
             return ""
-        rec = self.dc.find(rid, depth=0) or {}
+        rec = self.db.record(rid, 0) or {}
         mid = _short(rec.get("_record")) or rid
         if mid not in self.materials:
             self.materials[mid] = {"name": self.text(rec.get("displayName")) or words(mid)}
@@ -257,7 +227,7 @@ class Reader:
         if not rid:
             return ""
         if rid not in self.stat_ids:
-            rec = self.dc.find(rid, depth=1) or {}
+            rec = self.db.record(rid, 1) or {}
             sid = _short(rec.get("_record")).removeprefix("GPP_") or rid
             self.stat_ids[rid] = sid
             if sid not in self.stats:
@@ -316,12 +286,12 @@ def _modifiers(rd: Reader, slot: dict) -> list[tuple[str, list]]:
     return out
 
 
-def extract(dc, labels: dict[str, str], build: str = "") -> dict:
+def extract(dc, labels: dict[str, str], build: str = "", db: GameDB | None = None) -> dict:
     """Every recipe that makes an item, with its slots, their costs and what quality does in each."""
-    rd = Reader(dc, labels)
+    rd = Reader(dc, labels, db)
     raw: dict[str, dict] = {}
-    for i in dc.records_of("CraftingBlueprintRecord"):
-        rec = dc.record(i, depth=14) or {}
+    for rname, rec in rd.db.records("CraftingBlueprintRecord", 14):
+        rec = rec or {}
         bp = rec.get("blueprint") or {}
         proc = bp.get("processSpecificData") or {}
         if proc.get("_type") != "CraftingProcess_Creation":
@@ -345,7 +315,7 @@ def extract(dc, labels: dict[str, str], build: str = "") -> dict:
                           **cost, "min": minq, "mods": _modifiers(rd, s)})
         if not slots:
             continue
-        name = _short(rec.get("_record") or dc.record_name(i))
+        name = _short(rec.get("_record")) or rname
         raw[name] = {"item": item, "category": rd.name_of(bp.get("category")),
                      "time": _seconds(costs.get("craftTime")), "pick": int(mand.get("count") or len(slots)),
                      "slots": slots}
