@@ -865,6 +865,83 @@ def test_crafting_window_keeps_the_shopping_list(server, env):
     assert call(server, "/api/crafting/share", {"name": "Kit"}, tok)[0] == 400          # nothing to share
 
 
+def test_every_change_in_the_crafting_window_has_a_line(server, env, caplog):
+    """CR01 the list, CR02 What matters, CR03 sharing, OK and FAIL in logs/setup.log; Clear backs the list up
+    first; never a share code nor the name of a list."""
+    import logging
+
+    from bridge.plugins.processors.crafting import data as crafting
+    from test_crafting import LABELS, FakeCore
+
+    caplog.set_level(logging.INFO, logger="bridge.crafting")
+    tok = {"X-Setup-Token": server.token}
+
+    def post(path, body):
+        return call(server, f"/api/crafting/{path}", body, tok)
+
+    assert post("list", {"op": "add", "bp": "BP_CRAFT_core"})[0] == 400
+    assert _last(caplog, "CR01") == "CR01 FAIL - list (LIVE): add: No crafting data yet: read the game files first."
+    crafting.write(crafting.extract(FakeCore(), LABELS, "4.10"), env["project"] / "cache" / "sc")
+    post("list", {"op": "add", "bp": "BP_CRAFT_volt_sniper", "count": 2})
+    assert _last(caplog, "CR01") == "CR01 OK - list (LIVE): added Zenith Laser Sniper Rifle x2 (now 2)"
+    post("list", {"op": "count", "bp": "BP_CRAFT_volt_sniper", "count": 3})
+    assert _last(caplog, "CR01") == "CR01 OK - list (LIVE): Zenith Laser Sniper Rifle: 2 -> 3"
+    post("list", {"op": "tick", "bp": "BP_CRAFT_volt_sniper", "stat": "Weapon_Damage", "value": False})
+    assert _last(caplog, "CR01").startswith("CR01 OK - list (LIVE): Zenith Laser Sniper Rifle: ") and \
+        _last(caplog, "CR01").endswith(" off")
+    post("list", {"op": "quality", "bp": "BP_CRAFT_volt_sniper", "quality": 800})
+    assert _last(caplog, "CR01") == "CR01 OK - list (LIVE): Zenith Laser Sniper Rifle: quality of its kind -> 800"
+    assert post("list", {"op": "count", "bp": "BP_nope", "count": 1})[0] == 400
+    assert _last(caplog, "CR01") == ("CR01 FAIL - list (LIVE): count: That recipe is not in the game data: read the "
+                                     "game files again.")
+    assert post("list", {"op": "eat", "bp": "BP_CRAFT_volt_sniper"})[0] == 400
+    assert _last(caplog, "CR01").startswith("CR01 FAIL - list (LIVE): unknown change: op must be")
+
+    post("settings", {"quality": 750})
+    assert _last(caplog, "CR02") == "CR02 OK - what matters (LIVE): general quality: 1000 -> 750"
+    post("settings", {"kind": "fps_weapon", "quality": 900})
+    assert _last(caplog, "CR02") == "CR02 OK - what matters (LIVE): quality for fps_weapon: the general one -> 900"
+    post("settings", {"kind": "fps_weapon", "stat": "Weapon_Recoil_Kick", "value": True})
+    assert _last(caplog, "CR02").startswith("CR02 OK - what matters (LIVE): fps_weapon: ")
+    assert post("settings", {"quality": 1001})[0] == 400
+    assert _last(caplog, "CR02") == "CR02 FAIL - what matters (LIVE): The quality is a whole number from 0 to 1,000."
+
+    code, _, body = post("share", {"name": "Manuel's kit"})
+    made = json.loads(body)
+    assert _last(caplog, "CR03").startswith("CR03 OK - share code made (LIVE): 3 items, ")
+    assert _last(caplog, "CR03").endswith(" to find (the code and the name are not logged)")
+    added = json.loads(post("shared", {"op": "add", "text": made["code"]})[2])["added"]
+    assert _last(caplog, "CR03").startswith("CR03 OK - a list from someone added: 3 items, ")
+    iron = next(t for t in added["need"] if t["name"] == "Iron")["by"][0]["quality"]
+    post("shared", {"op": "found", "id": "l1", "key": f"material:Iron:{iron}", "value": True})
+    assert _last(caplog, "CR03").startswith(f"CR03 OK - a line of a list from someone marked: Iron q{iron} found (1 of ")
+    assert post("shared", {"op": "add", "text": "hello"})[0] == 400
+    assert _last(caplog, "CR03") == ("CR03 FAIL - not done: a list from someone added: That is not a share code of "
+                                     "SC Cockpit Relay (or it was cut off).")
+    other = json.dumps({"format": "sccr-list", "v": 1, "name": "Someone", "items": [{"name": "Thing", "count": 1}],
+                        "need": [{"kind": "material", "name": "Hackerium", "by": [{"quality": 900, "amount": 1.0}]}]})
+    post("shared", {"op": "add", "text": other})
+    post("shared", {"op": "found", "id": "l2", "key": "material:Hackerium:900", "value": True})
+    assert _last(caplog, "CR03") == ("CR03 OK - a line of a list from someone marked: a line (material) q900 found "
+                                     "(1 of 1 found)")                  # a name the game does not have stays out
+    assert "Someone" not in caplog.text and "Hackerium" not in caplog.text
+    post("shared", {"op": "remove", "id": "l1"})
+    assert _last(caplog, "CR03").startswith("CR03 OK - a list from someone removed: 3 items, ")
+    assert post("shared", {"op": "remove", "id": "l1"})[0] == 400
+    assert _last(caplog, "CR03") == "CR03 FAIL - not done: a list from someone removed: That list is not there any more."
+
+    before = (env["project"] / "cache" / "crafting-list.json").read_text()
+    _, _, body = post("list", {"op": "clear"})
+    bk = json.loads(body)["backup"]
+    assert bk.startswith("backups/crafting/crafting-list-") and (env["project"] / bk).read_text() == before
+    assert _last(caplog, "CR01") == f"CR01 OK - list (LIVE): cleared: 1 recipe off; backup: {bk}"
+    assert json.loads(post("list", {"op": "clear"})[2])["backup"] is None
+    assert _last(caplog, "CR01") == "CR01 OK - list (LIVE): cleared: it was empty"
+    assert post("share", {"name": "Kit"})[0] == 400
+    assert _last(caplog, "CR03") == "CR03 FAIL - share code not made (LIVE): Your list is empty: nothing to share."
+    assert "Manuel" not in caplog.text and "SCCR1." not in caplog.text and "Kit" not in caplog.text
+
+
 def test_a_plugin_that_is_off_has_no_page(server, env):
     """The missions window is the plugin missions': off, its page, its files and its API are not there."""
     assert call(server, "/missions")[0] == 200

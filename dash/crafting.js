@@ -261,10 +261,11 @@ async function addItem(bp, count = 1) {
   }
 }
 
-async function changeList(body) {
+async function changeList(body, done) {
   try {
     const d = await api("/api/crafting/list", { channel: S.channel, ...body });
     S.list = d.list;
+    if (done) toast(typeof done === "function" ? done(d) : done);
     renderList();
     renderRecipes();
     if (S.recipe && (!body.bp || S.recipe.bp === body.bp)) await showRecipe(S.recipe.bp, false);
@@ -307,6 +308,11 @@ function renderTotals() {
   $("#totals").replaceChildren(head, el("tbody", {}, ...rows));
 }
 
+function setCount(it, n) {
+  return changeList({ op: "count", bp: it.bp, count: n },
+    n > 0 ? t("cr.done.count", { name: it.name, n: String(n) }) : t("cr.done.removed", { name: it.name }));
+}
+
 function renderItem(it) {
   const open = S.open.has(it.bp);
   const stats = (S.data && S.data.stats) || {};
@@ -319,13 +325,13 @@ function renderItem(it) {
       duration(it.time)].filter(Boolean).join(" · ") }),
     el("div", { class: "stepper", role: "group", "aria-label": t("cr.how_many", { name: it.name }) },
       el("button", { type: "button", class: "key", "aria-label": t("cr.less"),
-        onclick: () => changeList({ op: "count", bp: it.bp, count: it.count - 1 }) }, "−"),
+        onclick: () => setCount(it, it.count - 1) }, "−"),
       el("input", { type: "number", min: "0", max: "999", value: String(it.count), "aria-label": t("cr.count_of", { name: it.name }),
-        onchange: (e) => changeList({ op: "count", bp: it.bp, count: Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0)) }) }),
+        onchange: (e) => setCount(it, Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0))) }),
       el("button", { type: "button", class: "key", "aria-label": t("cr.more"),
-        onclick: () => changeList({ op: "count", bp: it.bp, count: it.count + 1 }) }, "+")),
+        onclick: () => setCount(it, it.count + 1) }, "+")),
     el("button", { type: "button", class: "key remove", "aria-label": t("cr.remove", { name: it.name }), title: t("cr.remove", { name: it.name }),
-      onclick: () => changeList({ op: "count", bp: it.bp, count: 0 }) }, "×"));
+      onclick: () => setCount(it, 0) }, "×"));
   if (!open) return el("li", {}, head);
 
   const live = [...new Set(it.slots.flatMap((s) => s.stats))];
@@ -333,10 +339,12 @@ function renderItem(it) {
     el("legend", { text: t("cr.item_ticks") }),
     ...live.map((sid) => el("label", { class: "check" },
       el("input", { type: "checkbox", checked: it.important.includes(sid),
-        onchange: (e) => changeList({ op: "tick", bp: it.bp, stat: sid, value: e.target.checked }) }),
+        onchange: (e) => changeList({ op: "tick", bp: it.bp, stat: sid, value: e.target.checked },
+          t(e.target.checked ? "cr.done.tick_on" : "cr.done.tick_off", { name: it.name, stat: (stats[sid] || {}).name || sid })) }),
       el("span", { text: (stats[sid] || {}).name || sid }))),
     qualityInput(it.own_quality, it.inherited_quality, t("cr.item_quality"),
-      (q) => changeList({ op: "quality", bp: it.bp, quality: q })))
+      (q) => changeList({ op: "quality", bp: it.bp, quality: q },
+        q === null ? t("cr.done.quality_kind", { name: it.name }) : t("cr.done.quality", { name: it.name, q: String(q) }))))
     : el("p", { class: "small", text: t("cr.no_quality_item") });
   const table = el("table", { class: "ctable slots" },
     el("thead", {}, el("tr", {}, el("th", { text: t("cr.col.slot") }), el("th", { text: t("cr.col.what") }),
@@ -434,11 +442,12 @@ function renderRecipe() {
 }
 
 // ------------------------------------------------------------------ what matters
-async function changeSettings(body) {
+async function changeSettings(body, done) {
   try {
     const d = await api("/api/crafting/settings", { channel: S.channel, ...body });
     S.settings = d.settings;
     S.list = d.list;
+    if (done) toast(done);
     renderMatters();
     renderList();
     if (S.recipe) await showRecipe(S.recipe.bp, false);
@@ -473,11 +482,13 @@ function renderMatters() {
     el("legend", { text: kindName(k) }),
     ...[...s.kinds[k].stats].sort((a, z) => a.name.localeCompare(z.name, I18N.locale)).map((st) => el("label", { class: "check" },
       el("input", { type: "checkbox", checked: st.on,
-        onchange: (e) => changeSettings({ kind: k, stat: st.stat, value: e.target.checked === st.start ? null : e.target.checked }) }),
+        onchange: (e) => changeSettings({ kind: k, stat: st.stat, value: e.target.checked === st.start ? null : e.target.checked },
+          t(e.target.checked ? "cr.done.tick_on" : "cr.done.tick_off", { name: kindName(k), stat: st.name })) }),
       el("span", { text: st.name }),
       st.on !== st.start ? el("small", { text: t(st.start ? "cr.matters.was_on" : "cr.matters.was_off") }) : null)),
     qualityInput(s.kinds[k].quality, s.quality, t("cr.matters.kind_quality"),
-      (q) => changeSettings({ kind: k, quality: q })))));
+      (q) => changeSettings({ kind: k, quality: q },
+        q === null ? t("cr.done.quality_general", { name: kindName(k) }) : t("cr.done.quality", { name: kindName(k), q: String(q) }))))));
 }
 
 // ------------------------------------------------------------------ sharing your list (share.py)
@@ -562,7 +573,9 @@ function renderOthers() {
         el("span", { class: "small", text: t("cr.others.found_n", { n: done, all: lines.length }) }),
         el("button", { type: "button", class: "key remove", title: t("cr.others.remove"), "aria-label": t("cr.others.remove"),
           onclick: () => {
-            if (window.confirm(t("cr.others.remove_ask", { name: li.name }))) changeShared({ op: "remove", id: li.id }).catch((e) => toast(e.message, true));
+            if (window.confirm(t("cr.others.remove_ask", { name: li.name }))) {
+              changeShared({ op: "remove", id: li.id }).then(() => toast(t("cr.done.other_removed", { name: li.name })), (e) => toast(e.message, true));
+            }
           } }, "×")),
       li.items.length ? el("p", { class: "small", text: `${t("cr.others.for")}: ${li.items.map((i) => `${i.name} ×${i.count}`).join(", ")}` }) : null,
       el("div", { class: "tablewrap" }, el("table", { class: "ctable" },
@@ -570,7 +583,11 @@ function renderOthers() {
           el("th", { text: t("cr.col.quality") }), el("th", { class: "num", text: t("cr.col.amount") }))),
         el("tbody", {}, ...lines.map((x) => el("tr", { class: found.has(x.key) ? "done" : null },
           el("td", {}, el("input", { type: "checkbox", checked: found.has(x.key), "aria-label": t("cr.others.found_one", { name: x.n.name }),
-            onchange: (e) => changeShared({ op: "found", id: li.id, key: x.key, value: e.target.checked }).catch((err) => toast(err.message, true)) })),
+            onchange: (e) => {
+              const on = e.target.checked;
+              changeShared({ op: "found", id: li.id, key: x.key, value: on })
+                .then(() => toast(t(on ? "cr.done.found" : "cr.done.not_found", { name: x.n.name })), (err) => toast(err.message, true));
+            } })),
           el("td", {}, el("b", { text: x.n.name }), x.n.kind === "item" ? el("small", { text: t("cr.an_item") }) : null),
           el("td", {}, el("span", { class: "qchip", data: { q: x.b.quality >= 900 ? "high" : x.b.quality > 0 ? "mid" : "any" }, text: qualityText(x.b.quality) })),
           el("td", { class: "num", text: amount(x.n, x.b.amount) })))))));
@@ -656,7 +673,7 @@ function wire() {
   GameFiles.wire($("#readGameTop"), () => S.channel, async () => { await load(); toast(t("gd.read_done")); },
     (msg) => toast(msg, true));
   $("#clear").addEventListener("click", () => {
-    if (window.confirm(t("cr.list.clear_ask"))) changeList({ op: "clear" });
+    if (window.confirm(t("cr.list.clear_ask"))) changeList({ op: "clear" }, (d) => t(d.backup ? "cr.done.cleared_copy" : "cr.done.cleared"));
   });
   $("#tabOthers").addEventListener("click", () => setView("others"));
   $("#share").addEventListener("click", () => toggleShare($("#sharePanel").hidden));

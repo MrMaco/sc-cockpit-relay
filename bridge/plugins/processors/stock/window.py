@@ -17,7 +17,8 @@ game's logs (bridge/gamefiles.py) and what contracts give (contract.effects, fro
 when they are on); writes cache/stock.json, cache/stock-contracts.json and, once, a backup of your lots
 (backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
 ST02 Count my past contracts and Undo, ST03 a line of the materials list saved or removed, ST04 everything to
-your home.
+your home, ST05 what a craft took off (the crafting window's Made one; a backup of your lots before the first one
+while the setup window is open).
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ class Window:
         self._journals: dict[str, contracts.Journal] = {}
         self.counting = threading.Lock()        # one count at a time: the page can ask twice at once
         self._backed: set[str] = set()          # channels whose lots were copied before the first line changed
+        self._backed_craft: set[str] = set()    # … before the first Made one (the crafting window)
         self._histories: dict[str, history.History] = {}
 
     def channel(self, asked=None) -> str:
@@ -142,13 +144,39 @@ class Window:
                 return self.undo(ch, str(body.get("id") or ""))
             raise ValueError("past or undo")
         if path == "use":
-            used = body.get("used")
-            if not isinstance(used, list) or len(used) > 100:
-                raise ValueError("What was used?")
-            with self.tracked(ch, "craft"):
-                changed = st.use(used)
-            return {"changed": changed, **self.state(ch)}
+            return {**self.use(ch, st, body.get("used")), **self.state(ch)}
         raise LookupError(path)
+
+    @staticmethod
+    def _rows_text(rows: list[dict]) -> str:
+        """What changed per material or item, quality and place (history.diff): "Copper q500 -0.03 SCU at Area18"."""
+        out = []
+        for r in rows:
+            unit = "SCU" if r["kind"] == "material" else "pieces"
+            q = "" if r.get("quality") is None or (r["kind"] != "material" and not r["quality"]) else f" q{r['quality']}"
+            out.append(f"{r['name']}{q} {r['delta']:+g} {unit}" + (f" at {r['where']}" if r.get("where") else ""))
+        return ", ".join(out)
+
+    def use(self, ch: str, st: store.StockStore, used) -> dict:
+        """What a craft used, off your lots (the crafting window's Made one); a copy of your lots to
+        backups/stock/ before the first one while the setup window is open. ST05 in setup.log."""
+        if not isinstance(used, list) or len(used) > 100:
+            log.warning("ST05 FAIL - a craft took off (%s): the request names nothing that was used", ch)
+            raise ValueError("What was used?")
+        bk = ""
+        if ch not in self._backed_craft:
+            bk = self._backup(st)
+            self._backed_craft.add(ch)
+        before = st.lots()
+        with self.tracked(ch, "craft"):
+            changed = st.use(used)
+        rows = history.diff(before, st.lots())
+        if not changed:
+            log.warning("ST05 FAIL - a craft took off (%s): nothing: the lots it named are gone or changed", ch)
+        else:
+            log.info("ST05 OK - a craft took off your lots (%s): %s; %d lot%s changed%s", ch, self._rows_text(rows),
+                     changed, "s" if changed != 1 else "", f"; backup: {bk}" if bk else "")
+        return {"changed": changed}
 
     # ---------------------------------------------------------------- the materials list (lines), your home
     @staticmethod

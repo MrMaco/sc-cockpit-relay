@@ -90,7 +90,9 @@ recipe needs, with the craft time. A recipe that asks for fewer slots than it ha
 two of their three) is marked; the list counts all its slots.
 
 Kept in `cache/crafting-list.json` (`crafting-list-PTU.json` for PTU), not in git: the items and how many,
-your qualities (general, per kind, per item), the ticks you changed per kind and per item.
+your qualities (general, per kind, per item), the ticks you changed per kind and per item. **Clear the list**
+copies it to `backups/crafting/` first. Every change shows a short message on the page and writes a line in
+`logs/setup.log`: CR01 the list, CR02 What matters, CR03 sharing ([docs/log-codes.md](../../../../docs/log-codes.md)).
 
 ## What I can make
 

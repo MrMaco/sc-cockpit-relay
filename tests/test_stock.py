@@ -701,3 +701,32 @@ def test_the_history_says_what_changed_and_where_it_came_from(tmp_path, monkeypa
     assert [e["how"] for e in h.recent()] == ["hand", "craft"]          # home had 2 rows: 4 > 3
     assert h.add("hand", []) is None
     assert history.diff([], []) == []
+
+
+def test_made_one_has_st05_and_a_backup_first(tmp_path, caplog):
+    """ST05 in setup.log for what a craft took off (the crafting window's Made one), also when nothing came off;
+    a copy of your lots in backups/stock/ before the first one while the setup window is open."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+    w = Window(FakeSetup(tmp_path))
+    w.post("lot", {"op": "add", "what": "Copper", "name": "Copper", "amount": 1, "quality": 500, "where": "Area18"})
+    w.post("lot", {"op": "add", "kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3})
+    lots = {r["what"]: r["id"] for r in w.state()["lots"]}
+    got = w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}, {"id": lots["salvage_part_01"], "amount": 1}]})
+    assert got["changed"] == 2
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+    assert msg.startswith("ST05 OK - a craft took off your lots (LIVE): Salvage Part -1 pieces, Copper q500 -0.25 SCU "
+                          "at Area18; 2 lots changed; backup: backups/stock/stock-")
+    backups = list((tmp_path / "backups" / "stock").glob("stock-*.json"))
+    assert len(backups) == 1 and '"amount": 1' in backups[0].read_text().replace("1.0", "1")
+    w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}]})
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+    assert msg == "ST05 OK - a craft took off your lots (LIVE): Copper q500 -0.25 SCU at Area18; 1 lot changed"
+    w.post("use", {"used": [{"id": "gone", "amount": 1}]})
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+    assert msg == "ST05 FAIL - a craft took off (LIVE): nothing: the lots it named are gone or changed"
+    with pytest.raises(ValueError):
+        w.post("use", {"used": "all"})
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+    assert msg == "ST05 FAIL - a craft took off (LIVE): the request names nothing that was used"

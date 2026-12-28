@@ -39,7 +39,8 @@ material it says in how many recipes the game uses it (from `crafting.json`); th
 window on just those recipes.
 
 When you tell the crafting window you made something (**Made one**), it takes what that craft used off
-the lots; a lot that runs out goes. Up to 500 lots.
+the lots; a lot that runs out goes. The first one while the setup window is open copies your lots to
+`backups/stock/` first; each one writes ST05 in `logs/setup.log`. Up to 500 lots.
 
 Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git. Nothing leaves this PC: a shopping
 list you share does not carry it.
