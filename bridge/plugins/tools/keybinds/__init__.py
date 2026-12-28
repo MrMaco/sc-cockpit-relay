@@ -29,7 +29,7 @@ class KeybindBackups(Plugin):
         if self.watch is None:
             return
         for made in self.watch.tick(now):
-            log.info("Key bindings changed: backup %s", made)
+            log.info("KB03 OK - key bindings changed (game or by hand): backup %s", made)
 
     @classmethod
     def check(cls, cfg: dict, report) -> None:

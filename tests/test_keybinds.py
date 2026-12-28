@@ -467,3 +467,55 @@ def test_the_window_has_its_texts_in_every_language():
     for code in LANGS:
         cat = catalog(code)
         assert [k for k in sorted(used) if k not in cat and f"{k}.one" not in cat] == [], code
+
+
+def test_every_action_of_the_window_leaves_a_line_with_a_code(kbserver, caplog):
+    """KB01 the backups, KB02 what writes actionmaps.xml: in logs/setup.log, also when refused; never a note's
+    text (docs/log-codes.md)."""
+    import logging
+
+    env = kbserver.env
+    caplog.set_level(logging.INFO, logger="bridge.setup.keybinds")
+    lines = lambda: [r.getMessage() for r in caplog.records if r.name == "bridge.setup.keybinds"]   # noqa: E731
+    sid = post(kbserver, "snapshot", {"channel": "LIVE", "note": "For Vulture"})[1]["id"]
+    assert lines()[-1] == f"KB01 OK - backup made (LIVE): {sid} with a note"
+    post(kbserver, "note", {"channel": "LIVE", "id": sid, "note": "My secret plan"})
+    assert lines()[-1] == f"KB01 OK - note saved (LIVE): {sid}"
+    assert "Vulture" not in caplog.text and "secret" not in caplog.text
+    post(kbserver, "apply", {"channel": "LIVE", "changes": [change("v_eject", "kb1", value="ralt+u")]})
+    assert lines()[-1].startswith("KB02 OK - bindings changed (LIVE): 1 (keyboard 1): v_eject; first a backup: ")
+    post(kbserver, "apply", {"channel": "LIVE", "changes": [change("v_toggle_mining_mode", "js1", "clear")]})
+    assert lines()[-1] == ("KB02 FAIL - bindings changed (LIVE): these changes touch your sticks: confirm that in the "
+                           "window first")
+    post(kbserver, "apply", {"channel": "LIVE", "changes": [change("v_toggle_mining_mode", "js1", "clear")],
+                             "sticks_ok": True})
+    assert lines()[-1].startswith("KB02 OK - bindings changed (LIVE): 1 (sticks 1); sticks confirmed: v_toggle_mining_mode")
+    post(kbserver, "copy", {"channel": "LIVE", "to": "PTU"})
+    assert lines()[-1] == "KB02 OK - bindings copied (LIVE): to PTU; first a backup of PTU's file: none (it had none)"
+    post(kbserver, "restore", {"channel": "LIVE", "id": sid})
+    assert lines()[-1].startswith(f"KB02 OK - backup put back (LIVE): {sid} is actionmaps.xml now; first a backup of the "
+                                  "file as it was: ")
+    post(kbserver, "delete", {"channel": "LIVE", "id": sid})
+    assert lines()[-1] == f"KB01 OK - backup deleted (LIVE): {sid}"
+    post(kbserver, "delete", {"channel": "LIVE", "id": "gone"})
+    assert lines()[-1].startswith("KB01 FAIL - backup deleted (LIVE): ")
+    env["setup"].proc = ts.fake_proc(env["tmp"], {12: ["C:\\Games\\RSI Launcher\\RSI Launcher.exe"]})
+    post(kbserver, "apply", {"channel": "LIVE", "changes": [change("v_eject", "kb1", "clear")]})
+    assert lines()[-1].startswith("KB02 FAIL - bindings changed (LIVE): the RSI Launcher is running")
+
+
+def test_a_change_the_game_made_is_kept_with_a_code(tmp_path, monkeypatch, caplog):
+    import logging
+
+    from bridge.plugins.tools.keybinds import KeybindBackups
+
+    class W:
+        def tick(self, now):
+            return ["LIVE: 20261228-101500-auto (2 older automatic backups removed)"]
+
+    caplog.set_level(logging.INFO, logger="bridge.keybinds")
+    p = KeybindBackups.__new__(KeybindBackups)
+    p.watch = W()
+    p.tick(1.0)
+    assert caplog.records[-1].getMessage() == ("KB03 OK - key bindings changed (game or by hand): backup LIVE: "
+                                               "20261228-101500-auto (2 older automatic backups removed)")

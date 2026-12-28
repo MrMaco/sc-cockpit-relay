@@ -265,6 +265,24 @@ def bridge_pids(procs) -> list[int]:
     return pids
 
 
+KB_OPS = {"snapshot": ("KB01", "backup made"), "note": ("KB01", "note saved"), "delete": ("KB01", "backup deleted"),
+          "restore": ("KB02", "backup put back"), "copy": ("KB02", "bindings copied"),
+          "apply": ("KB02", "bindings changed")}
+kblog = logging.getLogger("bridge.setup.keybinds")
+DEVICE_WORDS = {"kb": "keyboard", "mo": "mouse", "js": "sticks", "gp": "gamepad"}
+
+
+def kb_changes_text(changes: list, sticks_ok: bool, saved) -> str:
+    """For KB02: how many bindings per kind of device, whether the sticks were confirmed, the first actions."""
+    from collections import Counter
+
+    kinds = Counter(DEVICE_WORDS.get(str(c.get("device") or "")[:2], "other") for c in changes if isinstance(c, dict))
+    acts = [str(c.get("action") or "") for c in changes if isinstance(c, dict)]
+    shown = ", ".join(acts[:5]) + (f" and {len(acts) - 5} more" if len(acts) > 5 else "")
+    return (f"{len(changes)} ({', '.join(f'{k} {n}' for k, n in sorted(kinds.items()))})"
+            f"{'; sticks confirmed' if kinds.get('sticks') and sticks_ok else ''}: {shown}; first a backup: {saved}")
+
+
 def game_processes(procs) -> dict:
     """Is Star Citizen or the RSI Launcher running, and from which channel folder?"""
     game, launcher, channel = False, False, None
@@ -1624,33 +1642,61 @@ class Setup:
         return {"changes": keybinds.diff(self.kb_profile(ch, a), self.kb_profile(ch, b), self.kb_defaults(ch))}
 
     def kb_post(self, op: str, body: dict) -> dict:
+        """An action of the keybinds window. Each one leaves a line with a code in logs/setup.log, also when it
+        is refused (docs/log-codes.md): KB01 the backups (made, note, deleted), KB02 what writes actionmaps.xml
+        (put back, copied, bindings changed). Names the game and the bridge make only: never a note's text."""
         ch = self.kb_channel(body.get("channel"))
+        code, what = KB_OPS.get(op, ("KB01", op))
+        writes = code == "KB02"
+        try:
+            out = self._kb_post(op, body, ch)
+        except (SetupError, keybinds.KeybindsError, OSError) as err:
+            if writes:
+                kblog.warning("KB02 FAIL - %s (%s): %s", what, ch, err)
+            else:
+                kblog.warning("KB01 FAIL - %s (%s): %s", what, ch, err)
+            raise
+        if writes:
+            kblog.info("KB02 OK - %s (%s): %s", what, ch, out.pop("_log", ""))
+        else:
+            kblog.info("KB01 OK - %s (%s): %s", what, ch, out.pop("_log", ""))
+        return out
+
+    def _kb_post(self, op: str, body: dict, ch: str) -> dict:
         store = self.kb_store(ch)
         game = game_processes(processes(self.proc))
         if op == "snapshot":
-            snap = store.take("manual", str(body.get("note") or ""), force=True)
-            return {"message": f"Backup made: {snap.id}.", "id": snap.id}
+            note = str(body.get("note") or "")
+            snap = store.take("manual", note, force=True)
+            return {"message": f"Backup made: {snap.id}.", "id": snap.id,
+                    "_log": f"{snap.id}" + (" with a note" if note.strip() else "")}
         if op == "note":
-            store.set_note(str(body.get("id") or ""), str(body.get("note") or ""))
-            return {"message": "Note saved."}
+            sid = str(body.get("id") or "")
+            store.set_note(sid, str(body.get("note") or ""))
+            return {"message": "Note saved.", "_log": f"{sid}"}
         if op == "delete":
-            store.delete(str(body.get("id") or ""))
-            return {"message": "Backup deleted."}
+            sid = str(body.get("id") or "")
+            store.delete(sid)
+            return {"message": "Backup deleted.", "_log": f"{sid}"}
         if op == "restore":
-            out = keybinds.restore(store, str(body.get("id") or ""), game)
-            return {"message": "Backup put back.", **out}
+            sid = str(body.get("id") or "")
+            out = keybinds.restore(store, sid, game)
+            return {"message": "Backup put back.", **out,
+                    "_log": f"{sid} is actionmaps.xml now; first a backup of the file as it was: {out.get('saved')}"}
         if op == "copy":
             dest = self.kb_channel(body.get("to"))
             if dest == ch:
                 raise SetupError("Pick another channel to copy to.")
             out = keybinds.copy_channel(store.actionmaps, self.kb_store(dest), game)
-            return {"message": f"{ch} copied to {dest}.", **out}
+            return {"message": f"{ch} copied to {dest}.", **out,
+                    "_log": f"to {dest}; first a backup of {dest}'s file: {out.get('saved') or 'none (it had none)'}"}
         if op == "apply":
             changes = body.get("changes")
             if not isinstance(changes, list) or len(changes) > 200:
                 raise SetupError("Send the changes as a list (at most 200).")
-            out = keybinds.apply(store, changes, game, sticks_ok=body.get("sticks_ok") is True)
-            return {"message": "Bindings saved.", **out}
+            sticks = body.get("sticks_ok") is True
+            out = keybinds.apply(store, changes, game, sticks_ok=sticks)
+            return {"message": "Bindings saved.", **out, "_log": kb_changes_text(changes, sticks, out.get("saved"))}
         raise SetupError("unknown keybinds request")
 
     # -------------------------------------------------- everything for the page

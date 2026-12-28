@@ -44,6 +44,15 @@ says so. Names of actions and groups, and the defaults, come from the extracted 
 [Default profile from the game](../../../../README.md#default-profile-from-the-game-datap4k)); without it
 the window shows only your own bindings by their internal name.
 
+## Log lines
+
+Every action of the keybinds window leaves a line with a code in `logs/setup.log`, also when it is refused
+([log codes](../../../../docs/log-codes.md)): **KB01** for the backups (made, note saved, deleted; never the text
+of a note), **KB02** for what writes `actionmaps.xml` (a backup put back, copied to another channel, bindings
+changed: how many per device, whether you confirmed the sticks, the first actions, and the backup made first;
+FAIL when the game or the launcher runs). **KB03** in `logs/bridge.log` when the plugin keeps a copy of a
+change the game (or you, by hand) made, with how many older automatic copies it removed.
+
 ## Files
 
 `backups/keybinds/<CHANNEL>/` (not in git): the automatic copies and the ones you named.

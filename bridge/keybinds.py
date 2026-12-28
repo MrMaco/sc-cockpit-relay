@@ -294,8 +294,7 @@ class Store:
         (self.folder / f"{sid}.xml").write_bytes(data)
         if note:
             self.set_note(sid, note)
-        if kind == "auto":
-            self.prune()
+        self.pruned = self.prune() if kind == "auto" else []      # the older automatic ones it removed (KB03)
         return self.get(sid)
 
     def prune(self) -> list[str]:
@@ -475,11 +474,13 @@ class Watcher:
                 continue
             self.seen[ch] = sig
             try:
-                snap = store_for(self.cfg, ch, self.project).take("auto")          # nothing when it equals the newest
+                store = store_for(self.cfg, ch, self.project)
+                snap = store.take("auto")                                        # nothing when it equals the newest
             except (KeybindsError, OSError):
                 continue
             if snap is not None:
-                made.append(f"{ch}: {snap.id}")
+                gone = len(getattr(store, "pruned", []))
+                made.append(f"{ch}: {snap.id}" + (f" ({gone} older automatic backups removed)" if gone else ""))
         return made
 
 
