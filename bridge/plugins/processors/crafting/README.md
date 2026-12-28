@@ -111,7 +111,9 @@ The window's tab **What I can make** puts your blueprints (from the plugin `miss
   to show one number for a crafted item). **Made one** there takes it all off your lots and puts the item on,
   in one go; a lot that has less than it takes (it changed since) refuses it, with nothing changed. A lot
   that runs out goes. (The fabricator keeps what it makes in its own cargo grid, and in your hangar it uses
-  your local inventory: CIG's Crafting Gameplay Guide.)
+  your local inventory: CIG's Crafting Gameplay Guide.) The last one you made in the window can be undone
+  there (**Undo**, after a warning: only when you did not make it after all); every one in the History of the
+  inventory page too.
 
 A slot takes its material from lots of that material at its minimum quality or better, from more than one
 lot when needed. What the game really does with mixed lots is not in its files; this is a plan, not a

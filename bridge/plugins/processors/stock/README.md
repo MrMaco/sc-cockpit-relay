@@ -40,7 +40,9 @@ window on just those recipes.
 
 When you tell the crafting window you made something (**Made one**), it takes what that craft used off
 the lots you picked there (or the best ones) and puts what it made on, in one go; a lot that runs out goes, a
-lot that has less than it takes refuses it. The first one while the setup window is open copies your lots to
+lot that has less than it takes refuses it. **Undo** (there, or at that entry of the History) puts it back
+as it was, once, after a warning: only when you did not make it after all, for if you did, your lots are
+right as they are. The first one while the setup window is open copies your lots to
 `backups/stock/` first; each one writes ST05 in `logs/setup.log`. Up to 500 lots.
 
 Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git. Nothing leaves this PC: a shopping

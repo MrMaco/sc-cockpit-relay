@@ -772,3 +772,49 @@ def test_made_one_has_st05_and_a_backup_first(tmp_path, caplog):
     with pytest.raises(ValueError):
         w.post("use", {"used": "all"})
     assert last() == "ST05 FAIL - made one (LIVE): a recipe: the request names nothing that was used"
+
+
+def test_a_made_one_can_be_undone_once(tmp_path, caplog):
+    """Undo of a Made one: what it took goes back on (a lot that ran out comes back), what it made comes off; once.
+    ST05 for it, also when it is refused; the History shows it as undone. An older Made one cannot be undone."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+
+    def last():
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+
+    w = Window(FakeSetup(tmp_path))
+    w.post("lot", {"op": "add", "what": "Copper", "name": "Copper", "amount": 0.25, "quality": 500, "where": "Area18"})
+    w.post("lot", {"op": "add", "what": "Iron", "name": "Iron", "amount": 1, "quality": 700, "where": "Area18"})
+    lots = {r["what"]: r["id"] for r in w.state()["lots"]}
+    rifle = {"kind": "item", "what": "volt_sniper", "name": "Rifle", "amount": 1, "where": "Area18"}
+    got = w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}, {"id": lots["Iron"], "amount": 0.3}],
+                         "made": rifle, "name": "Rifle"})
+    assert sorted(r["what"] for r in got["lots"]) == ["Iron", "volt_sniper"]           # the copper ran out
+    craft = got["history"][0]
+    assert craft["id"] == got["entry"] and craft["can_undo"] is True and "changes" not in craft
+    d = w.post("uncraft", {"id": got["entry"]})
+    assert d["done"] == "undone" and d["changed"] == 3
+    assert sorted((r["what"], r["amount"], r["quality"], r["where"]) for r in d["lots"]) == [
+        ("Copper", 0.25, 500, "Area18"), ("Iron", 1.0, 700, "Area18")]
+    assert last() == ("ST05 OK - made one undone (LIVE): Rifle: put back Copper q500 +0.25 SCU at Area18, Iron q700 "
+                      "+0.3 SCU at Area18; took off Rifle -1 pieces at Area18; 3 lots changed")
+    assert [e["how"] for e in d["history"][:2]] == ["uncraft", "craft"]
+    assert d["history"][0]["title"] == "Rifle" and d["history"][1]["can_undo"] is False and d["history"][1]["undone"]
+    with pytest.raises(ValueError, match="undone already"):
+        w.post("uncraft", {"id": got["entry"]})
+    assert last().startswith("ST05 FAIL - made one undone (LIVE): Rifle: undone already on 20")
+    with pytest.raises(ValueError, match="not there"):
+        w.post("uncraft", {"id": "nope"})
+    assert last() == "ST05 FAIL - made one undone (LIVE): a recipe: no such entry"
+    # kept over a restart of the setup window; an entry from before (no changes) cannot be undone
+    w2 = Window(FakeSetup(tmp_path))
+    assert w2.state()["history"][1]["can_undo"] is False
+    h = w2.history("LIVE")
+    h.entries.append({"t": "2026-12-27T10:00:00Z", "how": "craft", "title": "", "n": 0, "id": "old1",
+                      "rows": [{"kind": "material", "name": "Iron", "quality": 700, "where": "", "delta": -0.3}]})
+    assert w2.state()["history"][0]["can_undo"] is False
+    with pytest.raises(ValueError, match="before Made one could be undone"):
+        w2.post("uncraft", {"id": "old1"})
+    assert last() == "ST05 FAIL - made one undone (LIVE): a recipe: made before Made one could be undone"

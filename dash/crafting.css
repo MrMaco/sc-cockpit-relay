@@ -184,7 +184,12 @@ body.crpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .make[data-can="false"] .name .detail { color: var(--caution); opacity: 1; }
 .make .keys { display: flex; gap: 6px; }
 
-/* Made one: per slot the lot it takes, and what it made onto your inventory */
+/* Made one: per slot the lot it takes, and what it made onto your inventory; the last one, to undo */
+.madelast { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px;
+  border: 1px solid #3a4247; border-radius: 4px; }
+.madelast[hidden] { display: none; }
+.madelast p { margin: 0; flex: 1 1 auto; }
+.madelast p.warn { flex-basis: 100%; }
 .madebox { margin-top: 10px; border: 1px solid var(--on); border-radius: 4px; padding: 10px 12px; display: grid; gap: 10px; }
 .madebox[hidden] { display: none; }
 .madebox h3 { margin: 0; }

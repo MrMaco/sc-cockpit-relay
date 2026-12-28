@@ -5,6 +5,7 @@
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
     POST /api/stock/use   {used: [{id, amount}], made, name, chosen, channel}   Made one in the crafting window:
                                             what one craft took off, and what it made onto your lots
+    POST /api/stock/uncraft {id, channel}   take a Made one back (when you did not make it after all)
     POST /api/stock/line  {op: put|remove, id, what, name, quality, amount, where}   a line of the materials list
     POST /api/stock/home  {where, only, sure} | {op: cancel}   your home: remembered, or everything moved there
 Every change to your lots is also an entry of the History (history.py; the state has the newest).
@@ -26,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import uuid
 from pathlib import Path
 
 from contextlib import contextmanager
@@ -106,15 +108,16 @@ class Window:
         return self._histories[str(p)]
 
     @contextmanager
-    def tracked(self, ch: str, how: str, title: str = "", n: int = 0):
+    def tracked(self, ch: str, how: str, title: str = "", n: int = 0, extra: dict | None = None):
         """What the block changes on your lots becomes one entry of the History (nothing when it changed
-        nothing; also when it raised half-way, what it did change)."""
+        nothing; also when it raised half-way, what it did change); extra (filled by the block): a Made one's
+        id and changes."""
         st = self.store(ch)
         before = st.lots()
         try:
             yield
         finally:
-            self.history(ch).add(how, history.diff(before, st.lots()), title, n)
+            self.history(ch).add(how, history.diff(before, st.lots()), title, n, extra)
 
     def post(self, path: str, body: dict) -> dict:
         ch = self.channel(body.get("channel"))
@@ -146,6 +149,8 @@ class Window:
             raise ValueError("past or undo")
         if path == "use":
             return {**self.use(ch, st, body), **self.state(ch)}
+        if path == "uncraft":
+            return {**self.uncraft(ch, st, str(body.get("id") or "")), **self.state(ch)}
         raise LookupError(path)
 
     @staticmethod
@@ -172,9 +177,11 @@ class Window:
         if ch not in self._backed_craft:
             bk = self._backup(st)
             self._backed_craft.add(ch)
+        extra: dict = {}
         try:
-            with self.tracked(ch, "craft", title if body.get("name") else "", 1):
+            with self.tracked(ch, "craft", title if body.get("name") else "", 1, extra):
                 changes = st.craft(used, made or None)
+                extra.update(id=uuid.uuid4().hex[:12], changes=changes)
         except ValueError as err:
             log.warning("ST05 FAIL - made one (%s): %s: %s", ch, title, err)
             raise
@@ -183,7 +190,36 @@ class Window:
                  self._rows_text([c for c in changes if c["delta"] < 0]), self._rows_text(on) if on else "nothing",
                  "lots chosen by you" if body.get("chosen") is True else "the best lots (the bridge's pick)",
                  len(changes), "s" if len(changes) != 1 else "", f"; backup: {bk}" if bk else "")
-        return {"changed": len(changes)}
+        return {"changed": len(changes), "entry": extra["id"]}
+
+    def uncraft(self, ch: str, st: store.StockStore, entry_id: str) -> dict:
+        """Take a Made one back (only when you did not make it after all): what it took goes back on (a lot that
+        ran out comes back), what it made comes off again; once. The same backup rule as Made one. ST05."""
+        h = self.history(ch)
+        e = h.get(entry_id)
+        title = (e or {}).get("title") or "a recipe"
+        why = ("no such entry" if e is None or e.get("how") != "craft" else
+               f"undone already on {e['undone']}" if e.get("undone") else
+               "made before Made one could be undone" if not e.get("changes") else "")
+        if why:
+            log.warning("ST05 FAIL - made one undone (%s): %s: %s", ch, title, why)
+            raise ValueError({"no such entry": "That entry is not there any more.",
+                              "made before Made one could be undone":
+                                  "This one was made before Made one could be undone: change your lots by hand."}
+                             .get(why, "That one is undone already."))
+        bk = ""
+        if ch not in self._backed_craft:
+            bk = self._backup(st)
+            self._backed_craft.add(ch)
+        with self.tracked(ch, "uncraft", e.get("title") or "", 1):
+            n = st.undo(e["changes"])
+        h.mark_undone(entry_id)
+        back = [{**c, "delta": -c["delta"]} for c in e["changes"]]
+        on, off = [c for c in back if c["delta"] > 0], [c for c in back if c["delta"] < 0]
+        log.info("ST05 OK - made one undone (%s): %s: put back %s; took off %s; %d lot%s changed%s", ch, title,
+                 self._rows_text(on) if on else "nothing", self._rows_text(off) if off else "nothing", n,
+                 "s" if n != 1 else "", f"; backup: {bk}" if bk else "")
+        return {"done": "undone", "changed": n}
 
     # ---------------------------------------------------------------- the materials list (lines), your home
     @staticmethod

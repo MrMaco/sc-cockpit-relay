@@ -628,6 +628,7 @@ function renderMake() {
   const shown = rows.slice(0, S.makeShown);
   $("#makes").replaceChildren(...shown.map(makeRow));
   $("#makeMore").hidden = rows.length <= shown.length;
+  renderLast();
 }
 
 function makeRow(r) {
@@ -727,10 +728,39 @@ async function madeGo() {
   try {
     const d = await api("/api/stock/use", body);
     closeMade();
+    S.lastMade = { id: d.entry, name: m.r.name, channel: S.make.channel, ask: false };
     toast([t("cr.make.made_done", { n: d.changed }), item ? t("cr.mk.done_item", { name: m.r.name }) : ""].filter(Boolean).join(" "));
     await loadMake();
     await load();
   } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+// the last one made in this window: Undo, with a warning first (only when you did not make it after all)
+function renderLast() {
+  const L = S.lastMade;
+  const box = $("#madeLast");
+  box.hidden = !L;
+  if (!L) return;
+  box.replaceChildren(el("p", { text: t("cr.mk.last", { name: L.name }) }),
+    ...(L.ask ? [el("p", { class: "warn", text: t("st.u.warn") }),
+      el("button", { type: "button", class: "key", onclick: uncraftLast }, t("st.u.yes")),
+      el("button", { type: "button", class: "key", onclick: () => { L.ask = false; renderLast(); } }, t("st.u.cancel"))]
+      : [el("button", { type: "button", class: "key small-key", onclick: () => { L.ask = true; renderLast(); } }, t("st.u.undo"))]));
+}
+
+async function uncraftLast() {
+  const L = S.lastMade;
+  try {
+    await api("/api/stock/uncraft", { id: L.id, channel: L.channel });
+    S.lastMade = null;
+    toast(t("st.u.done", { title: L.name }));
+    await loadMake();
+    await load();
+  } catch (err) {
+    S.lastMade = null;
+    renderLast();
     toast(err.message, true);
   }
 }

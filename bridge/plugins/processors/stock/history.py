@@ -3,8 +3,10 @@
 Each action that changes your lots (window.py) leaves one entry: when, how and what it changed, per thing:
   how      hand (a line of the materials list, the form), contract (one counted when the page opened), past
            (Count my past contracts), undo (Undo of an entry of From your contracts), craft (the crafting
-           window's Made one), home (Move everything to your home)
-  title    the contract as the game data writes it (contract, undo), or your home (home)
+           window's Made one), uncraft (a Made one undone), home (Move everything to your home)
+  title    the contract as the game data writes it (contract, undo), the recipe (craft, uncraft), or your home
+  id, changes  a Made one only: its id and what it changed per lot (StockStore.craft), so it can be undone;
+           undone: when it was
   n        how many contracts (past, and the undo of it)
   rows     [{kind, name, quality, where, delta}]: per material or item, quality and place how much more (+) or
            less (-) there is now
@@ -23,7 +25,11 @@ from pathlib import Path
 
 VERSION = 1
 MAX_ROWS = 2000
-HOWS = ("hand", "contract", "past", "undo", "craft", "home")
+HOWS = ("hand", "contract", "past", "undo", "craft", "home", "uncraft")
+
+
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def history_path(project: Path, channel: str | None) -> Path:
@@ -71,25 +77,48 @@ class History:
         return [e for e in d.get("entries") or [] if isinstance(e, dict) and e.get("how") in HOWS
                 and isinstance(e.get("rows"), list)]
 
-    def add(self, how: str, rows: list[dict], title: str = "", n: int = 0) -> dict | None:
-        """One entry for an action (nothing when it changed nothing). Writes at once."""
+    def add(self, how: str, rows: list[dict], title: str = "", n: int = 0, extra: dict | None = None) -> dict | None:
+        """One entry for an action (nothing when it changed nothing); extra: id and changes of a Made one. Writes
+        at once."""
         if how not in HOWS or not rows:
             return None
-        e = {"t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "how": how, "title": str(title or "")[:200],
-             "n": int(n or 0), "rows": rows}
+        e = {"t": _now(), "how": how, "title": str(title or "")[:200], "n": int(n or 0), "rows": rows,
+             **{k: v for k, v in (extra or {}).items() if k in ("id", "changes")}}
         with self.lock:
             self.entries.append(e)
             total = sum(len(x["rows"]) for x in self.entries)
             while total > MAX_ROWS and len(self.entries) > 1:
                 total -= len(self.entries.pop(0)["rows"])
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"version": VERSION, "entries": self.entries}, ensure_ascii=False, indent=1),
-                           encoding="utf-8")
-            tmp.replace(self.path)
+            self._write()
         return e
 
-    def recent(self, most: int = 150) -> list[dict]:
-        """The newest entries first."""
+    def _write(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"version": VERSION, "entries": self.entries}, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+        tmp.replace(self.path)
+
+    def get(self, entry_id: str) -> dict | None:
+        """The entry with this id (a Made one), or None."""
         with self.lock:
-            return [dict(e) for e in reversed(self.entries[-most:])]
+            e = next((x for x in self.entries if entry_id and x.get("id") == entry_id), None)
+            return json.loads(json.dumps(e)) if e else None
+
+    def mark_undone(self, entry_id: str) -> None:
+        with self.lock:
+            for x in self.entries:
+                if entry_id and x.get("id") == entry_id:
+                    x["undone"] = _now()
+            self._write()
+
+    def recent(self, most: int = 150) -> list[dict]:
+        """The newest entries first; for a Made one whether it can be undone (can_undo), not its changes."""
+        with self.lock:
+            out = []
+            for e in reversed(self.entries[-most:]):
+                d = {k: v for k, v in e.items() if k != "changes"}
+                if e.get("how") == "craft":
+                    d["can_undo"] = bool(e.get("changes")) and not e.get("undone")
+                out.append(d)
+            return out

@@ -297,6 +297,7 @@ function howText(e) {
   }
   if (e.how === "home") return t("st.h.how.home", { title: e.title });
   if (e.how === "craft" && e.title) return t("st.h.how.craft_title", { title: e.title });
+  if (e.how === "uncraft") return t("st.h.how.uncraft", { title: e.title || t("st.u.a_recipe") });
   return t(e.how === "craft" ? "st.h.how.craft" : "st.h.how.hand");
 }
 
@@ -313,7 +314,33 @@ function renderHistory(words) {
     && (!words.length || words.every((w) => fold(`${e.title} ${e.rows.map((x) => `${x.name} ${x.where}`).join(" ")}`).includes(w))));
   $("#hList").replaceChildren(...(shown.length ? shown.map((e) => el("li", {},
     el("div", { class: "head" }, el("b", { text: howText(e) }), el("small", { text: when(e.t, true) })),
-    el("ul", {}, ...e.rows.map(historyRow)))) : [el("li", { class: "off", text: t("st.h.none") })]));
+    el("ul", {}, ...e.rows.map(historyRow)), undoBox(e))) : [el("li", { class: "off", text: t("st.h.none") })]));
+}
+
+// a Made one: Undo (only when you did not make it after all: a warning first)
+function undoBox(e) {
+  if (e.how !== "craft") return null;
+  if (e.undone) return el("p", { class: "small", text: t("st.u.undone") });
+  if (!e.can_undo) return null;
+  if (S.undoAsk !== e.id) {
+    return el("div", { class: "undokeys" }, el("button", { type: "button", class: "key small-key",
+      onclick: () => { S.undoAsk = e.id; render(); } }, t("st.u.undo")));
+  }
+  return el("div", { class: "homewarn", role: "alert" },
+    el("p", { text: t("st.u.warn") }),
+    el("button", { type: "button", class: "key", onclick: () => uncraft(e) }, t("st.u.yes")),
+    el("button", { type: "button", class: "key", onclick: () => { S.undoAsk = null; render(); } }, t("st.u.cancel")));
+}
+
+async function uncraft(e) {
+  try {
+    const d = await api("/api/stock/uncraft", { id: e.id, channel: S.data.channel });
+    S.undoAsk = null;
+    show(d);
+    toast(t("st.u.done", { title: e.title || t("st.u.a_recipe") }));
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 // in how many recipes the game uses it: a link to the crafting window, on that material
