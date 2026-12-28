@@ -117,7 +117,9 @@ plugins:
 and its own settings. Every line in `config.example.yaml` says what it is for. An older `config.yaml`
 (with `companion:`, `thresholds:`, `remote: {enabled: ...}` at the top) still works; `--check` says
 what moved, `python -m bridge.config --migrate` shows your file in the new layout and
-`python -m bridge.config --migrate --write` saves it, after a dated copy in `backups/config/`.
+`python -m bridge.config --migrate --write` saves it, after a dated copy in `backups/config/`. Every change
+the setup window makes copies the file there first too (`config-<time>-setup.yaml`, the newest 50 kept) and
+leaves a line in `logs/setup.log` (CF01: what changed, from what to what).
 
 A plugin that is off runs none of its code: no threads, no ports, no files, and its block is on no
 screen of the panel. No plugin needs another one: each works on the core alone. Each plugin's README

@@ -1086,3 +1086,42 @@ def test_fleet_page_marks_ships_that_are_not_in_the_game(server, env):
     got = json.loads(call(server, "/api/fleet")[2])
     assert {s["name"]: s["in_game"] for s in got["ships"]} == {"F7C Hornet": True, "Syulen": False, "New Ship": None}
     assert got["concepts"] == 1 and got["counted"] == 2           # the Syulen is not a vehicle of the game yet
+
+
+def test_every_change_to_config_yaml_has_a_backup_and_a_line(tmp_path, caplog, monkeypatch):
+    """CF01 in logs/setup.log for each change the window makes, also when it fails; a backup in backups/config/
+    first, the newest KEEP_CONFIG_BACKUPS of them kept; no value of a personal or secret setting in the log."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.setup.config")
+    cfg = tmp_path / "config.yaml"
+    setup.edit_config(cfg, ("channel",), "PTU", ROOT / "config.example.yaml")      # a new file: nothing to back up
+    assert caplog.records[-1].getMessage() == "CF01 OK - config.yaml: channel: LIVE -> PTU; backup: none (a new file)"
+    assert not (tmp_path / "backups" / "config").exists()
+    before = cfg.read_text()
+    setup.edit_config(cfg, ("plugins", "org"), True)
+    msg = caplog.records[-1].getMessage()
+    assert msg.startswith("CF01 OK - config.yaml: plugins.org.enabled: false -> true; backup: backups/config/config-")
+    backups = list((tmp_path / "backups" / "config").glob("config-*-setup.yaml"))
+    assert len(backups) == 1 and backups[0].read_text() == before
+    setup.edit_config(cfg, ("org", "sid"), "ABC")
+    assert caplog.records[-1].getMessage().startswith("CF01 OK - config.yaml: plugins.org.sid: (value not logged) -> "
+                                                      "(value not logged); backup: ")
+    assert "ABC" not in caplog.text
+    setup.edit_config(cfg, ("paths", "game_root"), str(Path.home() / "Games" / "sc"))
+    assert "-> ~/Games/sc;" in caplog.records[-1].getMessage()
+    # only the newest KEEP_CONFIG_BACKUPS of the window's own; another backup there stays
+    (tmp_path / "backups" / "config" / "config-20250101-000000.yaml").write_text("old layout")
+    monkeypatch.setattr(setup, "KEEP_CONFIG_BACKUPS", 2)
+    for port in (8001, 8002, 8003):
+        setup.edit_config(cfg, ("api", "port"), port)
+    kept = sorted(f.name for f in (tmp_path / "backups" / "config").iterdir())
+    assert len([k for k in kept if k.endswith("-setup.yaml")]) == 2 and "config-20250101-000000.yaml" in kept
+    # a value that does not read back: nothing written, a FAIL
+    text = cfg.read_text()
+    monkeypatch.setattr(setup, "set_lines", lambda lines, keys, lit: lines)
+    with pytest.raises(setup.SetupError):
+        setup.edit_config(cfg, ("api", "port"), 9999)
+    assert cfg.read_text() == text
+    assert caplog.records[-1].getMessage().startswith("CF01 FAIL - config.yaml: api.port: config.yaml could not be "
+                                                      "changed safely")

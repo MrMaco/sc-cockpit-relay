@@ -204,31 +204,92 @@ def set_lines(lines: list[str], keys: tuple[str, ...], lit: str) -> list[str]:
     return out
 
 
-def edit_config(path: Path, keys: tuple[str, ...], value, example: Path | None = None) -> None:
-    """Set one value in config.yaml. Only that line changes; the result is read back before it is kept."""
+CONFIG_BACKUPS = "backups/config"           # next to config.yaml; the layout migration (config.py) puts its own here too
+KEEP_CONFIG_BACKUPS = 50                     # the newest of the setup window's own (config-<time>-setup.yaml)
+cflog = logging.getLogger("bridge.setup.config")
+
+
+def _hidden(keys: tuple) -> bool:
+    """A setting whose value never goes into a log: a secret of a plugin of your own, your org, who you are."""
+    from . import settings
+
+    cls = settings._owner(tuple(keys)) if len(keys) == 2 else None
+    return bool(cls and keys[1] in cls.secrets) or keys[0] in ("identity", "org")
+
+
+def _shown(keys: tuple, value) -> str:
+    """A value for CF01: as it is, a folder with ~ for your home, nothing at all for _hidden."""
+    if _hidden(keys):
+        return "(value not logged)"
+    if isinstance(value, str) and value:
+        return home_short(value)
+    return "(not set)" if value is None else json.dumps(value, ensure_ascii=False)
+
+
+def backup_config(path: Path) -> str:
+    """config.yaml as it is now, to backups/config/config-<time>-setup.yaml; keeps the newest
+    KEEP_CONFIG_BACKUPS of those (other backups there stay). Returns the backup's place ("" for no file)."""
     if not path.exists():
-        if example is not None and example.exists():
-            shutil.copyfile(example, path)
-        else:
-            path.write_text("", encoding="utf-8")
-    old = path.read_text(encoding="utf-8")
+        return ""
+    folder = path.parent / CONFIG_BACKUPS
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = folder / f"config-{stamp}-setup.yaml"
+    n = 1
+    while dest.exists():                                       # two in one second
+        n += 1
+        dest = folder / f"config-{stamp}-{n}-setup.yaml"
+    shutil.copy2(path, dest)
+    for old in sorted(folder.glob("config-*-setup.yaml"), key=lambda f: f.stat().st_mtime)[:-KEEP_CONFIG_BACKUPS]:
+        old.unlink(missing_ok=True)
+    return f"{CONFIG_BACKUPS}/{dest.name}"
+
+
+def edit_config(path: Path, keys: tuple[str, ...], value, example: Path | None = None) -> None:
+    """Set one value in config.yaml. Only that line changes; the result is read back before it is kept, and
+    the file as it was is copied to backups/config/ first (backup_config). CF01 in logs/setup.log, also
+    when it fails (docs/log-codes.md)."""
+    inside = tuple(keys)
+    place = ".".join(inside)
+    new_file = not path.exists()
     try:
-        keys = config.place_in_file(tuple(keys), yaml.safe_load(old) or {})   # the new layout, or where it was
-    except yaml.YAMLError as err:
-        raise SetupError(f"config.yaml could not be read: {err}") from err
-    text = "".join(set_lines(old.splitlines(keepends=True), keys, _literal(value)))
-    try:
-        data = yaml.safe_load(text) or {}
-    except yaml.YAMLError as err:
-        raise SetupError(f"config.yaml could not be changed safely: {err}") from err
-    got = data
-    for k in keys:
-        got = got.get(k) if isinstance(got, dict) else None
-    if got != value:
-        raise SetupError(f"config.yaml could not be changed safely (read back {got!r}); nothing was written.")
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+        if new_file:
+            if example is not None and example.exists():
+                shutil.copyfile(example, path)
+            else:
+                path.write_text("", encoding="utf-8")
+        old = path.read_text(encoding="utf-8")
+        try:
+            tree = yaml.safe_load(old) or {}
+            keys = config.place_in_file(inside, tree)                  # the new layout, or where it was
+        except yaml.YAMLError as err:
+            raise SetupError(f"config.yaml could not be read: {err}") from err
+        place = ".".join(keys)
+        was = tree
+        for k in keys:
+            was = was.get(k) if isinstance(was, dict) else None
+        text = "".join(set_lines(old.splitlines(keepends=True), keys, _literal(value)))
+        try:
+            data = yaml.safe_load(text) or {}
+        except yaml.YAMLError as err:
+            raise SetupError(f"config.yaml could not be changed safely: {err}") from err
+        got = data
+        for k in keys:
+            got = got.get(k) if isinstance(got, dict) else None
+        if got != value:
+            raise SetupError(f"config.yaml could not be changed safely (read back {got!r}); nothing was written.")
+        try:
+            bk = "" if new_file else backup_config(path)
+        except OSError as err:
+            raise SetupError(f"config.yaml was not changed: no backup could be made ({err}).") from err
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except (SetupError, OSError) as err:
+        cflog.warning("CF01 FAIL - config.yaml: %s: %s", place, err)
+        raise
+    cflog.info("CF01 OK - config.yaml: %s: %s -> %s; backup: %s", place, _shown(inside, was), _shown(inside, value),
+               bk or "none (a new file)")
 
 
 def home_short(p: str | Path, home: Path | None = None) -> str:
