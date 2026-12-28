@@ -129,6 +129,73 @@ class StockStore:
             self._save()
         return new
 
+    @staticmethod
+    def _same(a: dict, b: dict) -> bool:
+        """Two lots the game would stack: the same material or item, quality and place."""
+        return (a["kind"] == b["kind"] and fold(a["what"]) == fold(b["what"]) and a["quality"] == b["quality"]
+                and fold(a["where"]) == fold(b["where"]))
+
+    def put(self, body: dict) -> tuple[dict, dict | None, dict | None]:
+        """A line of the materials list: a new lot (no id) or that lot changed. When another lot has the same
+        material, quality and place, the two become one, as the game stacks them (the amounts added up).
+        Returns (the lot as it is now, the lot as it was (None for a new one), the lot it went into when it
+        merged (None when it did not))."""
+        good = lot(body)
+        lot_id = _text(body.get("id"), 40)
+        with self.lock:
+            lots = self.data["lots"]
+            old = next((r for r in lots if r["id"] == lot_id), None) if lot_id else None
+            if lot_id and old is None:
+                raise ValueError("That lot is gone.")
+            top = MAX_SCU if good["kind"] == "material" else MAX_PIECES
+            into = next((r for r in lots if r is not old and self._same(r, good)), None)
+            if into is not None:
+                into["amount"] = round(min(top, into["amount"] + good["amount"]), 4)
+                into["t"] = now_iso()
+                if old is not None:
+                    lots.remove(old)
+                self._save()
+                return dict(into), (dict(old) if old else None), dict(into)
+            if old is None:
+                if len(lots) >= MAX_LOTS:
+                    raise ValueError(f"At most {MAX_LOTS} lots.")
+                new = {"id": uuid.uuid4().hex[:12], **good, "t": now_iso()}
+                lots.append(new)
+                self._save()
+                return dict(new), None, None
+            was = dict(old)
+            old.update(good, t=now_iso())
+            self._save()
+            return dict(old), was, None
+
+    def home(self, where: str) -> tuple[int, int]:
+        """Everything to your home (after a major patch the game moves it all there): every lot gets that place,
+        and lots that are then the same (material or item, quality) become one. Returns (lots moved, lots that
+        went into another)."""
+        where = _text(where, 60)
+        if not where:
+            raise ValueError("Which place?")
+        with self.lock:
+            moved, merged, out = 0, 0, []
+            for r in self.data["lots"]:
+                if r["where"] != where:
+                    moved += 1
+                r = {**r, "where": where}
+                into = next((x for x in out if self._same(x, r)), None)
+                if into is None:
+                    out.append(r)
+                    continue
+                top = MAX_SCU if r["kind"] == "material" else MAX_PIECES
+                into["amount"] = round(min(top, into["amount"] + r["amount"]), 4)
+                into["t"] = now_iso()
+                merged += 1
+            if moved or merged:
+                for r in out:
+                    r.setdefault("t", now_iso())
+                self.data["lots"] = out
+                self._save()
+        return moved, merged
+
     def change(self, lot_id: str, body: dict) -> dict:
         with self.lock:
             for i, r in enumerate(self.data["lots"]):

@@ -24,8 +24,18 @@
     <div class="toolbar">
       <input type="search" id="search" placeholder="Material or item" autocomplete="off"
              data-i18n-attr="placeholder:st.search;aria-label:st.search">
+      <button type="button" class="key" id="homeOpen" data-i18n="st.m.home">Everything to my home…</button>
     </div>
+    <form class="homeform" id="homeForm" hidden>
+      <label for="homeWhere" data-i18n="st.m.home_label">Your new home (after a major patch the game moves everything there)</label>
+      <input type="text" id="homeWhere" maxlength="60" autocomplete="off">
+      <button type="submit" class="key" data-i18n="st.m.home_go">Move everything</button>
+      <button type="button" class="key" id="homeCancel" data-i18n="st.m.home_cancel">Cancel</button>
+    </form>
     <p class="small" id="summary"></p>
+    <h3 class="sect" data-i18n="st.m.materials">Materials</h3>
+    <div class="groups" id="mats"></div>
+    <h3 class="sect" data-i18n="st.m.items">Items</h3>
     <p class="empty-note" id="empty" data-i18n="st.empty">Nothing yet. Add what you hold on the right: the game does not tell it.</p>
     <div class="groups" id="groups"></div>
   </section>

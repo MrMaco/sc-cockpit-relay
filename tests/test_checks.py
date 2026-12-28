@@ -329,7 +329,7 @@ def test_every_log_code_is_in_docs_log_codes():
                            flags=re.MULTILINE))
     assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03",
                                 "FL01", "FL02", "FL03", "FG01", "FG02", "FG03", "GL01", "GL02", "PW01", "PW02",
-                                "WK01", "WK02", "GD01", "ST01", "ST02", "MS01"}
+                                "WK01", "WK02", "GD01", "ST01", "ST02", "MS01", "ST03", "ST04"}
 
 
 # ---------------------------------------------------------------- the MTC (seat GRIN_MXC) and SE01

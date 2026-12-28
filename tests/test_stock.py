@@ -103,8 +103,8 @@ def test_the_page_groups_lots_and_offers_the_names(game, tmp_path):
     st = w.post("lot", {"op": "add", "kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3})
     assert st["channel"] == "LIVE" and st["language"] == "en" and len(st["lots"]) == 3
     assert st["totals"] == [
-        {"kind": "material", "what": "Copper", "name": "Copper", "amount": 0.75, "best": 900, "lots": 2},
-        {"kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3.0, "best": 0, "lots": 1}]
+        {"kind": "material", "what": "Copper", "name": "Copper", "amount": 0.75, "best": 900, "lots": 2, "avg": 700},
+        {"kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3.0, "best": 0, "lots": 1, "avg": 0}]
     assert [(m["id"], m["used"]) for m in st["materials"]] == [("Aslarite", 2), ("Copper", 2), ("Iron", 4), ("Titanium", 2)]
     assert st["items"] == [{"id": "salvage_part_01", "name": "Salvage Part", "used": 1}]
     one = st["lots"][1]["id"]
@@ -546,3 +546,80 @@ def test_contract_effects_come_from_every_plugin_that_is_on(tmp_path):
     assert got[1][1][0]["asks"][0]["name"] == "Vestal Water"
     setup._cfg["plugins"] = {"wikelo": {"enabled": False}}
     assert [n for n, _ in plugins.provided_all("contract.effects", setup)] == ["missions"]
+
+
+# ---------------------------------------------------------------- the materials list: lines, your home
+def test_a_line_stacks_onto_the_same_quality_and_place(tmp_path):
+    st = store.StockStore(tmp_path / "stock.json")
+    a, was, into = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 2.5, "where": "Orison"})
+    assert was is None and into is None and a["kind"] == "material" and a["amount"] == 2.5
+    b, _, into = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": " orison"})
+    assert into["id"] == a["id"] and b["amount"] == 3.5 and len(st.lots()) == 1     # the game stacks them
+    c, _, _ = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Lorville"})
+    assert len(st.lots()) == 2                                                        # another place: its own line
+    now, was, into = st.put({"id": c["id"], "what": "iron", "name": "Iron", "quality": 900, "amount": 1, "where": "Lorville"})
+    assert was["quality"] == 612 and into is None and now["quality"] == 900
+    now, was, into = st.put({"id": c["id"], "what": "iron", "name": "Iron", "quality": 612, "amount": 2, "where": "Orison"})
+    assert into["id"] == a["id"] and now["amount"] == 5.5 and [r["id"] for r in st.lots()] == [a["id"]]
+    with pytest.raises(ValueError):
+        st.put({"id": "gone", "what": "iron", "quality": 1, "amount": 1})
+    with pytest.raises(ValueError):
+        st.put({"what": "iron", "quality": 1, "amount": 0})
+
+
+def test_everything_to_your_home(tmp_path):
+    st = store.StockStore(tmp_path / "stock.json")
+    st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 2, "where": "Orison"})
+    st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Lorville"})
+    st.put({"what": "iron", "name": "Iron", "quality": 700, "amount": 1, "where": "Lorville"})
+    st.add({"kind": "item", "what": "MG Scrip", "amount": 10, "where": "Area18"})
+    assert st.home("Area18") == (3, 1)
+    lots = sorted((r["kind"], r["quality"], r["amount"], r["where"]) for r in st.lots())
+    assert lots == [("item", 0, 10, "Area18"), ("material", 612, 3, "Area18"), ("material", 700, 1, "Area18")]
+    assert st.home("Area18") == (0, 0)
+    with pytest.raises(ValueError):
+        st.home("  ")
+
+
+def test_the_page_saves_a_line_and_moves_everything_home(tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+    w = Window(FakeSetup(tmp_path))
+    store.StockStore(store.store_path(tmp_path, "LIVE")).add({"kind": "item", "what": "MG Scrip", "amount": 2})
+    d = w.post("line", {"op": "put", "what": "iron", "name": "Iron", "quality": "612", "amount": 2.5, "where": "Orison"})
+    assert d["done"] == "new" and d["lot"]["kind"] == "material"
+    msg = caplog.records[-1].getMessage()       # the first change copies your lots first
+    assert msg.startswith("ST03 OK - line saved (LIVE): Iron q612 2.5 SCU at Orison (new); backup: backups/stock/stock-")
+    assert len(list((tmp_path / "backups" / "stock").glob("stock-*.json"))) == 1
+    w.post("lot", {"op": "remove", "id": next(r["id"] for r in d["lots"] if r["kind"] == "item")})
+    d = w.post("line", {"op": "put", "what": "iron", "name": "Iron", "quality": 900, "amount": 1, "where": "Orison"})
+    assert d["totals"][0]["avg"] == round((612 * 2.5 + 900) / 3.5) and d["totals"][0]["amount"] == 3.5
+    first = d["lot"]["id"]
+    d = w.post("line", {"op": "put", "id": first, "what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Orison"})
+    assert d["done"] == "merged" and d["lot"]["amount"] == 3.5 and len(d["lots"]) == 1
+    assert caplog.records[-1].getMessage().endswith("(merged; went into the line of the same quality and place)")
+    with pytest.raises(ValueError):
+        w.post("line", {"op": "put", "what": "iron", "quality": 2000, "amount": 1})
+    assert caplog.records[-1].getMessage() == "ST03 FAIL - line saved (LIVE): iron: A quality from 0 to 1000."
+    # the form's Add stacks a material too
+    d = w.post("lot", {"op": "add", "kind": "material", "what": "iron", "name": "Iron", "quality": 612, "amount": 1,
+                       "where": "Orison"})
+    assert len(d["lots"]) == 1 and d["lots"][0]["amount"] == 4.5
+    w.post("lot", {"op": "add", "kind": "material", "what": "iron", "name": "Iron", "quality": 612, "amount": 1,
+                   "where": "Lorville"})
+    d = w.post("home", {"where": "Area18"})
+    assert (d["moved"], d["merged"], d["where"]) == (2, 1, "Area18") and len(d["lots"]) == 1
+    assert d["lots"][0]["amount"] == 5.5 and d["backup"].startswith("backups/stock/stock-")
+    assert (tmp_path / d["backup"]).exists()
+    msg = caplog.records[-1].getMessage()
+    assert msg.startswith("ST04 OK - everything to your home (LIVE): 2 lots to Area18, 1 went into another of the same "
+                          "quality; backup: backups/stock/stock-")
+    with pytest.raises(ValueError):
+        w.post("home", {"where": ""})
+    assert caplog.records[-1].getMessage() == "ST04 FAIL - everything to your home (LIVE): no place given"
+    d = w.post("line", {"op": "remove", "id": d["lots"][0]["id"]})
+    assert d["lots"] == [] and caplog.records[-1].getMessage() == "ST03 OK - line removed (LIVE): Iron q612 5.5 SCU at Area18"
+    with pytest.raises(ValueError):
+        w.post("line", {"op": "remove", "id": "gone"})
+    assert caplog.records[-1].getMessage().startswith("ST03 FAIL - line removed (LIVE)")

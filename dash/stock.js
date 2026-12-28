@@ -50,7 +50,7 @@ const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 const nf3 = () => new Intl.NumberFormat(I18N.locale, { maximumFractionDigits: 3 });
 const amount = (r) => (r.kind === "material" ? `${nf3().format(r.amount)} SCU` : t("cr.pieces", { n: r.amount }));
 
-const S = { data: null, editing: null };
+const S = { data: null, editing: null, blank: {}, draft: {} };   // blank: empty lines per material; draft: typed
 
 // ------------------------------------------------------------------ loading
 async function load(first = false) {
@@ -95,8 +95,9 @@ function picked(text) {
 function render() {
   const d = S.data;
   const words = fold($("#search").value).split(/\s+/).filter(Boolean);
-  const lots = d.lots.filter((r) => words.every((w) => fold(`${r.name} ${r.what} ${r.where}`).includes(w)));
-  $("#empty").hidden = d.lots.length > 0;
+  renderMaterials(words);
+  const lots = d.lots.filter((r) => r.kind === "item" && words.every((w) => fold(`${r.name} ${r.what} ${r.where}`).includes(w)));
+  $("#empty").hidden = d.lots.some((r) => r.kind === "item");
   const groups = {};
   for (const r of lots) (groups[`${r.kind}|${r.what}`] = groups[`${r.kind}|${r.what}`] || []).push(r);
   const totals = d.totals.filter((x) => groups[`${x.kind}|${x.what}`]);
@@ -106,6 +107,146 @@ function render() {
       el("small", { text: t("st.total", { amount: amount(x), q: x.best, n: x.lots }) }), usedIn(x)),
     el("ul", { class: "lots" }, ...groups[`${x.kind}|${x.what}`]
       .sort((a, z) => z.quality - a.quality).map(lotRow)))));
+}
+
+// ------------------------------------------------------------------ the materials list (left, on top)
+// Every material the recipes use, and any other you hold: a line per quality and place, typed in place.
+function materialList() {
+  const d = S.data;
+  const out = d.materials.filter((m) => m.used > 0).map((m) => ({ what: m.id, name: m.name }));
+  for (const r of d.lots) {
+    if (r.kind === "material" && !out.some((m) => linesOf(m, [r]).length)) out.push({ what: r.what, name: r.name });
+  }
+  return out.sort((a, z) => a.name.localeCompare(z.name, I18N.locale));
+}
+
+function linesOf(m, lots) {
+  return lots.filter((r) => r.kind === "material" && (r.what === m.what || fold(r.what) === fold(m.name) || fold(r.name) === fold(m.name)));
+}
+
+function blanks(m, lines) {
+  return S.blank[m.what] !== undefined ? S.blank[m.what] : (lines.length ? 0 : 1);
+}
+
+function renderMaterials(words) {
+  const keep = focusNow();
+  const all = S.data.lots;
+  const blocks = [];
+  for (const m of materialList()) {
+    const lines = linesOf(m, all).sort((a, z) => (z.quality - a.quality) || a.where.localeCompare(z.where));
+    if (words.length && !words.every((w) => fold(`${m.name} ${lines.map((r) => r.where).join(" ")}`).includes(w))) continue;
+    const total = lines.reduce((n, r) => n + r.amount, 0);
+    const avg = total ? Math.round(lines.reduce((n, r) => n + r.quality * r.amount, 0) / total) : 0;
+    const head = lines.length ? t("st.m.head", { amount: `${nf3().format(total)} SCU`, avg, n: lines.length }) : t("st.m.none");
+    const rows = lines.map((r) => lineRow(m, r, r.id));
+    for (let k = 0; k < blanks(m, lines); k += 1) rows.push(lineRow(m, null, `new:${m.what}:${k}`));
+    blocks.push(el("section", { class: "group mat" },
+      el("h3", {}, el("span", { text: m.name }), el("small", { text: head }),
+        usedIn({ kind: "material", what: m.what, name: m.name }) || el("span", { class: "used" }),
+        el("button", { type: "button", class: "key small-key plus", "aria-label": t("st.m.add_line", { name: m.name }),
+          onclick: () => addLine(m, lines) }, "+")),
+      el("ul", { class: "lines" }, ...rows)));
+  }
+  $("#mats").replaceChildren(...blocks);
+  focusAgain(keep);
+}
+
+function lineRow(m, r, key) {
+  const typed = S.draft[key] || {};
+  const val = (f, v) => (typed[f] !== undefined ? typed[f] : v);
+  const li = el("li", { class: "line" + (r ? "" : " blank"), data: { key } });
+  const box = (field, props) => el("input", { ...props, data: { field },
+    oninput: () => { S.draft[key] = { q: li.querySelector(".q").value, n: li.querySelector(".n").value, w: li.querySelector(".w").value }; },
+    onchange: () => saveLine(m, r, li),
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } });
+  li.append(
+    box("q", { type: "number", class: "q", min: "0", max: "1000", step: "1", inputmode: "numeric", placeholder: "q",
+      value: val("q", r ? String(r.quality) : ""), "aria-label": t("st.m.q") }),
+    box("n", { type: "number", class: "n", min: "0", step: "any", inputmode: "decimal", placeholder: "SCU",
+      value: val("n", r ? String(r.amount) : ""), "aria-label": t("st.m.n") }),
+    box("w", { type: "text", class: "w", maxlength: "60", placeholder: t("st.m.where"),
+      value: val("w", r ? r.where : ""), "aria-label": t("st.m.where") }),
+    el("button", { type: "button", class: "key small-key", "aria-label": t("st.m.remove"), onclick: () => removeLine(m, r, key) }, "\u00d7"));
+  return li;
+}
+
+// a re-render keeps the box you were in (by its line and field; a new line takes the id it got)
+function focusNow() {
+  const a = document.activeElement;
+  const li = a && a.closest ? a.closest("#mats .line") : null;
+  return li ? { key: li.dataset.key, field: a.dataset.field } : null;
+}
+
+function focusAgain(keep, newKey) {
+  if (!keep) return;
+  const key = newKey && keep.key === newKey.from ? newKey.to : keep.key;
+  const box = document.querySelector(`#mats .line[data-key="${CSS.escape(key)}"] input[data-field="${keep.field}"]`);
+  if (box) box.focus();
+}
+
+function addLine(m, lines) {
+  S.blank[m.what] = blanks(m, lines) + 1;
+  render();
+  const all = document.querySelectorAll(`#mats .line[data-key^="${CSS.escape(`new:${m.what}:`)}"] input.q`);
+  if (all.length) all[all.length - 1].focus();
+}
+
+async function saveLine(m, r, li) {
+  const key = li.dataset.key;
+  const q = li.querySelector(".q").value;
+  const n = li.querySelector(".n").value;
+  const w = li.querySelector(".w").value;
+  if (!r && n === "") return;                       // a new line is saved once it has an amount
+  if (!(Number(n) > 0)) {
+    toast(t("st.m.need_amount"), true);
+    return;
+  }
+  try {
+    const d = await api("/api/stock/line", { op: "put", id: r ? r.id : "", what: m.what, name: m.name,
+      quality: q, amount: Number(n), where: w });
+    delete S.draft[key];
+    if (!r && S.blank[m.what] !== undefined) S.blank[m.what] = Math.max(0, S.blank[m.what] - 1);
+    const keep = focusNow();                         // where the focus went meanwhile (Tab: the next box)
+    show(d);
+    focusAgain(keep, { from: key, to: d.lot.id });
+    toast(d.done === "merged" ? t("st.m.merged", { name: m.name, q: d.lot.quality, amount: amount(d.lot) })
+      : t("st.m.saved", { name: m.name, q: d.lot.quality, amount: amount(d.lot) }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function removeLine(m, r, key) {
+  delete S.draft[key];
+  if (!r) {
+    const lines = linesOf(m, S.data.lots);
+    S.blank[m.what] = Math.max(0, blanks(m, lines) - 1);
+    render();
+    return;
+  }
+  try {
+    show(await api("/api/stock/line", { op: "remove", id: r.id }));
+    toast(t("st.m.removed"));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function moveHome(e) {
+  e.preventDefault();
+  const where = $("#homeWhere").value.trim();
+  if (!where) {
+    toast(t("st.m.home_empty"), true);
+    return;
+  }
+  try {
+    const d = await api("/api/stock/home", { where });
+    show(d);
+    $("#homeForm").hidden = true;
+    toast(t("st.m.home_done", { where: d.where, n: d.moved, m: d.merged }));
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 // in how many recipes the game uses it: a link to the crafting window, on that material
@@ -277,6 +418,9 @@ async function undoEntry(id) {
 
 function wire() {
   $("#search").addEventListener("input", render);
+  $("#homeOpen").addEventListener("click", () => { $("#homeForm").hidden = false; $("#homeWhere").focus(); });
+  $("#homeCancel").addEventListener("click", () => { $("#homeForm").hidden = true; });
+  $("#homeForm").addEventListener("submit", moveHome);
   for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener("change", fillNames);
   $("#cancel").addEventListener("click", reset);
   $("#lotForm").addEventListener("submit", async (e) => {

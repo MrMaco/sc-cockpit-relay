@@ -409,6 +409,11 @@ you move it, without an amount or a quality), so the bridge cannot fill this in.
 the recipes use. Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git, and never in a list
 you share.
 
+Every material the recipes use has its own lines on the left: per quality and place how much you hold, typed in
+place (**+** for another line), with the total and the average quality (weighted by how much) on top. Lines of
+the same quality and place become one, as the game stacks them. **Everything to my home** moves all of it to
+your new home after a major patch.
+
 One thing it can count: what your contracts give. `Game.log` and the logs in `logbackups/` say which
 contracts you completed, and the game data what each gives and what Wikelo asks for (from the plugins
 `missions` and `wikelo`). The box **From your contracts** first shows what all the contracts in your logs gave

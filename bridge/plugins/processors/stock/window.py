@@ -4,6 +4,8 @@
                                             give or ask for (for the form)
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
     POST /api/stock/use   {used: [{id, amount}], channel}   a craft took this off (the crafting window's Made one)
+    POST /api/stock/line  {op: put|remove, id, what, name, quality, amount, where}   a line of the materials list
+    POST /api/stock/home  {where}           everything to your home (after a major patch)
     GET  /api/stock/contracts?opened=1      From your contracts (contracts.py): what the contracts in your logs
                                             give, before you count them; after that the new ones are counted now
     POST /api/stock/contracts {op: past}    Count my past contracts
@@ -13,7 +15,8 @@ Reads crafting.json for the names of the materials and items (from the plugin cr
 game's logs (bridge/gamefiles.py) and what contracts give (contract.effects, from the plugins missions and wikelo
 when they are on); writes cache/stock.json, cache/stock-contracts.json and, once, a backup of your lots
 (backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
-ST02 Count my past contracts and Undo.
+ST02 Count my past contracts and Undo, ST03 a line of the materials list saved or removed, ST04 everything to
+your home.
 """
 from __future__ import annotations
 
@@ -36,6 +39,7 @@ class Window:
         self.logs = contracts.Logs()
         self._journals: dict[str, contracts.Journal] = {}
         self.counting = threading.Lock()        # one count at a time: the page can ask twice at once
+        self._backed: set[str] = set()          # channels whose lots were copied before the first line changed
 
     def channel(self, asked=None) -> str:
         """The channel of the setup, or the one asked for when it is LIVE or PTU (the crafting window's)."""
@@ -90,9 +94,15 @@ class Window:
     def post(self, path: str, body: dict) -> dict:
         ch = self.channel(body.get("channel"))
         st = self.store(ch)
+        if path == "line":
+            return self.line(ch, st, body)
+        if path == "home":
+            return self.home(ch, st, str(body.get("where") or ""))
         if path == "lot":
             op = body.get("op")
-            if op == "add":
+            if op == "add" and body.get("kind", "material") == "material":
+                st.put({k: v for k, v in body.items() if k != "id"})      # stacks onto the same quality and place
+            elif op == "add":
                 st.add(body)
             elif op == "change":
                 st.change(str(body.get("id") or ""), body)
@@ -113,6 +123,70 @@ class Window:
                 raise ValueError("What was used?")
             return {"changed": st.use(used), **self.state(ch)}
         raise LookupError(path)
+
+    # ---------------------------------------------------------------- the materials list (lines), your home
+    @staticmethod
+    def _line_text(r: dict) -> str:
+        unit = "SCU" if r["kind"] == "material" else "pieces"
+        return f"{r['name']} q{r['quality']} {r['amount']:g} {unit}" + (f" at {r['where']}" if r["where"] else "")
+
+    def _backup(self, st: store.StockStore) -> str:
+        """Your lots as they are now, to backups/stock/stock[-PTU]-<date-time>.json ("" when there is no list)."""
+        if not st.path.exists():
+            return ""
+        import shutil
+        import time
+
+        out = Path(self.setup.project) / "backups" / "stock" / f"{st.path.stem}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(st.path, out)
+        return out.relative_to(self.setup.project).as_posix()
+
+    def line(self, ch: str, st: store.StockStore, body: dict) -> dict:
+        """A line of the materials list saved (op put: new or changed; it stacks onto a line of the same quality
+        and place) or removed (op remove). The first change while the setup window is open copies your lots to
+        backups/stock/ first. ST03 in setup.log; the page shows a message."""
+        op = body.get("op")
+        bk = ""
+        if op in ("put", "remove") and ch not in self._backed:
+            bk = self._backup(st)
+            self._backed.add(ch)
+        bk = f"; backup: {bk}" if bk else ""
+        if op == "remove":
+            lot_id = str(body.get("id") or "")
+            was = next((r for r in st.lots() if r["id"] == lot_id), None)
+            try:
+                st.remove(lot_id)
+            except ValueError as err:
+                log.warning("ST03 FAIL - line removed (%s): %s", ch, err)
+                raise
+            log.info("ST03 OK - line removed (%s): %s%s", ch, self._line_text(was) if was else lot_id, bk)
+            return {"done": "removed", **self.state(ch)}
+        if op != "put":
+            raise ValueError("put or remove")
+        try:
+            now, was, into = st.put({**body, "kind": "material"})
+        except ValueError as err:
+            log.warning("ST03 FAIL - line saved (%s): %s: %s", ch, store._text(body.get("name") or body.get("what")), err)
+            raise
+        how = ("merged" if into else "changed" if was else "new")
+        log.info("ST03 OK - line saved (%s): %s (%s%s)%s", ch, self._line_text(now), how,
+                 f"; was {self._line_text(was)}" if was and not into else
+                 "; went into the line of the same quality and place" if into else "", bk)
+        return {"done": how, "lot": now, **self.state(ch)}
+
+    def home(self, ch: str, st: store.StockStore, where: str) -> dict:
+        """Everything to your home (after a major patch): every lot gets that place, the same ones become one.
+        Your lots are copied to backups/stock/ first. ST04 in setup.log."""
+        where = store._text(where, 60)
+        if not where:
+            log.warning("ST04 FAIL - everything to your home (%s): no place given", ch)
+            raise ValueError("Type your new home first.")
+        bk = self._backup(st) or "none (no list yet)"
+        moved, merged = st.home(where)
+        log.info("ST04 OK - everything to your home (%s): %d lots to %s, %d went into another of the same quality; "
+                 "backup: %s", ch, moved, where, merged, bk)
+        return {"moved": moved, "merged": merged, "where": where, "backup": bk, **self.state(ch)}
 
     def contract_names(self, ch: str) -> tuple[list[str], list[str]]:
         """(materials, items) that contracts give or Wikelo asks for (contract.effects: MG Scrip, Wikelo Favor,
@@ -135,10 +209,13 @@ class Window:
         totals: dict[tuple, dict] = {}
         for r in lots:
             t = totals.setdefault((r["kind"], r["what"]), {"kind": r["kind"], "what": r["what"], "name": r["name"],
-                                                           "amount": 0.0, "best": 0, "lots": 0})
+                                                           "amount": 0.0, "best": 0, "lots": 0, "avg": 0, "_qa": 0.0})
             t["amount"] = round(t["amount"] + r["amount"], 4)
             t["best"] = max(t["best"], r["quality"])
             t["lots"] += 1
+            t["_qa"] += r["quality"] * r["amount"]
+        for t in totals.values():
+            t["avg"] = int(round(t.pop("_qa") / t["amount"])) if t["amount"] else 0       # weighted by how much
         names = {k: list(v) for k, v in self.names(ch).items()}
         mats, items = self.contract_names(ch)
         for key, extra in (("materials", mats), ("items", items)):

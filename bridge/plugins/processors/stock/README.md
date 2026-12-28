@@ -44,6 +44,24 @@ the lots; a lot that runs out goes. Up to 500 lots.
 Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git. Nothing leaves this PC: a shopping
 list you share does not carry it.
 
+## The materials list
+
+The left of the page starts with every material the recipes use (from `crafting.json`; 29 in the game data of
+December 2026), and any other material you hold. Per material a line per quality and place: three boxes
+(quality, how much in SCU, where; where may stay empty) and **×** to take the line away. A material you hold
+none of has one empty line; **+** adds another. A line is saved when you leave a box or press Enter (a message
+at the bottom of the page, ST03 in `logs/setup.log`); the first change while the setup window is open copies
+your lots to `backups/stock/` first. The head of a material says how much you hold in all and
+its average quality, weighted by how much (a line of 2.5 SCU at q612 and one of 1 SCU at q900: 3.5 SCU at
+q694).
+
+Two lines of the same material, quality and place become one, as the game stacks minerals of the same quality;
+the form's **Add** does the same for a material. Items (scrip, armour …) stay below, added with the form.
+
+**Everything to my home** (top of the page): after a major patch you pick a home again and the game moves all
+you hold there. Type the new home and every lot gets it as its place; lots that are then the same become one.
+Your lots are copied to `backups/stock/` first (ST04 in `logs/setup.log`).
+
 ## From your contracts
 
 `Game.log` and the logs in `logbackups/` say which contracts you completed ("Contract Complete: Ship In
