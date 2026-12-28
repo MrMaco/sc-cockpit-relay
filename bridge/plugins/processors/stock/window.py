@@ -20,7 +20,7 @@ when they are on); writes cache/stock.json, cache/stock-contracts.json and, once
 (backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
 ST02 Count my past contracts and Undo, ST03 a line of the materials list saved or removed, ST04 everything to
 your home, ST05 the crafting window's Made one: what one craft took off and what it made (a backup of your lots
-before the first one while the setup window is open).
+before the first one while the setup window is open), ST06 a lot added, changed or removed with the form.
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class Window:
         self.logs = contracts.Logs()
         self._journals: dict[str, contracts.Journal] = {}
         self.counting = threading.Lock()        # one count at a time: the page can ask twice at once
-        self._backed: set[str] = set()          # channels whose lots were copied before the first line changed
+        self._backed: set[str] = set()          # channels whose lots were copied before the first change by hand
         self._backed_craft: set[str] = set()    # … before the first Made one (the crafting window)
         self._histories: dict[str, history.History] = {}
 
@@ -128,19 +128,8 @@ class Window:
                 out = self.line(ch, st, body) if path == "line" else self.home(ch, st, body)
             return {**out, "history": self.history(ch).recent()}           # with this change in it
         if path == "lot":
-            op = body.get("op")
-            with self.tracked(ch, "hand"):
-                if op == "add" and body.get("kind", "material") == "material":
-                    st.put({k: v for k, v in body.items() if k != "id"})  # stacks onto the same quality and place
-                elif op == "add":
-                    st.add(body)
-                elif op == "change":
-                    st.change(str(body.get("id") or ""), body)
-                elif op == "remove":
-                    st.remove(str(body.get("id") or ""))
-                else:
-                    raise ValueError("add, change or remove")
-            return self.state(ch)
+            done = self.lot(ch, st, body)
+            return {**self.state(ch), **done}
         if path == "contracts":
             if body.get("op") == "past":
                 return self.count_past(ch)
@@ -226,6 +215,54 @@ class Window:
     def _line_text(r: dict) -> str:
         unit = "SCU" if r["kind"] == "material" else "pieces"
         return f"{r['name']} q{r['quality']} {r['amount']:g} {unit}" + (f" at {r['where']}" if r["where"] else "")
+
+    def lot(self, ch: str, st: store.StockStore, body: dict) -> dict:
+        """The form: a lot added (a material stacks onto the lot of the same quality and place, as the game stacks
+        them), changed, or removed (x). The first change by hand while the setup window is open (here or in the
+        materials list) copies your lots to backups/stock/ first. ST06 in setup.log, also when it is refused;
+        done: what happened, for the page's message."""
+        op = body.get("op")
+        what = {"add": "lot added", "change": "lot changed", "remove": "lot removed"}.get(op)
+        if what is None:
+            log.warning("ST06 FAIL - a lot (%s): not add, change or remove", ch)
+            raise ValueError("add, change or remove")
+        lot_id = str(body.get("id") or "")
+        was = next((r for r in st.lots() if r["id"] == lot_id), None) if op != "add" else None
+        named = self._line_text(was) if was else store._text(body.get("name") or body.get("what")) or "?"
+        bk = ""
+        if ch not in self._backed:
+            bk = self._backup(st)
+            self._backed.add(ch)
+        bk = f"; backup: {bk}" if bk else ""
+        try:
+            with self.tracked(ch, "hand"):
+                if op == "add" and body.get("kind", "material") == "material":
+                    now, _, into = st.put({k: v for k, v in body.items() if k != "id"})   # stacks, as the game does
+                    added = store.lot(body)
+                    done = {"how": "merged" if into else "added", "lot": now, "added": added}
+                elif op == "add":
+                    now = st.add(body)
+                    done = {"how": "added", "lot": now, "added": now}
+                elif op == "change":
+                    now = st.change(lot_id, body)
+                    done = {"how": "saved", "lot": now, "was": was}
+                else:
+                    st.remove(lot_id)
+                    done = {"how": "removed", "lot": was}
+        except ValueError as err:
+            log.warning("ST06 FAIL - %s (%s): %s: %s", what, ch, named, err)
+            raise
+        if done["how"] == "merged":
+            said = (f"{self._line_text(done['added'])} (onto the lot of the same quality and place: now "
+                    f"{done['lot']['amount']:g} SCU)")
+        elif done["how"] == "added":
+            said = f"{self._line_text(done['lot'])} (new)"
+        elif done["how"] == "saved":
+            said = f"{self._line_text(was)} -> {self._line_text(done['lot'])}"
+        else:
+            said = self._line_text(was)
+        log.info("ST06 OK - %s (%s): %s%s", what, ch, said, bk)
+        return {"done": done}
 
     def _backup(self, st: store.StockStore) -> str:
         """Your lots as they are now, to backups/stock/stock[-PTU]-<date-time>.json ("" when there is no list)."""

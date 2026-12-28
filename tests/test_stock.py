@@ -818,3 +818,51 @@ def test_a_made_one_can_be_undone_once(tmp_path, caplog):
     with pytest.raises(ValueError, match="before Made one could be undone"):
         w2.post("uncraft", {"id": "old1"})
     assert last() == "ST05 FAIL - made one undone (LIVE): a recipe: made before Made one could be undone"
+
+
+def test_the_form_has_st06_and_a_backup_first(tmp_path, caplog):
+    """ST06 in setup.log for the form: a lot added (or onto the lot of the same quality and place), changed,
+    removed, also when it is refused (nothing changes); the first change by hand while the setup window is open
+    (the form or the materials list) copies your lots to backups/stock/ first; done says it for the page."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+
+    def last():
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST06")][-1]
+
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "stock.json").write_text(json.dumps({"version": 1, "lots": [
+        {"id": "x", "kind": "material", "what": "Iron", "name": "Iron", "amount": 1, "quality": 5, "where": ""}]}))
+    w = Window(FakeSetup(tmp_path))
+    d = w.post("lot", {"op": "add", "kind": "material", "what": "Copper", "name": "Copper", "amount": 2, "quality": 500,
+                       "where": "Area18"})
+    assert d["done"]["how"] == "added" and d["done"]["lot"]["amount"] == 2 and len(d["lots"]) == 2
+    assert last().startswith("ST06 OK - lot added (LIVE): Copper q500 2 SCU at Area18 (new); backup: backups/stock/stock-")
+    backups = list((tmp_path / "backups" / "stock").glob("stock-*.json"))
+    assert len(backups) == 1 and [r["id"] for r in json.loads(backups[0].read_text())["lots"]] == ["x"]
+    d = w.post("lot", {"op": "add", "kind": "material", "what": "Copper", "name": "Copper", "amount": 1, "quality": 500,
+                       "where": "Area18"})
+    assert d["done"]["how"] == "merged" and d["done"]["lot"]["amount"] == 3 and len(d["lots"]) == 2
+    assert last() == ("ST06 OK - lot added (LIVE): Copper q500 1 SCU at Area18 (onto the lot of the same quality and "
+                      "place: now 3 SCU)")
+    copper = d["done"]["lot"]["id"]
+    d = w.post("lot", {"op": "change", "id": copper, "quality": 550})
+    assert d["done"]["how"] == "saved" and d["done"]["lot"]["quality"] == 550
+    assert last() == "ST06 OK - lot changed (LIVE): Copper q500 3 SCU at Area18 -> Copper q550 3 SCU at Area18"
+    d = w.post("lot", {"op": "add", "kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 2})
+    assert last() == "ST06 OK - lot added (LIVE): Salvage Part q0 2 pieces (new)"
+    d = w.post("lot", {"op": "remove", "id": copper})
+    assert d["done"] == {"how": "removed", "lot": {**d["done"]["lot"], "id": copper}} and len(d["lots"]) == 2
+    assert last() == "ST06 OK - lot removed (LIVE): Copper q550 3 SCU at Area18"
+    before = w.state()["lots"]
+    for body, said in (({"op": "remove", "id": copper}, "ST06 FAIL - lot removed (LIVE): ?: That lot is gone."),
+                       ({"op": "add", "what": "Gold", "amount": -1}, "ST06 FAIL - lot added (LIVE): Gold: How much?"),
+                       ({"op": "change", "id": "x", "quality": 2000},
+                        "ST06 FAIL - lot changed (LIVE): Iron q5 1 SCU: A quality from 0 to 1000."),
+                       ({"op": "burn"}, "ST06 FAIL - a lot (LIVE): not add, change or remove")):
+        with pytest.raises(ValueError):
+            w.post("lot", body)
+        assert last() == said
+    assert w.state()["lots"] == before
+    assert len(list((tmp_path / "backups" / "stock").glob("stock-*.json"))) == 1       # once while the window is open

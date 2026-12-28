@@ -34,7 +34,9 @@ and nothing here reads a website. The one exception is below: what your contract
 | Where | a station or ship, if you like (up to 60 characters) |
 
 The same material at another quality, or in another place, is another lot. The page groups them per
-material, with the total and the best quality. **Edit** changes a lot, **×** removes it. Next to each
+material, with the total and the best quality. **Edit** changes a lot, **×** removes it. Each add, edit or ×
+shows what it did and writes ST06 in `logs/setup.log`; the first change by hand while the setup window is open
+copies your lots to `backups/stock/` first. Next to each
 material it says in how many recipes the game uses it (from `crafting.json`); that opens the crafting
 window on just those recipes.
 

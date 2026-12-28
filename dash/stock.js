@@ -360,7 +360,7 @@ function lotRow(r) {
     el("span", { class: "keys" },
       el("button", { type: "button", class: "key small-key", onclick: () => edit(r) }, t("st.edit")),
       el("button", { type: "button", class: "key small-key", "aria-label": t("st.remove", { name: r.name }),
-        onclick: () => change({ op: "remove", id: r.id }, t("st.removed")) }, "×")));
+        onclick: () => change({ op: "remove", id: r.id }, doneText) }, "×")));
 }
 
 // ------------------------------------------------------------------ the form (right)
@@ -392,13 +392,28 @@ function reset() {
 
 async function change(body, done) {
   try {
-    show(await api("/api/stock/lot", body));
-    if (done) toast(done);
+    const d = await api("/api/stock/lot", body);
+    show(d);
+    if (done) toast(typeof done === "function" ? done(d) : done);
     return true;
   } catch (err) {
     toast(err.message, true);
     return false;
   }
+}
+
+// what the form did, as ST06 says it: added (or onto the lot of the same quality and place), saved, removed
+function lotText(r) {
+  return `${r.name} q${r.quality}, ${amount(r)}${r.where ? `, ${r.where}` : ""}`;
+}
+
+function doneText(d) {
+  const x = d.done || {};
+  if (x.how === "merged") return t("st.f.merged", { name: x.lot.name, q: String(x.lot.quality), amount: amount(x.lot) });
+  if (x.how === "added") return t("st.f.added", { what: lotText(x.lot) });
+  if (x.how === "saved") return t("st.f.saved", { what: lotText(x.lot) });
+  if (x.how === "removed" && x.lot) return t("st.f.removed", { what: lotText(x.lot) });
+  return t("st.removed");
 }
 
 // ------------------------------------------------------------------ From your contracts (right, below the form)
@@ -531,8 +546,7 @@ function wire() {
     const body = { kind: kind(), ...what, amount: Number($("#amount").value), quality: $("#quality").value,
       where: $("#where").value };
     const editing = S.editing;
-    const ok = await change(editing ? { op: "change", id: editing, ...body } : { op: "add", ...body },
-      editing ? t("st.saved") : t("st.added"));
+    const ok = await change(editing ? { op: "change", id: editing, ...body } : { op: "add", ...body }, doneText);
     if (ok) {
       reset();
       $("#what").focus();
