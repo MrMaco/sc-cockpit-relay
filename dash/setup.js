@@ -751,10 +751,10 @@ function pluginState(p) {
       if (!r.listening) return ["caution", "restart the bridge"];
       return ["on", `${(r.devices || []).length} paired`];
     }
-    case "rsi": {
-      const r = ((b.links || {}).rsi) || {};
+    case "org": {
+      const r = ((b.links || {}).org) || {};
       if (!b.up) return ["off", "the bridge is stopped"];
-      return r.state === "failed" ? ["caution", "could not read your page"] : [r.org ? "on" : "off", r.state || "waiting"];
+      return (r.empty || []).length ? ["caution", `fill in: ${r.empty.join(", ")}`] : ["on", "given to the panel and Companion"];
     }
     case "sticks":
       if (!(S.files || {}).sticks_exists) return ["off", "no stick layout of your own"];
@@ -898,8 +898,10 @@ function renderLinks() {
   $("#missionsLine").textContent = !b.up ? "The bridge is stopped." : !m.state ? ""
     : m.state !== "ready" ? `Game data: ${m.state}.`
       : `Open contracts this session: ${m.open || 0}. Blueprints you have: ${m.owned || 0}, ${m.session || 0} new this session.`;
-  const r = links.rsi || {};
-  $("#rsiLine").textContent = !b.up ? "The bridge is stopped." : r.state ? `Your page: ${r.state}.` : "";
+  const r = links.org || {};
+  $("#orgLine").textContent = !b.up ? "The bridge is stopped." : !r.filled ? ""
+    : (r.empty || []).length ? `Filled in: ${r.filled.join(", ") || "nothing"}; empty: ${r.empty.join(", ")}.`
+      : "SID, name and rank are filled in.";
 }
 
 function renderSticks() {

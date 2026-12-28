@@ -114,6 +114,9 @@ HELP: dict[str, str] = {
     "plugins.remote.port": "only the panel lives here, with a key per device",
     "plugins.sticks.rescan_s": "look again this often for a stick that was not found",
     "plugins.models.folder": "your own vehicle models",
+    "plugins.org.sid": "the short name of your org (its SID), as RSI shows it",
+    "plugins.org.org_name": "the name of your org",
+    "plugins.org.rank": "your rank in it",
 }
 
 
@@ -160,6 +163,7 @@ PLUGIN_SETTINGS: dict[str, list[tuple[str, ...]]] = {
     "remote": [("remote", "port"), ("remote", "host")],
     "sticks": [("sticks", "rescan_s")],
     "models": [("dash", "models")],
+    "org": [("org", "sid"), ("org", "org_name"), ("org", "rank")],
 }
 
 
@@ -194,6 +198,7 @@ LABELS = {
     "host": "Address", "port": "Port", "surface": "Your button device in Companion", "max_rate_hz": "Updates a second per value",
     "fader_hz": "Read the strips", "input_hz": "Read the work mode", "rescan_s": "Look for sticks every",
     "models": "Folder with your own models",
+    "sid": "Org's short name (SID)", "org_name": "Org's name", "rank": "Your rank",
 }
 UNITS = (("_ms", "ms"), ("_hz", "per second"), ("_s", "s"))
 

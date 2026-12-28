@@ -52,7 +52,7 @@ def test_on_and_off(cfg):
     assert {n: plugins.on(config.DEFAULTS, c) for n, c in plugins.known().items()} == {
         "blackbox": True, "companion": True, "gamelog": True, "keybinds": True, "models": True,
         "missions": True, "crafting": True, "stock": True, "wikelo": True, "fleet": False, "hangarxplor": False, "loaners": False, "checks": False, "panelwin": True, "remote": False, "scan": True, "compass": True, "details": True, "figure": True, "party": True, "sticks": False,
-        "rsi": False}                                                     # what asks a website starts off
+        "org": False}                                                     # your org: when you fill it in
 
 
 class Broken(Plugin):

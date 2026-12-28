@@ -1700,7 +1700,7 @@ class Setup:
                         "started": bridge.get("started"),
                         "game_actions": (bridge.get("game_actions") or {}).get("count"),
                         "now": now_from(bridge.get("values") or {}),
-                        "links": {k: bridge.get(k) for k in ("rsi", "missions", *own_plugins())
+                        "links": {k: bridge.get(k) for k in ("org", "missions", *own_plugins())
                                   if isinstance(bridge.get(k), dict)}}
                        if isinstance(bridge, dict) else {"up": False}),
             "companion": {"up": companion_up, "address": f"{c['host']}:{c['port']}", "plugin": companion_on},

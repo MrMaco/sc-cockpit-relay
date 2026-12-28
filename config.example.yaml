@@ -146,8 +146,11 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: false                       # on or off; the bridge restarts to apply it
     host: 0.0.0.0                        # which network card (0.0.0.0: all)
     port: 8768                           # only the panel lives here, with a key per device
-  rsi:
+  org:
     enabled: false                       # on or off; the bridge restarts to apply it
+    sid: ''                              # the short name of your org (its SID), as RSI shows it
+    org_name: ''                         # the name of your org
+    rank: ''                             # your rank in it
   hangarxplor:
     enabled: false                       # on or off; reads only the file you import on the fleet page
   loaners:
@@ -156,4 +159,4 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: false                       # on or off; the bridge restarts to apply it
 
 # data_order:                           # when two plugins offer the same data, which one counts first
-#   org.main: [rsi, scbridge]           # (bridge/plugins/catalogue.py); without it: the order of the plugins
+#   org.main: [org, scbridge]           # (bridge/plugins/catalogue.py); without it: the order of the plugins

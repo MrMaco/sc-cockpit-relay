@@ -83,22 +83,22 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Panel on other screens](bridge/plugins/links/remote/README.md) (`remote`) | the panel on a tablet, phone, TV or another computer in your home network | **no** | yes (21-12-2026) | |
 | [Key binding backups](bridge/plugins/tools/keybinds/README.md) (`keybinds`) | a copy of your key bindings after every change | yes | not yet | |
 | [Stick mode buttons](bridge/plugins/sources/sticks/README.md) (`sticks`) | the mode buttons on your joysticks set the work mode | **no** | no use from 5.0 | |
-| [RSI org](bridge/plugins/sources/rsi/README.md) (`rsi`) | your org and rank from your public RSI page | **no** | yes (24-12-2026) | |
+| [Your org](bridge/plugins/sources/org/README.md) (`org`) | your org and rank as you fill them in, for the panel and Companion | **no** | not yet | |
 | [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | works; does not depend on the game (17-12-2026) | |
 | [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | yes (24-12-2026) | |
 | [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | yes (24-12-2026) | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
-something outside the relay (`gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
+something outside the relay (`gamelog`, `org`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
 (`missions`, `crafting`, `stock`, `wikelo`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
 `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
 ([offers and wants](docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)).
 
-The panel on other screens and the RSI plugins start off: they are the parts of the bridge that reach beyond
-this PC. The bridge does not send your telemetry to other players or to a service on the internet; only the RSI org
-plugin asks RSI's own site for your public page, by your handle. Switch any plugin under **Plugins** in the setup window (that
+The panel on other screens and the loaner list start off: they are the parts of the bridge that reach beyond
+this PC. The bridge does not send your telemetry to other players or to a service on the internet; only the loaner
+list asks RSI's support site, when you press its button. Switch any plugin under **Plugins** in the setup window (that
 restarts the bridge), or in `config.yaml`:
 
 ```yaml
@@ -877,11 +877,12 @@ The panel on a tablet, phone, smart TV or another computer in your home network,
 **off** from the start (`plugins.remote.enabled`): switch it on in the setup window, on the card **Panel on other screens**.
 [Full description](bridge/plugins/links/remote/README.md).
 
-### RSI org
+### Your org
 
-Your org and rank from your public citizen page, read once per session and kept in memory only, for the
-panel and Companion. Plugin `rsi`, **off** from the start.
-[Full description](bridge/plugins/sources/rsi/README.md).
+Your org and your rank in it, as you fill them in on its card in the setup window, for the panel and
+Companion (`sc_org`, `sc_org_name`, `sc_org_rank`). Nothing asks a website for it: the plugin `rsi`, which
+read your public RSI page, is gone (28-12-2026). Plugin `org`, **off** from the start.
+[Full description](bridge/plugins/sources/org/README.md).
 
 ### HangarXPLOR import
 

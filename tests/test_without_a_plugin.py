@@ -105,7 +105,7 @@ def test_settings_of_a_plugin_that_is_not_here_stay_in_config_yaml():
 
 # What may reach beyond this PC in the public project. CIG's developer terms (section 5) keep telemetry on the
 # player's device and connected local peripherals; a new name here is a decision, not a detail.
-OUTBOUND = {"remote", "rsi", "loaners"}
+OUTBOUND = {"remote", "loaners"}
 
 
 def test_nothing_that_sends_telemetry_out_is_in_the_public_project():

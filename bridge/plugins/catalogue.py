@@ -17,7 +17,7 @@ What the bus holds to:
   versions   a want of another version than the offer does not link (it shows as missing)
 
     data_order:
-      org.main: [rsi, scbridge]       # your public RSI page first, an SC Bridge Sync export after
+      org.main: [org, scbridge]       # what you filled in first, an SC Bridge Sync export after
 """
 from __future__ import annotations
 

@@ -43,7 +43,7 @@ part of the running bridge (the setup window, the tray icon, `python -m bridge.p
 | [`panelwin`](../bridge/plugins/tools/panelwin/README.md) | the panel windows shown with the game, `POST /panel/toggle` | `plugins.panelwin.enabled` (on) | | `plugins/tools/panelwin/`; the tool `panel.py`, `displays.py` |
 | [`keybinds`](../bridge/plugins/tools/keybinds/README.md) | a backup of `actionmaps.xml` after every change | `plugins.keybinds.enabled` (on) | | `plugins/tools/keybinds/`; `keybinds.py` (also the keybinds window) |
 | [`sticks`](../bridge/plugins/sources/sticks/README.md) | the mode buttons on your joysticks set the work mode | `plugins.sticks.enabled` (on) | | `plugins/sources/sticks/`; `stickwatch.py` |
-| [`rsi`](../bridge/plugins/sources/rsi/README.md) | your org and rank from your public RSI page (`sc_org` …) | `plugins.rsi.enabled` (off) | | `plugins/sources/rsi/` |
+| [`org`](../bridge/plugins/sources/org/README.md) | your org and rank as you fill them in (`sc_org` …) | `plugins.org.enabled` (off) | | `plugins/sources/org/` |
 | [`hangarxplor`](../bridge/plugins/sources/hangarxplor/README.md) | your pledged ships from a HangarXPLOR export, imported on the fleet page (`imports`) | `plugins.hangarxplor.enabled` (off) | | `plugins/sources/hangarxplor/` |
 | [`loaners`](../bridge/plugins/sources/loaners/README.md) | RSI's loaner list for the fleet page: asked when you press its button (`fetches`), or a saved copy (`imports`) | `plugins.loaners.enabled` (off) | | `plugins/sources/loaners/` |
 | [`checks`](../bridge/plugins/processors/checks/README.md) | for a test set-up: log lines with a code (GV02, GV03, TU02, TU03, LN02; [log-codes.md](log-codes.md)) and messages on the panel (`bridge_check`) | `plugins.checks.enabled` (off) | | `plugins/processors/checks/` |
@@ -80,7 +80,7 @@ its card. `SCCR_PRIVATE=0` leaves the folder out, as the tests do.
 
 | Folder | Kind | What it does | Plugins |
 | --- | --- | --- | --- |
-| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `rsi`, `hangarxplor`, `loaners`, `sticks` |
+| `bridge/plugins/sources/` | source | reads something outside the relay (a log, a web page, a file you pick, a device) and hands it on as a data kind; keeps nothing of its own | `gamelog`, `org`, `hangarxplor`, `loaners`, `sticks` |
 | `bridge/plugins/processors/` | processor | works out what the panel, Companion and the links show, from the telemetry, the game data and the data kinds it wants; reads only its own cache besides | `missions`, `crafting`, `stock`, `wikelo`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks` |
 | `bridge/plugins/links/` | link | sends things out of this PC; only what you switch on | `companion`, `remote` |
 | `bridge/plugins/tools/` | tool | stands on its own | `keybinds`, `panelwin` |
@@ -105,7 +105,7 @@ names only: the same name, or no link.
 | `log.vehicles` | time, listed, total | game | `gamelog` | `fleet` |
 | `log.party` | time, kind, value | game | `gamelog` | `party` |
 | `log.gear` | slot, class | game | `gamelog` | `figure` |
-| `org.main` | name, sid, rank | personal | `rsi` | |
+| `org.main` | name, sid, rank | personal | `org` | |
 | `fleet.ship` | name, code, kind, custom, pledge | personal | `hangarxplor` (a file you import) | `fleet` |
 | `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |
 | `stock.lot` | id, what, kind, name, amount, quality, where | personal | `stock` (asked by a page) | `crafting`, `wikelo` |
@@ -116,7 +116,7 @@ What the bus (`catalogue.Bus`) holds to:
 - **fields:** only the fields the catalogue lists get through; the rest is dropped first;
 - **off by default:** a kind that is not in the catalogue counts as not there;
 - **order:** when several plugins offer a kind, `data_order:` in `config.yaml` says which counts first
-  (`org.main: [rsi, scbridge]`); the first one with records counts, else the next; without it, the order
+  (`org.main: [org, scbridge]`); the first one with records counts, else the next; without it, the order
   of the plugins;
 - **classes:** `game` (what the game says about the game); `personal` (about you: in memory, unless the
   plugin that wants it keeps it in its own cache; to a link only when that link's `share:` names the

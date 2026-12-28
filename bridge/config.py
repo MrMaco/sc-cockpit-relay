@@ -142,7 +142,7 @@ DEFAULTS: dict = {
         "hangarxplor": False,     # pledged ships from a HangarXPLOR export, imported on the fleet page
         "loaners": False,         # RSI's loaner list for the fleet page (asks a website, only when you press its button)
         "checks": False,          # test checks: log lines with a code and messages on the panel while you test
-        "rsi": False,             # your org and rank from your public RSI page (asks a website)
+        "org": False,             # your org and rank as you fill them in (the panel, Companion)
     },
     "remote": {
         "enabled": False,         # the panel on other screens in the home network (off = 127.0.0.1 only)
@@ -179,6 +179,11 @@ DEFAULTS: dict = {
     "log": {
         "file": "logs/bridge.log",
         "level": "INFO",
+    },
+    "org": {                    # plugin org: your org as you fill it in (the setup window, card Your org)
+        "sid": "",              # its short name (SID), as RSI shows it
+        "org_name": "",         # its name
+        "rank": "",             # your rank in it
     },
     "identity": {               # who you are in the game: only in memory, never in a file (bridge/privacy.py)
         "handle": "",           # your handle, for when neither the telemetry nor Game.log says it
@@ -252,8 +257,8 @@ OLD = {                                          # older places, and where they 
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
 PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "figure", "party", "missions", "crafting", "stock",
-                "wikelo", "fleet", "keybinds", "sticks", "remote", "rsi", "hangarxplor", "loaners", "checks")
-OWN_SECTIONS = ("rsi",)                            # plugins whose settings are a section of their own name, inside too
+                "wikelo", "fleet", "keybinds", "sticks", "remote", "org", "hangarxplor", "loaners", "checks")
+OWN_SECTIONS = ("org",)                            # plugins whose settings are a section of their own name, inside too
 
 
 def _own() -> dict:
@@ -372,7 +377,7 @@ def _new_place(path: tuple, user: dict) -> tuple:
         if head == section:
             return ("plugins", name) + path[1:]
     if (head in PLUGIN_ORDER or head in _sections_of(user) or head in (user.get("plugins") or {})) \
-            and head not in CORE:                          # a plugin's own section: remote, rsi …
+            and head not in CORE:                          # a plugin's own section: remote, org …
         return ("plugins", head) + path[1:]
     return path
 
