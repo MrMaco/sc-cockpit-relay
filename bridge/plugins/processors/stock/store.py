@@ -230,29 +230,54 @@ class StockStore:
                 raise ValueError("That lot is gone.")
             self._save()
 
-    def use(self, used: list[dict]) -> int:
-        """Take what a craft used off the lots ([{"id", "amount"}], from the crafting window); a lot that runs
-        out goes. Returns how many lots changed."""
-        n = 0
+    def craft(self, used: list, made: dict | None = None) -> list[dict]:
+        """One craft (the crafting window's Made one): what it used comes off the lots ([{"id", "amount"}]; a lot
+        that runs out goes) and what it made, when given, goes on (one lot; onto the lot of the same item,
+        quality and place). Refused with nothing changed when a lot is gone or has less than the craft takes.
+        One write. Returns the changes per lot as apply() does, for undo(): [{id, kind, what, name, quality,
+        where, delta}]."""
+        take: dict[str, float] = {}
+        for u in used if isinstance(used, list) else []:
+            try:
+                amount = float(u.get("amount")) if isinstance(u, dict) else 0.0
+            except (TypeError, ValueError):
+                amount = 0.0
+            if amount > 0:
+                key = _text(u.get("id"), 40)
+                take[key] = round(take.get(key, 0.0) + amount, 4)
+        if not take:
+            raise ValueError("What was used?")
+        new = lot(made) if made else None
+        changes: list[dict] = []
         with self.lock:
             by_id = {r["id"]: r for r in self.data["lots"]}
-            for u in used:
-                if not isinstance(u, dict):
-                    continue
-                r = by_id.get(str(u.get("id")))
-                try:
-                    amount = float(u.get("amount"))
-                except (TypeError, ValueError):
-                    continue
-                if r is None or amount <= 0:
-                    continue
+            for key, amount in take.items():
+                r = by_id.get(key)
+                if r is None or r["amount"] < amount - 1e-6:
+                    raise ValueError("A lot this craft takes from has less than it takes, or is gone: "
+                                     "nothing changed. Open What I can make again.")
+            if new is not None and len(self.data["lots"]) >= MAX_LOTS \
+                    and not any(self._same(r, new) for r in self.data["lots"]):
+                raise ValueError(f"At most {MAX_LOTS} lots.")
+            for key, amount in take.items():
+                r = by_id[key]
                 r["amount"] = round(r["amount"] - amount, 4)
                 r["t"] = now_iso()
-                n += 1
+                changes.append({"id": r["id"], **{k: r[k] for k in ("kind", "what", "name", "quality", "where")},
+                                "delta": -amount})
             self.data["lots"] = [r for r in self.data["lots"] if r["amount"] > 0.00005]
-            if n:
-                self._save()
-        return n
+            if new is not None:
+                into = next((r for r in self.data["lots"] if self._same(r, new)), None)
+                if into is None:
+                    into = {"id": uuid.uuid4().hex[:12], **new, "amount": 0.0}
+                    self.data["lots"].append(into)
+                top = MAX_SCU if new["kind"] == "material" else MAX_PIECES
+                into["amount"] = round(min(top, into["amount"] + new["amount"]), 4)
+                into["t"] = now_iso()
+                changes.append({"id": into["id"], **{k: into[k] for k in ("kind", "what", "name", "quality", "where")},
+                                "delta": new["amount"]})
+            self._save()
+        return changes
 
     # ---------------------------------------------------------------- what contracts gave and took (contracts.py)
     def apply(self, gives: list[dict], asks: list[dict], home: str = "") -> tuple[list[dict], list[dict]]:

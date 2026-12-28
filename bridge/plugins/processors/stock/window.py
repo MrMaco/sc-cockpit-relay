@@ -3,7 +3,8 @@
     GET  /api/stock/state                   your lots, and the materials and items the recipes use and contracts
                                             give or ask for (for the form)
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
-    POST /api/stock/use   {used: [{id, amount}], channel}   a craft took this off (the crafting window's Made one)
+    POST /api/stock/use   {used: [{id, amount}], made, name, chosen, channel}   Made one in the crafting window:
+                                            what one craft took off, and what it made onto your lots
     POST /api/stock/line  {op: put|remove, id, what, name, quality, amount, where}   a line of the materials list
     POST /api/stock/home  {where, only, sure} | {op: cancel}   your home: remembered, or everything moved there
 Every change to your lots is also an entry of the History (history.py; the state has the newest).
@@ -17,8 +18,8 @@ game's logs (bridge/gamefiles.py) and what contracts give (contract.effects, fro
 when they are on); writes cache/stock.json, cache/stock-contracts.json and, once, a backup of your lots
 (backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
 ST02 Count my past contracts and Undo, ST03 a line of the materials list saved or removed, ST04 everything to
-your home, ST05 what a craft took off (the crafting window's Made one; a backup of your lots before the first one
-while the setup window is open).
+your home, ST05 the crafting window's Made one: what one craft took off and what it made (a backup of your lots
+before the first one while the setup window is open).
 """
 from __future__ import annotations
 
@@ -92,7 +93,7 @@ class Window:
 
     def get(self, path: str, query: dict) -> dict:
         if path == "state":
-            return self.state()
+            return self.state(self.channel(query.get("channel")) if query.get("channel") else None)
         if path == "contracts":
             return self.contracts(self.channel(query.get("channel")), str(query.get("opened") or "") == "1")
         raise LookupError(path)
@@ -144,7 +145,7 @@ class Window:
                 return self.undo(ch, str(body.get("id") or ""))
             raise ValueError("past or undo")
         if path == "use":
-            return {**self.use(ch, st, body.get("used")), **self.state(ch)}
+            return {**self.use(ch, st, body), **self.state(ch)}
         raise LookupError(path)
 
     @staticmethod
@@ -157,26 +158,32 @@ class Window:
             out.append(f"{r['name']}{q} {r['delta']:+g} {unit}" + (f" at {r['where']}" if r.get("where") else ""))
         return ", ".join(out)
 
-    def use(self, ch: str, st: store.StockStore, used) -> dict:
-        """What a craft used, off your lots (the crafting window's Made one); a copy of your lots to
-        backups/stock/ before the first one while the setup window is open. ST05 in setup.log."""
-        if not isinstance(used, list) or len(used) > 100:
-            log.warning("ST05 FAIL - a craft took off (%s): the request names nothing that was used", ch)
+    def use(self, ch: str, st: store.StockStore, body: dict) -> dict:
+        """The crafting window's Made one: what one craft used comes off your lots (used: [{id, amount}], the
+        lots you chose or the bridge's pick: chosen), and what it made goes on (made: {kind, what, name, amount,
+        quality, where}, or none). name: the recipe. A copy of your lots to backups/stock/ before the first one
+        while the setup window is open. ST05 in setup.log, also when it is refused."""
+        used, made = body.get("used"), body.get("made")
+        title = store._text(body.get("name"), 120) or "a recipe"
+        if not isinstance(used, list) or len(used) > 100 or (made is not None and not isinstance(made, dict)):
+            log.warning("ST05 FAIL - made one (%s): %s: the request names nothing that was used", ch, title)
             raise ValueError("What was used?")
         bk = ""
         if ch not in self._backed_craft:
             bk = self._backup(st)
             self._backed_craft.add(ch)
-        before = st.lots()
-        with self.tracked(ch, "craft"):
-            changed = st.use(used)
-        rows = history.diff(before, st.lots())
-        if not changed:
-            log.warning("ST05 FAIL - a craft took off (%s): nothing: the lots it named are gone or changed", ch)
-        else:
-            log.info("ST05 OK - a craft took off your lots (%s): %s; %d lot%s changed%s", ch, self._rows_text(rows),
-                     changed, "s" if changed != 1 else "", f"; backup: {bk}" if bk else "")
-        return {"changed": changed}
+        try:
+            with self.tracked(ch, "craft", title if body.get("name") else "", 1):
+                changes = st.craft(used, made or None)
+        except ValueError as err:
+            log.warning("ST05 FAIL - made one (%s): %s: %s", ch, title, err)
+            raise
+        on = [c for c in changes if c["delta"] > 0]
+        log.info("ST05 OK - made one (%s): %s: took off %s; added %s; %s; %d lot%s changed%s", ch, title,
+                 self._rows_text([c for c in changes if c["delta"] < 0]), self._rows_text(on) if on else "nothing",
+                 "lots chosen by you" if body.get("chosen") is True else "the best lots (the bridge's pick)",
+                 len(changes), "s" if len(changes) != 1 else "", f"; backup: {bk}" if bk else "")
+        return {"changed": len(changes)}
 
     # ---------------------------------------------------------------- the materials list (lines), your home
     @staticmethod

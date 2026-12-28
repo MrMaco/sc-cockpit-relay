@@ -296,6 +296,7 @@ function howText(e) {
     return t("st.h.how.undo", { title: e.title || past.charAt(0).toLowerCase() + past.slice(1) });
   }
   if (e.how === "home") return t("st.h.how.home", { title: e.title });
+  if (e.how === "craft" && e.title) return t("st.h.how.craft_title", { title: e.title });
   return t(e.how === "craft" ? "st.h.how.craft" : "st.h.how.hand");
 }
 

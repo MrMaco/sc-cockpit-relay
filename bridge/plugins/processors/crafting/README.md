@@ -104,8 +104,14 @@ The window's tab **What I can make** puts your blueprints (from the plugin `miss
   material is not spent where worse will do.
 - **—**: what is missing for one craft, per material or item: how much more at the quality the slot asks
   (its minimum), and how much you hold below that.
-- **Recipe** opens it in the tab Recipe; **Made one** takes what one craft used off your lots (it asks
-  first). A lot that runs out goes.
+- **Recipe** opens it in the tab Recipe; **Made one** opens a box: per slot the lot it takes, **Best
+  (automatic)** (the best lots, as above) or one lot of yours that holds all of it, so it matches what you put
+  in the fabricator, with the quality that slot gets; and **Put 1 … in your inventory** with its place
+  (where the lots you picked lie, else your home) and a quality only when you type one (the game is not known
+  to show one number for a crafted item). **Made one** there takes it all off your lots and puts the item on,
+  in one go; a lot that has less than it takes (it changed since) refuses it, with nothing changed. A lot
+  that runs out goes. (The fabricator keeps what it makes in its own cargo grid, and in your hangar it uses
+  your local inventory: CIG's Crafting Gameplay Guide.)
 
 A slot takes its material from lots of that material at its minimum quality or better, from more than one
 lot when needed. What the game really does with mixed lots is not in its files; this is a plan, not a

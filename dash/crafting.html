@@ -101,6 +101,23 @@
         <label class="check"><input type="checkbox" id="makeAll"> <span data-i18n="cr.make.all">Every recipe, not only your blueprints</span></label>
         <a class="key" href="/stock" id="toStock" data-i18n="cr.make.edit">Your inventory</a>
       </div>
+      <section class="madebox" id="madeBox" hidden role="dialog" aria-labelledby="madeHead">
+        <h3 id="madeHead"></h3>
+        <p class="small" data-i18n="cr.mk.about">Pick per slot the lot you put in the fabricator. Best (automatic) takes your best lots, as the bridge counts.</p>
+        <div class="mslots" id="madeSlots"></div>
+        <p class="small warn" id="madeOver" hidden></p>
+        <div class="madeitem">
+          <label class="check"><input type="checkbox" id="madeItem" checked> <span id="madeItemText"></span></label>
+          <div class="qform">
+            <label><span data-i18n="cr.mk.where">Place</span> <input type="text" id="madeWhere" maxlength="60" autocomplete="off"></label>
+            <label><span data-i18n="cr.mk.quality">Quality, if the game shows one</span> <input type="number" id="madeQ" min="0" max="1000" step="1"></label>
+          </div>
+        </div>
+        <div class="formkeys">
+          <button type="button" class="key go" id="madeGo" data-i18n="cr.make.made">Made one</button>
+          <button type="button" class="key" id="madeCancel" data-i18n="cr.mk.cancel">Cancel</button>
+        </div>
+      </section>
       <p class="empty-note" id="makeEmpty" hidden></p>
       <ul class="makes" id="makes"></ul>
       <button type="button" class="key more" id="makeMore" hidden data-i18n="ms.more">Show more</button>

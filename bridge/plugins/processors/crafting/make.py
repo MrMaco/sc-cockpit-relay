@@ -135,9 +135,28 @@ def missing(b: dict, pools: dict, materials: dict) -> list[dict]:
     return out
 
 
+def _slot_detail(s: dict, took: list[tuple[dict, float]], pools: dict, materials: dict) -> dict:
+    """One slot of a craft for the Made one window: what it needs, what the bridge takes (took, the best lots) and
+    every lot that could give all of it alone (options, the best first), each with its quality, place and amount."""
+    need, low = _need(s), int(s.get("min") or 0)
+    seen, options = set(), []
+    for x in sorted(_pool_for(pools, s), key=lambda x: -x["quality"]):
+        if x["id"] and x["id"] not in seen and x["quality"] >= low and x["amount"] >= need - 1e-6:
+            seen.add(x["id"])
+            options.append({"id": x["id"], "quality": x["quality"], "where": x["where"], "have": x["amount"]})
+    return {"slot": s.get("name") or s.get("id") or "",
+            "name": ((materials.get(s["material"]) or {}).get("name") or s["material"]) if s.get("material")
+            else s.get("item_name") or s.get("item") or "",
+            "unit": "scu" if s.get("material") else "pieces", "need": need, "min": low,
+            "took": [{"id": x["id"], "amount": round(n, 4), "quality": x["quality"], "where": x["where"],
+                      "have": x["amount"]} for x, n in took],
+            "options": options}
+
+
 def plan(game: dict, lots: list[dict], owned: set[str] | None = None) -> list[dict]:
     """Every recipe you can (or nearly) make: {"bp", "name", "kind", "size", "time", "owned", "times", "uses":
-    [{"id", "amount"}] for one craft, "quality": per slot the lowest quality one craft gets, "missing"}."""
+    [{"id", "amount"}] for one craft, "quality": per slot the lowest quality one craft gets, "slots": per slot
+    what it needs, takes and could take (_slot_detail), "item": the class it makes, "missing"}."""
     pools = _pools(lots)
     materials = game.get("materials") or {}
     out = []
@@ -170,6 +189,8 @@ def plan(game: dict, lots: list[dict], owned: set[str] | None = None) -> list[di
             row["quality"] = [{"slot": s.get("name") or s.get("id") or "",
                                "quality": min((x["quality"] for x, _ in took), default=0)}
                               for s, took in zip(b.get("slots") or [], best) if took]
+            row["slots"] = [_slot_detail(s, took, pools, materials) for s, took in zip(b.get("slots") or [], best)]
+            row["item"] = full.get("item") or ""
             row["missing"] = []
         else:
             row["missing"] = short[1] if short else []

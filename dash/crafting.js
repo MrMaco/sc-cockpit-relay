@@ -640,14 +640,94 @@ function makeRow(r) {
     el("span", { class: "name" }, el("b", { text: r.name }), el("small", { text: meta }), el("small", { class: "detail", text: detail })),
     el("span", { class: "keys" },
       el("button", { type: "button", class: "key small-key", onclick: () => showRecipe(r.bp) }, t("cr.make.recipe")),
-      r.times > 0 && S.make.stock ? el("button", { type: "button", class: "key small-key go", onclick: () => madeOne(r) }, t("cr.make.made")) : null));
+      r.times > 0 && S.make.stock ? el("button", { type: "button", class: "key small-key go", onclick: () => openMade(r) }, t("cr.make.made")) : null));
 }
 
-async function madeOne(r) {
-  if (!window.confirm(t("cr.make.made_ask", { name: r.name }))) return;
+// ------------------------------------------------------------------ Made one: which lots, and what it made
+async function openMade(r) {
+  S.made = { r, pick: r.slots.map(() => "auto"), home: "", whereTouched: false };
+  $("#madeHead").textContent = t("cr.mk.title", { name: r.name });
+  $("#madeItemText").textContent = t("cr.mk.item", { name: r.name });
+  $("#madeItem").checked = true;
+  $("#madeQ").value = "";
+  try {                                               // your home, for the place when the lots lie apart
+    const st = await api(`/api/stock/state?channel=${encodeURIComponent(S.make.channel)}`);
+    S.made.home = st.home || "";
+  } catch (err) {
+    S.made.home = "";
+  }
+  renderMade();
+  $("#madeBox").hidden = false;
+  $("#madeBox").scrollIntoView({ block: "nearest" });
+  const first = $("#madeSlots select");
+  if (first) first.focus();
+}
+
+function closeMade() {
+  $("#madeBox").hidden = true;
+  S.made = null;
+}
+
+// what one craft takes per lot with these picks, the places it takes from, and the lots asked for more than they have
+function madeUses() {
+  const m = S.made;
+  const take = {};
+  const have = {};
+  const where = {};
+  m.r.slots.forEach((s, i) => {
+    const lots = m.pick[i] === "auto" ? s.took : [{ ...s.options.find((o) => o.id === m.pick[i]), amount: s.need }];
+    lots.forEach((x) => {
+      take[x.id] = Math.round(((take[x.id] || 0) + x.amount) * 10000) / 10000;
+      have[x.id] = x.have;
+      where[x.id] = x.where || "";
+    });
+  });
+  const over = Object.keys(take).filter((id) => take[id] > have[id] + 1e-6);
+  return { uses: Object.keys(take).map((id) => ({ id, amount: take[id] })), places: [...new Set(Object.keys(take).map((id) => where[id]))], over };
+}
+
+function lotText(x, s) {
+  return [`q${x.quality}`, x.where || t("cr.mk.no_place"), s.unit === "scu" ? scu(x.have) : t("cr.pieces", { n: x.have })].join(" · ");
+}
+
+function renderMade() {
+  const m = S.made;
+  $("#madeSlots").replaceChildren(...m.r.slots.map((s, i) => {
+    const auto = Math.min(...s.took.map((x) => x.quality));
+    const chosen = m.pick[i] === "auto" ? null : s.options.find((o) => o.id === m.pick[i]);
+    const need = s.unit === "scu" ? scu(s.need) : t("cr.pieces", { n: s.need });
+    const sel = el("select", {
+      "aria-label": t("cr.mk.pick", { slot: s.slot }),
+      onchange: (e) => { m.pick[i] = e.target.value; renderMade(); },
+    }, el("option", { value: "auto", text: t("cr.mk.auto", { q: String(auto) }) }),
+    ...s.options.map((o) => el("option", { value: o.id, text: lotText(o, s) })));
+    sel.value = m.pick[i];
+    return el("label", { class: "mslot" },
+      el("span", { text: `${s.slot}: ${s.name} ${need}${s.min > 0 ? ` (${qualityText(s.min)})` : ""}` }), sel,
+      el("small", { text: t("cr.mk.gets", { q: String(chosen ? chosen.quality : auto) }) }));
+  }));
+  const u = madeUses();
+  $("#madeOver").hidden = !u.over.length;
+  $("#madeOver").textContent = u.over.length ? t("cr.mk.over") : "";
+  $("#madeGo").disabled = u.over.length > 0;
+  if (!m.whereTouched) $("#madeWhere").value = u.places.length === 1 && u.places[0] ? u.places[0] : m.home;
+}
+
+async function madeGo() {
+  const m = S.made;
+  if (!m) return;
+  const u = madeUses();
+  if (u.over.length) return;
+  const qv = $("#madeQ").value.trim();
+  const q = qv === "" ? 0 : parseInt(qv, 10);
+  if (qv !== "" && !(Number.isInteger(q) && q >= 0 && q <= 1000)) { toast(t("cr.q.range"), true); return; }
+  const body = { used: u.uses, channel: S.make.channel, name: m.r.name, chosen: m.pick.some((p) => p !== "auto") };
+  const item = $("#madeItem").checked;
+  if (item) body.made = { kind: "item", what: m.r.item || m.r.name, name: m.r.name, amount: 1, quality: q, where: $("#madeWhere").value.trim() };
   try {
-    const d = await api("/api/stock/use", { used: r.uses, channel: S.make.channel });
-    toast(t("cr.make.made_done", { n: d.changed }));
+    const d = await api("/api/stock/use", body);
+    closeMade();
+    toast([t("cr.make.made_done", { n: d.changed }), item ? t("cr.mk.done_item", { name: m.r.name }) : ""].filter(Boolean).join(" "));
     await loadMake();
     await load();
   } catch (err) {
@@ -658,6 +738,10 @@ async function madeOne(r) {
 // ------------------------------------------------------------------ start
 function wire() {
   $("#tabMake").addEventListener("click", () => setView("make"));
+  $("#madeGo").addEventListener("click", madeGo);
+  $("#madeCancel").addEventListener("click", closeMade);
+  $("#madeWhere").addEventListener("input", () => { if (S.made) S.made.whereTouched = true; });
+  $("#madeBox").addEventListener("keydown", (e) => { if (e.key === "Escape") closeMade(); });
   $("#makeAll").addEventListener("change", () => { S.makeShown = PAGE; loadMake().catch((err) => toast(err.message, true)); });
   $("#makeSearch").addEventListener("input", () => { S.makeShown = PAGE; renderMake(); });
   $("#makeMore").addEventListener("click", () => { S.makeShown += PAGE; renderMake(); });

@@ -71,11 +71,28 @@ def test_the_lots_are_kept_per_channel(tmp_path):
         st.remove(a["id"])
     with pytest.raises(ValueError):
         st.change("gone", {"amount": 1})
-    # a craft takes its part off; a lot that runs out goes, what is not there is passed over
+    # a craft takes its part off (a lot that runs out goes) and puts what it made on, in one write; a lot that is
+    # gone or has less than it takes refuses the craft with nothing changed
     c = st.add({"kind": "item", "what": "salvage_part_01", "amount": 2})
-    assert st.use([{"id": b["id"], "amount": 0.1}, {"id": c["id"], "amount": 2}, {"id": "gone", "amount": 1},
-                   "nonsense", {"id": b["id"], "amount": "x"}]) == 2
-    assert [(r["id"], r["amount"]) for r in st.lots()] == [(b["id"], 0.25)]
+    for bad in ([{"id": "gone", "amount": 1}], [{"id": b["id"], "amount": 0.36}], [{"id": b["id"], "amount": 0.2}] * 2,
+                [], "all", ["nonsense", {"id": b["id"], "amount": "x"}]):
+        with pytest.raises(ValueError):
+            st.craft(bad)
+    assert [(r["id"], r["amount"]) for r in st.lots()] == [(b["id"], 0.35), (c["id"], 2.0)]
+    changes = st.craft([{"id": b["id"], "amount": 0.1}, {"id": c["id"], "amount": 2}],
+                       {"kind": "item", "what": "BP_rifle_cls", "name": "Rifle", "amount": 1, "where": "Area18"})
+    lots = st.lots()
+    assert [(r["what"], r["amount"], r["where"]) for r in lots] == [("Copper", 0.25, ""), ("BP_rifle_cls", 1.0, "Area18")]
+    assert [(x["id"], x["delta"]) for x in changes] == [(b["id"], -0.1), (c["id"], -2.0), (lots[1]["id"], 1.0)]
+    st.craft([{"id": b["id"], "amount": 0.05}], {"kind": "item", "what": "BP_rifle_cls", "name": "Rifle", "amount": 1,
+                                                 "where": "Area18"})
+    assert [(r["what"], r["amount"]) for r in st.lots()] == [("Copper", 0.2), ("BP_rifle_cls", 2.0)]   # stacked
+    assert st.undo(changes) == 3                        # the salvage part comes back, one rifle goes, copper back
+    assert sorted((r["what"], r["amount"]) for r in st.lots()) == [("BP_rifle_cls", 1.0), ("Copper", 0.3),
+                                                                   ("salvage_part_01", 2.0)]
+    st.remove(next(r["id"] for r in st.lots() if r["what"] == "salvage_part_01"))
+    st.remove(next(r["id"] for r in st.lots() if r["what"] == "BP_rifle_cls"))
+    st.change(b["id"], {"amount": 0.25})
     # a broken or old file starts empty; a broken lot in it is dropped
     (tmp_path / "cache" / "stock.json").write_text(json.dumps({"version": 1, "lots": [
         {"id": "x", "what": "Iron", "amount": 1, "quality": 5}, {"what": "", "amount": 1}, "nope"]}))
@@ -149,6 +166,21 @@ def test_how_often_a_recipe_can_be_made(game):
     rows = make.plan(game, [])
     assert [r["times"] for r in rows] == [0] * 5 and all(r["missing"] for r in rows)
     assert rows[-1]["bp"] == "BP_CRAFT_core"                               # three materials missing
+
+
+def test_made_one_gets_per_slot_what_it_takes_and_could_take(game):
+    """For the Made one window: per slot what it needs, the bridge's pick (the best lots) and every lot that could
+    give all of it alone (good enough, enough of it), the best first; the class of what it makes."""
+    rows = {r["bp"]: r for r in make.plan(game, lots(("Iron", 1.0, 700), ("Iron", 0.2, 990), ("Copper", 0.35, 950),
+                                                     ("Copper", 0.5, 400)))}
+    rifle = rows["BP_CRAFT_volt_sniper"]
+    assert rifle["item"] == game["blueprints"]["BP_CRAFT_volt_sniper"]["item"]
+    frame, regulator, cabling = rifle["slots"]
+    assert (frame["slot"], frame["name"], frame["unit"], frame["need"], frame["min"]) == ("Frame", "Iron", "scu", 0.3, 0)
+    assert [(x["id"], x["amount"], x["quality"]) for x in frame["took"]] == [("l1", 0.2, 990), ("l0", 0.1, 700)]
+    assert [(x["id"], x["quality"], x["have"]) for x in frame["options"]] == [("l0", 700, 1.0)]   # 0.2 is too little
+    assert [x["id"] for x in regulator["options"]] == ["l2", "l3"] and regulator["took"][0]["id"] == "l2"
+    assert all(x["quality"] >= cabling["min"] for x in cabling["options"])
 
 
 def test_counting_spares_better_material(game):
@@ -704,29 +736,39 @@ def test_the_history_says_what_changed_and_where_it_came_from(tmp_path, monkeypa
 
 
 def test_made_one_has_st05_and_a_backup_first(tmp_path, caplog):
-    """ST05 in setup.log for what a craft took off (the crafting window's Made one), also when nothing came off;
-    a copy of your lots in backups/stock/ before the first one while the setup window is open."""
+    """ST05 in setup.log for Made one: what one craft took off and what it made, whose pick; also when it is
+    refused (a lot has less than it takes: nothing changes); a copy of your lots in backups/stock/ before the first
+    one while the setup window is open; the History names the recipe."""
     import logging
 
     caplog.set_level(logging.INFO, logger="bridge.stock")
+
+    def last():
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
+
     w = Window(FakeSetup(tmp_path))
     w.post("lot", {"op": "add", "what": "Copper", "name": "Copper", "amount": 1, "quality": 500, "where": "Area18"})
     w.post("lot", {"op": "add", "kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 3})
     lots = {r["what"]: r["id"] for r in w.state()["lots"]}
-    got = w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}, {"id": lots["salvage_part_01"], "amount": 1}]})
-    assert got["changed"] == 2
-    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
-    assert msg.startswith("ST05 OK - a craft took off your lots (LIVE): Salvage Part -1 pieces, Copper q500 -0.25 SCU "
-                          "at Area18; 2 lots changed; backup: backups/stock/stock-")
+    rifle = {"kind": "item", "what": "volt_sniper", "name": "Zenith Laser Sniper Rifle", "amount": 1, "where": "Area18"}
+    got = w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}, {"id": lots["salvage_part_01"], "amount": 1}],
+                         "made": rifle, "name": "Zenith Laser Sniper Rifle", "chosen": True})
+    assert got["changed"] == 3
+    assert last().startswith("ST05 OK - made one (LIVE): Zenith Laser Sniper Rifle: took off Copper q500 -0.25 SCU at "
+                             "Area18, Salvage Part -1 pieces; added Zenith Laser Sniper Rifle +1 pieces at Area18; lots "
+                             "chosen by you; 3 lots changed; backup: backups/stock/stock-")
     backups = list((tmp_path / "backups" / "stock").glob("stock-*.json"))
-    assert len(backups) == 1 and '"amount": 1' in backups[0].read_text().replace("1.0", "1")
-    w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}]})
-    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
-    assert msg == "ST05 OK - a craft took off your lots (LIVE): Copper q500 -0.25 SCU at Area18; 1 lot changed"
-    w.post("use", {"used": [{"id": "gone", "amount": 1}]})
-    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
-    assert msg == "ST05 FAIL - a craft took off (LIVE): nothing: the lots it named are gone or changed"
+    assert len(backups) == 1 and len(json.loads(backups[0].read_text())["lots"]) == 2
+    assert w.state()["history"][0]["how"] == "craft" and w.state()["history"][0]["title"] == "Zenith Laser Sniper Rifle"
+    w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.25}]})          # an older page: no item, no name
+    assert last() == ("ST05 OK - made one (LIVE): a recipe: took off Copper q500 -0.25 SCU at Area18; added nothing; "
+                      "the best lots (the bridge's pick); 1 lot changed")
+    before = w.state()["lots"]
+    with pytest.raises(ValueError):
+        w.post("use", {"used": [{"id": lots["Copper"], "amount": 0.6}], "name": "Copper Thing"})
+    assert last() == ("ST05 FAIL - made one (LIVE): Copper Thing: A lot this craft takes from has less than it takes, "
+                      "or is gone: nothing changed. Open What I can make again.")
+    assert w.state()["lots"] == before
     with pytest.raises(ValueError):
         w.post("use", {"used": "all"})
-    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST05")][-1]
-    assert msg == "ST05 FAIL - a craft took off (LIVE): the request names nothing that was used"
+    assert last() == "ST05 FAIL - made one (LIVE): a recipe: the request names nothing that was used"

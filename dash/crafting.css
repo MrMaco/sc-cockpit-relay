@@ -183,6 +183,22 @@ body.crpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .make .name .detail { color: var(--engrave); opacity: .8; }
 .make[data-can="false"] .name .detail { color: var(--caution); opacity: 1; }
 .make .keys { display: flex; gap: 6px; }
+
+/* Made one: per slot the lot it takes, and what it made onto your inventory */
+.madebox { margin-top: 10px; border: 1px solid var(--on); border-radius: 4px; padding: 10px 12px; display: grid; gap: 10px; }
+.madebox[hidden] { display: none; }
+.madebox h3 { margin: 0; }
+.mslots { display: grid; gap: 8px; }
+.mslot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 12px; align-items: center; }
+.mslot span { color: var(--engrave); }
+.mslot small { grid-column: 2; color: var(--faint); }
+.mslot select, .madeitem input[type="text"] {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; min-width: 0;
+}
+.madeitem { display: grid; gap: 8px; }
+.madebox .formkeys { display: flex; gap: 8px; }
+@media (max-width: 760px) { .mslot { grid-template-columns: minmax(0, 1fr); } .mslot small { grid-column: 1; } }
 @media (max-width: 760px) { .make { grid-template-columns: 2.8em minmax(0, 1fr); } .make .keys { grid-column: 2; } }
 
 /* searching on a material: what the recipe takes of it, and your own blueprints marked */
