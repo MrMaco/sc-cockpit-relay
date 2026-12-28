@@ -750,17 +750,19 @@ class Jobs:
             (log.info if " OK - " in line[:10] else log.warning)(line)
 
     def _end(self, job: dict, rc: int, result=None) -> None:
+        ended = time.time()
         with self.lock:
-            job.update(running=False, rc=rc, result=result, ended=time.time())
-            took = job["ended"] - job["started"]
+            took = ended - job["started"]
             out = list(job["output"])
-        log = logging.getLogger("bridge.setup.jobs")       # JB01: every task ends with a line in logs/setup.log
-        if rc == 0:
+        log = logging.getLogger("bridge.setup.jobs")       # JB01: every task ends with a line in logs/setup.log,
+        if rc == 0:                                         # written before the page can see that it ended
             log.info("JB01 OK - %s: done in %.1f s", job["title"], took)
-            return
-        last = next((s for s in reversed(out) if s.strip() and not s.startswith("$ ")), "")
-        log.warning("JB01 FAIL - %s: stopped with code %s after %.1f s; last line: %s", job["title"], rc, took,
-                    log_text(last) if last else "(no output)")
+        else:
+            last = next((s for s in reversed(out) if s.strip() and not s.startswith("$ ")), "")
+            log.warning("JB01 FAIL - %s: stopped with code %s after %.1f s; last line: %s", job["title"], rc, took,
+                        log_text(last) if last else "(no output)")
+        with self.lock:
+            job.update(running=False, rc=rc, result=result, ended=ended)
 
     def run(self, title: str, argv: list[str], cwd: Path, env: dict | None = None,
             after: Callable[[int], None] | None = None) -> dict:
