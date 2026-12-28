@@ -3,16 +3,21 @@
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/missions/... to
 Window, which it makes once per window: also while the bridge is stopped. What it reads: missions.json
 (data.py; python -m bridge.scdata), Game.log and the logs in logbackups/ (owned.py), and this game
-session's contracts from Game.log (session: the tab "This session"). What it writes:
+session's contracts from Game.log (session: the tab "This session"); for the tab Items what your contracts gave
+(items.py) and what you hold (stock.lot, the inventory page). What it writes:
 cache/blueprints.json (cache/blueprints-PTU.json …), the blueprints the logs say you got and your ticks, and
-cache/reputation.json, the reputation you set per faction (rep.py).
+cache/reputation.json, the reputation you set per faction (rep.py). Log lines in logs/setup.log
+(docs/log-codes.md): MS01 the tab Items opened.
 """
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from pathlib import Path
 
-from . import data, owned, rep
+from . import data, items, owned, rep
+
+log = logging.getLogger("bridge.missions")
 
 ENDED = {"Contract Complete": "completed", "Contract Failed": "failed", "Contract Withdrawn": "withdrawn",
          "Contract Abandoned": "abandoned"}
@@ -39,6 +44,8 @@ class Window:
             return self.state(query.get("channel"), owned_only=path == "owned")
         if path == "session":
             return self.session(query.get("channel"))
+        if path == "items":
+            return self.items(query.get("channel"))
         raise LookupError(path)
 
     def post(self, path: str, body: dict) -> dict:
@@ -89,6 +96,32 @@ class Window:
         return {"set": mine, "now": r.now, "status": status, "since": done[0][0] if done else "",
                 "logs": {k: {"rep": v["rep"], "contracts": v["contracts"], "standing": v["standing"]}
                          for k, v in logs.now.items() if v["contracts"]}}
+
+    def items(self, channel) -> dict:
+        """The tab Items: per item what your completed contracts gave (got: {name: {amount, times}}) and what is on
+        your lots (held: {name: amount}; None while the plugin stock is off). MS01 in setup.log."""
+        from ... import provided
+
+        ch = self.setup.kb_channel(channel)
+        game = self.game_data(ch)
+        if game is None:
+            log.warning("MS01 FAIL - items tab (%s): no missions.json; read the game files", ch)
+            return {"channel": ch, "exists": False}
+        store = self.store(ch)
+        store.scan(self.channel_dir(ch))
+        with store.lock:
+            done = [tuple(x) for x in store.data["done"]]
+        names, giving = items.rewards(game)
+        titles = self.titles(game)
+        got, n = items.got(game, done, titles) if titles else ({}, 0)
+        stock = provided("stock.lot", self.setup, ch)
+        held = items.held(names, stock[1]) if stock else None
+        shown = ", ".join(f"+{v['amount']} {k}" for k, v in sorted(got.items(), key=lambda kv: -kv[1]["amount"])[:8])
+        log.info("MS01 OK - items tab (%s): %d items from %d contracts; your logs: %d completed, %d gave %d of these "
+                 "items%s; %s", ch, len(names), giving, len(done), n, len(got), f" ({shown})" if shown else "",
+                 f"on your lots: {len(held)} of them" if held is not None else "inventory page off")
+        return {"channel": ch, "exists": True, "got": got, "held": held, "completed": len(done),
+                "since": done[0][0] if done else ""}
 
     def channel_dir(self, ch: str) -> Path | None:
         found = next((c for c in self.setup.channels(self.setup.cfg()) if c["name"] == ch), None)

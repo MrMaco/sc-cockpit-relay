@@ -231,3 +231,61 @@ def test_this_sessions_contracts_from_game_log(tmp_path):
     assert Window(types.SimpleNamespace(project=tmp_path, kb_channel=lambda c: "LIVE", cfg=lambda: {},
                                         channels=lambda cfg: [{"name": "LIVE", "dir": tmp_path / "none"}],
                                         language=lambda: "en")).session(None)["log"] is False
+
+
+ITEMS = {"contracts": [
+    {"id": "s1", "title": "Ship In Distress", "raw": "Ship In Distress", "faction": "Recco Battaglia", "blueprints": [],
+     "items": [{"name": "Falston Jumpsuit", "kind": "Clothing", "amount": 1},
+               {"name": "Kruger Wolf", "kind": "NOITEM Vehicle", "amount": 1}]},
+    {"id": "s2", "title": "Ship In Distress", "raw": "Ship In Distress", "faction": "Recco Battaglia", "blueprints": [],
+     "items": []},
+    {"id": "t1", "title": "Tricky Ambush", "raw": "Tricky Ambush", "blueprints": [],
+     "items": [{"name": "MG Scrip", "kind": "Currency", "amount": 2}]},
+    {"id": "y1", "title": "Yellow: Protect [objects]", "raw": "Yellow: Protect ~mission(objects) and Escort Them",
+     "blueprints": [], "items": [{"name": "MG Scrip", "kind": "Currency", "amount": 3}]},
+    {"id": "y2", "title": "Yellow: Protect [objects]", "raw": "Yellow: Protect ~mission(objects) and Escort Them",
+     "blueprints": [], "items": [{"name": "MG Scrip", "kind": "Currency", "amount": 2}]},
+    {"id": "w1", "title": "Snow Snipe", "raw": "Snow Snipe", "blueprints": [],
+     "items": [{"name": "1× Zenith / 20× Zenith Battery", "kind": "one of", "amount": 1}]},
+]}
+
+
+def test_the_items_tab_says_what_your_contracts_gave(tmp_path, caplog):
+    """The missions window's tab Items: per item what the contracts in your logs gave (the rules of the inventory
+    page's From your contracts) and what is on your lots; MS01 in setup.log."""
+    import logging
+    import types
+
+    from bridge.plugins.processors.missions import items
+    from bridge.plugins.processors.missions.window import Window
+    from bridge.plugins.processors.stock import store as stock
+
+    assert items.rewards(ITEMS) == ({"Falston Jumpsuit": "Clothing", "MG Scrip": "Currency"}, 4)  # no ship, no group
+    live = tmp_path / "LIVE"
+    live.mkdir()
+    note = ('<{t}.100Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: {x}: " [7] to '
+            'queue. New queue size: 1, MissionId: [aaaa], ObjectiveId: [] [Team_x]')
+    done = [("2026-12-18T09:00:00", "Ship In Distress"), ("2026-12-18T10:00:00", "Ship In Distress"),
+            ("2026-12-18T11:00:00", "Tricky Ambush"), ("2026-12-18T12:00:00", "Tricky Ambush"),
+            ("2026-12-18T13:00:00", "Yellow: Protect Data and Escort Them"), ("2026-12-18T14:00:00", "Snow Snipe")]
+    (live / "Game.log").write_text("\n".join(note.format(t=t, x=x) for t, x in done) + "\n", encoding="utf-8")
+    cfg = {"plugins": {}}
+    setup = types.SimpleNamespace(project=tmp_path, kb_channel=lambda c: "LIVE", cfg=lambda: cfg,
+                                  channels=lambda c: [{"name": "LIVE", "dir": live}], language=lambda: "en")
+    w = Window(setup)
+    w.game_data = lambda ch: ITEMS
+    stock.StockStore(stock.store_path(tmp_path, "LIVE")).add({"kind": "item", "what": "MG Scrip", "amount": 10})
+    caplog.set_level(logging.INFO, logger="bridge.missions")
+    got = w.items(None)
+    # Ship In Distress gives the jumpsuit the first time only; Yellow has two rewards (not counted); Snow Snipe a group
+    assert got["got"] == {"Falston Jumpsuit": {"amount": 1, "times": 1}, "MG Scrip": {"amount": 4, "times": 2}}
+    assert got["held"] == {"MG Scrip": 10.0} and got["completed"] == 6 and got["since"] == "2026-12-18T09:00:00Z"
+    assert caplog.records[-1].getMessage() == (
+        "MS01 OK - items tab (LIVE): 2 items from 4 contracts; your logs: 6 completed, 3 gave 2 of these items "
+        "(+4 MG Scrip, +1 Falston Jumpsuit); on your lots: 1 of them")
+    cfg["plugins"] = {"stock": {"enabled": False}}
+    assert w.items(None)["held"] is None and caplog.records[-1].getMessage().endswith("inventory page off")
+    w.game_data = lambda ch: None
+    assert w.items(None) == {"channel": "LIVE", "exists": False}
+    assert caplog.records[-1].getMessage() == "MS01 FAIL - items tab (LIVE): no missions.json; read the game files"
+    assert w.get("items", {})["exists"] is False

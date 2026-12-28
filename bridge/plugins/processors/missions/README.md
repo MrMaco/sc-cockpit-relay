@@ -68,6 +68,19 @@ game data its title fits and the blueprints that came in right after it was comp
 what it pays and the chance of a new blueprint, the same way as for the panel. `GET
 /api/missions/session?channel=LIVE`; read again when `Game.log` changed.
 
+## Items
+
+The tab **Items** lists every item a mission gives on its own (`missions.json`: a contract's items), not
+ships (`NOITEM_Vehicle`) and not a group of items ("one of": Wikelo's bundles, which the Wikelo page has):
+per item in how many missions (the lines of the tab Missions) and how many one gives. `items.py` adds what the
+page cannot know: how much the contracts you completed gave (`got`, from the list of completed contracts
+`owned.py` keeps of `Game.log` and `logbackups/`), counted as the inventory page's box *From your contracts*
+counts (a title that also fits a contract without items gives them the first time only; a title with
+different rewards is not counted), and how much of it is on your lots (`held`, the data kind `stock.lot` when
+the plugin `stock` is on). `GET /api/missions/items?channel=LIVE`; a line in `logs/setup.log` each time the
+tab opens (MS01). Picking an item opens the tab Missions on the missions that give it, whatever the other
+switches say (*Only with blueprints*, *Not yet mine*); **All missions** takes the filter off.
+
 ## Searching on the panel
 
 The block **missions** (on the screen *Warnings and mission*, or put it on a screen of your own in the

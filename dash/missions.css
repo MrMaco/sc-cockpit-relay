@@ -141,3 +141,7 @@ body.mspage { height: 100vh; display: flex; flex-direction: column; overflow: hi
   .bplist li small { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* the Missions tab on one item (from the tab Items): which item, and the way back to all missions */
+.itemfilter { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; color: var(--engrave); }
+.itemfilter .key { margin-left: auto; }

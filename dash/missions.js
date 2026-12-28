@@ -63,7 +63,9 @@ const day = (iso) => {
 // ------------------------------------------------------------------ state
 const S = {
   channel: new URLSearchParams(location.search).get("channel") || "",
-  view: "bp",                 // now: this session's contracts, bp: blueprints, ms: missions, rep: reputation
+  view: "bp",                 // now: this session's contracts, bp: blueprints, ms: missions, it: items, rep: reputation
+  item: null,                 // the Missions tab shows only the missions that give this item (from the tab Items)
+  items: null,                // the answer of /api/missions/items: what your contracts gave, what you hold
   session: null,              // the answer of /api/missions/session
   byContract: new Map(),      // contract id -> the row (group) it is in
   sel: null,                  // {kind: "bp" | "ms", id}
@@ -347,23 +349,80 @@ function fillFilters() {
   })));
 }
 
-function setView(v) {
+function setView(v, item) {
   S.view = v;
   S.shown = PAGE;
+  S.item = v === "ms" && item ? item : null;
   $("#tabNow").setAttribute("aria-selected", String(v === "now"));
   $("#tabBp").setAttribute("aria-selected", String(v === "bp"));
   $("#tabMs").setAttribute("aria-selected", String(v === "ms"));
+  $("#tabIt").setAttribute("aria-selected", String(v === "it"));
   $("#tabRep").setAttribute("aria-selected", String(v === "rep"));
   $("#kind").hidden = v !== "bp";
   $("#fromMissionsWrap").hidden = v !== "bp";
   $("#withOffWrap").hidden = v !== "bp";
   $("#mtab").hidden = v !== "ms";
-  $("#withBpWrap").hidden = v !== "ms";
+  $("#withBpWrap").hidden = v !== "ms" || !!S.item;
   $("#can").hidden = v !== "ms";
-  $("#have").hidden = v === "rep" || v === "now";
-  $("#systems").hidden = v === "rep" || v === "now";
+  $("#have").hidden = v === "rep" || v === "now" || v === "it" || !!S.item;
+  $("#systems").hidden = v === "rep" || v === "now" || v === "it";
+  $("#itemFilter").hidden = !S.item;
+  if (S.item) $("#itemFilterText").textContent = t("ms.it.only", { item: S.item });
   if (v === "now") loadSession(false);
+  if (v === "it") loadItems();
   renderList();
+}
+
+// ------------------------------------------------------------------ items as a reward (missions/items.py)
+// The items the missions give, from the missions on the page (no ships, no groups: Wikelo's bundles are on the
+// Wikelo page); what your contracts gave and what you hold come from /api/missions/items (MS01 in setup.log).
+const isShip = (i) => String(i.kind || "").toUpperCase().indexOf("NOITEM") === 0;
+const plainItems = (g) => g.items.filter((i) => i.kind !== "one of" && !isShip(i));
+
+async function loadItems() {
+  try {
+    S.items = await api(`/api/missions/items?channel=${encodeURIComponent(S.channel)}`);
+  } catch (err) {
+    S.items = null;
+    toast(err.message, true);
+  }
+  if (S.view === "it") renderList();
+}
+
+function itRows() {
+  const q = fold($("#search").value.trim());
+  const by = new Map();
+  for (const g of S.groups) {
+    for (const i of plainItems(g)) {
+      let r = by.get(i.name);
+      if (!r) {
+        r = { name: i.name, kind: i.kind, n: 0, lo: i.amount, hi: i.amount };
+        by.set(i.name, r);
+      }
+      r.n += 1;
+      r.lo = Math.min(r.lo, i.amount);
+      r.hi = Math.max(r.hi, i.amount);
+    }
+  }
+  const got = (S.items && S.items.got) || {};
+  const rows = [...by.values()].filter((r) => !q || q.split(/\s+/).every((w) => fold(`${r.name} ${r.kind}`).includes(w)));
+  for (const r of rows) r.got = got[r.name] || null;
+  rows.sort((a, z) => (z.n - a.n) || a.name.localeCompare(z.name, I18N.locale));
+  return rows;
+}
+
+function itRow(r) {
+  const held = S.items && S.items.held ? S.items.held[r.name] : undefined;
+  const nf = new Intl.NumberFormat(I18N.locale, { maximumFractionDigits: 3 });
+  return el("li", { role: "option", "aria-selected": "false" },
+    el("button", { type: "button", class: "row", onclick: () => setView("ms", r.name) },
+      el("i", { class: "bplamp", "data-s": r.got ? "on" : "off", "aria-hidden": "true" }),
+      el("span", { class: "name" }, el("b", { text: r.name }), el("small", { text: kindName(r.kind) })),
+      el("span", { class: "side" },
+        el("b", { text: t("ms.n_missions", { n: r.n }) }),
+        el("small", { text: r.lo === r.hi ? t("ms.it.per", { n: r.lo }) : t("ms.it.per_range", { lo: r.lo, hi: r.hi }) }),
+        r.got ? el("small", { text: t("ms.it.got", { n: r.got.times, amount: nf.format(r.got.amount) }) }) : null,
+        held !== undefined ? el("small", { text: t("ms.it.held", { n: nf.format(held) }) }) : null)));
 }
 
 // ------------------------------------------------------------------ reputation (bridge/plugins/processors/missions/rep.py)
@@ -419,13 +478,14 @@ function msRows() {
   const withBp = $("#withBp").checked;
   const rows = [];
   for (const g of S.groups) {
-    if (withBp && !g.bps.length) continue;
+    if (S.item && !plainItems(g).some((i) => i.name === S.item)) continue;
+    if (!S.item && withBp && !g.bps.length) continue;
     if (tab && g.tab !== tab) continue;
     if (!inSystems(g)) continue;
     const miss = missingIn(g);
-    if (have === "missing" && g.bps.length && !miss) continue;
-    if (have === "missing" && !g.bps.length && withBp) continue;
-    if (have === "owned" && (!g.bps.length || miss === g.bps.length)) continue;
+    if (!S.item && have === "missing" && g.bps.length && !miss) continue;
+    if (!S.item && have === "missing" && !g.bps.length && withBp) continue;
+    if (!S.item && have === "owned" && (!g.bps.length || miss === g.bps.length)) continue;
     if (q && !q.split(/\s+/).every((w) => g.text.includes(w))) continue;
     const can = $("#can").value;
     const st = repState(g);
@@ -446,9 +506,10 @@ function lamp(rec) {
 function renderList() {
   if (!S.data) return;
   const box = $("#rows");
-  const rows = S.view === "bp" ? bpRows() : S.view === "ms" ? msRows() : S.view === "now" ? nowRows() : repRows();
+  const rows = S.view === "bp" ? bpRows() : S.view === "ms" ? msRows() : S.view === "it" ? itRows()
+    : S.view === "now" ? nowRows() : repRows();
   const items = rows.slice(0, S.shown).map((r) => S.view === "bp" ? bpRow(r) : S.view === "ms" ? msRow(r)
-    : S.view === "now" ? nowRow(r) : repRow(r));
+    : S.view === "it" ? itRow(r) : S.view === "now" ? nowRow(r) : repRow(r));
   box.replaceChildren(...items);
   if (!rows.length) {
     const none = S.view !== "now" ? t("ms.nothing") : !S.session ? "…" : !S.session.log ? t("ms.now.no_log")
@@ -457,6 +518,7 @@ function renderList() {
   }
   $("#count").textContent = S.view === "rep" ? t("ms.rep.count", { n: rows.length })
     : S.view === "now" ? (S.session && S.session.started ? t("ms.now.count", { n: rows.length, time: clock(S.session.started) }) : "")
+    : S.view === "it" ? t("ms.count_it", { n: rows.length })
     : t(S.view === "bp" ? "ms.count_bp" : "ms.count_ms", { n: rows.length });
   $("#more").hidden = rows.length <= S.shown;
 }
@@ -482,7 +544,8 @@ function msRow({ g, miss, st }) {
       el("i", { class: "bplamp", "data-s": !g.bps.length ? "none" : miss ? "off" : "on", "aria-hidden": "true" }),
       el("span", { class: "name" }, el("b", { text: g.title }), el("small", { text: sub })),
       el("span", { class: "side" },
-        g.bps.length ? el("b", { text: t("ms.new_of", { n: miss, all: g.bps.length }) }) : el("b", { text: "—" }),
+        S.item ? el("b", { text: plainItems(g).filter((i) => i.name === S.item).map((i) => `${i.amount}× ${i.name}`).join(", ") })
+          : g.bps.length ? el("b", { text: t("ms.new_of", { n: miss, all: g.bps.length }) }) : el("b", { text: "—" }),
         g.event ? el("small", { class: "event", text: t("ms.event") })
           : el("small", { class: `rep rep-${st.state}`, text: repText(st) }))));
 }
@@ -772,6 +835,8 @@ function wire() {
   $("#tabNow").addEventListener("click", () => setView("now"));
   $("#tabBp").addEventListener("click", () => setView("bp"));
   $("#tabMs").addEventListener("click", () => setView("ms"));
+  $("#tabIt").addEventListener("click", () => setView("it"));
+  $("#itemFilterOff").addEventListener("click", () => setView("ms"));
   $("#tabRep").addEventListener("click", () => setView("rep"));
   let typing = null;
   $("#search").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { S.shown = PAGE; renderList(); }, 120); });

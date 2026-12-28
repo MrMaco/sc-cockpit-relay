@@ -315,6 +315,10 @@ the window is not there.
   one line. Searching here also finds a mission by a blueprint it gives. Each mission says whether your
   standing lets you take it (✓), how much reputation you still need and with whom, or that you
   outgrew it; *I can take them* / *Not yet* shows only those.
+- **Items:** every item a mission gives (MG Scrip, Council Scrip, an armour set …; no ships, and Wikelo's
+  bundles are on the [Wikelo page](#wikelo-page)): in how many missions and how many per mission, how much
+  the contracts in your logs gave you, and how much is on your lots on the [inventory page](#inventory-page).
+  Pick one for the missions that give it; **All missions** takes you back to the full list.
 - **Reputation:** the factions whose missions need a standing, the ones with the most blueprints first.
   The game sends your reputation nowhere the bridge can read it (not in the telemetry, not in
   `Game.log`), so you set it once per faction: pick the standing the contract manager shows, or type

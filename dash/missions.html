@@ -30,6 +30,7 @@
       <button type="button" role="tab" class="tab" id="tabNow" aria-selected="false" data-i18n="ms.tab.now">This session</button>
       <button type="button" role="tab" class="tab" id="tabBp" aria-selected="true" data-i18n="ms.tab.blueprints">Blueprints</button>
       <button type="button" role="tab" class="tab" id="tabMs" aria-selected="false" data-i18n="ms.tab.missions">Missions</button>
+      <button type="button" role="tab" class="tab" id="tabIt" aria-selected="false" data-i18n="ms.tab.items">Items</button>
       <button type="button" role="tab" class="tab" id="tabRep" aria-selected="false" data-i18n="ms.tab.rep">Reputation</button>
     </div>
     <div class="toolbar">
@@ -52,6 +53,8 @@
       <label class="check" id="withOffWrap"><input type="checkbox" id="withOff"> <span data-i18n="ms.with_off">Show switched-off missions</span></label>
       <label class="check" id="withBpWrap" hidden><input type="checkbox" id="withBp" checked> <span data-i18n="ms.with_bp">Only with blueprints</span></label>
     </div>
+    <p class="small itemfilter" id="itemFilter" hidden><span id="itemFilterText"></span>
+      <button type="button" class="key small-key" id="itemFilterOff" data-i18n="ms.it.all">All missions</button></p>
     <p class="small" id="count"></p>
     <ul class="rows" id="rows" role="listbox" aria-label="Results" data-i18n-attr="aria-label:ms.results"></ul>
     <button type="button" class="key more" id="more" hidden data-i18n="ms.more">Show more</button>
