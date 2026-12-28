@@ -4,6 +4,7 @@ with it, and what your shopping list still needs).
   store.py      cache/stock.json (cache/stock-PTU.json for PTU): your lots of materials and items
   contracts.py  From your contracts: what the contracts you completed (Game.log) gave and took, from the game
                 data (contract.effects of the plugins missions and wikelo), counted on your lots once you say so
+  history.py    History: every change to your lots and where it came from (cache/stock-history.json)
   window.py     the inventory page, a page of the setup window (/stock, dash/stock.*; page_api)
 
 The game does not tell what you hold: its telemetry has no inventory, and Game.log only names a thing when you

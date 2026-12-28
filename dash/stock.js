@@ -100,6 +100,7 @@ function render() {
   const d = S.data;
   const words = fold($("#search").value).split(/\s+/).filter(Boolean);
   renderMaterials(words);
+  renderHistory(words);
   const lots = d.lots.filter((r) => r.kind === "item" && words.every((w) => fold(`${r.name} ${r.what} ${r.where}`).includes(w)));
   $("#empty").hidden = d.lots.some((r) => r.kind === "item");
   const groups = {};
@@ -286,6 +287,34 @@ async function keepHome() {
   }
 }
 
+// ------------------------------------------------------------------ History (right): every change, and from where
+function howText(e) {
+  if (e.how === "contract") return t("st.h.how.contract", { title: e.title });
+  if (e.how === "past") return t("st.h.how.past", { n: e.n });
+  if (e.how === "undo") {
+    const past = t("st.h.how.past", { n: e.n });           // in the middle of a sentence: no capital
+    return t("st.h.how.undo", { title: e.title || past.charAt(0).toLowerCase() + past.slice(1) });
+  }
+  if (e.how === "home") return t("st.h.how.home", { title: e.title });
+  return t(e.how === "craft" ? "st.h.how.craft" : "st.h.how.hand");
+}
+
+function historyRow(x) {
+  const n = x.kind === "material" ? `${nf3().format(Math.abs(x.delta))} SCU` : t("cr.pieces", { n: Math.abs(x.delta) });
+  const q = x.kind === "material" || x.quality ? ` q${x.quality}` : "";
+  return el("li", { class: x.delta < 0 ? "off" : "", text: `${x.delta < 0 ? "\u2212" : "+"}${n} ${x.name}${q}${x.where ? `, ${x.where}` : ""}` });
+}
+
+function renderHistory(words) {
+  const f = $("#hFilter").value;
+  const shown = (S.data.history || []).filter((e) => (f === "all" || (f === "hand" ? e.how === "hand"
+    : ["contract", "past", "undo"].indexOf(e.how) >= 0))
+    && (!words.length || words.every((w) => fold(`${e.title} ${e.rows.map((x) => `${x.name} ${x.where}`).join(" ")}`).includes(w))));
+  $("#hList").replaceChildren(...(shown.length ? shown.map((e) => el("li", {},
+    el("div", { class: "head" }, el("b", { text: howText(e) }), el("small", { text: when(e.t, true) })),
+    el("ul", {}, ...e.rows.map(historyRow)))) : [el("li", { class: "off", text: t("st.h.none") })]));
+}
+
 // in how many recipes the game uses it: a link to the crafting window, on that material
 function usedIn(x) {
   const list = x.kind === "material" ? S.data.materials : S.data.items;
@@ -391,6 +420,8 @@ function entryRow(e) {
 }
 
 function showContracts(d) {
+  $("#ctSum").textContent = d.log === false ? t("st.c.no_log", { channel: d.channel }) : !d.data ? t("st.c.no_data")
+    : !d.started ? t("st.c.sum_not_yet") : t("st.c.sum_since", { n: d.total || 0, since: when(d.started, false) });
   const status = $("#ctStatus");
   const kids = [];
   if (d.log === false) status.textContent = t("st.c.no_log", { channel: d.channel });
@@ -456,6 +487,7 @@ async function undoEntry(id) {
 
 function wire() {
   $("#search").addEventListener("input", render);
+  $("#hFilter").addEventListener("change", render);
   $("#homeOpen").addEventListener("click", openHome);
   $("#homeCancel").addEventListener("click", closeHome);
   $("#homeOnly").addEventListener("click", () => setHome(true, false));

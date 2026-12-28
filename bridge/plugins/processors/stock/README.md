@@ -12,7 +12,7 @@ shopping list still needs. It lives on the [inventory page](../../../../README.m
   *From your contracts* needs what contracts do (the data kind `contract.effects`, from the plugins
   [`missions`](../missions/README.md) and [`wikelo`](../wikelo/README.md)) and the game's logs.
 - **Code:** all of it is in `bridge/plugins/processors/stock/`: `store.py` (its file), `contracts.py` (*From
-  your contracts*), `window.py` (the inventory page's side in the setup window; the page itself is
+  your contracts*), `history.py` (*History*), `window.py` (the inventory page's side in the setup window; the page itself is
   `dash/stock.*`) and `__init__.py`.
 - **Gives:** the data kind `stock.lot` (what you hold), for another plugin's page; the crafting window
   asks for it. **Wants:** `contract.effects` when the page asks for it.
@@ -65,12 +65,23 @@ remembers it in `cache/stock.json`: a new line and the form start with it as the
 contracts give goes on the lot at your home. Another home than the one you set asks first, as you pick it once
 per patch in the game (**Yes, change** or **Cancel**). Each step: ST04 in `logs/setup.log`.
 
+## History
+
+The box **History** on the right lists every change to your lots, the newest first: when, from where (by hand:
+a line or the form; from a contract, with its title; your past contracts; undone; crafted: the crafting
+window's Made one; to your home) and per material or item, quality and place how much more or less there is.
+Show everything, only what you changed by hand, or only what came from contracts; the search box at the top
+works on it too. What changed is worked out from your lots before and after each action (`history.py`), so it
+is the same however the change was made. Kept in `cache/stock-history.json` (`stock-history-PTU.json` for PTU),
+not in git, at most 2000 lines (the oldest go first).
+
 ## From your contracts
 
 `Game.log` and the logs in `logbackups/` say which contracts you completed ("Contract Complete: Ship In
 Distress"), and nothing of what they paid. What a contract gives and what Wikelo asks for is in the game data:
 the plugins `missions` and `wikelo` hand it over (`contract.effects`). The box on the right of the page puts
-the two together:
+the two together (folded on the right: its head says how many contracts are counted since when; click it to
+open it):
 
 1. **Before you count anything** it shows what all the contracts in your logs gave and took together, and
    changes nothing.

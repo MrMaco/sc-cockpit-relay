@@ -73,11 +73,21 @@
       <p class="small warn" id="noNames" hidden data-i18n="st.no_names">Read the game files in the setup window for the names of the materials.</p>
     </section>
 
-    <section class="box contracts" id="contracts" aria-labelledby="ctHead">
-      <h3 id="ctHead" data-i18n="st.c.title">From your contracts</h3>
+    <details class="box contracts" id="contracts">
+      <summary><h3 id="ctHead" data-i18n="st.c.title">From your contracts</h3><span class="small" id="ctSum"></span></summary>
       <p class="small" data-i18n="st.c.about">Game.log says which contracts you completed, the game data what they give and what Wikelo asks for. That is counted on your lots. Trades, loot and the rest you change yourself with Edit.</p>
       <p class="small" id="ctStatus" data-i18n="st.c.reading">Reading your logs…</p>
       <div id="ctBody"></div>
+    </details>
+
+    <section class="box history" aria-labelledby="hHead">
+      <h3 id="hHead" data-i18n="st.h.title">History</h3>
+      <select id="hFilter" aria-label="Show" data-i18n-attr="aria-label:st.h.filter">
+        <option value="all" data-i18n="st.h.all">Everything</option>
+        <option value="hand" data-i18n="st.h.hand_only">By hand</option>
+        <option value="contracts" data-i18n="st.h.contracts_only">From contracts</option>
+      </select>
+      <ul class="hist" id="hList"></ul>
     </section>
   </section>
 </main>

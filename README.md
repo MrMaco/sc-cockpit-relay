@@ -413,7 +413,8 @@ Every material the recipes use has its own lines on the left: per quality and pl
 place (**+** for another line), with the total and the average quality (weighted by how much) on top. Lines of
 the same quality and place become one, as the game stacks them. The page remembers your home (mission rewards
 go there, and it asks before you change it: you pick it once per patch), and **Move everything** takes all of it
-there after a major patch.
+there after a major patch. **History** on the right shows every change and where it came from: by hand, from a
+contract, crafted or moved home.
 
 One thing it can count: what your contracts give. `Game.log` and the logs in `logbackups/` say which
 contracts you completed, and the game data what each gives and what Wikelo asks for (from the plugins

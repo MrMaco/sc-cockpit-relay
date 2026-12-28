@@ -454,7 +454,7 @@ def test_the_box_from_your_contracts(tmp_path, monkeypatch, caplog):
     # Count my past contracts: all at once, one entry, a backup of the lots as they were
     caplog.clear()
     d = w.post("contracts", {"op": "past"})
-    assert d["started"] and d["counted"][0]["kind"] == "past" and d["counted"][0]["n"] == 4
+    assert d["started"] and d["counted"][0]["kind"] == "past" and d["counted"][0]["n"] == 4 and d["total"] == 4
     lots = {r["name"]: r["amount"] for r in d["state"]["lots"]}
     assert lots == {"Vestal Water": 2, "Falston Jumpsuit": 1, "People's Alliance Hat": 1, "MG Scrip": 4}
     # the form offers what contracts give and Wikelo asks for, besides the recipes' names
@@ -660,3 +660,44 @@ def test_your_home_is_remembered_asked_before_it_changes_and_gets_the_rewards(tm
     assert at == {"Lorville": 5, "Area18": 2} and changes[0]["where"] == "Area18"
     st.apply([{"name": "MG Scrip", "amount": 3}], [], home="Area18")
     assert {r["where"]: r["amount"] for r in st.lots() if r["name"] == "MG Scrip"} == {"Lorville": 5, "Area18": 5}
+
+
+def test_the_history_says_what_changed_and_where_it_came_from(tmp_path, monkeypatch):
+    from bridge.plugins.processors.stock import history
+
+    folder = tmp_path / "LIVE"
+    folder.mkdir()
+    (folder / "Game.log").write_text(done_line("2026-08-16T20:10:00", "Tricky Ambush"), encoding="utf-8")
+    sources = [("missions", MISSIONS_FX), ("wikelo", WIKELO_FX)]
+    monkeypatch.setattr(plugins, "provided_all", lambda kind, setup, channel=None: sources if kind == "contract.effects" else [])
+    w = Window(ContractSetup(tmp_path, folder))
+    d = w.post("line", {"op": "put", "what": "iron", "name": "Iron", "quality": 612, "amount": 2.5, "where": "Orison"})
+    assert [(e["how"], e["rows"]) for e in d["history"]] == [
+        ("hand", [{"kind": "material", "name": "Iron", "quality": 612, "where": "Orison", "delta": 2.5}])]
+    iron = d["lot"]["id"]
+    d = w.post("line", {"op": "put", "id": iron, "what": "iron", "name": "Iron", "quality": 612, "amount": 2, "where": "Orison"})
+    assert d["history"][0]["rows"][0]["delta"] == -0.5                     # only what changed
+    w.post("home", {"where": "Area18", "only": True})                          # no lots changed: no entry
+    d = w.post("contracts", {"op": "past"})
+    assert d["state"]["history"][0]["how"] == "past" and d["state"]["history"][0]["n"] == 1
+    assert d["state"]["history"][0]["rows"] == [{"kind": "item", "name": "MG Scrip", "quality": 0, "where": "Area18",
+                                                 "delta": 2.0}]
+    assert d["total"] == 1
+    d = w.post("contracts", {"op": "undo", "id": d["counted"][0]["id"]})
+    assert d["state"]["history"][0]["how"] == "undo" and d["state"]["history"][0]["rows"][0]["delta"] == -2.0
+    assert d["total"] == 0
+    d = w.post("home", {"where": "Lorville", "sure": True})
+    e = d["history"][0]
+    assert e["how"] == "home" and e["title"] == "Lorville"
+    assert sorted((r["where"], r["delta"]) for r in e["rows"]) == [("Lorville", 2.0), ("Orison", -2.0)]
+    w.post("use", {"used": [{"id": w.state()["lots"][0]["id"], "amount": 0.5}]})
+    assert w.state()["history"][0]["how"] == "craft"
+    assert [e["how"] for e in w.state()["history"]] == ["craft", "home", "undo", "past", "hand", "hand"]
+    # kept, and at most MAX_ROWS rows: the oldest go first
+    h = history.History(history.history_path(tmp_path, "LIVE"))
+    assert [e["how"] for e in h.recent()] == ["craft", "home", "undo", "past", "hand", "hand"]
+    monkeypatch.setattr(history, "MAX_ROWS", 3)
+    h.add("hand", [{"kind": "item", "name": "X", "quality": 0, "where": "", "delta": 1.0}])
+    assert [e["how"] for e in h.recent()] == ["hand", "craft"]          # home had 2 rows: 4 > 3
+    assert h.add("hand", []) is None
+    assert history.diff([], []) == []

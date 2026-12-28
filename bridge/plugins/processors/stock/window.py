@@ -6,6 +6,7 @@
     POST /api/stock/use   {used: [{id, amount}], channel}   a craft took this off (the crafting window's Made one)
     POST /api/stock/line  {op: put|remove, id, what, name, quality, amount, where}   a line of the materials list
     POST /api/stock/home  {where, only, sure} | {op: cancel}   your home: remembered, or everything moved there
+Every change to your lots is also an entry of the History (history.py; the state has the newest).
     GET  /api/stock/contracts?opened=1      From your contracts (contracts.py): what the contracts in your logs
                                             give, before you count them; after that the new ones are counted now
     POST /api/stock/contracts {op: past}    Count my past contracts
@@ -25,7 +26,9 @@ import logging
 import threading
 from pathlib import Path
 
-from . import contracts, store
+from contextlib import contextmanager
+
+from . import contracts, history, store
 
 log = logging.getLogger("bridge.stock")
 SHOWN = 40                              # entries the page gets, the latest first
@@ -40,6 +43,7 @@ class Window:
         self._journals: dict[str, contracts.Journal] = {}
         self.counting = threading.Lock()        # one count at a time: the page can ask twice at once
         self._backed: set[str] = set()          # channels whose lots were copied before the first line changed
+        self._histories: dict[str, history.History] = {}
 
     def channel(self, asked=None) -> str:
         """The channel of the setup, or the one asked for when it is LIVE or PTU (the crafting window's)."""
@@ -91,25 +95,45 @@ class Window:
             return self.contracts(self.channel(query.get("channel")), str(query.get("opened") or "") == "1")
         raise LookupError(path)
 
+    # ---------------------------------------------------------------- History (history.py)
+    def history(self, ch: str) -> history.History:
+        p = history.history_path(self.setup.project, ch)
+        if str(p) not in self._histories:
+            self._histories[str(p)] = history.History(p)
+        return self._histories[str(p)]
+
+    @contextmanager
+    def tracked(self, ch: str, how: str, title: str = "", n: int = 0):
+        """What the block changes on your lots becomes one entry of the History (nothing when it changed
+        nothing; also when it raised half-way, what it did change)."""
+        st = self.store(ch)
+        before = st.lots()
+        try:
+            yield
+        finally:
+            self.history(ch).add(how, history.diff(before, st.lots()), title, n)
+
     def post(self, path: str, body: dict) -> dict:
         ch = self.channel(body.get("channel"))
         st = self.store(ch)
-        if path == "line":
-            return self.line(ch, st, body)
-        if path == "home":
-            return self.home(ch, st, body)
+        if path in ("line", "home"):
+            with self.tracked(ch, "hand" if path == "line" else "home", store._text(body.get("where"), 60)
+                              if path == "home" else ""):
+                out = self.line(ch, st, body) if path == "line" else self.home(ch, st, body)
+            return {**out, "history": self.history(ch).recent()}           # with this change in it
         if path == "lot":
             op = body.get("op")
-            if op == "add" and body.get("kind", "material") == "material":
-                st.put({k: v for k, v in body.items() if k != "id"})      # stacks onto the same quality and place
-            elif op == "add":
-                st.add(body)
-            elif op == "change":
-                st.change(str(body.get("id") or ""), body)
-            elif op == "remove":
-                st.remove(str(body.get("id") or ""))
-            else:
-                raise ValueError("add, change or remove")
+            with self.tracked(ch, "hand"):
+                if op == "add" and body.get("kind", "material") == "material":
+                    st.put({k: v for k, v in body.items() if k != "id"})  # stacks onto the same quality and place
+                elif op == "add":
+                    st.add(body)
+                elif op == "change":
+                    st.change(str(body.get("id") or ""), body)
+                elif op == "remove":
+                    st.remove(str(body.get("id") or ""))
+                else:
+                    raise ValueError("add, change or remove")
             return self.state(ch)
         if path == "contracts":
             if body.get("op") == "past":
@@ -121,7 +145,9 @@ class Window:
             used = body.get("used")
             if not isinstance(used, list) or len(used) > 100:
                 raise ValueError("What was used?")
-            return {"changed": st.use(used), **self.state(ch)}
+            with self.tracked(ch, "craft"):
+                changed = st.use(used)
+            return {"changed": changed, **self.state(ch)}
         raise LookupError(path)
 
     # ---------------------------------------------------------------- the materials list (lines), your home
@@ -241,6 +267,7 @@ class Window:
             names[key] = sorted(names[key] + [{"id": n, "name": n, "used": 0} for n in extra if store.fold(n) not in known],
                                 key=lambda m: m["name"].lower())
         return {"language": self.setup.language(), "channel": ch, "lots": lots, "home": self.store(ch).home_of(),
+                "history": self.history(ch).recent(),
                 "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())), **names}
 
     # ---------------------------------------------------------------- From your contracts (contracts.py)
@@ -269,7 +296,9 @@ class Window:
         shown = []
         for e in reversed(j.data["entries"][-SHOWN:]):
             shown.append({k: v for k, v in e.items() if k != "changes"} | {"undo": bool(e.get("changes")) and not e.get("undone")})
-        return {"channel": ch, "started": j.data["started"], "entries": shown, **extra}
+        total = sum(int(e.get("n") or 0) for e in j.data["entries"] if not e.get("undone")      # counted contracts
+                    and (e.get("kind") == "past" or (e.get("kind") == "contract" and not e.get("skipped"))))
+        return {"channel": ch, "started": j.data["started"], "entries": shown, "total": total, **extra}
 
     def _count(self, ch: str, j: contracts.Journal, st: store.StockStore, gives, asks) -> tuple[list, list, str]:
         bk = contracts.backup(Path(self.setup.project), st.path, j)
@@ -346,7 +375,8 @@ class Window:
             if e["first"]:
                 first.add(e["key"])
                 j.data["first"] = sorted(first)
-            changes, short, _bk = self._count(ch, j, st, e["gives"], e["asks"])
+            with self.tracked(ch, "contract", e["title"], 1):
+                changes, short, _bk = self._count(ch, j, st, e["gives"], e["asks"])
             entry = j.entry(kind="contract", t=t, title=e["title"], n=1, first=bool(e["first"]),
                             gives=contracts._sum(changes, 1), took=contracts._sum(changes, -1), short=short,
                             skipped=[], changes=changes)
@@ -373,7 +403,8 @@ class Window:
                 raise ValueError("No Game.log or no contract data: see the box.")
             p = contracts.plan(done, res, set(j.data["first"]))
             st = self.store(ch)
-            changes, short, bk = self._count(ch, j, st, p["gives"], p["asks"]) if p["contracts"] else ([], [], "")
+            with self.tracked(ch, "past", "", p["contracts"]):
+                changes, short, bk = self._count(ch, j, st, p["gives"], p["asks"]) if p["contracts"] else ([], [], "")
             entry = j.entry(kind="past", t=p["since"], title="", n=p["contracts"], completed=p["completed"],
                             first=False, first_titles=p["first_titles"], gives=contracts._sum(changes, 1),
                             took=contracts._sum(changes, -1), short=short, skipped=p["skipped"], changes=changes)
@@ -397,7 +428,8 @@ class Window:
                 log.warning("ST02 FAIL - undo (%s): %s", ch, "no such entry" if e is None else
                             "undone already" if e.get("undone") else "it changed nothing")
                 raise ValueError("That entry cannot be undone.")
-            n = self.store(ch).undo(e["changes"])
+            with self.tracked(ch, "undo", e["title"], e.get("n", 0)):
+                n = self.store(ch).undo(e["changes"])
             e["undone"] = contracts.now_iso()
             j.save()
             what = e["title"] or f"past contracts ({e.get('n', 0)})"
