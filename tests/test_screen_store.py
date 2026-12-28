@@ -2,6 +2,7 @@
 panel gets from it, and saving through the bridge (this PC and the panel for the home network)."""
 import http.client
 import json
+import logging
 
 import pytest
 
@@ -217,3 +218,38 @@ def test_the_home_network_panel_saves_only_with_buttons(cfg, store, tmp_path):
     finally:
         hub.close()
         s.stop()
+
+
+# ---------------------------------------------------------------- SC01 in logs/bridge.log (docs/log-codes.md)
+def test_sc01_lines_say_what_changed_from_where_and_the_backup(store, files, caplog):
+    """Saved new, saved changed, hidden, refused (old version, a bad screen, not JSON): an SC01 line each, from
+    this PC or a screen on the home network, never a screen's name; the backup made before the change."""
+    caplog.set_level(logging.INFO)
+
+    def send(who, **body):
+        raw = json.dumps(body).encode()
+        return dash.screens_reply(store, raw, len(raw), "application/json", who)
+
+    mine = {"title": "Mine", "columns": [["readouts"]]}
+    first = store.version()
+    assert send("this PC", op="save", id="mine", version=first, screen=mine)[0] == 200
+    assert send("this PC", op="save", id="mine", version=store.version(), screen={**mine, "title": "Mine 2"})[0] == 200
+    assert send("this PC", op="save", id="mine", version=first, screen=mine)[0] == 409
+    assert send("a screen on the home network", op="delete", id="alerts", version=store.version())[0] == 200
+    assert send("this PC", op="save", id="x", version=store.version(), screen={"title": "X", "columns": [["no"]]})[0] == 400
+    assert dash.screens_reply(store, b"{", 1, "application/json", "this PC")[0] == 400
+    assert dash.screens_reply(store, b"{}", 2, "text/plain", "this PC")[0] == 415
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("SC01")]
+    assert lines[0] == ("SC01 OK - screen mine saved (new), from this PC; no backup needed: screens.yaml did not "
+                        "exist yet")
+    assert lines[1].startswith("SC01 OK - screen mine saved (changed), from this PC; backup: ") and "screens-" in lines[1]
+    assert lines[2] == ("SC01 FAIL - screen mine not saved, from this PC: the screens were changed meanwhile; "
+                        "the panel loads them again")
+    assert lines[3].startswith("SC01 OK - screen alerts hidden (a screen of dashboard.yaml), from a screen on the "
+                               "home network; backup: ")
+    assert lines[4].startswith("SC01 FAIL - screen x not saved, from this PC: this screen cannot be saved (1 problem, "
+                               "the first: ")
+    assert lines[5:] == ["SC01 FAIL - screen not changed, from this PC: invalid JSON",
+                         "SC01 FAIL - screen not changed, from this PC: not sent as JSON"]
+    backups = sorted(files[2].glob("screens-*.yaml"))
+    assert len(backups) == 2                                     # before the second save and before the delete

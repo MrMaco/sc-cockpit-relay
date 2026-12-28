@@ -1,6 +1,7 @@
 """The panel on a tablet or phone: pairing, keys per device and the guards of the separate listener."""
 import http.client
 import json
+import logging
 import time
 
 import pytest
@@ -183,3 +184,38 @@ def test_stream_sends_values(srv):
     first = r.fp.readline() + r.fp.readline()
     assert b"event: full" in first and b"sc_speed" in first
     conn.close()
+
+
+# ---------------------------------------------------------------- RM02, RM03 in logs/bridge.log (docs/log-codes.md)
+def test_rm02_rm03_lines_never_hold_a_code_a_name_or_an_address(srv, caplog):
+    """Pairing (wrong code, the right one), a screen that asks and is allowed, buttons: a coded line each, and
+    never the pairing code, the screen's code, its name ("Manuel's phone") or its address."""
+    s, store, _, _ = srv
+    caplog.set_level(logging.INFO, logger="bridge.remote")
+    page = {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{s.port}"}
+    pin = store.start_pairing()
+    wrong = "1" * len(pin) if pin != "1" * len(pin) else "2" * len(pin)
+    assert call(s, "POST", "/dash/pair", page, json.dumps({"pin": wrong, "name": "Manuel's phone"}))[0] == 403
+    st, h, _ = call(s, "POST", "/dash/pair", page, json.dumps({"pin": pin, "name": "Manuel's phone"}))
+    assert st == 200
+    c = {**page, "Cookie": cookie_of(h)}
+    assert call(s, "POST", "/key/gear", c)[0] == 200
+    assert call(s, "POST", "/key/exit", c)[0] == 403
+    st, h, body = call(s, "POST", "/dash/ask", page, json.dumps({"name": "Manuel's TV"}))
+    assert st == 200
+    code = json.loads(body)["code"]
+    assert store.answer(store.asks()[0]["id"], allow=True, buttons=True)
+    assert call(s, "POST", "/dash/ask/check", {**page, "Cookie": cookie_of(h)})[0] == 200
+    lines = [r.getMessage() for r in caplog.records if r.name == "bridge.remote"]
+    assert any(line.startswith("RM02 FAIL - pairing of a screen on the home network refused: Wrong code (")
+               for line in lines), lines
+    assert "RM02 OK - a screen on the home network is paired with the pairing code" in lines
+    assert "RM03 OK - action gear (tap) from a screen on the home network" in lines
+    assert "RM03 FAIL - button exit from a screen on the home network refused: not a button on the panel" in lines
+    assert ("RM02 OK - a screen on the home network asks to show the panel; answer in the setup window "
+            "(its code is not logged)") in lines
+    assert "RM02 OK - a screen on the home network is paired: with buttons" in lines
+    for line in lines:
+        assert "Manuel" not in line and "127.0.0.1" not in line and pin not in line and code not in line, line
+    refused = [r for r in caplog.records if r.getMessage().startswith(("RM02 FAIL", "RM03 FAIL"))]
+    assert refused and all(r.levelno == logging.WARNING for r in refused)

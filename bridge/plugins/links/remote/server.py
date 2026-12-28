@@ -539,7 +539,7 @@ class RemoteServer:
                     self.wfile.write(data)
                     self.wfile.flush()
 
-                log.info("Panel opened on %s (%s)", device["name"], self.client_address[0])
+                log.info("RM02 OK - the panel opened on a screen on the home network")
                 try:
                     dashmod.stream(remote.hub, write, remote.hz, build=dashmod.build_id(remote.dash_dir),
                                    stop=lambda: remote.store.device_for(token) is None)
@@ -582,7 +582,7 @@ class RemoteServer:
                 if remote.screens is None:
                     return self._json(404, {"error": "arranging screens is not available"})
                 code, reply = dashmod.screens_reply(remote.screens, raw, size, self.headers.get("Content-Type", ""),
-                                                    device["name"])
+                                                    "a screen on the home network")   # never its name (SC01)
                 self._json(code, reply)
 
             def _body(self, raw: bytes) -> dict | None:
@@ -608,9 +608,10 @@ class RemoteServer:
                     ask, secret = remote.store.ask(body.get("name") or guess_name(ua, kind), kind,
                                                    self.client_address[0])
                 except PairError as err:
+                    log.warning("RM02 FAIL - a screen on the home network could not ask to show the panel: %s", err)
                     return self._json(err.code, {"error": str(err)})
-                log.info("%s (%s) asks to show the panel; code %s. Answer in the setup window.",
-                         ask["name"], self.client_address[0], ask["code"])
+                log.info("RM02 OK - a screen on the home network asks to show the panel; answer in the setup window "
+                         "(its code is not logged)")
                 cookie = f"{ASK_COOKIE}={secret}; Path=/; Max-Age={ASK_TTL_S}; HttpOnly; SameSite=Lax"
                 self._json(200, {"code": ask["code"], "name": ask["name"], "kind": ask["kind"],
                                  "seconds_left": ASK_TTL_S}, {"Set-Cookie": cookie})
@@ -619,7 +620,7 @@ class RemoteServer:
                 state, token = remote.store.ask_state(self._cookie(ASK_COOKIE))
                 if token is None:
                     return self._json(200, state)
-                log.info("Device paired: %s (%s), %s", state["name"], self.client_address[0],
+                log.info("RM02 OK - a screen on the home network is paired: %s",
                          "with buttons" if state["buttons"] else "view only")
                 self._json(200, state, [
                     ("Set-Cookie", f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"),
@@ -633,9 +634,9 @@ class RemoteServer:
                     device, token = remote.store.pair(body.get("pin"), body.get("name"),
                                                       device_kind(self.headers.get("User-Agent", "")))
                 except PairError as err:
-                    log.warning("Pairing from %s refused: %s", self.client_address[0], err)
+                    log.warning("RM02 FAIL - pairing of a screen on the home network refused: %s", err)
                     return self._json(err.code, {"error": str(err)})
-                log.info("Device paired: %s (%s)", device["name"], self.client_address[0])
+                log.info("RM02 OK - a screen on the home network is paired with the pairing code")
                 cookie = f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
                 self._json(200, {"name": device["name"]}, {"Set-Cookie": cookie})
 
@@ -646,7 +647,8 @@ class RemoteServer:
                     return self._json(403, {"error": "this screen only shows the panel; allow buttons for it "
                                                      "in the setup window"})
                 if name not in panel_actions(remote.layout()) or not remote.runner.has(name):
-                    log.info("Button %s from %s refused: not a button on the panel", name, device["name"])
+                    log.warning("RM03 FAIL - button %s from a screen on the home network refused: not a button on "
+                                "the panel", name)
                     return self._json(403, {"error": f"'{name}' is not a button on the panel"})
                 hold = None
                 if "hold_ms" in query:
@@ -655,7 +657,8 @@ class RemoteServer:
                     except ValueError:
                         return self._json(400, {"error": "hold_ms must be a number"})
                 remote.runner.trigger(name, mode=mode, hold_ms=hold, source="panel")
-                log.info("Action %s (%s) from %s", name, mode if hold is None else f"{hold} ms", device["name"])
+                log.info("RM03 OK - action %s (%s) from a screen on the home network", name,
+                         mode if hold is None else f"held {hold} ms")
                 self._send(200, b"ok", "text/plain; charset=utf-8")
 
         family = socket.AF_INET6 if ":" in self.host else socket.AF_INET
@@ -667,8 +670,8 @@ class RemoteServer:
         self.server = Server((self.host, self.port), Handler)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, name="remote", daemon=True).start()
-        log.info("Panel for the home network on port %d (%s); devices pair through the setup window",
-                 self.port, self.host)
+        log.info("RM02 OK - the panel for the home network listens on port %d (%s); screens pair through the "
+                 "setup window", self.port, self.host)
 
     def stop(self) -> None:
         if self.server:

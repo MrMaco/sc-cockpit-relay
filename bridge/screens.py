@@ -202,6 +202,19 @@ def merge(base: dict, own: dict) -> tuple[dict, dict]:
     return raw, origin
 
 
+def one_line(text: Any, most: int = 200) -> str:
+    """A text for a log line: one line, your home folder as ~, at most `most` characters."""
+    s = " ".join(str(text).split())
+    home = str(Path.home())
+    if len(home) > 1:
+        s = s.replace(home, "~")
+    return s if len(s) <= most else s[:most - 3] + "..."
+
+
+def _short(path: Path | None) -> str:
+    return one_line(path) if path else "none"
+
+
 def version_of(path: Path | None) -> str:
     try:
         return hashlib.sha1(path.read_bytes()).hexdigest()[:12] if path and path.exists() else "none"
@@ -243,6 +256,7 @@ class ScreenStore:
             shown = read(self.path, [])                      # what the panels show
             base = base_screens(self.dashboard)
             base_ids = {str(b) for b in base}
+            shown_ids = set(merge(base, shown)[0])
             if op == "save":
                 screen, bad = check_screen(sid, body.get("screen"))
                 if screen is None:
@@ -251,6 +265,7 @@ class ScreenStore:
                     sid = self._free_id(sid, base_ids, own)
                 if sid not in base_ids and sid not in own["screens"] and len(own["screens"]) >= MAX_SCREENS:
                     raise ScreenError(f"at most {MAX_SCREENS} screens of your own")
+                what = "saved (changed)" if sid in shown_ids else "saved (new)"
                 own["screens"][sid] = screen
                 own["hidden"] = [h for h in own["hidden"] if h != sid]
             elif op == "delete":
@@ -262,17 +277,22 @@ class ScreenStore:
                 own["screens"].pop(sid, None)
                 if sid in base_ids and sid not in own["hidden"]:
                     own["hidden"].append(sid)
+                what = "hidden (a screen of dashboard.yaml)" if sid in base_ids else "deleted"
             elif op == "reset":
                 if sid not in base_ids:
                     raise ScreenError(f"'{sid}' is not a screen of dashboard.yaml", 404)
                 own["screens"].pop(sid, None)
+                what = "reset to dashboard.yaml"
             else:                                            # restore
                 if sid not in own["hidden"]:
                     raise ScreenError(f"'{sid}' is not hidden", 404)
                 own["hidden"] = [h for h in own["hidden"] if h != sid]
-            self._write(own)
+                what = "restored"
+            backup = self._write(own)
             version = self.version()
-        log.info("Screens: %s %s%s", op, sid, f" from {who}" if who else "")
+        # SC01 in logs/bridge.log (docs/log-codes.md): what changed, from where (never a screen's name), the backup
+        kept = f"backup: {_short(backup)}" if backup else "no backup needed: screens.yaml did not exist yet"
+        log.info("SC01 OK - screen %s %s, from %s; %s", sid, what, who or "this PC", kept)
         if self.on_change:
             self.on_change(version)
         return {"id": sid, "version": version}
@@ -288,7 +308,8 @@ class ScreenStore:
                 return cand
         raise ScreenError("no free name for this screen")
 
-    def _write(self, own: dict) -> None:
+    def _write(self, own: dict) -> Path | None:
+        """Write screens.yaml in one go; the backup of the previous file it made first (None: there was none)."""
         data: dict = {}
         if own["screens"]:
             data["screens"] = own["screens"]
@@ -297,13 +318,13 @@ class ScreenStore:
         text = HEADER + ("\n" + yaml.safe_dump(data, sort_keys=False, allow_unicode=True,
                                                 default_flow_style=None, width=110) if data else "")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if self.path.exists():
-            self._backup()
+        backup = self._backup() if self.path.exists() else None
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, self.path)
+        return backup
 
-    def _backup(self) -> None:
+    def _backup(self) -> Path:
         self.backups.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         dest = self.backups / f"screens-{stamp}.yaml"
@@ -318,3 +339,4 @@ class ScreenStore:
                 p.unlink()
             except OSError:
                 pass
+        return dest

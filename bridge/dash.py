@@ -521,27 +521,44 @@ def stream(hub: DashHub, write: Callable[[bytes], None], max_hz: float, keepaliv
 
 
 # ------------------------------------------------------------------ the panel in the core
+SCREEN_DONE = {"save": "saved", "delete": "deleted", "reset": "reset", "restore": "restored"}
+
+
 def screens_reply(store, raw: bytes, length: int, ctype: str, who: str) -> tuple[int, dict]:
-    """POST /dash/screens (here and on the panel for the home network): one change to screens.yaml."""
-    from .screens import ScreenError
+    """POST /dash/screens (here and on the panel for the home network): one change to screens.yaml.
+    Every refusal is an SC01 FAIL line in logs/bridge.log (the OK line comes from ScreenStore.change);
+    `who` is "this PC" or "a screen on the home network", never a screen's name."""
+    from .screens import ID_OK, ScreenError, one_line
+
+    def fail(what: str, why: str) -> None:
+        log.warning("SC01 FAIL - %s, from %s: %s", what, who, one_line(why))
 
     if length > 16384:
+        fail("screen not changed", "request too large")
         return 413, {"error": "request too large"}
     if not ctype.startswith("application/json"):
+        fail("screen not changed", "not sent as JSON")
         return 415, {"error": "send JSON"}
     try:
         body = json.loads(raw or b"{}")
     except ValueError:
+        fail("screen not changed", "invalid JSON")
         return 400, {"error": "invalid JSON"}
+    op, sid = (body.get("op"), body.get("id")) if isinstance(body, dict) else (None, None)
+    what = (f"screen {sid} not {SCREEN_DONE[op]}" if op in SCREEN_DONE and isinstance(sid, str) and ID_OK.match(sid)
+            else "screen not changed")
     try:
         return 200, store.change(body, who)
     except ScreenError as err:
         reply = {"error": str(err), "version": store.version()}
+        why = str(err)
         if err.problems:
             reply["problems"] = err.problems
+            why += f" ({len(err.problems)} {'problem' if len(err.problems) == 1 else 'problems'}, the first: {err.problems[0]})"
+        fail(what, why)
         return err.code, reply
     except OSError as err:
-        log.error("Screens: cannot write %s: %s", store.path, err)
+        fail(what, f"cannot write {store.path.name}: {err}")
         return 500, {"error": f"cannot write {store.path.name}: {err}"}
 
 
