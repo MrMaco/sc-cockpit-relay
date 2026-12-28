@@ -58,9 +58,12 @@ q694).
 Two lines of the same material, quality and place become one, as the game stacks minerals of the same quality;
 the form's **Add** does the same for a material. Items (scrip, armour …) stay below, added with the form.
 
-**Everything to my home** (top of the page): after a major patch you pick a home again and the game moves all
-you hold there. Type the new home and every lot gets it as its place; lots that are then the same become one.
-Your lots are copied to `backups/stock/` first (ST04 in `logs/setup.log`).
+**Your home** (top of the page): mission rewards go there, and after a major patch you pick a home again and
+the game moves all you hold there. **Only remember** keeps it; **Move everything** also gives every lot that
+place, and lots that are then the same become one (your lots are copied to `backups/stock/` first). The page
+remembers it in `cache/stock.json`: a new line and the form start with it as the place, and what your
+contracts give goes on the lot at your home. Another home than the one you set asks first, as you pick it once
+per patch in the game (**Yes, change** or **Cancel**). Each step: ST04 in `logs/setup.log`.
 
 ## From your contracts
 
@@ -78,7 +81,7 @@ the two together:
 
 | Case | What happens |
 | --- | --- |
-| it gives items | they go on the first lot of that item, else on a new lot (no quality, no place) |
+| it gives items | they go on the lot of that item at your home, else on a new lot there (no quality); with no home set, on the first lot of that item, else on a new lot (no place) |
 | Wikelo asks for items | they come off your lots of that item, the lowest quality first; what is not on your lots is named ("Not on your lots") |
 | a group of items | a bundle you get whole (Wikelo's Snow Snipe: the rifle and 20 batteries) |
 | first time only | a title that also fits a contract that gives nothing (Recco Battaglia's Ship In Distress, Moraine Data Retrieval): the first completion counts |

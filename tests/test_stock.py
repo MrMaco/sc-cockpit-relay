@@ -623,3 +623,40 @@ def test_the_page_saves_a_line_and_moves_everything_home(tmp_path, caplog):
     with pytest.raises(ValueError):
         w.post("line", {"op": "remove", "id": "gone"})
     assert caplog.records[-1].getMessage().startswith("ST03 FAIL - line removed (LIVE)")
+
+
+def test_your_home_is_remembered_asked_before_it_changes_and_gets_the_rewards(tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+    w = Window(FakeSetup(tmp_path))
+    assert w.state()["home"] == ""
+    d = w.post("home", {"where": "Area18", "only": True})                      # the first time: no question
+    assert d["done"] == "set" and d["home"] == "Area18" and d["lots"] == []
+    assert caplog.records[-1].getMessage() == "ST04 OK - home set (LIVE): Area18"
+    assert Window(FakeSetup(tmp_path)).state()["home"] == "Area18"              # kept in cache/stock.json
+    assert w.post("home", {"where": " Area18 ", "only": True})["done"] == "set"  # the same home: no question
+    d = w.post("home", {"where": "Orison", "only": True})
+    assert d["ask"] and d["home"] == "Area18" and d["where"] == "Orison" and w.state()["home"] == "Area18"
+    assert caplog.records[-1].getMessage() == ("ST04 OK - home change asked (LIVE): from Area18 to Orison; waiting for "
+                                               "yes or cancel")
+    d = w.post("home", {"op": "cancel"})
+    assert d["done"] == "cancelled" and d["home"] == "Area18"
+    assert caplog.records[-1].getMessage() == "ST04 OK - home change cancelled (LIVE): stays Area18"
+    d = w.post("home", {"where": "Orison", "only": True, "sure": True})
+    assert d["home"] == "Orison"
+    assert caplog.records[-1].getMessage() == "ST04 OK - home set (LIVE): Orison; home changed from Area18"
+    w.post("line", {"op": "put", "what": "iron", "name": "Iron", "quality": 500, "amount": 1, "where": "Lorville"})
+    d = w.post("home", {"where": "Area18"})
+    assert d["ask"] and d["lots"][0]["where"] == "Lorville"                      # moving everything asks too
+    d = w.post("home", {"where": "Area18", "sure": True})
+    assert d["done"] == "moved" and d["home"] == "Area18" and d["lots"][0]["where"] == "Area18"
+    assert "; home changed from Orison; backup: backups/stock/stock-" in caplog.records[-1].getMessage()
+    # what contracts give goes on the lot at your home, else on a new one there
+    st = w.store("LIVE")
+    st.add({"kind": "item", "what": "MG Scrip", "amount": 5, "where": "Lorville"})
+    changes, _ = st.apply([{"name": "MG Scrip", "amount": 2}], [], home=st.home_of())
+    at = {r["where"]: r["amount"] for r in st.lots() if r["name"] == "MG Scrip"}
+    assert at == {"Lorville": 5, "Area18": 2} and changes[0]["where"] == "Area18"
+    st.apply([{"name": "MG Scrip", "amount": 3}], [], home="Area18")
+    assert {r["where"]: r["amount"] for r in st.lots() if r["name"] == "MG Scrip"} == {"Lorville": 5, "Area18": 5}

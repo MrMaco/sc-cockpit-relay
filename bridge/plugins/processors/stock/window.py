@@ -5,7 +5,7 @@
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
     POST /api/stock/use   {used: [{id, amount}], channel}   a craft took this off (the crafting window's Made one)
     POST /api/stock/line  {op: put|remove, id, what, name, quality, amount, where}   a line of the materials list
-    POST /api/stock/home  {where}           everything to your home (after a major patch)
+    POST /api/stock/home  {where, only, sure} | {op: cancel}   your home: remembered, or everything moved there
     GET  /api/stock/contracts?opened=1      From your contracts (contracts.py): what the contracts in your logs
                                             give, before you count them; after that the new ones are counted now
     POST /api/stock/contracts {op: past}    Count my past contracts
@@ -97,7 +97,7 @@ class Window:
         if path == "line":
             return self.line(ch, st, body)
         if path == "home":
-            return self.home(ch, st, str(body.get("where") or ""))
+            return self.home(ch, st, body)
         if path == "lot":
             op = body.get("op")
             if op == "add" and body.get("kind", "material") == "material":
@@ -175,18 +175,36 @@ class Window:
                  "; went into the line of the same quality and place" if into else "", bk)
         return {"done": how, "lot": now, **self.state(ch)}
 
-    def home(self, ch: str, st: store.StockStore, where: str) -> dict:
-        """Everything to your home (after a major patch): every lot gets that place, the same ones become one.
-        Your lots are copied to backups/stock/ first. ST04 in setup.log."""
-        where = store._text(where, 60)
+    def home(self, ch: str, st: store.StockStore, body: dict) -> dict:
+        """Your home: remembered (only: true) or everything moved there too (after a major patch: every lot
+        gets that place, the same ones become one; your lots are copied to backups/stock/ first). Another home
+        than the one you set asks first (you pick it once per patch): {ask: true} until the page says sure: true,
+        or op: cancel. ST04 in setup.log for each step."""
+        old = st.home_of()
+        if body.get("op") == "cancel":
+            log.info("ST04 OK - home change cancelled (%s): stays %s", ch, old or "none")
+            return {"done": "cancelled", **self.state(ch)}
+        where = store._text(body.get("where"), 60)
+        only = bool(body.get("only"))
+        what = "home set" if only else "everything to your home"
         if not where:
-            log.warning("ST04 FAIL - everything to your home (%s): no place given", ch)
+            log.warning("ST04 FAIL - %s (%s): no place given", what, ch)
             raise ValueError("Type your new home first.")
+        changing = bool(old) and store.fold(old) != store.fold(where)
+        if changing and not body.get("sure"):
+            log.info("ST04 OK - home change asked (%s): from %s to %s; waiting for yes or cancel", ch, old, where)
+            return {"ask": True, "home": old, "where": where, "only": only, **self.state(ch)}
+        was = f"; home changed from {old}" if changing else ""
+        if only:
+            st.set_home(where)
+            log.info("ST04 OK - home set (%s): %s%s", ch, where, was)
+            return {"done": "set", "where": where, **self.state(ch)}
         bk = self._backup(st) or "none (no list yet)"
         moved, merged = st.home(where)
-        log.info("ST04 OK - everything to your home (%s): %d lots to %s, %d went into another of the same quality; "
-                 "backup: %s", ch, moved, where, merged, bk)
-        return {"moved": moved, "merged": merged, "where": where, "backup": bk, **self.state(ch)}
+        st.set_home(where)
+        log.info("ST04 OK - everything to your home (%s): %d lots to %s, %d went into another of the same quality%s; "
+                 "backup: %s", ch, moved, where, merged, was, bk)
+        return {"done": "moved", "moved": moved, "merged": merged, "where": where, "backup": bk, **self.state(ch)}
 
     def contract_names(self, ch: str) -> tuple[list[str], list[str]]:
         """(materials, items) that contracts give or Wikelo asks for (contract.effects: MG Scrip, Wikelo Favor,
@@ -222,7 +240,7 @@ class Window:
             known = {store.fold(m["name"]) for m in names[key]} | {store.fold(m["id"]) for m in names[key]}
             names[key] = sorted(names[key] + [{"id": n, "name": n, "used": 0} for n in extra if store.fold(n) not in known],
                                 key=lambda m: m["name"].lower())
-        return {"language": self.setup.language(), "channel": ch, "lots": lots,
+        return {"language": self.setup.language(), "channel": ch, "lots": lots, "home": self.store(ch).home_of(),
                 "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())), **names}
 
     # ---------------------------------------------------------------- From your contracts (contracts.py)
@@ -255,7 +273,7 @@ class Window:
 
     def _count(self, ch: str, j: contracts.Journal, st: store.StockStore, gives, asks) -> tuple[list, list, str]:
         bk = contracts.backup(Path(self.setup.project), st.path, j)
-        changes, short = st.apply(gives, asks)
+        changes, short = st.apply(gives, asks, home=st.home_of())
         return changes, short, bk
 
     def contracts(self, ch: str, opened: bool = False) -> dict:

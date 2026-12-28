@@ -24,13 +24,19 @@
     <div class="toolbar">
       <input type="search" id="search" placeholder="Material or item" autocomplete="off"
              data-i18n-attr="placeholder:st.search;aria-label:st.search">
-      <button type="button" class="key" id="homeOpen" data-i18n="st.m.home">Everything to my home…</button>
+      <button type="button" class="key" id="homeOpen" data-i18n="st.m.home">Set my home…</button>
     </div>
     <form class="homeform" id="homeForm" hidden>
-      <label for="homeWhere" data-i18n="st.m.home_label">Your new home (after a major patch the game moves everything there)</label>
+      <label for="homeWhere" data-i18n="st.m.home_label">Your home: mission rewards go there, and after a major patch the game moves everything there</label>
       <input type="text" id="homeWhere" maxlength="60" autocomplete="off">
+      <button type="button" class="key" id="homeOnly" data-i18n="st.m.home_only">Only remember</button>
       <button type="submit" class="key" data-i18n="st.m.home_go">Move everything</button>
       <button type="button" class="key" id="homeCancel" data-i18n="st.m.home_cancel">Cancel</button>
+      <div class="homewarn" id="homeWarn" hidden role="alert">
+        <p id="homeWarnText"></p>
+        <button type="button" class="key" id="homeYes" data-i18n="st.m.home_yes">Yes, change</button>
+        <button type="button" class="key" id="homeNo" data-i18n="st.m.home_cancel">Cancel</button>
+      </div>
     </form>
     <p class="small" id="summary"></p>
     <h3 class="sect" data-i18n="st.m.materials">Materials</h3>

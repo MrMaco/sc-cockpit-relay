@@ -108,7 +108,24 @@ class StockStore:
             out["lots"].append({"id": _text(r.get("id"), 40) or uuid.uuid4().hex[:12], **good,
                                 "t": _text(r.get("t"), 25)})
         out["lots"] = out["lots"][:MAX_LOTS]
+        if _text(d.get("home"), 60):
+            out["home"] = _text(d.get("home"), 60)
         return out
+
+    def home_of(self) -> str:
+        """Your home as you set it ("" for none): where mission rewards go, the place a new lot gets."""
+        with self.lock:
+            return self.data.get("home", "")
+
+    def set_home(self, where: str) -> str:
+        """Remember your home (once per patch in the game). Returns it as kept."""
+        where = _text(where, 60)
+        if not where:
+            raise ValueError("Which place?")
+        with self.lock:
+            self.data["home"] = where
+            self._save()
+        return where
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -238,9 +255,10 @@ class StockStore:
         return n
 
     # ---------------------------------------------------------------- what contracts gave and took (contracts.py)
-    def apply(self, gives: list[dict], asks: list[dict]) -> tuple[list[dict], list[dict]]:
+    def apply(self, gives: list[dict], asks: list[dict], home: str = "") -> tuple[list[dict], list[dict]]:
         """What contracts gave ([{name, cls, amount, unit}], unit scu: a material, else an item in pieces) goes on
-        the first lot of that thing, else on a new lot (no quality, no place); what they asked comes off the lots
+        the lot of that thing at your home, else on a new lot at your home (no quality; the game sends mission
+        rewards home); with no home on the first lot of that thing, else a new lot (no place). What they asked comes off the lots
         of that thing, the lowest quality first, and a lot that runs out goes. One write. Returns (the changes per
         lot: [{id, kind, what, name, quality, where, delta}], what was asked but not on your lots: [{name, cls,
         amount, unit}]); the changes are what undo() takes back."""
@@ -261,15 +279,15 @@ class StockStore:
                 if amount <= 0:
                     continue
                 keys = names_of(g)
-                r = next((x for x in lots if x["kind"] == kind and (fold(x["what"]) in keys or fold(x["name"]) in keys)),
-                         None)
+                r = next((x for x in lots if x["kind"] == kind and (fold(x["what"]) in keys or fold(x["name"]) in keys)
+                          and (not home or fold(x["where"]) == fold(home))), None)
                 if r is None:
                     if len(lots) >= MAX_LOTS:
                         short.append({**_thing(g), "amount": amount, "full": True})
                         continue
                     name = _text(g.get("name")) or _text(g.get("cls"))
                     r = {"id": uuid.uuid4().hex[:12], "kind": kind, "what": name, "name": name, "amount": 0.0,
-                         "quality": 0, "where": "", "t": now_iso()}
+                         "quality": 0, "where": _text(home, 60), "t": now_iso()}
                     lots.append(r)
                 add = round(min(amount, top - r["amount"]), 4)
                 if add > 0:

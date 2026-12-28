@@ -68,6 +68,10 @@ function show(d) {
   $("#annLots").dataset.s = n ? "on" : "off";
   $("#annLotsText").textContent = String(n);
   $("#chan").textContent = d.channel;
+  $("#homeOpen").textContent = d.home ? t("st.m.home_is", { where: d.home }) : t("st.m.home");
+  const w = $("#where");                                  // the form starts at your home (also after it changed)
+  if (!S.editing && (!w.value || w.value === S.lastHome)) w.value = d.home || "";
+  S.lastHome = d.home || "";
   $("#noNames").hidden = !!(d.materials.length || d.items.length);
   fillNames();
   render();
@@ -165,7 +169,7 @@ function lineRow(m, r, key) {
     box("n", { type: "number", class: "n", min: "0", step: "any", inputmode: "decimal", placeholder: "SCU",
       value: val("n", r ? String(r.amount) : ""), "aria-label": t("st.m.n") }),
     box("w", { type: "text", class: "w", maxlength: "60", placeholder: t("st.m.where"),
-      value: val("w", r ? r.where : ""), "aria-label": t("st.m.where") }),
+      value: val("w", r ? r.where : (S.data.home || "")), "aria-label": t("st.m.where") }),
     el("button", { type: "button", class: "key small-key", "aria-label": t("st.m.remove"), onclick: () => removeLine(m, r, key) }, "\u00d7"));
   return li;
 }
@@ -232,18 +236,51 @@ async function removeLine(m, r, key) {
   }
 }
 
-async function moveHome(e) {
-  e.preventDefault();
+// your home: remembered (Only remember) or everything moved there (Move everything); another home than the one
+// you set asks first, as you pick it once per patch in the game
+async function setHome(only, sure) {
   const where = $("#homeWhere").value.trim();
   if (!where) {
     toast(t("st.m.home_empty"), true);
     return;
   }
   try {
-    const d = await api("/api/stock/home", { where });
+    const d = await api("/api/stock/home", { where, only, sure });
     show(d);
-    $("#homeForm").hidden = true;
-    toast(t("st.m.home_done", { where: d.where, n: d.moved, m: d.merged }));
+    if (d.ask) {
+      S.homeAsk = { only };
+      $("#homeWarnText").textContent = t("st.m.home_warn", { old: d.home, where: d.where });
+      $("#homeWarn").hidden = false;
+      $("#homeYes").focus();
+      return;
+    }
+    closeHome();
+    toast(d.done === "set" ? t("st.m.home_saved", { where: d.where })
+      : t("st.m.home_done", { where: d.where, n: d.moved, m: d.merged }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function openHome() {
+  $("#homeWhere").value = (S.data && S.data.home) || "";
+  $("#homeWarn").hidden = true;
+  $("#homeForm").hidden = false;
+  $("#homeWhere").focus();
+}
+
+function closeHome() {
+  S.homeAsk = null;
+  $("#homeWarn").hidden = true;
+  $("#homeForm").hidden = true;
+}
+
+async function keepHome() {
+  try {
+    const d = await api("/api/stock/home", { op: "cancel" });
+    show(d);
+    closeHome();
+    toast(t("st.m.home_kept", { old: d.home }));
   } catch (err) {
     toast(err.message, true);
   }
@@ -288,6 +325,7 @@ function edit(r) {
 function reset() {
   S.editing = null;
   $("#lotForm").reset();
+  $("#where").value = (S.data && S.data.home) || "";
   fillNames();
   $("#save").textContent = t("st.add");
   $("#addHead").textContent = t("st.add_title");
@@ -418,9 +456,12 @@ async function undoEntry(id) {
 
 function wire() {
   $("#search").addEventListener("input", render);
-  $("#homeOpen").addEventListener("click", () => { $("#homeForm").hidden = false; $("#homeWhere").focus(); });
-  $("#homeCancel").addEventListener("click", () => { $("#homeForm").hidden = true; });
-  $("#homeForm").addEventListener("submit", moveHome);
+  $("#homeOpen").addEventListener("click", openHome);
+  $("#homeCancel").addEventListener("click", closeHome);
+  $("#homeOnly").addEventListener("click", () => setHome(true, false));
+  $("#homeForm").addEventListener("submit", (e) => { e.preventDefault(); setHome(false, false); });
+  $("#homeYes").addEventListener("click", () => setHome(S.homeAsk ? S.homeAsk.only : true, true));
+  $("#homeNo").addEventListener("click", keepHome);
   for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener("change", fillNames);
   $("#cancel").addEventListener("click", reset);
   $("#lotForm").addEventListener("submit", async (e) => {
