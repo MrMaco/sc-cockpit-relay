@@ -1204,6 +1204,29 @@ def test_every_change_to_config_yaml_has_a_backup_and_a_line(tmp_path, caplog, m
                                                       "changed safely")
 
 
+def test_a_config_backup_has_its_own_time_and_the_newest_stay(tmp_path, monkeypatch):
+    """A backup of a config.yaml that was last changed long ago gets the time it was made (not the file's), so
+    the backups kept are the newest ones (seen on Manuel's PC 28-12: a backup of that day dated 24 December)."""
+    import os
+    import time
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("channel: LIVE\n")
+    long_ago = time.time() - 30 * 24 * 3600
+    os.utime(cfg, (long_ago, long_ago))
+    folder = tmp_path / "backups" / "config"
+    folder.mkdir(parents=True)
+    for n in (1, 2):                                       # two older backups of the window, made an hour ago
+        old = folder / f"config-20261228-1000{n}0-setup.yaml"
+        old.write_text("older")
+        os.utime(old, (time.time() - 3600 + n, time.time() - 3600 + n))
+    monkeypatch.setattr(setup, "KEEP_CONFIG_BACKUPS", 2)
+    made = tmp_path / setup.backup_config(cfg)
+    assert abs(made.stat().st_mtime - time.time()) < 60       # its own time, not config.yaml's of a month ago
+    kept = sorted(f.name for f in folder.glob("config-*-setup.yaml"))
+    assert made.name in kept and "config-20261228-100010-setup.yaml" not in kept and len(kept) == 2
+
+
 def _last(caplog, code):
     return [r.getMessage() for r in caplog.records if r.getMessage().startswith(code + " ")][-1]
 

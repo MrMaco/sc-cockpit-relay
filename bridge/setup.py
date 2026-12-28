@@ -241,7 +241,7 @@ def backup_config(path: Path) -> str:
     while dest.exists():                                       # two in one second
         n += 1
         dest = folder / f"config-{stamp}-{n}-setup.yaml"
-    shutil.copy2(path, dest)
+    shutil.copyfile(path, dest)          # its own time (not config.yaml's), so the newest backups are the ones kept
     for old in sorted(folder.glob("config-*-setup.yaml"), key=lambda f: f.stat().st_mtime)[:-KEEP_CONFIG_BACKUPS]:
         old.unlink(missing_ok=True)
     return f"{CONFIG_BACKUPS}/{dest.name}"
