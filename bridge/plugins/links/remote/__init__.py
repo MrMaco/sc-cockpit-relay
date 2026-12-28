@@ -31,8 +31,8 @@ class Remote(Plugin):
     def __init__(self, host) -> None:
         super().__init__(host)
         self.server = None
-        if not host.endpoints:
-            log.info("No panel for the home network with --no-api")
+        if not host.endpoints:             # RM02 in logs/bridge.log (docs/log-codes.md)
+            log.warning("RM02 FAIL - the panel for the home network did not start: the bridge runs with --no-api")
             return
         from .... import config
         from .server import RemoteServer, RemoteStore
@@ -48,7 +48,10 @@ class Remote(Plugin):
         try:
             self.server.start()
         except OSError as err:
-            log.error("Cannot open port %s for the panel in the home network: %s", self.host.cfg["remote"]["port"], err)
+            from ....screens import one_line
+
+            log.warning("RM02 FAIL - the panel for the home network did not start: port %s cannot be opened (%s)",
+                        self.host.cfg["remote"]["port"], one_line(err))
             self.server = None
 
     def stop(self) -> None:

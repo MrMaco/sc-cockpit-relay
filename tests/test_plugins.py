@@ -569,3 +569,32 @@ def test_game_log_tells_the_pips_which_ship_you_got(cfg, caplog):
     msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Ship retrieved")]
     assert msg == ["Ship retrieved (Game.log): GAMA_Hyun, not known to the bridge yet: the power pips at the base"]
     assert "1748" not in msg[0]
+
+
+def test_rm02_when_the_home_network_panel_does_not_start(cfg, caplog):
+    """remote on, but the panel cannot run: with --no-api, or its port taken. An RM02 FAIL (WARNING) each."""
+    import logging
+    import socket
+    import types
+
+    from pluginhost import make
+
+    from bridge.plugins.links.remote import Remote
+
+    caplog.set_level(logging.INFO, logger="bridge.remote")
+    assert Remote(types.SimpleNamespace(endpoints=False)).server is None
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    try:
+        cfg["remote"].update({"enabled": True, "host": "127.0.0.1", "port": taken.getsockname()[1]})
+        made, _ = make(cfg, "remote")
+        made[0].start()
+        assert made[0].server is None and not made[0].status()["remote"]["listening"]
+        made.dashboard.close()
+    finally:
+        taken.close()
+    fails = [r for r in caplog.records if r.getMessage().startswith("RM02 FAIL - the panel for the home network")]
+    assert [r.getMessage().split(": ", 1)[1].split(" (")[0] for r in fails] == [
+        "the bridge runs with --no-api", f"port {cfg['remote']['port']} cannot be opened"]
+    assert all(r.levelno == logging.WARNING for r in fails)
