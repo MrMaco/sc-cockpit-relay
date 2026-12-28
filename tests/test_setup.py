@@ -1125,3 +1125,122 @@ def test_every_change_to_config_yaml_has_a_backup_and_a_line(tmp_path, caplog, m
     assert cfg.read_text() == text
     assert caplog.records[-1].getMessage().startswith("CF01 FAIL - config.yaml: api.port: config.yaml could not be "
                                                       "changed safely")
+
+
+def _last(caplog, code):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith(code + " ")][-1]
+
+
+def test_the_other_actions_of_the_window_have_a_line(env, server, caplog, monkeypatch):
+    """UC01 user.cfg, PN01 the panel, BB01 the black box, TR01 a plugin's button, RM01 pairing: OK and FAIL in
+    logs/setup.log; no pairing code, no screen's name or address, no text of a plugin, your home as ~."""
+    import io
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.setup")
+    s, root = env["setup"], env["root"]
+    (root / "PTU" / "user.cfg").write_text("grpc.client.server.enabled = 0\nr_secret_thing = 42\n")
+    s.fix_user_cfg("ptu")
+    msg = _last(caplog, "UC01")
+    assert msg.startswith("UC01 OK - user.cfg (PTU): telemetry on: grpc.client.server.enabled (set to 1), "
+                          "server.game.telemetry.enabled (added); backup: user.cfg.backup-")
+    assert "r_secret_thing" not in caplog.text
+    with pytest.raises(setup.SetupError):
+        s.fix_user_cfg("EPTU")
+    assert _last(caplog, "UC01") == "UC01 FAIL - user.cfg (EPTU): No game folder for channel EPTU."
+    with pytest.raises(setup.SetupError):
+        s.fix_user_cfg("../../x")
+    assert _last(caplog, "UC01") == "UC01 FAIL - user.cfg (?): No game folder for channel ?."
+
+    s.run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="Panel hidden.\n", stderr="")
+    s.panel_action("hide")
+    assert _last(caplog, "PN01") == "PN01 OK - panel hide: Panel hidden."
+    s.run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr=f"no {s.home}/.config/x\n")
+    with pytest.raises(setup.SetupError):
+        s.panel_action("open")
+    assert _last(caplog, "PN01") == "PN01 FAIL - panel open: no ~/.config/x"
+    with pytest.raises(setup.SetupError):
+        s.panel_action("explode")
+    assert _last(caplog, "PN01") == "PN01 FAIL - panel (unknown action): Unknown panel action."
+
+    with pytest.raises(setup.SetupError):
+        s.blackbox_save()                                        # no bridge
+    assert _last(caplog, "BB01").startswith("BB01 FAIL - black box not saved: The bridge is not running")
+    with monkeypatch.context() as m:
+        m.setattr(setup.urllib.request, "urlopen",
+                  lambda req, timeout: io.BytesIO(b'{"saved": "2026-12-28 10-30-00 manual.jsonl.gz"}'))
+        assert s.blackbox_save() == {"message": "Saved: logs/blackbox/2026-12-28 10-30-00 manual.jsonl.gz"}
+    assert _last(caplog, "BB01") == "BB01 OK - black box saved: logs/blackbox/2026-12-28 10-30-00 manual.jsonl.gz"
+
+    from bridge import plugins
+
+    class Mine:
+        name, title, try_label = "mine", "Mine", "Send a test"
+        answer = "Sent to https://hooks.example/abc."
+
+        @classmethod
+        def try_it(cls, cfg):
+            if cls.answer is None:
+                raise ValueError("https://hooks.example/abc refused it")
+            return cls.answer
+
+    monkeypatch.setattr(plugins, "known", lambda: {"mine": Mine})
+    assert s.try_plugin("mine") == {"message": "Sent to https://hooks.example/abc."}
+    assert _last(caplog, "TR01") == "TR01 OK - the button of plugin mine: done"
+    Mine.answer = None
+    with pytest.raises(setup.SetupError):
+        s.try_plugin("mine")
+    assert _last(caplog, "TR01") == "TR01 FAIL - the button of plugin mine: it reported an error (shown on screen)"
+    with pytest.raises(setup.SetupError):
+        s.try_plugin("https://x")
+    assert _last(caplog, "TR01") == "TR01 FAIL - a plugin's button: there is no such button"
+    assert "hooks.example" not in caplog.text and "https://x" not in caplog.text
+
+    with pytest.raises(setup.SetupError):
+        s.remote_pair()                                          # the home network is off
+    assert _last(caplog, "RM01") == "RM01 FAIL - pairing code not made: Switch the home network on first."
+    setup.edit_config(env["cfg"], ("remote", "enabled"), True)
+    tok = {"X-Setup-Token": server.token}
+    pin = json.loads(call(server, "/api/remote/pair", {}, tok)[2])["pin"]
+    assert _last(caplog, "RM01") == "RM01 OK - pairing code made, valid for 300 s (the code is not logged)"
+    assert call(server, "/api/remote/cancel", {}, tok)[0] == 200
+    assert _last(caplog, "RM01") == "RM01 OK - pairing code cancelled"
+    ask, _ = s.remote_store().ask("Samsung TV", "tv", "192.168.1.40")
+    code, _, body = call(server, "/api/remote/answer", {"id": ask["id"], "allow": True, "buttons": False}, tok)
+    assert code == 200 and json.loads(body)["message"].startswith("Allowed, view only.")
+    assert _last(caplog, "RM01") == "RM01 OK - a screen that asked: allowed, view only"
+    assert call(server, "/api/remote/answer", {"id": ask["id"], "allow": False}, tok)[0] == 400      # answered
+    assert _last(caplog, "RM01") == ("RM01 FAIL - a screen that asked, not refused: That screen is no longer "
+                                     "waiting: let it ask again.")
+    for secret in (pin, "Samsung", "192.168", ask["id"], ask["code"]):
+        assert secret not in caplog.text
+
+
+def test_every_task_ends_with_jb01(tmp_path, caplog):
+    """JB01 when a task of the window ends: OK with how long, FAIL with its code and last line (home as ~)."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.setup.jobs")
+    jobs = setup.Jobs()
+
+    def wait():
+        for _ in range(100):
+            if not jobs.state()["running"]:
+                return
+            time.sleep(0.05)
+
+    jobs.run("Restart the bridge", ["sh", "-c", "echo fine"], tmp_path)
+    wait()
+    assert _last(caplog, "JB01").startswith("JB01 OK - Restart the bridge: done in ")
+    jobs.run("Install the bridge service", ["sh", "-c", f"echo {Path.home()}/x Player[Someone] gone; echo; exit 3"],
+             tmp_path)
+    wait()
+    msg = _last(caplog, "JB01")
+    assert msg.startswith("JB01 FAIL - Install the bridge service: stopped with code 3 after ")
+    assert msg.endswith("; last line: ~/x Player[...] gone") and "Someone" not in caplog.text
+    jobs.call("Search this PC for Star Citizen", lambda log: 1 / 0)
+    wait()
+    assert _last(caplog, "JB01").endswith("; last line: Failed: division by zero")
+    jobs.run("Nothing", ["/no/such/program"], tmp_path)
+    wait()
+    assert _last(caplog, "JB01").startswith("JB01 FAIL - Nothing: stopped with code 127 after ")

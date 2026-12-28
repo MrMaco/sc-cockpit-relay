@@ -299,6 +299,23 @@ def home_short(p: str | Path, home: Path | None = None) -> str:
     return "~" + s[len(h):] if s == h or s.startswith(h + os.sep) else s
 
 
+# The other actions of the setup window (docs/log-codes.md): UC01 user.cfg, RM01 the panel on other screens,
+# PN01 the panel windows, BB01 the black box, TR01 a plugin's own button. JB01 (the tasks) is in Jobs.
+actlog = logging.getLogger("bridge.setup.actions")
+PLAYER_TAG = re.compile(r"Player\[[^\]]*\]")
+PANEL_FLAGS = {"open": ["--show"], "show": ["--show"], "hide": ["--hide"], "close": ["--stop"], "reopen": []}
+
+
+def log_text(text, home: Path | None = None, most: int = 200) -> str:
+    """A text for a log line: one line, your home as ~, no player name (Player[...]), at most `most` characters."""
+    s = " ".join(str(text).split())
+    h = str(home or Path.home())
+    if len(h) > 1:
+        s = s.replace(h, "~")
+    s = PLAYER_TAG.sub("Player[...]", s)
+    return s if len(s) <= most else s[:most - 3] + "..."
+
+
 # ------------------------------------------------------------------ small readers
 def parse_show(text: str) -> dict[str, str]:
     """Output of 'systemctl show' as a dict."""
@@ -731,6 +748,15 @@ class Jobs:
     def _end(self, job: dict, rc: int, result=None) -> None:
         with self.lock:
             job.update(running=False, rc=rc, result=result, ended=time.time())
+            took = job["ended"] - job["started"]
+            out = list(job["output"])
+        log = logging.getLogger("bridge.setup.jobs")       # JB01: every task ends with a line in logs/setup.log
+        if rc == 0:
+            log.info("JB01 OK - %s: done in %.1f s", job["title"], took)
+            return
+        last = next((s for s in reversed(out) if s.strip() and not s.startswith("$ ")), "")
+        log.warning("JB01 FAIL - %s: stopped with code %s after %.1f s; last line: %s", job["title"], rc, took,
+                    log_text(last) if last else "(no output)")
 
     def run(self, title: str, argv: list[str], cwd: Path, env: dict | None = None,
             after: Callable[[int], None] | None = None) -> dict:
@@ -979,8 +1005,22 @@ class Setup:
         return watcher.poll()
 
     def fix_user_cfg(self, channel: str) -> str:
+        """The button Switch on: the telemetry lines in user.cfg of a channel, after a backup next to it. UC01 in
+        logs/setup.log, also when it fails: the channel, the lines it set, the backup; never the file's other lines."""
+        name = str(channel or "").upper()
+        name = name if CHANNEL_OK.match(name) else "?"
+        try:
+            ch, done, backup = self._fix_user_cfg(name)
+        except (SetupError, OSError) as err:
+            actlog.warning("UC01 FAIL - user.cfg (%s): %s", name, log_text(err, self.home))
+            raise
+        actlog.info("UC01 OK - user.cfg (%s): telemetry on: %s; backup: %s", ch["name"], ", ".join(done),
+                    backup.name if backup else "none (a new file)")
+        return f"Telemetry switched on in user.cfg of {ch['name']}." + (f" Backup: {backup.name}" if backup else "")
+
+    def _fix_user_cfg(self, channel: str) -> tuple[dict, list[str], Path | None]:
         cfg = self.cfg()
-        ch = next((c for c in self.channels(cfg) if c["name"] == str(channel).upper()), None)
+        ch = next((c for c in self.channels(cfg) if c["name"] == channel), None)
         if ch is None:
             raise SetupError(f"No game folder for channel {channel}.")
         ucfg = config.find_ci(ch["dir"], "user.cfg") or ch["dir"] / "user.cfg"
@@ -992,6 +1032,7 @@ class Setup:
             shutil.copy2(ucfg, backup)
         lines = text.splitlines()
         major = build_info(ch["dir"]).get("major")
+        done = []
         for key in telemetry_keys(major) + extra_keys(major):
             hit = False
             for i, line in enumerate(lines):
@@ -1001,8 +1042,9 @@ class Setup:
                     hit = True
             if not hit:
                 lines.append(f"{key} = 1")
+            done.append(f"{key} ({'set to 1' if hit else 'added'})")
         ucfg.write_bytes((nl.join(lines) + nl).encode("utf-8"))
-        return f"Telemetry switched on in user.cfg of {ch['name']}." + (f" Backup: {backup.name}" if backup else "")
+        return ch, done, backup
 
     # -------------------------------------------------- service
     def service(self) -> dict:
@@ -1398,7 +1440,18 @@ class Setup:
                 else "Saved: one panel window, on the second monitor."}
 
     def panel_action(self, op: str) -> dict:
-        flag = {"open": ["--show"], "show": ["--show"], "hide": ["--hide"], "close": ["--stop"], "reopen": []}.get(op)
+        """Open, show, hide, close or reopen the panel; PN01 in logs/setup.log, also when it fails."""
+        what = op if op in PANEL_FLAGS else "(unknown action)"
+        try:
+            out = self._panel_action(op)
+        except SetupError as err:
+            actlog.warning("PN01 FAIL - panel %s: %s", what, log_text(err, self.home))
+            raise
+        actlog.info("PN01 OK - panel %s: %s", what, log_text(out["message"], self.home))
+        return out
+
+    def _panel_action(self, op: str) -> dict:
+        flag = PANEL_FLAGS.get(op)
         if flag is None:
             raise SetupError("Unknown panel action.")
         try:
@@ -1421,6 +1474,16 @@ class Setup:
         return [{"name": p.name, "kb": max(1, p.stat().st_size // 1024)} for p in files]
 
     def blackbox_save(self) -> dict:
+        """Save the last minute of the black box; BB01 in logs/setup.log, also when there is nothing to save."""
+        try:
+            saved = self._blackbox_save()
+        except SetupError as err:
+            actlog.warning("BB01 FAIL - black box not saved: %s", err)
+            raise
+        actlog.info("BB01 OK - black box saved: logs/blackbox/%s", saved)
+        return {"message": f"Saved: logs/blackbox/{saved}"}
+
+    def _blackbox_save(self) -> str:
         port = self.cfg()["api"]["port"]
         req = urllib.request.Request(f"http://127.0.0.1:{port}/blackbox", data=b"", method="POST")
         try:
@@ -1434,7 +1497,7 @@ class Setup:
             raise SetupError("The bridge is not running, so there is nothing to save.") from err
         if not saved:
             raise SetupError("The black box is empty: no telemetry came in during the last minute.")
-        return {"message": f"Saved: logs/blackbox/{saved}"}
+        return str(saved)
 
     # -------------------------------------------------- other screens (bridge/plugins/links/remote/)
     # -------------------------------------------------- plugins (bridge/plugins/, docs/plugins.md)
@@ -1532,11 +1595,19 @@ class Setup:
 
         cls = known().get(str(name or ""))
         if cls is None or not cls.try_label:
+            actlog.warning("TR01 FAIL - a plugin's button: there is no such button")
             raise SetupError(f"There is nothing to try for '{name}'.")
+        # TR01: only which plugin and whether it worked; never its text, which can hold an address
         try:
-            return {"message": cls.try_it(self.cfg())}
+            message = cls.try_it(self.cfg())
         except (ValueError, OSError) as err:
+            actlog.warning("TR01 FAIL - the button of plugin %s: it reported an error (shown on screen)", cls.name)
             raise SetupError(f"{cls.title}: {err}") from None
+        except Exception:
+            actlog.warning("TR01 FAIL - the button of plugin %s: it stopped with an error", cls.name)
+            raise
+        actlog.info("TR01 OK - the button of plugin %s: done", cls.name)
+        return {"message": message}
 
     def set_remote(self, on: bool) -> dict:
         on = bool(on)
@@ -1548,11 +1619,40 @@ class Setup:
                     "job": self.service_action("restart")}
         return {"message": f"Home network {word}. Start or restart the bridge to apply it."}
 
+    # RM01 in logs/setup.log for each of these, also when it fails: what happened only. Never the pairing code
+    # (it is secret) nor what the screen says about itself (its name, its address).
     def remote_pair(self) -> dict:
-        cfg = self.cfg()
-        if not cfg["remote"]["enabled"]:
-            raise SetupError("Switch the home network on first.")
-        return {"pin": self.remote_store().start_pairing(), "seconds": 300}
+        try:
+            if not self.cfg()["remote"]["enabled"]:
+                raise SetupError("Switch the home network on first.")
+            pin = self.remote_store().start_pairing()
+        except (SetupError, OSError) as err:
+            actlog.warning("RM01 FAIL - pairing code not made: %s", log_text(err, self.home))
+            raise
+        actlog.info("RM01 OK - pairing code made, valid for 300 s (the code is not logged)")
+        return {"pin": pin, "seconds": 300}
+
+    def remote_cancel(self) -> dict:
+        try:
+            self.remote_store().cancel_pairing()
+        except (SetupError, OSError) as err:
+            actlog.warning("RM01 FAIL - pairing code not cancelled: %s", log_text(err, self.home))
+            raise
+        actlog.info("RM01 OK - pairing code cancelled")
+        return {"message": "Pairing code cancelled."}
+
+    def remote_answer(self, ask_id, allow: bool, buttons: bool) -> dict:
+        """Allow (with buttons or view only) or refuse a screen that asked to show the panel."""
+        how = ("allowed with buttons" if buttons else "allowed, view only") if allow else "refused"
+        try:
+            if not self.remote_store().answer(str(ask_id or ""), allow, buttons):
+                raise SetupError("That screen is no longer waiting: let it ask again.")
+        except (SetupError, OSError) as err:
+            actlog.warning("RM01 FAIL - a screen that asked, not %s: %s", how, log_text(err, self.home))
+            raise
+        actlog.info("RM01 OK - a screen that asked: %s", how)
+        return {"message": ("Allowed with buttons. The screen opens the panel in a moment." if buttons else
+                            "Allowed, view only. The screen opens the panel in a moment.") if allow else "Refused."}
 
     def remote(self, cfg: dict, bridge: dict | None) -> dict | None:
         """The state of the panel on other screens; None without the plugin remote."""
@@ -2002,18 +2102,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/remote/pair":
                 return self._json(200, setup.remote_pair())
             if path == "/api/remote/cancel":
-                setup.remote_store().cancel_pairing()
-                return self._json(200, {"message": "Pairing code cancelled."})
+                return self._json(200, setup.remote_cancel())
             if path.startswith("/api/keybinds/"):
                 return self._json(200, setup.kb_post(path.rsplit("/", 1)[1], body))
             if path == "/api/remote/answer":
-                allow = body.get("allow") is True
-                if not setup.remote_store().answer(str(body.get("id") or ""), allow, body.get("buttons") is True):
-                    raise SetupError("That screen is no longer waiting: let it ask again.")
-                return self._json(200, {"message": ("Allowed with buttons. The screen opens the panel in a moment."
-                                                    if body.get("buttons") is True else
-                                                    "Allowed, view only. The screen opens the panel in a moment.")
-                                        if allow else "Refused."})
+                return self._json(200, setup.remote_answer(body.get("id"), body.get("allow") is True,
+                                                           body.get("buttons") is True))
             if path == "/api/remote/buttons":
                 on = body.get("on") is True
                 if not setup.remote_store().set_buttons(str(body.get("id") or ""), on):
