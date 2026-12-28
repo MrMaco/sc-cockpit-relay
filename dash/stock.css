@@ -44,6 +44,21 @@ body.stpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .lotform .kinds label { display: inline-flex; color: var(--engrave); font-size: .9rem; }
 .formkeys { display: flex; gap: 8px; }
 
+.contracts { margin-top: var(--gap); }
+.contracts #ctStatus { margin-top: 8px; color: var(--engrave); }
+.contracts ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.contracts .things li { font-variant-numeric: tabular-nums; padding: 1px 0; }
+.contracts .things .took { color: var(--faint); }
+.contracts .entries > li { padding: 6px 0; border-bottom: 1px solid #2b3236; }
+.contracts .entries .head { display: flex; align-items: baseline; gap: 8px; }
+.contracts .entries .head b { font-weight: 600; }
+.contracts .entries .head small { color: var(--faint); }
+.contracts .entries .head .key { margin-left: auto; }
+.contracts .entries > li.undone { opacity: .55; }
+.contracts .entries .things { font-size: .85rem; margin: 2px 0 0; }
+.contracts .note { color: var(--faint); font-size: .82rem; margin: 4px 0 0; }
+.contracts .go { margin-top: 8px; }
+
 @media (max-width: 760px) {
   body.stpage { height: auto; overflow: auto; }
   .stmain { grid-template-columns: 1fr; }

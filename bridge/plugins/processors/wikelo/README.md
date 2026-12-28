@@ -18,6 +18,12 @@ the contracts you want, and get one shopping list for all of them, against what 
   `__init__.py`.
 - **Wants:** the data kind `log.mission` (contracts from `Game.log`, plugin `gamelog`), and `stock.lot` (what
   you hold) when the page asks for it.
+- **Gives:** the data kind `contract.effects` (what each of his contracts asks and gives) when a page asks for
+  it: the box *From your contracts* on the inventory page (plugin [`stock`](../stock/README.md)). A group of
+  items is a bundle you get whole (Snow Snipe: the rifle and 20 batteries, as starcitizen.tools lists it);
+  ships and blueprints are left out. `wikelo.json` marks the ships (`vehicle`, from the item's AttachDef type
+  `NOITEM_Vehicle`); in one read before 28-12-2026 they are not marked, and then nothing of what a ship
+  contract gives counts until you read the game files again.
 
 ## From the game files
 

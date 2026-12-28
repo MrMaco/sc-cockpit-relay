@@ -1,18 +1,31 @@
 """The inventory page (/stock, dash/stock.*): what you hold, as you fill it in.
 
-    GET  /api/stock/state                   your lots, and the materials and items the recipes use (for the form)
+    GET  /api/stock/state                   your lots, and the materials and items the recipes use and contracts
+                                            give or ask for (for the form)
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
     POST /api/stock/use   {used: [{id, amount}], channel}   a craft took this off (the crafting window's Made one)
+    GET  /api/stock/contracts?opened=1      From your contracts (contracts.py): what the contracts in your logs
+                                            give, before you count them; after that the new ones are counted now
+    POST /api/stock/contracts {op: past}    Count my past contracts
+    POST /api/stock/contracts {op: undo, id}  take an entry back
 
-Reads crafting.json for the names of the materials and items (from the plugin crafting, when it is there);
-writes only cache/stock.json.
+Reads crafting.json for the names of the materials and items (from the plugin crafting, when it is there), the
+game's logs (bridge/gamefiles.py) and what contracts give (contract.effects, from the plugins missions and wikelo
+when they are on); writes cache/stock.json, cache/stock-contracts.json and, once, a backup of your lots
+(backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
+ST02 Count my past contracts and Undo.
 """
 from __future__ import annotations
 
 import json
+import logging
+import threading
 from pathlib import Path
 
-from . import store
+from . import contracts, store
+
+log = logging.getLogger("bridge.stock")
+SHOWN = 40                              # entries the page gets, the latest first
 
 
 class Window:
@@ -20,6 +33,9 @@ class Window:
         self.setup = setup
         self._stores: dict[str, store.StockStore] = {}
         self._names = (None, None)
+        self.logs = contracts.Logs()
+        self._journals: dict[str, contracts.Journal] = {}
+        self.counting = threading.Lock()        # one count at a time: the page can ask twice at once
 
     def channel(self, asked=None) -> str:
         """The channel of the setup, or the one asked for when it is LIVE or PTU (the crafting window's)."""
@@ -67,6 +83,8 @@ class Window:
     def get(self, path: str, query: dict) -> dict:
         if path == "state":
             return self.state()
+        if path == "contracts":
+            return self.contracts(self.channel(query.get("channel")), str(query.get("opened") or "") == "1")
         raise LookupError(path)
 
     def post(self, path: str, body: dict) -> dict:
@@ -83,12 +101,33 @@ class Window:
             else:
                 raise ValueError("add, change or remove")
             return self.state(ch)
+        if path == "contracts":
+            if body.get("op") == "past":
+                return self.count_past(ch)
+            if body.get("op") == "undo":
+                return self.undo(ch, str(body.get("id") or ""))
+            raise ValueError("past or undo")
         if path == "use":
             used = body.get("used")
             if not isinstance(used, list) or len(used) > 100:
                 raise ValueError("What was used?")
             return {"changed": st.use(used), **self.state(ch)}
         raise LookupError(path)
+
+    def contract_names(self, ch: str) -> tuple[list[str], list[str]]:
+        """(materials, items) that contracts give or Wikelo asks for (contract.effects: MG Scrip, Wikelo Favor,
+        Carinite …), for the names the form offers besides the recipes' own."""
+        from ... import provided_all
+
+        mats: dict[str, str] = {}
+        items: dict[str, str] = {}
+        for _name, recs in provided_all("contract.effects", self.setup, ch):
+            for r in recs:
+                for x in list(r.get("gives") or []) + list(r.get("asks") or []):
+                    n = store._text(x.get("name"))
+                    if n:
+                        (mats if x.get("unit") == "scu" else items).setdefault(store.fold(n), n)
+        return sorted(mats.values(), key=str.lower), sorted(items.values(), key=str.lower)
 
     def state(self, ch: str | None = None) -> dict:
         ch = ch or self.channel()
@@ -100,6 +139,174 @@ class Window:
             t["amount"] = round(t["amount"] + r["amount"], 4)
             t["best"] = max(t["best"], r["quality"])
             t["lots"] += 1
+        names = {k: list(v) for k, v in self.names(ch).items()}
+        mats, items = self.contract_names(ch)
+        for key, extra in (("materials", mats), ("items", items)):
+            known = {store.fold(m["name"]) for m in names[key]} | {store.fold(m["id"]) for m in names[key]}
+            names[key] = sorted(names[key] + [{"id": n, "name": n, "used": 0} for n in extra if store.fold(n) not in known],
+                                key=lambda m: m["name"].lower())
         return {"language": self.setup.language(), "channel": ch, "lots": lots,
-                "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())),
-                **self.names(ch)}
+                "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())), **names}
+
+    # ---------------------------------------------------------------- From your contracts (contracts.py)
+    def channel_dir(self, ch: str) -> Path | None:
+        found = next((c for c in self.setup.channels(self.setup.cfg()) if c["name"] == ch), None)
+        return found["dir"] if found else None
+
+    def journal(self, ch: str) -> contracts.Journal:
+        p = contracts.journal_path(self.setup.project, ch)
+        if str(p) not in self._journals:
+            self._journals[str(p)] = contracts.Journal(p)
+        return self._journals[str(p)]
+
+    def _read(self, ch: str):
+        """(the completions in the logs, logs read now, logs, the resolver; None for the first when there is no
+        game folder for the channel)."""
+        from ... import provided_all
+
+        folder = self.channel_dir(ch)
+        if folder is None:
+            return None, 0, 0, None
+        done, read, total = self.logs.completed(folder)
+        return done, read, total, contracts.Resolver(provided_all("contract.effects", self.setup, ch))
+
+    def _out(self, ch: str, j: contracts.Journal, **extra) -> dict:
+        shown = []
+        for e in reversed(j.data["entries"][-SHOWN:]):
+            shown.append({k: v for k, v in e.items() if k != "changes"} | {"undo": bool(e.get("changes")) and not e.get("undone")})
+        return {"channel": ch, "started": j.data["started"], "entries": shown, **extra}
+
+    def _count(self, ch: str, j: contracts.Journal, st: store.StockStore, gives, asks) -> tuple[list, list, str]:
+        bk = contracts.backup(Path(self.setup.project), st.path, j)
+        changes, short = st.apply(gives, asks)
+        return changes, short, bk
+
+    def contracts(self, ch: str, opened: bool = False) -> dict:
+        """From your contracts: before Count my past contracts what the contracts in your logs give together
+        (past); after it the contracts that are new in the logs, counted now (counted). ST01 in setup.log when
+        the page opened (opened) and for every contract counted."""
+        with self.counting:
+            j = self.journal(ch)
+            done, read, total, res = self._read(ch)
+            if done is None:
+                if opened:
+                    log.warning("ST01 FAIL - contracts read (%s): no game folder for %s, so no Game.log; set the game "
+                                "folder in the setup window", ch, ch)
+                return self._out(ch, j, log=False, data=False)
+            base = {"log": True, "logs": total, "read": read, "completed": len(done)}
+            if not res:
+                if opened:
+                    log.warning("ST01 FAIL - contracts read (%s): %d completed contracts in %d logs (%d read now), but "
+                                "no contract data: read the game files (plugins Missions or Wikelo collector)",
+                                ch, len(done), total, read)
+                return self._out(ch, j, data=False, **base)
+            if not j.data["started"]:
+                p = contracts.plan(done, res, set(j.data["first"]))
+                if opened:
+                    log.info("ST01 OK - contracts read (%s): %d completed in %d logs (%d read now); before Count my past "
+                             "contracts: %d of them give or take something: %s; %d not counted; %d not in the game data",
+                             ch, len(done), total, read, p["contracts"],
+                             "; ".join(x for x in (contracts.things(p["gives"]), contracts.things(p["asks"], "-")) if x)
+                             or "nothing", sum(s["n"] for s in p["skipped"]), p["waiting"])
+                past = {k: p[k] for k in ("completed", "since", "contracts", "gives", "asks", "skipped", "waiting",
+                                          "first_titles")}
+                return self._out(ch, j, data=True, past=past, **base)
+            counted, waiting = self._count_new(ch, j, done, res)
+            if opened:
+                log.info("ST01 OK - contracts read (%s): %d completed in %d logs (%d read now); counting since %s: %d new "
+                         "counted now; %d not in the game data", ch, len(done), total, read, j.data["started"],
+                         len(counted), waiting)
+            extra = {"counted": counted, "waiting": waiting, "data": True, **base}
+            if any(e.get("changes") for e in counted):
+                extra["state"] = self.state(ch)
+            return self._out(ch, j, **extra)
+
+    def _count_new(self, ch: str, j: contracts.Journal, done: list, res: contracts.Resolver) -> tuple[list, int]:
+        """Count the completions the journal has not dealt with yet, the oldest first: an entry each that gives,
+        asks or is not counted. Returns (those entries, how many no plugin knows yet)."""
+        st = self.store(ch)
+        seen = set(j.data["seen"])
+        first = set(j.data["first"])
+        made, waiting = [], 0
+        before = len(j.data["seen"])
+        for key, t, text in done:
+            if key in seen:
+                continue
+            e = res.effect(text)
+            if e is None:
+                waiting += 1
+                continue
+            seen.add(key)
+            j.data["seen"].append(key)
+            if e["how"] == "none" or (e["how"] == "gives" and e["first"] and e["key"] in first):
+                continue
+            if e["how"] in ("unsure", "random"):
+                made.append(j.entry(kind="contract", t=t, title=e["title"], n=1, first=False, gives=[], took=[],
+                                    short=[], changes=[], skipped=[{"title": e["title"], "how": e["how"], "n": 1,
+                                                                   **({"options": e["options"]} if "options" in e else {})}]))
+                log.info("ST01 OK - not counted (%s): %s: %s", ch, e["title"],
+                         "the game data has more than one reward for it" if e["how"] == "unsure"
+                         else "the game picks one of several rewards")
+                continue
+            if e["first"]:
+                first.add(e["key"])
+                j.data["first"] = sorted(first)
+            changes, short, _bk = self._count(ch, j, st, e["gives"], e["asks"])
+            entry = j.entry(kind="contract", t=t, title=e["title"], n=1, first=bool(e["first"]),
+                            gives=contracts._sum(changes, 1), took=contracts._sum(changes, -1), short=short,
+                            skipped=[], changes=changes)
+            made.append(entry)
+            log.info("ST01 OK - counted (%s): %s%s: %s%s", ch, e["title"], " (first time)" if e["first"] else "",
+                     "; ".join(x for x in (contracts.things(entry["gives"]), contracts.things(entry["took"], "-")) if x)
+                     or "nothing changed", f"; not on your lots: {contracts.things(short, '')}" if short else "")
+        if made or len(j.data["seen"]) > before:
+            j.save()
+        return made, waiting
+
+    def count_past(self, ch: str) -> dict:
+        """Count my past contracts: everything the contracts in your logs gave and took goes on your lots at once
+        (one entry), and from now on the new ones are counted. ST02 in setup.log."""
+        with self.counting:
+            j = self.journal(ch)
+            if j.data["started"]:
+                log.warning("ST02 FAIL - past contracts (%s): already counted on %s", ch, j.data["started"])
+                raise ValueError("Your past contracts are counted already.")
+            done, _read, _total, res = self._read(ch)
+            if done is None or not res:
+                log.warning("ST02 FAIL - past contracts (%s): %s", ch, "no game folder, so no Game.log" if done is None
+                            else "no contract data: read the game files (plugins Missions or Wikelo collector)")
+                raise ValueError("No Game.log or no contract data: see the box.")
+            p = contracts.plan(done, res, set(j.data["first"]))
+            st = self.store(ch)
+            changes, short, bk = self._count(ch, j, st, p["gives"], p["asks"]) if p["contracts"] else ([], [], "")
+            entry = j.entry(kind="past", t=p["since"], title="", n=p["contracts"], completed=p["completed"],
+                            first=False, first_titles=p["first_titles"], gives=contracts._sum(changes, 1),
+                            took=contracts._sum(changes, -1), short=short, skipped=p["skipped"], changes=changes)
+            j.data["seen"] = sorted(set(j.data["seen"]) | set(p["seen"]))
+            j.data["first"] = p["first"]
+            j.data["started"] = contracts.now_iso()
+            j.save()
+            log.info("ST02 OK - past contracts counted (%s): %d of %d completed contracts: %s%s; %d not counted; %d not "
+                     "in the game data; backup: %s", ch, p["contracts"], p["completed"],
+                     "; ".join(x for x in (contracts.things(entry["gives"]), contracts.things(entry["took"], "-")) if x)
+                     or "nothing changed", f"; not on your lots: {contracts.things(short, '')}" if short else "",
+                     sum(s["n"] for s in p["skipped"]), p["waiting"], bk or "none")
+            return self._out(ch, j, counted=[entry], data=True, state=self.state(ch))
+
+    def undo(self, ch: str, entry_id: str) -> dict:
+        """Take an entry back: what it added comes off, what it took goes back (StockStore.undo). ST02."""
+        with self.counting:
+            j = self.journal(ch)
+            e = j.find(entry_id)
+            if e is None or e.get("undone") or not e.get("changes"):
+                log.warning("ST02 FAIL - undo (%s): %s", ch, "no such entry" if e is None else
+                            "undone already" if e.get("undone") else "it changed nothing")
+                raise ValueError("That entry cannot be undone.")
+            n = self.store(ch).undo(e["changes"])
+            e["undone"] = contracts.now_iso()
+            j.save()
+            what = e["title"] or f"past contracts ({e.get('n', 0)})"
+            log.info("ST02 OK - undone (%s): %s: %s; %d lots changed", ch, what,
+                     "; ".join(x for x in (contracts.things(e.get("gives") or [], "-"),
+                                           contracts.things(e.get("took") or [], "+")) if x) or "nothing", n)
+            return self._out(ch, j, undone=e["id"], data=True, state=self.state(ch))

@@ -70,6 +70,12 @@ KINDS: dict[str, Kind] = {k.name: k for k in (
     Kind("stock.lot", 1, ("id", "what", "kind", "name", "amount", "quality", "where"), "personal",
          "a lot of something you hold, as you filled it in: its id, the material or item, material or item, its "
          "name, how much (SCU or pieces), its quality and where it is"),
+    Kind("contract.effects", 1, ("titles", "gives", "asks", "random"), "game",
+         "what completing a contract does to what you hold, from the game data: titles (its title as Game.log "
+         "writes it, ~mission(…) where the game fills a word in; more than one when it has more), gives and asks "
+         "[{name, cls, amount, unit}] (what it gives you, what you hand in; unit scu for a commodity, else "
+         "pieces), random (true: the game picks one of several bundles, so nobody can say which); no ships, no "
+         "blueprints"),
     Kind("fleet.loaner", 1, ("ship", "loaners", "updated", "build"), "game",
          "a row of RSI's Loaner Ship Matrix: the ship you own as RSI writes it, the ships you fly for it, and "
          "the date and game version the list says it is from"),

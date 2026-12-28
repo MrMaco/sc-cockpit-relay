@@ -2,7 +2,8 @@
 // for the crafting window (what you can make with it, what your shopping list still needs). A page of the
 // plugin stock (bridge/plugins/processors/stock/), served by the setup (bridge/setup.py, /stock) only while
 // that plugin is on; its API is the plugin's window.py, which keeps cache/stock.json. The game does not tell
-// what you hold, so nothing here comes from it.
+// what you hold, so nothing here comes from it, except the box From your contracts (the plugin's contracts.py):
+// what the contracts you completed gave and took, from Game.log and the game data, counted once you say so.
 "use strict";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -164,6 +165,116 @@ async function change(body, done) {
   }
 }
 
+// ------------------------------------------------------------------ From your contracts (right, below the form)
+const C = { busy: false };
+
+function when(iso, withTime) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d.getTime())) return iso || "";
+  return withTime ? d.toLocaleString(I18N.locale, { dateStyle: "medium", timeStyle: "short" })
+    : d.toLocaleDateString(I18N.locale, { dateStyle: "medium" });
+}
+
+function thing(r, sign) {
+  const n = r.unit === "scu" ? `${nf3().format(r.amount)} SCU` : nf3().format(r.amount);
+  return `${sign}${n} ${r.name}`;
+}
+
+function thingList(gives, took) {
+  return el("ul", { class: "things" },
+    ...(gives || []).map((r) => el("li", { text: thing(r, "+") })),
+    ...(took || []).map((r) => el("li", { class: "took", text: thing(r, "\u2212") })));
+}
+
+function notes(e) {
+  const out = [];
+  if (e.first_titles && e.first_titles.length) out.push(el("p", { class: "note", text: t("st.c.first_titles", { titles: e.first_titles.join(", ") }) }));
+  if (e.short && e.short.length) out.push(el("p", { class: "note", text: t("st.c.short", { items: e.short.map((r) => thing(r, "")).join(", ") }) }));
+  for (const s of e.skipped || []) {
+    out.push(el("p", { class: "note", text: s.how === "unsure"
+      ? t("st.c.unsure", { title: s.title, options: (s.options || []).map((o) => o.map((r) => thing(r, "")).join(", ")).join(` ${t("st.c.or")} `) })
+      : t("st.c.random", { title: s.title }) }));
+  }
+  return out;
+}
+
+function entryRow(e) {
+  const past = e.kind === "past";
+  return el("li", { class: e.undone ? "undone" : "" },
+    el("div", { class: "head" },
+      el("b", { text: past ? t("st.c.past_entry", { n: e.n }) : e.title }),
+      el("small", { text: past ? when(e.at, true) : when(e.t, true) }),
+      e.first ? el("small", { text: t("st.c.first") }) : null,
+      e.undone ? el("small", { text: t("st.c.undone") }) : null,
+      e.undo ? el("button", { type: "button", class: "key small-key", onclick: () => undoEntry(e.id) }, t("st.c.undo")) : null),
+    (e.gives && e.gives.length) || (e.took && e.took.length) ? thingList(e.gives, e.took) : null,
+    ...notes(e));
+}
+
+function showContracts(d) {
+  const status = $("#ctStatus");
+  const kids = [];
+  if (d.log === false) status.textContent = t("st.c.no_log", { channel: d.channel });
+  else if (!d.data) status.textContent = t("st.c.no_data");
+  else if (!d.started) {
+    const p = d.past;
+    status.textContent = t("st.c.past", { n: p.completed, since: when(p.since, false) });
+    if (p.contracts) kids.push(el("p", { class: "small", text: t("st.c.would", { n: p.contracts }) }), thingList(p.gives, p.asks));
+    else kids.push(el("p", { class: "small", text: t("st.c.nothing_past") }));
+    kids.push(...notes(p));
+    if (p.waiting) kids.push(el("p", { class: "note", text: t("st.c.waiting", { n: p.waiting }) }));
+    kids.push(el("button", { type: "button", class: "key go", id: "countPast", onclick: (ev) => countPast(ev.currentTarget) }, t("st.c.count_past")),
+      el("p", { class: "note", text: t("st.c.past_note") }));
+  } else status.textContent = t("st.c.since", { since: when(d.started, true) });
+  if (d.started) {
+    if (d.waiting) kids.push(el("p", { class: "note", text: t("st.c.waiting", { n: d.waiting }) }));
+    kids.push(d.entries.length ? el("ul", { class: "entries" }, ...d.entries.map(entryRow))
+      : el("p", { class: "note", text: t("st.c.none_yet") }));
+  }
+  $("#ctBody").replaceChildren(...kids);
+}
+
+function afterContracts(d) {
+  if (d.state) show(d.state);
+  showContracts(d);
+}
+
+async function loadContracts(opened) {
+  if (C.busy) return;
+  C.busy = true;
+  try {
+    const d = await api(`/api/stock/contracts${opened ? "?opened=1" : ""}`);
+    afterContracts(d);
+    const n = (d.counted || []).length;
+    if (n === 1) toast(t("st.c.counted", { title: d.counted[0].title }));
+    else if (n > 1) toast(t("st.c.counted_n", { n }));
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    C.busy = false;
+  }
+}
+
+async function countPast(button) {
+  button.disabled = true;
+  try {
+    afterContracts(await api("/api/stock/contracts", { op: "past" }));
+    toast(t("st.c.counted_past"));
+  } catch (err) {
+    button.disabled = false;
+    toast(err.message, true);
+  }
+}
+
+async function undoEntry(id) {
+  try {
+    afterContracts(await api("/api/stock/contracts", { op: "undo", id }));
+    toast(t("st.c.undo_done"));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
 function wire() {
   $("#search").addEventListener("input", render);
   for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener("change", fillNames);
@@ -182,8 +293,10 @@ function wire() {
       $("#what").focus();
     }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.data) load().catch(() => {}); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && S.data) load().then(() => loadContracts(false)).catch(() => {});
+  });
 }
 
 wire();
-load(true).catch((err) => toast(err.message, true));
+load(true).then(() => loadContracts(true)).catch((err) => toast(err.message, true));

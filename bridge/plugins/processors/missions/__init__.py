@@ -87,6 +87,9 @@ def share_text(q: dict) -> str:
                       if (words if k == "q" else q.get(k))])
 
 
+_EFFECTS: dict = {}           # contract.effects of the last missions.json read: {key: (path, mtime), records}
+
+
 class Reward:
     """The game data and the blueprints you have, and what a contract gives against them."""
 
@@ -163,7 +166,8 @@ class Missions(Plugin):
     # the panel's search block (dash/mod-missions.js), and its halves: only the search, only what it found
     blocks = ("missions", "missions_input", "missions_result")
     wants = {"log.mission": 1}                   # contracts and blueprints from Game.log (plugin gamelog)
-    provides = {"blueprints.owned": "the blueprints you have (the logs, your ticks, the ones you start with)"}
+    provides = {"blueprints.owned": "the blueprints you have (the logs, your ticks, the ones you start with)",
+                "contract.effects": "what each contract gives you, from the game data (missions.json)"}
     dash_paths = ("missions",)                   # GET /dash/missions: search.py
     block_options = {"missions": OPTIONS,
         "missions_input": {k: v for k, v in OPTIONS.items() if k in ("show", "list", "kind", "system", "can",
@@ -415,8 +419,9 @@ class Missions(Plugin):
     @classmethod
     def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:
         """blueprints.owned for another page (the crafting window: what you can make): from cache/blueprints.json
-        as the bridge and the missions window keep it, against missions.json of the channel."""
-        if kind != "blueprints.owned":
+        as the bridge and the missions window keep it, against missions.json of the channel. contract.effects
+        (the inventory page: From your contracts): what each contract gives, from missions.json (data.effects)."""
+        if kind not in ("blueprints.owned", "contract.effects"):
             return None
         from . import data, owned
 
@@ -424,6 +429,17 @@ class Missions(Plugin):
         f = data.file_for(setup.project, ch)
         if not f.exists():
             return None
+        if kind == "contract.effects":
+            try:
+                key = (str(f), f.stat().st_mtime_ns)
+            except OSError:
+                return None
+            if _EFFECTS.get("key") != key:
+                game = data.load(f)
+                if game is None:
+                    return None
+                _EFFECTS.update(key=key, records=data.effects(game))
+            return [dict(r) for r in _EFFECTS["records"]]
         game = data.load(f)
         if game is None:
             return None

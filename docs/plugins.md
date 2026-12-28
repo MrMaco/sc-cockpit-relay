@@ -110,6 +110,7 @@ names only: the same name, or no link.
 | `fleet.loaner` | ship, loaners, updated, build | game | `loaners` (a button you press, or a file you import) | `fleet` |
 | `stock.lot` | id, what, kind, name, amount, quality, where | personal | `stock` (asked by a page) | `crafting`, `wikelo` |
 | `blueprints.owned` | blueprint, how | personal | `missions` (asked by a page) | `crafting` |
+| `contract.effects` | titles, gives, asks, random | game | `missions`, `wikelo` (asked by a page) | `stock` |
 
 What the bus (`catalogue.Bus`) holds to:
 - **fields:** only the fields the catalogue lists get through; the rest is dropped first;
@@ -142,7 +143,9 @@ page asks: `Plugin.provides` says which data kind (`{"stock.lot": "what you hold
 method `provide(kind, setup, channel)` returns the records from its own cache. The page calls
 `plugins.provided(kind, setup, channel)`, which asks the plugins that are on and keeps only the
 catalogue's fields; it returns the plugin's name and the records, or `None` when no plugin that is on
-provides it (the crafting window then counts every recipe, or shows no "you hold").
+provides it (the crafting window then counts every recipe, or shows no "you hold"). A page that wants the
+records of every plugin that has them calls `plugins.provided_all(kind, setup, channel)`: `[(plugin,
+records)]` in the order of the plugins (the inventory page: what contracts do, from `missions` and `wikelo`).
 
 A want that no plugin that is on offers shows in `--check` (*Data between plugins*) with the plugins
 that could; `GET /status` has `data`: per kind, the plugin whose records count now.

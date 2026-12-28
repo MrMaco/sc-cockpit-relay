@@ -10,7 +10,8 @@ All of it is this plugin, and none of it runs while it is off:
               or an item up, track contracts, and the shopping list against what you hold (stock.lot, the
               inventory page, when the plugin stock is on)
   here        while you play: a line in the bridge log when Game.log says you accepted, completed or lost one of
-              Wikelo's contracts (log.mission from the plugin gamelog)
+              Wikelo's contracts (log.mission from the plugin gamelog); for the inventory page what each of his
+              contracts asks and gives (contract.effects: From your contracts)
 
 It only reads the game files and the game's logs; the page is the one that writes, and only its own tracker.
 Nothing leaves this PC.
@@ -41,6 +42,7 @@ class Wikelo(Plugin):
     pages = {"wikelo": "Wikelo"}
     page_files = ("wikelo.js", "wikelo.css")
     wants = {"log.mission": 1}                   # contracts from Game.log (plugin gamelog): a line in the log
+    provides = {"contract.effects": "what each of Wikelo's contracts asks and gives, from the game data (wikelo.json)"}
 
     def __init__(self, host) -> None:
         super().__init__(host)
@@ -98,6 +100,17 @@ class Wikelo(Plugin):
         from .window import Window
 
         return Window(setup)
+
+    @classmethod
+    def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:
+        """contract.effects for another page (the inventory page: From your contracts): what each of Wikelo's
+        contracts asks and gives, from wikelo.json of the channel (data.effects)."""
+        if kind != "contract.effects":
+            return None
+        from . import data
+
+        game = data.load(data.file_for(setup.project, channel or setup.cfg().get("channel")))
+        return data.effects(game) if game is not None else None
 
     @classmethod
     def check(cls, cfg: dict, report) -> None:

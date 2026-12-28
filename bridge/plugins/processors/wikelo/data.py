@@ -80,7 +80,8 @@ class Reader:
         return str(self.record(ref).get("_record") or "").split(".", 1)[-1]
 
     def item(self, ref) -> dict | None:
-        """An item (or vehicle): {cls, name}; None for an empty reference."""
+        """An item (or vehicle): {cls, name}, with vehicle: true for a ship or ground vehicle (its AttachDef's Type
+        NOITEM_Vehicle); None for an empty reference."""
         rid = _is_ref(ref)
         if not rid:
             return None
@@ -93,13 +94,15 @@ class Reader:
         if rec is None:
             return None
         cls = str(rec.get("_record") or "").split(".", 1)[-1]
-        name = self.text((self.db.attach(rec).get("Localization") or {}).get("Name"))
+        d = self.db.attach(rec)
+        name = self.text((d.get("Localization") or {}).get("Name"))
         if not name:
             name = self.text((self.db.part(rec, "VehicleComponentParams", 1) or {}).get("vehicleName"))
         if not name:
             name = (self.labels.get(f"item_name_{cls.lower()}") or self.labels.get(f"item_name{cls.lower()}")
                     or words(cls))
-        return {"cls": cls, "name": name}
+        ship = str(d.get("Type") or "").lower().startswith("noitem_vehicle")     # as the plugin missions calls it
+        return {"cls": cls, "name": name, **({"vehicle": True} if ship else {})}
 
     def standing(self, ref) -> str:
         rec = self.record(ref)
@@ -324,11 +327,35 @@ def extract(dc, labels: dict[str, str], build: str = "", db: GameDB | None = Non
             names[a["cls"]] = a["name"]
             if a.get("unit"):
                 units[a["cls"]] = a["unit"]
-    return {"version": VERSION, "build": build, "made": int(time.time()), "contracts": contracts,
+    return {"version": VERSION, "build": build, "made": int(time.time()), "vehicles": True, "contracts": contracts,
             "items": {cls: {"name": n, **({"unit": units[cls]} if cls in units else {}),
                             **({"from": sources[cls]} if cls in sources else {})}
                       for cls, n in sorted(names.items(), key=lambda kv: norm(kv[1]))},
             "unknown": dict(sorted(rd.unknown.items()))}
+
+
+def effects(game: dict) -> list[dict]:
+    """contract.effects (bridge/plugins/catalogue.py) for every contract of his: what you hand in (asks, at least
+    what each asks), what you get (gives, without ships and blueprints). A group of items (ContractResult_
+    ItemsWeighting) is a bundle you get whole: the game picks one group by weight, so with one group that one
+    (Snow Snipe: the rifle and 20 batteries, as starcitizen.tools lists it); with more, nobody can say which
+    (random). A file from before "vehicles" (the ships marked) leaves out all a ship contract gives."""
+    marked = bool(game.get("vehicles"))
+    out = []
+    for c in game.get("contracts") or []:
+        if not c.get("title"):
+            continue
+        groups = [g["one_of"] for g in c.get("gives") or [] if g.get("one_of")]
+        plain = [g for g in c.get("gives") or [] if g.get("cls") and "one_of" not in g and "blueprints" not in g]
+        got = plain + (groups[0] if len(groups) == 1 else [])
+        if not marked and c.get("kind") == "vehicle":
+            got = []
+        gives = [{"name": g["name"], "cls": g["cls"], "amount": int(g.get("amount") or 1), "unit": ""}
+                 for g in got if not g.get("vehicle")]
+        asks = [{"name": a["name"], "cls": a["cls"], "amount": a.get("min") or 1,
+                 "unit": "scu" if a.get("unit") == "scu" else ""} for a in c.get("asks") or [] if a.get("cls")]
+        out.append({"titles": [c["title"]], "gives": gives, "asks": asks, "random": len(groups) > 1})
+    return out
 
 
 def file_for(project: Path, channel: str | None) -> Path:

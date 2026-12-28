@@ -1,13 +1,15 @@
 """Plugin "stock": what you hold, kept by you on the inventory page, for the crafting window (what you can make
 with it, and what your shopping list still needs).
 
-  store.py    cache/stock.json (cache/stock-PTU.json for PTU): your lots of materials and items
-  window.py   the inventory page, a page of the setup window (/stock, dash/stock.*; page_api)
+  store.py      cache/stock.json (cache/stock-PTU.json for PTU): your lots of materials and items
+  contracts.py  From your contracts: what the contracts you completed (Game.log) gave and took, from the game
+                data (contract.effects of the plugins missions and wikelo), counted on your lots once you say so
+  window.py     the inventory page, a page of the setup window (/stock, dash/stock.*; page_api)
 
 The game does not tell what you hold: its telemetry has no inventory, and Game.log only names a thing when you
 move it, without an amount or a quality. So you fill it in, per lot: the material (or item), how much (SCU, or
-pieces), its quality and where it is. The crafting window takes a craft off it when you say you made one.
-Nothing leaves this PC.
+pieces), its quality and where it is. The crafting window takes a craft off it when you say you made one, and
+the box From your contracts what contracts gave and Wikelo took. Nothing leaves this PC.
 """
 from __future__ import annotations
 

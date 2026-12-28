@@ -494,6 +494,42 @@ def extract(dc, labels: dict[str, str], build: str = "", db: GameDB | None = Non
             "blueprints": rd.blueprints, "defaults": defaults, "reps": rd.reps}
 
 
+ONE_OF = re.compile(r"^(\d+)× (.+)$")
+
+
+def effects(game: dict) -> list[dict]:
+    """contract.effects (bridge/plugins/catalogue.py) for every contract, also the ones that give nothing (so a
+    title that fits both says so): its titles as Game.log writes them (raw, alt), the items it gives, no ships
+    (NOITEM_Vehicle) and no blueprints. A group of items (kind "one of", ContractResult_ItemsWeighting) is a
+    bundle you get whole when it is the only one (the game picks one group by weight); with more, or one it
+    cannot read again, nobody can say which (random). It knows nothing of what a contract asks."""
+    out = []
+    for c in game.get("contracts") or []:
+        titles = [t for t in [str(c.get("raw") or "")] + [str(a) for a in c.get("alt") or []] if t.strip()]
+        if not titles:
+            continue
+        gives: list[dict] = []
+        groups: list[list[dict] | None] = []
+        for it in c.get("items") or []:
+            kind = str(it.get("kind") or "")
+            if kind == "one of":
+                group = []
+                for part in str(it.get("name") or "").split(" / "):
+                    m = ONE_OF.match(part.strip())
+                    if not m:
+                        group = None
+                        break
+                    group.append({"name": m.group(2).strip(), "cls": "", "amount": int(m.group(1)), "unit": ""})
+                groups.append(group)
+            elif not kind.upper().startswith("NOITEM VEHICLE") and it.get("name"):
+                gives.append({"name": str(it["name"]), "cls": "", "amount": int(it.get("amount") or 1), "unit": ""})
+        random = len(groups) > 1 or (len(groups) == 1 and not groups[0])
+        if len(groups) == 1 and groups[0]:
+            gives += groups[0]
+        out.append({"titles": titles, "gives": gives, "asks": [], "random": random})
+    return out
+
+
 def file_for(project: Path, channel: str | None) -> Path:
     """missions.json of a channel (cache/sc-PTU/ …), else LIVE's."""
     from ....config import per_channel

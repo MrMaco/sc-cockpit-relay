@@ -285,3 +285,264 @@ def test_the_page_uses_known_keys():
     for page in ("stock.js", "crafting.js"):
         js = (dash / page).read_text(encoding="utf-8")
         assert not re.search(r"\?\.[a-zA-Z_(\[]|\?\?", js), page                  # Chromium 69: no ?. or ??
+
+
+# ---------------------------------------------------------------- From your contracts (contracts.py)
+from bridge.plugins.processors.stock import contracts                                   # noqa: E402
+
+
+def done_line(t, title, kind="Contract Complete"):
+    return (f'<{t}.120Z> [Notice] <SHUDEvent_OnNotification> Added notification "{kind}: {title}: " [25] to queue. '
+            f'New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplay]\n')
+
+
+def fx(titles, gives=(), asks=(), random=False):
+    """A contract.effects record: gives and asks as (name, amount) or (name, amount, "scu")."""
+    def rows(xs):
+        return [{"name": x[0], "cls": "", "amount": x[1], "unit": x[2] if len(x) > 2 else ""} for x in xs]
+    return {"titles": list(titles), "gives": rows(gives), "asks": rows(asks), "random": random}
+
+
+MISSIONS_FX = [
+    fx(["Ship In Distress"], [("Falston Jumpsuit", 1), ("People's Alliance Hat", 1)]),
+    fx(["Ship In Distress"]),                                            # the same title, later: nothing
+    fx(["Tricky Ambush"], [("MG Scrip", 2)]),
+    fx(["Tricky Ambush"], [("MG Scrip", 2)]),                            # the same twice: still sure
+    fx(["Yellow Lvl. Contract: Protect ~mission(objects) and Escort Employees"], [("MG Scrip", 3)]),
+    fx(["Yellow Lvl. Contract: Protect ~mission(objects) and Escort Employees"], [("MG Scrip", 2)]),
+    fx(["Most Special Wolf"], [("Antium Helmet", 1)]),                   # missions knows his too, without asks
+    fx(["Lucky Find"], random=True),
+    fx(["~mission(Contractor|Title)"], [("Nothing", 1)]),                # hardly more than a placeholder
+    fx(["Deliver Cargo to ~mission(Location)"]),
+]
+WIKELO_FX = [
+    fx(["Most Special Wolf"], [("Antium Helmet", 1), ("Antium Core", 1)], [("Wikelo Favor", 5)]),
+    fx(["Very Hungry"], [], [("Vestal Water", 1), ("Quantanium", 2, "scu")]),
+]
+
+
+def test_a_contract_title_means_this_for_your_lots():
+    res = contracts.Resolver([("missions", MISSIONS_FX), ("wikelo", WIKELO_FX)])
+    e = res.effect("ship in  distress")
+    assert e["how"] == "gives" and e["first"] and e["key"] == "ship in distress" and e["title"] == "Ship In Distress"
+    e = res.effect("Tricky Ambush")
+    assert e["how"] == "gives" and not e["first"] and e["gives"][0]["amount"] == 2
+    e = res.effect("Yellow Lvl. Contract: Protect Data and Escort Employees")
+    assert e["how"] == "unsure" and e["title"] == "Yellow Lvl. Contract: Protect [objects] and Escort Employees"
+    assert sorted(o[0]["amount"] for o in e["options"]) == [2, 3]
+    e = res.effect("Most Special Wolf")                               # the plugin that says what it asks counts
+    assert e["asks"] == [{"name": "Wikelo Favor", "cls": "", "amount": 5, "unit": ""}] and len(e["gives"]) == 2
+    assert res.effect("Lucky Find")["how"] == "random"
+    assert res.effect("Deliver Cargo to Orison") == {"title": "Deliver Cargo to [Location]", "how": "none"}
+    assert res.effect("Bounty Hunting") is None and res.effect("Anything") is None      # no plugin knows these
+    assert not contracts.Resolver([]) and not contracts.Resolver([("missions", [])])
+
+
+def test_missions_and_wikelo_say_what_their_contracts_do():
+    from bridge.plugins.processors.missions import data as missions
+    from bridge.plugins.processors.wikelo import data as wikelo
+
+    got = missions.effects({"contracts": [
+        {"raw": "Ship In Distress", "items": [{"name": "Falston Jumpsuit", "kind": "Clothing", "amount": 1},
+                                             {"name": "Kruger L-21 Wolf", "kind": "NOITEM Vehicle", "amount": 1}]},
+        {"raw": "Snow Snipe", "alt": ["Snow Snipe Again"],
+         "items": [{"name": "1× Zenith Rifle / 20× Zenith Battery", "kind": "one of", "amount": 1}]},
+        {"raw": "Two Bundles", "items": [{"name": "1× A", "kind": "one of", "amount": 1},
+                                         {"name": "1× B", "kind": "one of", "amount": 1}]},
+        {"raw": "", "title": "[Contractor]", "items": []}]})
+    assert got == [
+        {"titles": ["Ship In Distress"], "gives": [{"name": "Falston Jumpsuit", "cls": "", "amount": 1, "unit": ""}],
+         "asks": [], "random": False},
+        {"titles": ["Snow Snipe", "Snow Snipe Again"], "asks": [], "random": False,
+         "gives": [{"name": "Zenith Rifle", "cls": "", "amount": 1, "unit": ""},
+                   {"name": "Zenith Battery", "cls": "", "amount": 20, "unit": ""}]},
+        {"titles": ["Two Bundles"], "gives": [], "asks": [], "random": True}]
+    game = {"vehicles": True, "contracts": [
+        {"title": "Most Special Wolf", "kind": "vehicle",
+         "asks": [{"cls": "Carryable_favor", "name": "Wikelo Favor", "min": 5},
+                  {"cls": "res:Quantanium", "name": "Quantanium", "min": 2.5, "unit": "scu"}],
+         "gives": [{"cls": "KRIG_Wolf", "name": "Kruger L-21 Wolf", "amount": 1, "vehicle": True},
+                   {"one_of": [{"cls": "antium_helmet", "name": "Antium Helmet", "amount": 1},
+                               {"cls": "KRIG_Wolf_2", "name": "Wolf Two", "amount": 1, "vehicle": True}]},
+                   {"blueprints": ["Antium Helmet"], "chance": 1.0}]},
+        {"title": "Two Bundles", "kind": "item", "asks": [],
+         "gives": [{"one_of": [{"cls": "a", "name": "A", "amount": 1}]}, {"one_of": [{"cls": "b", "name": "B", "amount": 1}]}]}]}
+    wolf, two = wikelo.effects(game)
+    assert wolf == {"titles": ["Most Special Wolf"], "random": False,
+                    "gives": [{"name": "Antium Helmet", "cls": "antium_helmet", "amount": 1, "unit": ""}],
+                    "asks": [{"name": "Wikelo Favor", "cls": "Carryable_favor", "amount": 5, "unit": ""},
+                             {"name": "Quantanium", "cls": "res:Quantanium", "amount": 2.5, "unit": "scu"}]}
+    assert two["random"] and two["gives"] == []
+    # a wikelo.json from before the ships were marked: nothing of what a ship contract gives
+    del game["vehicles"]
+    assert wikelo.effects(game)[0]["gives"] == []
+
+
+def test_what_contracts_give_and_take_goes_on_your_lots_and_comes_back_off(tmp_path):
+    st = store.StockStore(tmp_path / "stock.json")
+    scrip = st.add({"kind": "item", "what": "MG Scrip", "amount": 10})
+    lo = st.add({"kind": "item", "what": "Vestal Water", "amount": 1, "quality": 100})
+    hi = st.add({"kind": "item", "what": "vestal water", "amount": 5, "quality": 900})
+    quant = st.add({"kind": "material", "what": "Quantanium", "amount": 1.0, "quality": 500})
+    changes, short = st.apply(
+        [{"name": "MG Scrip", "amount": 270}, {"name": "Strata Helmet", "cls": "strata_helmet", "amount": 1}],
+        [{"name": "Vestal Water", "amount": 2}, {"name": "Quantanium", "cls": "res:Quantanium", "amount": 2.5, "unit": "scu"},
+         {"name": "Wikelo Favor", "amount": 5}])
+    by = {r["name"]: r for r in st.lots()}
+    assert by["MG Scrip"]["amount"] == 280 and by["MG Scrip"]["id"] == scrip["id"]        # on the first lot of it
+    assert by["Strata Helmet"]["quality"] == 0 and by["Strata Helmet"]["kind"] == "item"
+    assert [r["amount"] for r in st.lots() if r["what"].lower() == "vestal water"] == [4]     # the lowest quality first
+    assert lo["id"] not in {r["id"] for r in st.lots()} and quant["id"] not in {r["id"] for r in st.lots()}
+    assert short == [{"name": "Quantanium", "cls": "res:Quantanium", "unit": "scu", "amount": 1.5},
+                     {"name": "Wikelo Favor", "cls": "", "unit": "", "amount": 5}]
+    assert {(c["name"], c["delta"]) for c in changes} == {("MG Scrip", 270), ("Strata Helmet", 1), ("Vestal Water", -1),
+                                                         ("vestal water", -1), ("Quantanium", -1.0)}
+    # you trade 30 scrip away by hand; undo takes back only what the contract changed
+    st.change(scrip["id"], {"amount": 250})
+    assert st.undo(changes) == 5
+    by = {(r["name"], r["quality"]): r["amount"] for r in st.lots()}
+    assert by == {("Vestal Water", 100): 1, ("vestal water", 900): 5, ("Quantanium", 500): 1.0}
+    lots = {r["id"]: r for r in st.lots()}
+    assert lots[hi["id"]]["amount"] == 5 and lots[lo["id"]]["amount"] == 1 and lots[quant["id"]]["amount"] == 1.0
+    assert "Strata Helmet" not in {r["name"] for r in st.lots()}
+    assert scrip["id"] not in lots                                    # 250 - 270: nothing left of that lot
+    assert st.apply([], []) == ([], [])
+
+
+class ContractSetup(FakeSetup):
+    def __init__(self, project, folder):
+        super().__init__(project)
+        self.folder = folder
+
+    def channels(self, cfg):
+        return [{"name": "LIVE", "dir": self.folder, "exe": None}] if self.folder else []
+
+
+def test_the_box_from_your_contracts(tmp_path, monkeypatch, caplog):
+    import logging
+
+    folder = tmp_path / "LIVE"
+    (folder / "logbackups").mkdir(parents=True)
+    old = [done_line("2026-08-16T19:54:39", "Ship In Distress"), done_line("2026-08-16T20:10:00", "Tricky Ambush"),
+           done_line("2026-08-16T20:10:00", "Tricky Ambush"),            # twice in the same second: twice
+           done_line("2026-08-17T10:00:00", "Ship In Distress"), done_line("2026-08-17T11:00:00", "Bounty Hunting"),
+           done_line("2026-08-17T12:00:00", "Yellow Lvl. Contract: Protect Data and Escort Employees"),
+           done_line("2026-08-17T12:30:00", "Very Hungry"), done_line("2026-08-17T12:40:00", "Tricky Ambush", "Contract Failed")]
+    (folder / "logbackups" / "Game Build(1).log").write_text("".join(old), encoding="utf-8")
+    (folder / "Game.log").write_text("".join(old[3:]), encoding="utf-8")   # the same lines again: counted once
+    project = tmp_path / "project"
+    store.StockStore(store.store_path(project, "LIVE")).add({"kind": "item", "what": "Vestal Water", "amount": 3})
+    sources = [("missions", MISSIONS_FX), ("wikelo", WIKELO_FX)]
+    monkeypatch.setattr(plugins, "provided_all", lambda kind, setup, channel=None: sources if kind == "contract.effects" else [])
+    w = Window(ContractSetup(project, folder))
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+    d = w.get("contracts", {"opened": "1"})
+    p = d["past"]
+    assert (d["started"], d["logs"], d["read"], p["completed"], p["since"]) == ("", 2, 2, 7, "2026-08-16T19:54:39Z")
+    assert p["contracts"] == 4 and p["waiting"] == 1 and p["first_titles"] == ["Ship In Distress"]
+    assert [(g["name"], g["amount"]) for g in p["gives"]] == [("Falston Jumpsuit", 1), ("MG Scrip", 4),
+                                                             ("People's Alliance Hat", 1)]
+    assert [(a["name"], a["amount"], a["unit"]) for a in p["asks"]] == [("Quantanium", 2, "scu"), ("Vestal Water", 1, "")]
+    assert [(s["title"], s["how"], s["n"]) for s in p["skipped"]] == [
+        ("Yellow Lvl. Contract: Protect [objects] and Escort Employees", "unsure", 1)]
+    assert not contracts.journal_path(project, "LIVE").exists()           # looking changes nothing
+    line = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST01")][-1]
+    assert line.startswith("ST01 OK - contracts read (LIVE): 7 completed in 2 logs (2 read now); before Count my past "
+                           "contracts: 4 of them give or take something: +1 Falston Jumpsuit, +4 MG Scrip")
+    assert "1 not counted; 1 not in the game data" in line
+    assert w.get("contracts", {})["read"] == 0                            # a log is read again only when it changed
+    # Count my past contracts: all at once, one entry, a backup of the lots as they were
+    caplog.clear()
+    d = w.post("contracts", {"op": "past"})
+    assert d["started"] and d["counted"][0]["kind"] == "past" and d["counted"][0]["n"] == 4
+    lots = {r["name"]: r["amount"] for r in d["state"]["lots"]}
+    assert lots == {"Vestal Water": 2, "Falston Jumpsuit": 1, "People's Alliance Hat": 1, "MG Scrip": 4}
+    # the form offers what contracts give and Wikelo asks for, besides the recipes' names
+    assert {"MG Scrip", "Wikelo Favor", "Vestal Water"} <= {m["name"] for m in d["state"]["items"]}
+    assert "Quantanium" in {m["name"] for m in d["state"]["materials"]}
+    assert d["counted"][0]["short"] == [{"name": "Quantanium", "cls": "", "unit": "scu", "amount": 2}]
+    backups = list((project / "backups" / "stock").glob("stock-*.json"))
+    assert len(backups) == 1 and json.loads(backups[0].read_text())["lots"][0]["amount"] == 3
+    msg = [r.getMessage() for r in caplog.records if r.getMessage().startswith("ST02")]
+    assert msg[0].startswith("ST02 OK - past contracts counted (LIVE): 4 of 7 completed contracts: +1 Falston Jumpsuit")
+    assert "not on your lots: 2 SCU Quantanium" in msg[0] and "backup: backups/stock/stock-" in msg[0]
+    text = contracts.journal_path(project, "LIVE").read_text(encoding="utf-8")
+    assert "Protect Data" not in text and "Bounty" not in text            # nothing of the logs' own text
+    with pytest.raises(ValueError):
+        w.post("contracts", {"op": "past"})
+    # a new contract in the log counts when the page opens; the first-time one does not count again
+    with open(folder / "Game.log", "a", encoding="utf-8") as fh:
+        fh.write(done_line("2026-12-28T01:20:00", "Tricky Ambush") + done_line("2026-12-28T01:30:00", "Ship In Distress")
+                 + done_line("2026-12-28T01:40:00", "Lucky Find"))
+    caplog.clear()
+    d = w.get("contracts", {"opened": "1"})
+    assert d["read"] == 1 and [(e["title"], e["kind"]) for e in d["counted"]] == [("Tricky Ambush", "contract"),
+                                                                                  ("Lucky Find", "contract")]
+    assert d["counted"][1]["skipped"][0]["how"] == "random" and d["waiting"] == 1
+    assert {r["name"]: r["amount"] for r in d["state"]["lots"]}["MG Scrip"] == 6
+    assert [e["kind"] for e in d["entries"]] == ["contract", "contract", "past"]               # the latest first
+    assert d["entries"][1]["undo"] and not d["entries"][0]["undo"] and "changes" not in d["entries"][0]
+    msgs = [r.getMessage() for r in caplog.records]
+    assert "ST01 OK - counted (LIVE): Tricky Ambush: +2 MG Scrip" in msgs
+    assert "ST01 OK - not counted (LIVE): Lucky Find: the game picks one of several rewards" in msgs
+    assert w.get("contracts", {})["counted"] == []                        # counted once
+    # a trade by hand, then Undo of the past contracts: your trade stays
+    scrip = next(r for r in w.state()["lots"] if r["name"] == "MG Scrip")
+    w.post("lot", {"op": "change", "id": scrip["id"], "amount": 10})
+    past = d["entries"][2]["id"]
+    caplog.clear()
+    d = w.post("contracts", {"op": "undo", "id": past})
+    lots = {r["name"]: r["amount"] for r in d["state"]["lots"]}
+    assert lots == {"Vestal Water": 3, "MG Scrip": 6} and d["entries"][2]["undone"] and not d["entries"][2]["undo"]
+    assert caplog.records[-1].getMessage().startswith("ST02 OK - undone (LIVE): past contracts (4): -1 Falston Jumpsuit")
+    with pytest.raises(ValueError):
+        w.post("contracts", {"op": "undo", "id": past})
+    assert caplog.records[-1].getMessage() == "ST02 FAIL - undo (LIVE): undone already"
+    with pytest.raises(ValueError):
+        w.post("contracts", {"op": "burn"})
+    # what the journal keeps comes back after a restart
+    again = Window(ContractSetup(project, folder)).get("contracts", {})
+    assert again["started"] == d["started"] and len(again["entries"]) == 3 and again["counted"] == []
+
+
+def test_the_box_without_logs_or_contract_data(tmp_path, monkeypatch, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+    monkeypatch.setattr(plugins, "provided_all", lambda kind, setup, channel=None: [])
+    d = Window(ContractSetup(tmp_path, None)).get("contracts", {"opened": "1"})
+    assert d["log"] is False and d["data"] is False
+    assert caplog.records[-1].getMessage().startswith("ST01 FAIL - contracts read (LIVE): no game folder for LIVE")
+    folder = tmp_path / "LIVE"
+    folder.mkdir()
+    (folder / "Game.log").write_text(done_line("2026-12-28T01:20:00", "Tricky Ambush"), encoding="utf-8")
+    w = Window(ContractSetup(tmp_path, folder))
+    d = w.get("contracts", {"opened": "1"})
+    assert d["log"] and d["data"] is False and d["completed"] == 1
+    assert caplog.records[-1].getMessage() == ("ST01 FAIL - contracts read (LIVE): 1 completed contracts in 1 logs (1 read "
+                                               "now), but no contract data: read the game files (plugins Missions or "
+                                               "Wikelo collector)")
+    with pytest.raises(ValueError):
+        w.post("contracts", {"op": "past"})
+    assert caplog.records[-1].getMessage().startswith("ST02 FAIL - past contracts (LIVE): no contract data")
+
+
+def test_contract_effects_come_from_every_plugin_that_is_on(tmp_path):
+    from bridge.plugins.processors.missions import data as missions
+    from bridge.plugins.processors.wikelo import data as wikelo
+
+    setup = FakeSetup(tmp_path)
+    assert plugins.provided_all("contract.effects", setup) == []
+    missions.write({"version": missions.VERSION, "contracts": [
+        {"raw": "Tricky Ambush", "items": [{"name": "MG Scrip", "kind": "Currency", "amount": 2}], "secret": 1}]},
+        tmp_path / "cache" / "sc")
+    wikelo.write({"version": wikelo.VERSION, "vehicles": True, "contracts": [
+        {"title": "Very Hungry", "kind": "other", "asks": [{"cls": "w", "name": "Vestal Water", "min": 1}], "gives": []}]},
+        tmp_path / "cache" / "sc")
+    got = plugins.provided_all("contract.effects", setup)
+    assert [n for n, _ in got] == ["missions", "wikelo"]
+    assert got[0][1] == [{"titles": ["Tricky Ambush"], "gives": [{"name": "MG Scrip", "cls": "", "amount": 2, "unit": ""}],
+                          "asks": [], "random": False}]
+    assert got[1][1][0]["asks"][0]["name"] == "Vestal Water"
+    setup._cfg["plugins"] = {"wikelo": {"enabled": False}}
+    assert [n for n, _ in plugins.provided_all("contract.effects", setup)] == ["missions"]

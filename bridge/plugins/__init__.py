@@ -391,6 +391,25 @@ def provided(kind: str, setup, channel: str | None = None) -> tuple[str, list[di
     return None
 
 
+def provided_all(kind: str, setup, channel: str | None = None) -> list[tuple[str, list[dict]]]:
+    """What every plugin that is on keeps of this data kind, for another plugin's page: [(that plugin, its
+    records with only the catalogue's fields)] in the order of the plugins, without the ones that have nothing
+    (provided: the first one only)."""
+    from .catalogue import KINDS as DATA, clean
+
+    cfg = setup.cfg()
+    out = []
+    for cls in (c for _, c in sorted(known().items()) if kind in c.provides and on(cfg, c)):
+        try:
+            records = cls.provide(kind, setup, channel)
+        except Exception as err:  # noqa: BLE001  (one plugin must not stop the page)
+            log.warning("Plugin %s could not give %s: %s", cls.name, kind, err)
+            continue
+        if records is not None:
+            out.append((cls.name, clean(DATA[kind], records)))
+    return out
+
+
 def switch_of(cls: type[Plugin]) -> tuple[str, str]:
     return tuple(cls.switch) if cls.switch else ("plugins", cls.name)
 

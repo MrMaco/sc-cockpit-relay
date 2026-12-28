@@ -13,6 +13,7 @@ the same copper in two qualities, or in two places.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
@@ -39,6 +40,19 @@ def now_iso() -> str:
 def _text(v, n: int = TEXT) -> str:
     s = "".join(ch for ch in str(v or "") if ch.isprintable())
     return " ".join(s.split())[:n]
+
+
+def fold(text) -> str:
+    """How a name is compared: case, quotes and spaces left out (as the Wikelo page compares them)."""
+    s = re.sub(r"[\"“”„']", "", str(text or ""))
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def names_of(thing: dict) -> set[str]:
+    """The names a lot can have for a thing a contract gives or asks ({name, cls}): its name, its class, and a
+    commodity's own name (res:Copper is Copper)."""
+    cls = str(thing.get("cls") or "")
+    return {k for k in (fold(thing.get("name")), fold(cls), fold(cls[4:]) if cls.startswith("res:") else "") if k}
 
 
 def lot(body: dict) -> dict:
@@ -155,3 +169,110 @@ class StockStore:
             if n:
                 self._save()
         return n
+
+    # ---------------------------------------------------------------- what contracts gave and took (contracts.py)
+    def apply(self, gives: list[dict], asks: list[dict]) -> tuple[list[dict], list[dict]]:
+        """What contracts gave ([{name, cls, amount, unit}], unit scu: a material, else an item in pieces) goes on
+        the first lot of that thing, else on a new lot (no quality, no place); what they asked comes off the lots
+        of that thing, the lowest quality first, and a lot that runs out goes. One write. Returns (the changes per
+        lot: [{id, kind, what, name, quality, where, delta}], what was asked but not on your lots: [{name, cls,
+        amount, unit}]); the changes are what undo() takes back."""
+        changes: dict[str, dict] = {}
+        short: list[dict] = []
+
+        def note(r: dict, delta: float) -> None:
+            c = changes.setdefault(r["id"], {k: r[k] for k in ("id", "kind", "what", "name", "quality", "where")}
+                                   | {"delta": 0.0})
+            c["delta"] = round(c["delta"] + delta, 4)
+
+        with self.lock:
+            lots = self.data["lots"]
+            for g in gives:
+                kind = "material" if g.get("unit") == "scu" else "item"
+                top = MAX_SCU if kind == "material" else MAX_PIECES
+                amount = _amount(g.get("amount"), kind)
+                if amount <= 0:
+                    continue
+                keys = names_of(g)
+                r = next((x for x in lots if x["kind"] == kind and (fold(x["what"]) in keys or fold(x["name"]) in keys)),
+                         None)
+                if r is None:
+                    if len(lots) >= MAX_LOTS:
+                        short.append({**_thing(g), "amount": amount, "full": True})
+                        continue
+                    name = _text(g.get("name")) or _text(g.get("cls"))
+                    r = {"id": uuid.uuid4().hex[:12], "kind": kind, "what": name, "name": name, "amount": 0.0,
+                         "quality": 0, "where": "", "t": now_iso()}
+                    lots.append(r)
+                add = round(min(amount, top - r["amount"]), 4)
+                if add > 0:
+                    r["amount"] = round(r["amount"] + add, 4)
+                    r["t"] = now_iso()
+                    note(r, add)
+            for a in asks:
+                kind = "material" if a.get("unit") == "scu" else "item"
+                left = _amount(a.get("amount"), kind)
+                keys = names_of(a)
+                for r in sorted((x for x in lots if x["kind"] == kind and x["amount"] > 0
+                                 and (fold(x["what"]) in keys or fold(x["name"]) in keys)), key=lambda x: x["quality"]):
+                    if left <= 0.00005:
+                        break
+                    take = round(min(left, r["amount"]), 4)
+                    r["amount"] = round(r["amount"] - take, 4)
+                    r["t"] = now_iso()
+                    left = round(left - take, 4)
+                    note(r, -take)
+                if left > 0.00005:
+                    short.append({**_thing(a), "amount": left})
+            self.data["lots"] = [r for r in lots if r["amount"] > 0.00005]
+            if changes:
+                self._save()
+        return [c for c in changes.values() if c["delta"]], short
+
+    def undo(self, changes: list[dict]) -> int:
+        """Take back what apply() changed, as it changed it: what it added comes off that lot again (as far as the
+        lot still has it: what you changed by hand since stays), what it took goes back on (on a new lot of the
+        same kind when that one ran out). Returns how many lots changed."""
+        n = 0
+        with self.lock:
+            by_id = {r["id"]: r for r in self.data["lots"]}
+            for c in changes:
+                try:
+                    delta = float(c.get("delta"))
+                except (TypeError, ValueError):
+                    continue
+                r = by_id.get(str(c.get("id")))
+                if delta > 0 and r is not None:
+                    r["amount"] = round(max(0.0, r["amount"] - delta), 4)
+                elif delta < 0 and r is not None:
+                    r["amount"] = round(r["amount"] - delta, 4)
+                elif delta < 0 and len(self.data["lots"]) < MAX_LOTS:
+                    try:
+                        good = lot({**c, "amount": -delta})
+                    except ValueError:
+                        continue
+                    r = {"id": _text(c.get("id"), 40) or uuid.uuid4().hex[:12], **good}
+                    self.data["lots"].append(r)
+                    by_id[r["id"]] = r
+                else:
+                    continue
+                r["t"] = now_iso()
+                n += 1
+            self.data["lots"] = [r for r in self.data["lots"] if r["amount"] > 0.00005]
+            if n:
+                self._save()
+        return n
+
+
+def _amount(v, kind: str) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    if x != x or x <= 0:
+        return 0.0
+    return float(int(round(x))) if kind == "item" else round(min(x, MAX_SCU), 4)
+
+
+def _thing(t: dict) -> dict:
+    return {"name": _text(t.get("name")), "cls": _text(t.get("cls")), "unit": "scu" if t.get("unit") == "scu" else ""}

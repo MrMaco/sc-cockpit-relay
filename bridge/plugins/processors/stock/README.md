@@ -8,24 +8,27 @@ shopping list still needs. It lives on the [inventory page](../../../../README.m
   **Plugins** in the setup window (the bridge restarts to apply it). On by default.
 - **Status:** not tried with Star Citizen 5.0 yet.
 - **Needs:** nothing. The names of the materials and items in the form come from the game data
-  (`crafting.json`, from the plugin [`crafting`](../crafting/README.md)); without it you type them.
-- **Code:** all of it is in `bridge/plugins/processors/stock/`: `store.py` (its file), `window.py` (the
-  inventory page's side in the setup window; the page itself is `dash/stock.*`) and `__init__.py`.
+  (`crafting.json`, from the plugin [`crafting`](../crafting/README.md)); without it you type them. The box
+  *From your contracts* needs what contracts do (the data kind `contract.effects`, from the plugins
+  [`missions`](../missions/README.md) and [`wikelo`](../wikelo/README.md)) and the game's logs.
+- **Code:** all of it is in `bridge/plugins/processors/stock/`: `store.py` (its file), `contracts.py` (*From
+  your contracts*), `window.py` (the inventory page's side in the setup window; the page itself is
+  `dash/stock.*`) and `__init__.py`.
 - **Gives:** the data kind `stock.lot` (what you hold), for another plugin's page; the crafting window
-  asks for it.
+  asks for it. **Wants:** `contract.effects` when the page asks for it.
 
 ## Why by hand
 
 The game does not tell what you hold. Its telemetry has no inventory at all, and `Game.log` only names a
 thing when you move it (its class), without an amount or a quality. So the bridge cannot fill this in,
-and nothing here reads the game or a website.
+and nothing here reads a website. The one exception is below: what your contracts give.
 
 ## A lot
 
 | Field | What |
 | --- | --- |
 | Material or item | a material is counted in SCU, an item (a part a recipe takes whole) in pieces |
-| What | the material or item; the form offers the names the recipes use, anything else is kept as you typed it |
+| What | the material or item; the form offers the names the recipes use and the things contracts give or Wikelo asks for, anything else is kept as you typed it |
 | How much | SCU (up to 100,000, to 0.0001) or whole pieces |
 | Quality | 0 to 1,000, as the game shows it; empty is 0 |
 | Where | a station or ship, if you like (up to 60 characters) |
@@ -41,8 +44,43 @@ the lots; a lot that runs out goes. Up to 500 lots.
 Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git. Nothing leaves this PC: a shopping
 list you share does not carry it.
 
+## From your contracts
+
+`Game.log` and the logs in `logbackups/` say which contracts you completed ("Contract Complete: Ship In
+Distress"), and nothing of what they paid. What a contract gives and what Wikelo asks for is in the game data:
+the plugins `missions` and `wikelo` hand it over (`contract.effects`). The box on the right of the page puts
+the two together:
+
+1. **Before you count anything** it shows what all the contracts in your logs gave and took together, and
+   changes nothing.
+2. **Count my past contracts** puts that on your lots in one go (one entry, with one **Undo**). Your lots as
+   they were are copied to `backups/stock/` first (nothing when there was no list yet).
+3. **From then on** a contract that is new in the logs is counted when the page opens (or comes back to the
+   front), an entry each, with a message at the bottom of the page.
+
+| Case | What happens |
+| --- | --- |
+| it gives items | they go on the first lot of that item, else on a new lot (no quality, no place) |
+| Wikelo asks for items | they come off your lots of that item, the lowest quality first; what is not on your lots is named ("Not on your lots") |
+| a group of items | a bundle you get whole (Wikelo's Snow Snipe: the rifle and 20 batteries) |
+| first time only | a title that also fits a contract that gives nothing (Recco Battaglia's Ship In Distress, Moraine Data Retrieval): the first completion counts |
+| not counted | the game data has more than one reward for the title (2 or 3 MG Scrip), or the game picks one of several bundles: the box says so, you add yours by hand |
+| not in the game data | the title is tried again each time and counts once the game data knows it (after a patch: Read the game files) |
+| a ship, a blueprint | not on your lots: a ship goes to your hangar, a blueprint to the missions page |
+
+**Undo** takes back what that entry changed, per lot: what it added comes off that lot again (as far as the
+lot still has it), what it took goes back on. What you changed by hand since stays. A trade, loot, mining,
+buying and selling are not in the logs at all: change those with **Edit**.
+
+Kept in `cache/stock-contracts.json` (`stock-contracts-PTU.json` for PTU), not in git: when you started
+counting, a hash of every completion it dealt with (so none counts twice), and the entries with the titles as
+the game data writes them. Nothing of the logs' own text is kept. The logs are read on the page only (once per
+log while the setup window is open; the first time takes a few seconds for some hundred logs). Lines in
+`logs/setup.log`: ST01 and ST02 ([log codes](../../../../docs/log-codes.md)).
+
 ## When it is off
 
 The inventory page is not there (not in the setup window, not in the tray menu, not with `--page
 stock`), and the crafting window has what it had before: no tab **What I can make** counts from lots, and
-the shopping list shows no "you hold". `cache/stock.json` stays as it is, for when you switch it on again.
+the shopping list shows no "you hold". `cache/stock.json` and `cache/stock-contracts.json` stay as they
+are, for when you switch it on again; the contracts you completed meanwhile are counted then.

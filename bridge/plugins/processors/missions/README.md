@@ -17,6 +17,9 @@ and the chance that completing it gives you one of those.
   setup window; the page itself is `dash/missions.*`), `search.py` (the panel's search block, which is
   `dash/mod-missions.js`), `rep.py` (your reputation: what you set plus what completed contracts paid)
   and `__init__.py` (the plugin while you play).
+- **Gives:** the data kind `contract.effects` (what each contract gives, from `missions.json`; no ships, no
+  blueprints) when a page asks for it: the box *From your contracts* on the inventory page (plugin
+  [`stock`](../stock/README.md)).
 
 ## How it works
 

@@ -405,6 +405,13 @@ you move it, without an amount or a quality), so the bridge cannot fill this in.
 the recipes use. Kept in `cache/stock.json` (`stock-PTU.json` for PTU), not in git, and never in a list
 you share.
 
+One thing it can count: what your contracts give. `Game.log` and the logs in `logbackups/` say which
+contracts you completed, and the game data what each gives and what Wikelo asks for (from the plugins
+`missions` and `wikelo`). The box **From your contracts** first shows what all the contracts in your logs gave
+and took together; **Count my past contracts** puts that on your lots, and from then on every new contract is
+counted when the page opens. **Undo** takes an entry back without touching what you changed by hand. Trades,
+loot, mining and buying are not in the logs: you change those yourself with **Edit**.
+
 ## Wikelo page
 
 ```sh
@@ -825,8 +832,9 @@ search shows every blueprint's materials. Plugin `crafting`, on from the start (
 ### Inventory
 
 What you hold, per lot (material or item, SCU or pieces, quality, where), filled in by you on the
-[inventory page](#inventory-page): the game does not tell it. The crafting window's tab **What I can make**
-counts your blueprints against it. Plugin `stock`, on from the start (`plugins.stock`).
+[inventory page](#inventory-page): the game does not tell it, apart from what your contracts give and Wikelo
+asks for (counted from `Game.log` once you say so). The crafting window's tab **What I can make** counts your
+blueprints against it. Plugin `stock`, on from the start (`plugins.stock`).
 [Full description](bridge/plugins/processors/stock/README.md).
 
 ### Wikelo collector
