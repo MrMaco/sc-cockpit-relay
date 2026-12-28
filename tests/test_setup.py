@@ -1205,14 +1205,25 @@ def test_the_other_actions_of_the_window_have_a_line(env, server, caplog, monkey
     assert _last(caplog, "RM01") == "RM01 OK - pairing code made, valid for 300 s (the code is not logged)"
     assert call(server, "/api/remote/cancel", {}, tok)[0] == 200
     assert _last(caplog, "RM01") == "RM01 OK - pairing code cancelled"
-    ask, _ = s.remote_store().ask("Samsung TV", "tv", "192.168.1.40")
+    ask, asked = s.remote_store().ask("Samsung TV", "tv", "192.168.1.40")
     code, _, body = call(server, "/api/remote/answer", {"id": ask["id"], "allow": True, "buttons": False}, tok)
     assert code == 200 and json.loads(body)["message"].startswith("Allowed, view only.")
     assert _last(caplog, "RM01") == "RM01 OK - a screen that asked: allowed, view only"
     assert call(server, "/api/remote/answer", {"id": ask["id"], "allow": False}, tok)[0] == 400      # answered
     assert _last(caplog, "RM01") == ("RM01 FAIL - a screen that asked, not refused: That screen is no longer "
                                      "waiting: let it ask again.")
-    for secret in (pin, "Samsung", "192.168", ask["id"], ask["code"]):
+    s.remote_store().ask_state(asked)                            # the screen picks up its answer: paired
+    dev = s.remote_store().devices()[0]
+    assert call(server, "/api/remote/buttons", {"id": dev["id"], "on": True}, tok)[0] == 200
+    assert _last(caplog, "RM01") == "RM01 OK - a paired screen: buttons allowed"
+    assert call(server, "/api/remote/buttons", {"id": "nobody", "on": False}, tok)[0] == 400
+    assert _last(caplog, "RM01") == "RM01 FAIL - a paired screen, not view only: That device is not paired."
+    assert call(server, "/api/remote/remove", {"id": dev["id"]}, tok)[0] == 200
+    assert _last(caplog, "RM01") == "RM01 OK - a paired screen removed (it needs a new pairing code to come back)"
+    assert s.remote_store().devices() == []
+    assert call(server, "/api/remote/remove", {"id": dev["id"]}, tok)[0] == 400
+    assert _last(caplog, "RM01") == "RM01 FAIL - a paired screen not removed: That device is not paired."
+    for secret in (pin, "Samsung", "192.168", ask["id"], ask["code"], dev["id"]):
         assert secret not in caplog.text
 
 
@@ -1244,3 +1255,39 @@ def test_every_task_ends_with_jb01(tmp_path, caplog):
     jobs.run("Nothing", ["/no/such/program"], tmp_path)
     wait()
     assert _last(caplog, "JB01").startswith("JB01 FAIL - Nothing: stopped with code 127 after ")
+
+
+def test_a_task_that_does_not_start_has_jb01_too(env, tmp_path, caplog):
+    """JB01 FAIL "not started": busy with another task, no systemd user session, an unknown service action, no game
+    folder, not a channel name. Never what was typed in."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.setup.jobs")
+    s = env["setup"]
+    s.jobs.run("Full check", ["sh", "-c", "sleep 0.4"], tmp_path)
+    with pytest.raises(setup.Busy):
+        s.service_action("restart")
+    assert _last(caplog, "JB01") == "JB01 FAIL - Restart the bridge: not started: still busy with: Full check"
+    assert len([r for r in caplog.records if "Restart the bridge" in r.getMessage()]) == 1     # one line, not two
+    for _ in range(100):
+        if not s.jobs.state()["running"]:
+            break
+        time.sleep(0.05)
+    with pytest.raises(setup.SetupError):
+        s.service_action("explode<script>")
+    assert _last(caplog, "JB01") == "JB01 FAIL - The bridge service: not started: unknown action"
+    s.session = lambda: ({}, "No user session of systemd: log in on the desktop first.")
+    with pytest.raises(setup.SetupError):
+        s.service_action("stop")
+    assert _last(caplog, "JB01") == ("JB01 FAIL - Stop the bridge: not started: No user session of systemd: log in on "
+                                     "the desktop first.")
+    with pytest.raises(setup.SetupError):
+        s.read_game_data("EPTU")
+    assert _last(caplog, "JB01") == "JB01 FAIL - Read the game files (EPTU): not started: No game folder for channel EPTU."
+    with pytest.raises(setup.SetupError):
+        s.read_game_data("../x")
+    assert _last(caplog, "JB01") == "JB01 FAIL - Read the game files (?): not started: No game folder for channel ?."
+    with pytest.raises(setup.SetupError):
+        s.extract_schema("not one")
+    assert _last(caplog, "JB01") == "JB01 FAIL - Extract the telemetry schema (?): not started: not a channel name"
+    assert "<script>" not in caplog.text and "not one" not in caplog.text and "../x" not in caplog.text

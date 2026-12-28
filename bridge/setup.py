@@ -59,6 +59,8 @@ from .gamefiles import GameLog, build_info, build_version, explain, extra_keys, 
 
 APP = "sc-cockpit-relay-setup"
 SERVICE = "sc-bridge"
+SERVICE_TITLES = {"install": "Install the bridge service", "remove": "Remove the bridge service",
+                  "start": "Start the bridge", "stop": "Stop the bridge", "restart": "Restart the bridge"}
 KNOWN_CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
 CHANNEL_OK = re.compile(r"^[A-Z][A-Z0-9-]{1,23}$")
 ACTIONMAPS = "USER/Client/0/Profiles/default/actionmaps.xml"
@@ -730,6 +732,8 @@ class Jobs:
     def _new(self, title: str) -> dict:
         with self.lock:
             if self.job and self.job["running"]:
+                logging.getLogger("bridge.setup.jobs").warning("JB01 FAIL - %s: not started: still busy with: %s",
+                                                               title, self.job["title"])
                 raise Busy(f"Still busy with: {self.job['title']}")
             self.seq += 1
             self.job = {"id": self.seq, "title": title, "running": True, "rc": None,
@@ -981,6 +985,8 @@ class Setup:
         ch = str(channel or self.cfg().get("channel") or "LIVE").upper()
         found = next((c for c in self.channels(self.cfg()) if c["name"] == ch), None)
         if found is None:
+            name = ch if CHANNEL_OK.match(ch) else "?"
+            self.not_started(f"Read the game files ({name})", f"No game folder for channel {name}.")
             raise SetupError(f"No game folder for channel {channel}.")
         argv = [self.python, "-m", "bridge.scdata", "--game-dir", str(found["dir"]), "--config", str(self.cfg_path)]
         return self.jobs.run(f"Read the game files ({ch})", argv, self.project)
@@ -1107,24 +1113,38 @@ class Setup:
         except OSError:
             return []
 
+    def not_started(self, title: str, why) -> None:
+        """JB01 FAIL for a task that did not start (Jobs logs the one refused because another task runs)."""
+        logging.getLogger("bridge.setup.jobs").warning("JB01 FAIL - %s: not started: %s", title,
+                                                       log_text(why, self.home))
+
     def service_action(self, op: str) -> dict:
+        try:
+            return self._service_action(op)
+        except Busy:
+            raise
+        except SetupError as err:
+            known = op in SERVICE_TITLES
+            self.not_started(SERVICE_TITLES[op] if known else "The bridge service", err if known else "unknown action")
+            raise
+
+    def _service_action(self, op: str) -> dict:
         if system.IS_WINDOWS:
             return self._windows_action(op)
         install = ["bash", str(self.project / "systemd" / "install.sh")]
         cmds = {
-            "install": ("Install the bridge service", install),
-            "remove": ("Remove the bridge service", install + ["--off"]),
-            "start": ("Start the bridge", ["systemctl", "--user", "start", SERVICE]),
-            "stop": ("Stop the bridge", ["systemctl", "--user", "stop", SERVICE]),
-            "restart": ("Restart the bridge", ["systemctl", "--user", "restart", SERVICE]),
+            "install": install,
+            "remove": install + ["--off"],
+            "start": ["systemctl", "--user", "start", SERVICE],
+            "stop": ["systemctl", "--user", "stop", SERVICE],
+            "restart": ["systemctl", "--user", "restart", SERVICE],
         }
         if op not in cmds:
             raise SetupError(f"Unknown service action: {op}")
         senv, problem = self.session()
         if problem:
             raise SetupError(problem)
-        title, argv = cmds[op]
-        return self.jobs.run(title, argv, self.project, env=senv)
+        return self.jobs.run(SERVICE_TITLES[op], cmds[op], self.project, env=senv)
 
     def _windows_action(self, op: str) -> dict:
         """Windows has no user service: install.ps1 for the shortcuts, start and stop the process itself."""
@@ -1155,6 +1175,7 @@ class Setup:
     def extract_schema(self, channel: str) -> dict:
         ch = str(channel or "").upper()
         if not CHANNEL_OK.match(ch):
+            self.not_started("Extract the telemetry schema (?)", "not a channel name")
             raise SetupError(f"'{channel}' is not a channel name.")
         argv = [self.python, "-m", "bridge.schema", "--channel", ch, "--config", str(self.cfg_path)]
         return self.jobs.run(f"Extract the telemetry schema ({ch})", argv, self.project)
@@ -1654,6 +1675,28 @@ class Setup:
         return {"message": ("Allowed with buttons. The screen opens the panel in a moment." if buttons else
                             "Allowed, view only. The screen opens the panel in a moment.") if allow else "Refused."}
 
+    def remote_buttons(self, device_id, on: bool) -> dict:
+        """May a paired screen press buttons, or only show the panel?"""
+        how = "buttons allowed" if on else "view only"
+        try:
+            if not self.remote_store().set_buttons(str(device_id or ""), on):
+                raise SetupError("That device is not paired.")
+        except (SetupError, OSError) as err:
+            actlog.warning("RM01 FAIL - a paired screen, not %s: %s", how, log_text(err, self.home))
+            raise
+        actlog.info("RM01 OK - a paired screen: %s", how)
+        return {"message": "Buttons allowed on that device." if on else "That device now only shows the panel."}
+
+    def remote_remove(self, device_id) -> dict:
+        try:
+            if not self.remote_store().remove(str(device_id or "")):
+                raise SetupError("That device is not paired.")
+        except (SetupError, OSError) as err:
+            actlog.warning("RM01 FAIL - a paired screen not removed: %s", log_text(err, self.home))
+            raise
+        actlog.info("RM01 OK - a paired screen removed (it needs a new pairing code to come back)")
+        return {"message": "Device removed. It needs a new code to come back."}
+
     def remote(self, cfg: dict, bridge: dict | None) -> dict | None:
         """The state of the panel on other screens; None without the plugin remote."""
         try:
@@ -2109,15 +2152,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json(200, setup.remote_answer(body.get("id"), body.get("allow") is True,
                                                            body.get("buttons") is True))
             if path == "/api/remote/buttons":
-                on = body.get("on") is True
-                if not setup.remote_store().set_buttons(str(body.get("id") or ""), on):
-                    raise SetupError("That device is not paired.")
-                return self._json(200, {"message": "Buttons allowed on that device." if on
-                                        else "That device now only shows the panel."})
+                return self._json(200, setup.remote_buttons(body.get("id"), body.get("on") is True))
             if path == "/api/remote/remove":
-                if not setup.remote_store().remove(str(body.get("id") or "")):
-                    raise SetupError("That device is not paired.")
-                return self._json(200, {"message": "Device removed. It needs a new code to come back."})
+                return self._json(200, setup.remote_remove(body.get("id")))
             if path.startswith("/api/"):              # a page of a plugin tells its own code
                 name, _, rest = path[5:].partition("/")
                 api = setup.page_api(name)
