@@ -17,7 +17,7 @@ shopping list still needs. It lives on the [inventory page](../../../../README.m
 - **Game files:** when the game files are read (**Read the game files** in the setup window, or
   `python -m bridge.scdata`) it makes `cache/sc/places.json`: every star system, its stations, planets and
   moons, and the places that belong to them (cities, outposts, other places with a name), from the game's own
-  star map. The line `ST07 OK - places from the game files …` in `logs/setup.log` says how many. The inventory
+  star map; places that belong to the star itself (Levski) are kept with the system. The line `ST07 OK - places from the game files …` in `logs/setup.log` says how many. The inventory
   page will use it to choose where a lot is (system, then station, planet or moon, then place); not yet.
 - **Gives:** the data kind `stock.lot` (what you hold), for another plugin's page; the crafting window
   asks for it. **Wants:** `contract.effects` when the page asks for it.

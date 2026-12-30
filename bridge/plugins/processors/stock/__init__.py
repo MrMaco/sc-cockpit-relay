@@ -39,6 +39,8 @@ class Stock(Plugin):
     def game_data(cls, game) -> list[str]:
         """python -m bridge.scdata (Read the game files): the game's places → places.json. ST07 in the job's
         output, which the setup window copies to logs/setup.log (docs/log-codes.md); a FAIL instead of an error."""
+        from pathlib import Path
+
         from ....datacore import DataCoreError
         from . import places
 
@@ -50,7 +52,9 @@ class Stock(Plugin):
             path = places.write(found, game.out_dir)
         except (DataCoreError, KeyError, ValueError, TypeError, IndexError, OSError) as err:
             return [f"ST07 FAIL - places from the game files ({ch}): {type(err).__name__}: {err}"]
-        return [f"ST07 OK - places from the game files ({ch}): {places.summary(found)} → {path}"]
+        home = str(Path.home())
+        shown = str(path).replace(home, "~", 1) if len(home) > 1 and str(path).startswith(home) else str(path)
+        return [f"ST07 OK - places from the game files ({ch}): {places.summary(found)} → {shown}"]
 
     @classmethod
     def provide(cls, kind: str, setup, channel: str | None = None) -> list[dict] | None:

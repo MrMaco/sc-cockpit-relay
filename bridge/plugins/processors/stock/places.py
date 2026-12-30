@@ -6,22 +6,25 @@ The game database has a StarMapObject record for every object on the star map, w
 Planet, Moon, Station, LandingZone, Outpost, Default), its name (a key in global.ini) and the object it belongs
 to (parent). Checked on Manuel's game files on 30-12-2026 (the places trial): 2134 objects, 2037 with a parent.
 
-  systems   the stars (Stanton, Pyro, Nyx)
+  systems   the stars (Stanton, Pyro, Nyx), with the places that belong to the star itself (places: Levski and
+            nine more in Nyx; the inventory page shows them next to the stations, planets and moons)
   bodies    per system its stations, planets and moons, a moon with the planet it belongs to (of)
   places    per station, planet or moon the places that belong to it directly: cities (LandingZone), outposts
             (Outpost) and other places with a name (Default)
 
-Left out: objects the game hides on its star map (hideInStarmap), objects without a name in global.ini, names
-that start with WIP, and places whose parent is not a station, planet or moon (counted, see `summary`). The
-game's own data is kept as it is, also where it looks odd (the Lagrange stations belong to their star, Levski
-to Nyx, Pyro IV to Pyro V).
+A station, planet or moon belongs to the system its chain of parents ends in, also through objects that are
+left out themselves (INS Jericho belongs to MIC L1, a Lagrange point without a place of its own here). Left out:
+objects the game hides on its star map (hideInStarmap), objects without a name in global.ini, names that start
+with WIP, and places that belong to another object (a comm array to a Lagrange point; counted, see `summary`).
+The game's own data is kept as it is, also where it looks odd (the Lagrange stations belong to their star,
+Levski to Nyx, Pyro IV to Pyro V).
 
 places.json (version 1):
   {"version": 1, "build": "4.x", "made": "2026-12-30T13:20:00Z",
-   "systems": [{"id": "StantonStar", "name": "Stanton",
+   "systems": [{"id": "StantonStar", "name": "Stanton", "places": [],
                 "bodies": [{"id": "Stanton2b", "name": "Daymar", "kind": "moon", "of": "Crusader",
                             "places": [{"id": "…", "name": "Kudre Ore", "kind": "outpost"}, …]}, …]}, …],
-   "left_out": {"hidden": 0, "no_name": 0, "wip": 0, "not_under_a_body": 0}}
+   "left_out": {"hidden": 0, "no_name": 0, "wip": 0, "under_another_object": 0}}
 """
 from __future__ import annotations
 
@@ -52,12 +55,15 @@ def extract(dc, labels: dict[str, str], build: str = "", db=None) -> dict:
 
     db = db or GameDB(dc, labels)
     nodes: dict[str, dict[str, Any]] = {}
-    left = {"hidden": 0, "no_name": 0, "wip": 0, "not_under_a_body": 0}
+    chain: dict[str, tuple[str, str]] = {}           # every object, also those left out: key -> (navIcon, parent)
+    left = {"hidden": 0, "no_name": 0, "wip": 0, "under_another_object": 0}
     for i in dc.records_of(STRUCT):
         r = dc.record(i, depth=1)
         key = short(r.get("_record"))
         if not key:
             continue
+        up = r.get("parent")
+        chain[key] = (str(r.get("navIcon") or ""), db.name_of(up) if isinstance(up, dict) else "")
         if r.get("hideInStarmap") is True:
             left["hidden"] += 1
             continue
@@ -68,26 +74,24 @@ def extract(dc, labels: dict[str, str], build: str = "", db=None) -> dict:
         if name.upper().startswith("WIP"):
             left["wip"] += 1
             continue
-        parent = r.get("parent")
-        nodes[key] = {"name": name, "icon": str(r.get("navIcon") or ""),
-                      "parent": db.name_of(parent) if isinstance(parent, dict) else ""}
+        nodes[key] = {"name": name, "icon": chain[key][0], "parent": chain[key][1]}
 
     def system_of(key: str) -> str:
         seen: set[str] = set()
-        while key in nodes and key not in seen:
+        while key in chain and key not in seen:
             seen.add(key)
-            if nodes[key]["icon"] == "Star":
+            if chain[key][0] == "Star":
                 return key
-            key = nodes[key]["parent"]
+            key = chain[key][1]
         return ""
 
-    systems: dict[str, dict] = {k: {"id": k, "name": n["name"], "bodies": []}
+    systems: dict[str, dict] = {k: {"id": k, "name": n["name"], "places": [], "bodies": []}
                                 for k, n in nodes.items() if n["icon"] == "Star"}
     bodies: dict[str, dict] = {}
     for k, n in nodes.items():
         kind = BODY_KINDS.get(n["icon"])
         sys_key = system_of(k) if kind else ""
-        if not sys_key:
+        if sys_key not in systems:
             continue
         body = {"id": k, "name": n["name"], "kind": kind, "places": []}
         up = nodes.get(n["parent"])
@@ -99,13 +103,14 @@ def extract(dc, labels: dict[str, str], build: str = "", db=None) -> dict:
         kind = PLACE_KINDS.get(n["icon"])
         if not kind:
             continue
-        body = bodies.get(n["parent"])
-        if body is None:
-            left["not_under_a_body"] += 1
+        owner = bodies.get(n["parent"]) or systems.get(n["parent"])     # a station, planet or moon, or a star
+        if owner is None:
+            left["under_another_object"] += 1
             continue
-        if all(p["name"].lower() != n["name"].lower() for p in body["places"]):
-            body["places"].append({"id": k, "name": n["name"], "kind": kind})
+        if all(p["name"].lower() != n["name"].lower() for p in owner["places"]):
+            owner["places"].append({"id": k, "name": n["name"], "kind": kind})
     for s in systems.values():
+        s["places"].sort(key=lambda p: (PLACE_ORDER.index(p["kind"]), p["name"].lower()))
         s["bodies"].sort(key=lambda b: (BODY_ORDER.index(b["kind"]), b.get("of", "").lower(), b["name"].lower()))
         for b in s["bodies"]:
             b["places"].sort(key=lambda p: (PLACE_ORDER.index(p["kind"]), p["name"].lower()))
@@ -117,10 +122,12 @@ def summary(data: dict) -> str:
     systems = data.get("systems") or []
     bodies = [b for s in systems for b in s.get("bodies") or []]
     places = sum(len(b.get("places") or []) for b in bodies)
+    loose = sum(len(s.get("places") or []) for s in systems)
     left = data.get("left_out") or {}
-    return (f"{len(systems)} systems, {len(bodies)} stations, planets and moons, {places} places; left out: "
-            f"{left.get('hidden', 0)} hidden, {left.get('no_name', 0)} without a name, {left.get('wip', 0)} WIP, "
-            f"{left.get('not_under_a_body', 0)} places not under a station, planet or moon")
+    return (f"{len(systems)} systems, {len(bodies)} stations, planets and moons, {places} places on them and "
+            f"{loose} places directly under a system; left out: {left.get('hidden', 0)} hidden, "
+            f"{left.get('no_name', 0)} without a name, {left.get('wip', 0)} WIP, "
+            f"{left.get('under_another_object', 0)} places under another object")
 
 
 def write(data: dict, out_dir: Path) -> Path:

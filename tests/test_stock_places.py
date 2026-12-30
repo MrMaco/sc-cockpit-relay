@@ -39,7 +39,7 @@ LABELS = {"stantonstar": "Stanton", "stanton2": "Crusader", "stanton2b": "Daymar
           "delamar": "Delamar", "nyx_levski": "Levski", "rr_cru_leo": "Seraphim Station", "rr_cru_l1":
           "CRU-L1 Ambitious Dream Station", "stanton2b_kudre": "Kudre Ore", "stanton2_orison": "Orison",
           "stanton2b_garden": "The Garden", "copy": "Seraphim Station", "refinery": "WIP Refinery_0001",
-          "brio": "Brio's Breaker Yard", "comm": "Comm Array ST2-47", "lpoint": "CRU L1"}
+          "brio": "Brio's Breaker Yard", "comm": "Comm Array ST2-47", "lpoint": "CRU L1", "jericho": "INS Jericho"}
 
 RECORDS = [
     obj("StantonStar", "Star"), obj("NyxStar", "Star"),
@@ -53,7 +53,9 @@ RECORDS = [
     obj("Stanton2b_Kudre", "Outpost", "Stanton2b"), obj("Stanton2b_Garden", "Outpost", "Stanton2b"),
     obj("Brio", "Default", "Stanton2b"),
     obj("Nyx_Levski", "LandingZone", "NyxStar"),                         # its parent is a star: left out
-    obj("LPoint", "Default", "StantonStar"), obj("Comm", "Default", "LPoint"),   # not under a body
+    obj("LPoint", "Default", "StantonStar"), obj("Comm", "Default", "LPoint"),   # the comm array: another object's
+    obj("Hidden_L1", "Default", "StantonStar", hidden=True),
+    obj("S4_Jericho", "Station", "Hidden_L1", label="jericho"),          # its parent is left out: still Stanton's
 ]
 
 
@@ -64,28 +66,33 @@ def test_the_tree_of_places_from_the_star_map():
     stanton = data["systems"][1]
     assert [(b["name"], b["kind"], b.get("of")) for b in stanton["bodies"]] == [
         ("Crusader", "planet", None), ("Daymar", "moon", "Crusader"),
-        ("CRU-L1 Ambitious Dream Station", "station", None), ("Seraphim Station", "station", None)]
+        ("CRU-L1 Ambitious Dream Station", "station", None), ("INS Jericho", "station", None),
+        ("Seraphim Station", "station", None)]
+    assert [(p["name"], p["kind"]) for p in stanton["places"]] == [("CRU L1", "place")]   # directly under the star
     daymar = stanton["bodies"][1]
     assert [(p["name"], p["kind"]) for p in daymar["places"]] == [
         ("Kudre Ore", "outpost"), ("The Garden", "outpost"), ("Brio's Breaker Yard", "place")]
     assert [(p["name"], p["kind"]) for p in stanton["bodies"][0]["places"]] == [("Orison", "city")]
     nyx = data["systems"][0]
     assert [(b["name"], b.get("of"), b["places"]) for b in nyx["bodies"]] == [("Delamar", None, [])]
-    # not under a body: Levski (its parent is Nyx), CRU L1 (Stanton) and the Comm Array (CRU L1)
-    assert data["left_out"] == {"hidden": 1, "no_name": 1, "wip": 1, "not_under_a_body": 3}
-    assert places.summary(data) == ("2 systems, 5 stations, planets and moons, 4 places; left out: 1 hidden, 1 "
-                                    "without a name, 1 WIP, 3 places not under a station, planet or moon")
+    assert [(p["name"], p["kind"]) for p in nyx["places"]] == [("Levski", "city")]          # its parent is Nyx
+    assert data["left_out"] == {"hidden": 2, "no_name": 1, "wip": 1, "under_another_object": 1}   # the comm array
+    assert places.summary(data) == ("2 systems, 6 stations, planets and moons, 4 places on them and 2 places "
+                                    "directly under a system; left out: 2 hidden, 1 without a name, 1 WIP, 1 places "
+                                    "under another object")
 
 
-def test_read_the_game_files_writes_places_json_and_an_st07_line(tmp_path):
+def test_read_the_game_files_writes_places_json_and_an_st07_line(tmp_path, monkeypatch):
     """Stock.game_data (python -m bridge.scdata, Read the game files): places.json in the channel's folder, a line
-    with ST07 (the setup window copies lines with a code to setup.log); a FAIL line, never an error."""
+    with ST07 (the setup window copies lines with a code to setup.log), your home folder as ~; a FAIL line, never
+    an error."""
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     out = tmp_path / "cache" / "sc-PTU"
     game = GameData(dc=FakeDC(RECORDS), labels=LABELS, read=lambda p: None, out_dir=out, build="4.5")
     (line,) = Stock.game_data(game)
-    assert line.startswith("ST07 OK - places from the game files (PTU): 2 systems, 5 stations, planets and moons, "
-                           "4 places; left out: ")
-    assert line.endswith(f"→ {out / 'places.json'}")
+    assert line.startswith("ST07 OK - places from the game files (PTU): 2 systems, 6 stations, planets and moons, "
+                           "4 places on them and 2 places directly under a system; left out: ")
+    assert line.endswith("→ ~/cache/sc-PTU/places.json") and str(tmp_path) not in line
     data = places.load(out / "places.json")
     assert data and [s["name"] for s in data["systems"]] == ["Nyx", "Stanton"]
     assert json.loads((out / "places.json").read_text())["version"] == places.VERSION
