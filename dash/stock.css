@@ -52,8 +52,26 @@ body.stpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 }
 .line input.q, .line input.n { text-align: right; font-variant-numeric: tabular-nums; }
 .line.blank input { background: transparent; }
-.line .wbox { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.line .wbox input { flex: 1 1 auto; }
+/* where a line is: a key with its path that opens the three lists under the line */
+.line .wbtn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.line .wbtn.pickme { border-color: var(--caution); color: var(--caution); }
+.line .chooserow { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 8px; padding: 2px 0 6px; }
+/* choosing a place: system, then station, planet or moon, then place */
+.chooser { display: flex; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.chooser label { display: grid; gap: 3px; font-size: .78rem; color: var(--faint); min-width: 0; }
+.chooser select, .chooser input {
+  font: inherit; font-size: .9rem; color: var(--engrave); background: var(--well); border: 1px solid #000;
+  border-radius: 4px; padding: 4px 6px; max-width: 100%; min-width: 9em;
+}
+.chooser select:disabled { opacity: .55; }
+.wherefield { display: grid; gap: 4px; font-size: .85rem; color: var(--faint); }
+.chooser { align-items: flex-end; }
+.lotform .chooser { flex-direction: column; align-items: stretch; }       /* the form: the three lists under each other */
+.lotform .chooser select { width: 100%; }
+.homeform .chooser label { flex-basis: auto; }                            /* your home: next to each other */
+.now { color: var(--faint); font-size: .8rem; }
+.homelabel { flex-basis: 100%; font-size: .85rem; color: var(--faint); }
+.homeform .chooserbox { flex-basis: 100%; }
 /* a lot whose place is not one of the game's places: choose one */
 .placetag { display: inline-block; flex: none; padding: 0 6px; border: 1px solid var(--caution); border-radius: 3px; color: var(--caution);
   font-size: .78rem; white-space: nowrap; }

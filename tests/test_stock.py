@@ -988,3 +988,19 @@ def test_your_lots_get_their_place_from_the_game_files(tmp_path, caplog):
     assert {(r["where"], r["place"], r["at"]) for r in d["lots"]} == {("Levski", "Nyx_Levski", "Nyx \u203a Levski")}
     assert last("ST04").startswith("ST04 OK - everything to your home (LIVE): 7 lots to Levski (Nyx \u203a Levski), ")
     assert w.state("PTU")["places"] is False                                     # PTU's game files were not read
+    assert w.state("LIVE")["home_place"] == "Nyx_Levski"
+
+
+def test_the_page_gets_the_game_places_for_its_three_lists(tmp_path):
+    from bridge.plugins.processors.stock import places
+
+    w = Window(FakeSetup(tmp_path))
+    assert w.get("places", {}) == {"channel": "LIVE", "places": None}             # the game files not read yet
+    places.write(PLACES, tmp_path / "cache" / "sc")
+    d = w.get("places", {})
+    assert d["channel"] == "LIVE" and d["places"]["build"] == "4.5" and d["places"]["made"] == "2026-12-30T13:50:00Z"
+    assert [s["name"] for s in d["places"]["systems"]] == ["Nyx", "Stanton"] and "left_out" not in d["places"]
+    assert d["places"]["systems"][0]["places"] == [{"id": "Nyx_Levski", "name": "Levski", "kind": "city"}]
+    assert w.get("places", {"channel": "PTU"}) == {"channel": "PTU", "places": None}
+    with pytest.raises(LookupError):
+        w.get("nothing", {})

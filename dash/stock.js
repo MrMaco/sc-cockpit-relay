@@ -50,11 +50,13 @@ const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 const nf3 = () => new Intl.NumberFormat(I18N.locale, { maximumFractionDigits: 3 });
 const amount = (r) => (r.kind === "material" ? `${nf3().format(r.amount)} SCU` : t("cr.pieces", { n: r.amount }));
 
-const S = { data: null, editing: null, blank: {}, draft: {} };   // blank: empty lines per material; draft: typed
+const S = { data: null, editing: null, blank: {}, draft: {}, open: null };   // blank: empty lines per material;
+// draft: typed per line (q, n, and the place chosen: w, place, sel); open: the line whose place lists are open
 
 // ------------------------------------------------------------------ loading
-async function load(first = false) {
-  const d = await api(first ? "/api/stock/state?opened=1" : "/api/stock/state");   // opened: ST08 in setup.log
+async function load(first = false, opened = first) {
+  const d = await api(opened ? "/api/stock/state?opened=1" : "/api/stock/state");   // opened: ST08 in setup.log
+  if (first || opened) await loadPlaces(d.channel);
   if (first) {
     const q = new URLSearchParams(location.search).get("lang");
     await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
@@ -69,9 +71,7 @@ function show(d) {
   $("#annLotsText").textContent = String(n);
   $("#chan").textContent = d.channel;
   $("#homeOpen").textContent = d.home ? t("st.m.home_is", { where: d.home }) : t("st.m.home");
-  const w = $("#where");                                  // the form starts at your home (also after it changed)
-  if (!S.editing && (!w.value || w.value === S.lastHome)) w.value = d.home || "";
-  S.lastHome = d.home || "";
+  if (!S.editing && !S.formTouched) setFormPlace(d.home || "", d.home_place || "");   // the form starts at your home
   $("#noNames").hidden = !!(d.materials.length || d.items.length);
   fillNames();
   render();
@@ -161,7 +161,7 @@ function lineRow(m, r, key) {
   const val = (f, v) => (typed[f] !== undefined ? typed[f] : v);
   const li = el("li", { class: "line" + (r ? "" : " blank"), data: { key } });
   const box = (field, props) => el("input", { ...props, data: { field },
-    oninput: () => { S.draft[key] = { q: li.querySelector(".q").value, n: li.querySelector(".n").value, w: li.querySelector(".w").value }; },
+    oninput: () => { S.draft[key] = Object.assign({}, S.draft[key], { q: li.querySelector(".q").value, n: li.querySelector(".n").value }); },
     onchange: () => saveLine(m, r, li),
     onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } });
   li.append(
@@ -169,12 +169,50 @@ function lineRow(m, r, key) {
       value: val("q", r ? String(r.quality) : ""), "aria-label": t("st.m.q") }),
     box("n", { type: "number", class: "n", min: "0", step: "any", inputmode: "decimal", placeholder: "SCU",
       value: val("n", r ? String(r.amount) : ""), "aria-label": t("st.m.n") }),
-    el("span", { class: "wbox" },
-      box("w", { type: "text", class: "w", maxlength: "60", placeholder: t("st.m.where"), title: r && r.at ? r.at : undefined,
-        value: val("w", r ? r.where : (S.data.home || "")), "aria-label": t("st.m.where") }),
-      pickTag(r)),
+    placeKey(m, r, key, li),
     el("button", { type: "button", class: "key small-key", "aria-label": t("st.m.remove"), onclick: () => removeLine(m, r, key) }, "\u00d7"));
+  if (S.open === key) li.append(lineLists(m, r, key, li));
   return li;
+}
+
+// where a line is: as chosen now (draft), as saved, or your home for a new line
+function lineHere(r, key) {
+  const typed = S.draft[key] || {};
+  if (typed.w !== undefined) return { where: typed.w, place: typed.place || "" };
+  if (r) return { where: r.where || "", place: r.place || "" };
+  return { where: S.data.home || "", place: S.data.home_place || "" };
+}
+
+// the line's place as a key: its path ("Nyx › Levski"), or Choose a place; it opens the three lists under it
+function placeKey(m, r, key, li) {
+  const here = lineHere(r, key);
+  const path = pathOf(here.place) || here.where;
+  const pick = S.data.places && (!here.place || !P.node[here.place]);
+  return el("button", { type: "button", class: "key small-key wbtn" + (pick ? " pickme" : ""), data: { field: "w" },
+    title: path || undefined, "aria-expanded": S.open === key ? "true" : "false",
+    "aria-label": `${t("st.m.where")}: ${path || t("st.pick")}`,
+    onclick: () => { S.open = S.open === key ? null : key; render(); focusIn(key, S.open ? "[data-step]" : "[data-field=\"w\"]"); } },
+  path || t("st.pick"));
+}
+
+function lineLists(m, r, key, li) {
+  const typed = S.draft[key] || {};
+  const here = lineHere(r, key);
+  const sel = typed.sel || selOf(here.place, P.tree ? "" : here.where);
+  return el("div", { class: "chooserow" },
+    chooser(sel, (x) => { S.draft[key] = Object.assign({}, S.draft[key], { sel: x }); }, (got) => {
+      S.draft[key] = Object.assign({}, S.draft[key], { w: got.where, place: got.place, sel: undefined });
+      S.open = null;
+      if (r) saveLine(m, r, li);                     // a saved line: at once; a new one once it has an amount
+      else { render(); focusIn(key, "[data-field=\"n\"]"); }
+    }),
+    el("button", { type: "button", class: "key small-key", "aria-label": t("st.p.close"),
+      onclick: () => { S.open = null; render(); focusIn(key, "[data-field=\"w\"]"); } }, "\u00d7"));
+}
+
+function focusIn(key, what) {
+  const n = document.querySelector(`#mats .line[data-key="${CSS.escape(key)}"] ${what}`);
+  if (n) n.focus();
 }
 
 // a re-render keeps the box you were in (by its line and field; a new line takes the id it got)
@@ -187,7 +225,7 @@ function focusNow() {
 function focusAgain(keep, newKey) {
   if (!keep) return;
   const key = newKey && keep.key === newKey.from ? newKey.to : keep.key;
-  const box = document.querySelector(`#mats .line[data-key="${CSS.escape(key)}"] input[data-field="${keep.field}"]`);
+  const box = document.querySelector(`#mats .line[data-key="${CSS.escape(key)}"] [data-field="${keep.field}"]`);
   if (box) box.focus();
 }
 
@@ -202,7 +240,7 @@ async function saveLine(m, r, li) {
   const key = li.dataset.key;
   const q = li.querySelector(".q").value;
   const n = li.querySelector(".n").value;
-  const w = li.querySelector(".w").value;
+  const here = lineHere(r, key);
   if (!r && n === "") return;                       // a new line is saved once it has an amount
   if (!(Number(n) > 0)) {
     toast(t("st.m.need_amount"), true);
@@ -210,7 +248,7 @@ async function saveLine(m, r, li) {
   }
   try {
     const d = await api("/api/stock/line", { op: "put", id: r ? r.id : "", what: m.what, name: m.name,
-      quality: q, amount: Number(n), where: w });
+      quality: q, amount: Number(n), where: here.where, place: here.place });
     delete S.draft[key];
     if (!r && S.blank[m.what] !== undefined) S.blank[m.what] = Math.max(0, S.blank[m.what] - 1);
     const keep = focusNow();                         // where the focus went meanwhile (Tab: the next box)
@@ -242,13 +280,17 @@ async function removeLine(m, r, key) {
 // your home: remembered (Only remember) or everything moved there (Move everything); another home than the one
 // you set asks first, as you pick it once per patch in the game
 async function setHome(only, sure) {
-  const where = $("#homeWhere").value.trim();
-  if (!where) {
+  const got = S.homeTouched ? choiceOf(S.homeSel) : { where: S.data.home || "", place: S.data.home_place || "" };
+  if (!got) {
+    toast(t("st.p.incomplete"), true);
+    return;
+  }
+  if (!got.where) {
     toast(t("st.m.home_empty"), true);
     return;
   }
   try {
-    const d = await api("/api/stock/home", { where, only, sure });
+    const d = await api("/api/stock/home", { where: got.where, place: got.place, only, sure });
     show(d);
     if (d.ask) {
       S.homeAsk = { only };
@@ -266,10 +308,19 @@ async function setHome(only, sure) {
 }
 
 function openHome() {
-  $("#homeWhere").value = (S.data && S.data.home) || "";
+  S.homeSel = selOf(S.data.home_place || "", P.tree ? "" : S.data.home || "");
+  S.homeTouched = false;
+  drawHome();
   $("#homeWarn").hidden = true;
   $("#homeForm").hidden = false;
-  $("#homeWhere").focus();
+  const first = $("#homeWhere").querySelector("[data-step]");
+  if (first) first.focus();
+}
+
+function drawHome() {
+  const box = $("#homeWhere");
+  box.replaceChildren(chooser(S.homeSel, (x) => { S.homeSel = x; S.homeTouched = true; }, () => {}));
+  nowNote($("#homeNow"), S.homeTouched ? null : { where: S.data.home || "", place: S.data.home_place || "" });
 }
 
 function closeHome() {
@@ -363,11 +414,158 @@ function lotRow(r) {
   return el("li", { class: "lot" + (S.editing === r.id ? " editing" : "") },
     el("span", { class: "n", text: amount(r) }),
     el("span", { class: "q" }, el("b", { data: { q: r.quality >= 900 ? "high" : "" }, text: `q${r.quality}` })),
-    el("span", { class: "where", title: r.at || undefined }, r.where || "", pickTag(r)),
+    el("span", { class: "where", title: r.at || r.where || undefined }, r.at || r.where || "", pickTag(r)),
     el("span", { class: "keys" },
       el("button", { type: "button", class: "key small-key", onclick: () => edit(r) }, t("st.edit")),
       el("button", { type: "button", class: "key small-key", "aria-label": t("st.remove", { name: r.name }),
         onclick: () => change({ op: "remove", id: r.id }, doneText) }, "×")));
+}
+
+// ------------------------------------------------------------------ choosing a place: three lists
+// System, then station, planet or moon (with the cities of the star itself, Levski, and In space for its other
+// places), then the place; a station or city is the place itself. Other place… at the end of the third list
+// takes your own text (no id: it keeps Choose a place). From the game files (GET /api/stock/places).
+const P = { tree: null, node: {}, at: {} };     // node: id -> {name, path}; at: id -> where it is chosen {sys, body, place}
+
+async function loadPlaces(channel) {
+  const d = await api(`/api/stock/places?channel=${encodeURIComponent(channel || "")}`);
+  P.tree = d.places;
+  P.node = {};
+  P.at = {};
+  if (!P.tree) return;
+  const put = (id, name, path, at) => { P.node[id] = { name, path: path.join(" \u203a ") }; P.at[id] = at; };
+  for (const s of P.tree.systems) {
+    for (const x of s.places || []) {
+      if (x.kind === "city") put(x.id, x.name, [s.name, x.name], { sys: s.id, body: `c:${x.id}`, place: "" });
+      else put(x.id, x.name, [s.name, x.name], { sys: s.id, body: "space", place: x.id });
+    }
+    for (const b of s.bodies || []) {
+      if (b.kind === "station") put(b.id, b.name, [s.name, b.name], { sys: s.id, body: b.id, place: "" });
+      for (const x of b.places || []) put(x.id, x.name, [s.name, b.name, x.name], { sys: s.id, body: b.id, place: x.id });
+    }
+  }
+}
+
+function pathOf(id) {
+  return id && P.node[id] ? P.node[id].path : "";
+}
+
+// what the three lists show for a place (its id), or your own text in Other place…
+function selOf(id, other) {
+  if (id && P.at[id]) return Object.assign({ other: "" }, P.at[id]);
+  return { sys: "", body: "", place: other ? "other" : "", other: other || "" };
+}
+
+function systemOf(sel) {
+  return P.tree ? P.tree.systems.find((s) => s.id === sel.sys) || null : null;
+}
+
+function bodyOf(sel) {
+  const s = systemOf(sel);
+  return s ? (s.bodies || []).find((b) => b.id === sel.body) || null : null;
+}
+
+// the third list: the places of that planet or moon (or station), or In space: the star's other places
+function placesOf(sel) {
+  const s = systemOf(sel);
+  if (!s) return [];
+  if (sel.body === "space") return (s.places || []).filter((x) => x.kind !== "city");
+  const b = bodyOf(sel);
+  return b ? b.places || [] : [];
+}
+
+// {where, place} for what is chosen; null while the last list still waits; no place: {where: "", place: ""}
+function choiceOf(sel) {
+  if (!P.tree) return sel.other.trim() ? { where: sel.other.trim(), place: "" } : { where: "", place: "" };
+  if (sel.place === "other") return sel.other.trim() ? { where: sel.other.trim(), place: "" } : null;
+  if (!sel.sys) return { where: "", place: "" };
+  if (!sel.body) return null;
+  if (sel.place) return P.node[sel.place] ? { where: P.node[sel.place].name, place: sel.place } : null;
+  if (sel.body.indexOf("c:") === 0) {
+    const id = sel.body.slice(2);
+    return P.node[id] ? { where: P.node[id].name, place: id } : null;
+  }
+  const b = bodyOf(sel);
+  return b && b.kind === "station" ? { where: b.name, place: b.id } : null;
+}
+
+// the three lists for sel; changed(sel) on every choice, done({where, place}) once it is a place
+function chooser(sel, changed, done) {
+  const box = el("span", { class: "chooser" });
+  const pick = (label, step, options, value, onPick, off) => el("label", {}, el("span", { text: label }),
+    el("select", { data: { step }, disabled: off || undefined, onchange: (e) => onPick(e.currentTarget.value) },
+      ...options.map((o) => (o.group
+        ? el("optgroup", { label: o.group }, ...o.items.map((x) => el("option", { value: x.value, selected: x.value === value || undefined }, x.text)))
+        : el("option", { value: o.value, selected: o.value === value || undefined }, o.text)))));
+  const opt = (value, text) => ({ value, text });
+  const draw = (focus) => {
+    const kids = [];
+    if (!P.tree) {
+      kids.push(pick(t("st.p.system"), "1", [opt("", t("st.p.no_places"))], "", () => {}, true));
+    } else {
+      kids.push(pick(t("st.p.system"), "1", [opt("", t("st.p.choose"))].concat(P.tree.systems.map((s) => opt(s.id, s.name))),
+        sel.sys, (v) => { sel = { sys: v, body: "", place: "", other: "" }; step(2); }));
+      const s = systemOf(sel);
+      if (s) {
+        const bodies = s.bodies || [];
+        const group = (name, kind, text) => {
+          const items = bodies.filter((b) => b.kind === kind).map((b) => opt(b.id, text ? text(b) : b.name));
+          return items.length ? [{ group: name, items }] : [];
+        };
+        const cities = (s.places || []).filter((x) => x.kind === "city").map((x) => opt(`c:${x.id}`, x.name));
+        const space = (s.places || []).some((x) => x.kind !== "city") ? [opt("space", t("st.p.space"))] : [];
+        kids.push(pick(t("st.p.body"), "2", [opt("", t("st.p.choose"))]
+          .concat(group(t("st.p.planets"), "planet"), group(t("st.p.moons"), "moon", (b) => (b.of ? `${b.name} (${b.of})` : b.name)),
+            group(t("st.p.stations"), "station"), cities.length ? [{ group: t("st.p.cities"), items: cities }] : [], space),
+        sel.body, (v) => { sel = { sys: sel.sys, body: v, place: "", other: "" }; step(3); }));
+      }
+      if (s && sel.body) {
+        const b = bodyOf(sel);
+        const here = placesOf(sel).map((x) => opt(x.id, x.name));
+        if (sel.body.indexOf("c:") === 0 || (b && b.kind === "station" && !here.length)) {
+          kids.push(pick(t("st.p.place"), "3", [opt("", "\u2014")], "", () => {}, true));   // the place itself
+        } else {
+          const first = b && b.kind === "station" ? opt("", t("st.p.self")) : opt("", t("st.p.choose"));
+          kids.push(pick(t("st.p.place"), "3", [first].concat(here, [opt("other", t("st.p.other"))]), sel.place,
+            (v) => { sel = { sys: sel.sys, body: sel.body, place: v, other: "" }; step(v === "other" ? 4 : 0); }));
+        }
+      }
+    }
+    if (!P.tree || sel.place === "other") {
+      kids.push(el("label", { class: "other" }, el("span", { text: t("st.p.other") }),
+        el("input", { type: "text", maxlength: "60", value: sel.other, placeholder: t("st.p.other_ph"), data: { step: "4" },
+          oninput: (e) => { sel = Object.assign({}, sel, { other: e.currentTarget.value }); changed(sel); },
+          onchange: () => { const got = choiceOf(sel); if (got && got.where) done(got); },
+          onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } })));
+    }
+    box.replaceChildren(...kids);
+    const f = focus ? box.querySelector(`[data-step="${focus}"]`) : null;
+    if (f && !f.disabled) f.focus();
+  };
+  const step = (next) => {
+    changed(sel);
+    draw(next);
+    const got = choiceOf(sel);
+    if (got && got.where && next !== 4) done(got);
+  };
+  draw(0);
+  return box;
+}
+
+// under the lists: the place as it is now, when it is not one of the game's (typed before, or Other place…)
+function nowNote(n, here) {
+  const show = !!(P.tree && here && here.where && !(here.place && P.node[here.place]));
+  n.hidden = !show;
+  n.textContent = show ? t("st.p.now", { where: here.where }) : "";
+}
+
+function setFormPlace(where, place) {
+  S.formInit = { where, place };
+  S.formSel = selOf(place, P.tree ? "" : where);           // without the game's places: your own text
+  S.formTouched = false;
+  const box = $("#where");
+  box.replaceChildren(chooser(S.formSel, (x) => { S.formSel = x; S.formTouched = true; nowNote($("#whereNow"), null); }, () => {}));
+  nowNote($("#whereNow"), S.formInit);
 }
 
 // ------------------------------------------------------------------ the form (right)
@@ -378,7 +576,7 @@ function edit(r) {
   $("#what").value = r.name;
   $("#amount").value = r.amount;
   $("#quality").value = r.quality;
-  $("#where").value = r.where || "";
+  setFormPlace(r.where || "", r.place || "");
   $("#save").textContent = t("st.save");
   $("#addHead").textContent = t("st.edit_title");
   $("#cancel").hidden = false;
@@ -389,7 +587,7 @@ function edit(r) {
 function reset() {
   S.editing = null;
   $("#lotForm").reset();
-  $("#where").value = (S.data && S.data.home) || "";
+  setFormPlace((S.data && S.data.home) || "", (S.data && S.data.home_place) || "");
   fillNames();
   $("#save").textContent = t("st.add");
   $("#addHead").textContent = t("st.add_title");
@@ -535,7 +733,31 @@ async function undoEntry(id) {
   }
 }
 
+// Read the game files, as in the setup window (one job: python -m bridge.scdata; GD01 and ST07 in setup.log): then
+// the places for the three lists and the names are new, and ST08 counts your lots again
+async function readGame() {
+  const key = $("#readGame");
+  key.disabled = true;
+  key.textContent = t("st.read_busy");
+  try {
+    let j = (await api("/api/gamedata", { channel: S.data ? S.data.channel : "" })).job;
+    while (j && j.running) {
+      await new Promise((ok) => setTimeout(ok, 700));
+      j = (await api("/api/job")).job;
+    }
+    if (j && j.rc === 0) toast(t("st.read_done"));
+    else toast(t("st.read_fail", { rc: j ? String(j.rc) : "?" }), true);
+    await load(false, true);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    key.disabled = false;
+    key.textContent = t("st.read");
+  }
+}
+
 function wire() {
+  $("#readGame").addEventListener("click", readGame);
   $("#search").addEventListener("input", render);
   $("#hFilter").addEventListener("change", render);
   $("#homeOpen").addEventListener("click", openHome);
@@ -550,8 +772,13 @@ function wire() {
     e.preventDefault();
     const what = picked($("#what").value);
     if (!what.what) return;
+    const here = S.formTouched ? choiceOf(S.formSel) : S.formInit;
+    if (!here) {
+      toast(t("st.p.incomplete"), true);
+      return;
+    }
     const body = { kind: kind(), ...what, amount: Number($("#amount").value), quality: $("#quality").value,
-      where: $("#where").value };
+      where: here.where, place: here.place };
     const editing = S.editing;
     const ok = await change(editing ? { op: "change", id: editing, ...body } : { op: "add", ...body }, doneText);
     if (ok) {

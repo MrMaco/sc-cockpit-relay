@@ -3,6 +3,8 @@
     GET  /api/stock/state[?opened=1]        your lots (each with its place in the game's places: at, or pick: why
                                             it has none), and the materials and items the recipes use and
                                             contracts give or ask for (for the form); opened: the page opened (ST08)
+    GET  /api/stock/places                  the game's places for choosing where a lot is (places.json: system ->
+                                            station, planet or moon -> place), or places: null without it
     POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where, place}
     POST /api/stock/use   {used: [{id, amount}], made, name, chosen, channel}   Made one in the crafting window:
                                             what one craft took off, and what it made onto your lots
@@ -148,7 +150,20 @@ class Window:
                               str(query.get("opened") or "") == "1")
         if path == "contracts":
             return self.contracts(self.channel(query.get("channel")), str(query.get("opened") or "") == "1")
+        if path == "places":
+            return self.places(self.channel(query.get("channel")))
         raise LookupError(path)
+
+    def places(self, ch: str) -> dict:
+        """The game's places for the page's three lists (once per visit: about 70 kB), as places.json has them;
+        places: None when the game files were not read for the channel."""
+        from ....config import per_channel
+
+        data = places.load(Path(self.setup.project) / per_channel("cache/sc", ch) / places.FILE)
+        if data is None:
+            return {"channel": ch, "places": None}
+        return {"channel": ch, "places": {"build": data.get("build", ""), "made": data.get("made", ""),
+                                          "systems": data.get("systems") or []}}
 
     # ---------------------------------------------------------------- History (history.py)
     def history(self, ch: str) -> history.History:
@@ -444,7 +459,8 @@ class Window:
             names[key] = sorted(names[key] + [{"id": n, "name": n, "used": 0} for n in extra if store.fold(n) not in known],
                                 key=lambda m: m["name"].lower())
         return {"language": self.setup.language(), "channel": ch, "lots": lots, "home": self.store(ch).home_of(),
-                "places": f is not None, "history": self.history(ch).recent(),
+                "home_place": self.store(ch).home_place_of(), "places": f is not None,
+                "history": self.history(ch).recent(),
                 "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())), **names}
 
     @staticmethod
