@@ -1,0 +1,116 @@
+"""The game's places for the inventory page (plugin stock, places.py): system -> station, planet or moon -> place,
+from the StarMapObject records of the game database, made when the game files are read (ST07)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from bridge import plugins
+from bridge.plugins import GameData
+from bridge.plugins.processors.stock import Stock, places
+
+NO = "00000000000000000000000000000000"
+
+
+def obj(name, icon, parent=None, label=None, hidden=False):
+    return {"_type": "StarMapObject", "_record": f"StarMapObject.{name}", "name": f"@{label or name}",
+            "navIcon": icon, "parent": {"_ref": parent or NO}, "hideInStarmap": hidden}
+
+
+class FakeDC:
+    """Stands in for bridge/datacore.py DataCore: StarMapObject records, found by id (here: their own name)."""
+
+    def __init__(self, records):
+        self.recs = {r["_record"].split(".", 1)[1]: r for r in records}
+        self.order = list(self.recs)
+
+    def records_of(self, struct):
+        return list(range(len(self.order))) if struct == "StarMapObject" else []
+
+    def record(self, i, depth=1):
+        return dict(self.recs[self.order[i]])
+
+    def find(self, ref, depth=4):
+        rid = ref.get("_ref") if isinstance(ref, dict) else ref
+        return dict(self.recs[rid]) if rid in self.recs else None
+
+
+LABELS = {"stantonstar": "Stanton", "stanton2": "Crusader", "stanton2b": "Daymar", "nyxstar": "Nyx",
+          "delamar": "Delamar", "nyx_levski": "Levski", "rr_cru_leo": "Seraphim Station", "rr_cru_l1":
+          "CRU-L1 Ambitious Dream Station", "stanton2b_kudre": "Kudre Ore", "stanton2_orison": "Orison",
+          "stanton2b_garden": "The Garden", "copy": "Seraphim Station", "refinery": "WIP Refinery_0001",
+          "brio": "Brio's Breaker Yard", "comm": "Comm Array ST2-47", "lpoint": "CRU L1"}
+
+RECORDS = [
+    obj("StantonStar", "Star"), obj("NyxStar", "Star"),
+    obj("Stanton2", "Planet", "StantonStar"), obj("Stanton2b", "Moon", "Stanton2"),
+    obj("Delamar", "Moon", "NyxStar"),
+    obj("RR_CRU_LEO", "Station", "Stanton2"), obj("RR_CRU_L1", "Station", "StantonStar"),
+    obj("Copy", "Station", "Stanton2", hidden=True),                    # hidden on the star map
+    obj("Refinery", "Station", "StantonStar"),                          # WIP
+    obj("Nameless", "Outpost", "Stanton2b", label="NoSuchKey"),          # no name in global.ini
+    obj("Stanton2_Orison", "LandingZone", "Stanton2"),
+    obj("Stanton2b_Kudre", "Outpost", "Stanton2b"), obj("Stanton2b_Garden", "Outpost", "Stanton2b"),
+    obj("Brio", "Default", "Stanton2b"),
+    obj("Nyx_Levski", "LandingZone", "NyxStar"),                         # its parent is a star: left out
+    obj("LPoint", "Default", "StantonStar"), obj("Comm", "Default", "LPoint"),   # not under a body
+]
+
+
+def test_the_tree_of_places_from_the_star_map():
+    data = places.extract(FakeDC(RECORDS), LABELS, "4.5")
+    assert data["version"] == 1 and data["build"] == "4.5"
+    assert [s["name"] for s in data["systems"]] == ["Nyx", "Stanton"]
+    stanton = data["systems"][1]
+    assert [(b["name"], b["kind"], b.get("of")) for b in stanton["bodies"]] == [
+        ("Crusader", "planet", None), ("Daymar", "moon", "Crusader"),
+        ("CRU-L1 Ambitious Dream Station", "station", None), ("Seraphim Station", "station", None)]
+    daymar = stanton["bodies"][1]
+    assert [(p["name"], p["kind"]) for p in daymar["places"]] == [
+        ("Kudre Ore", "outpost"), ("The Garden", "outpost"), ("Brio's Breaker Yard", "place")]
+    assert [(p["name"], p["kind"]) for p in stanton["bodies"][0]["places"]] == [("Orison", "city")]
+    nyx = data["systems"][0]
+    assert [(b["name"], b.get("of"), b["places"]) for b in nyx["bodies"]] == [("Delamar", None, [])]
+    # not under a body: Levski (its parent is Nyx), CRU L1 (Stanton) and the Comm Array (CRU L1)
+    assert data["left_out"] == {"hidden": 1, "no_name": 1, "wip": 1, "not_under_a_body": 3}
+    assert places.summary(data) == ("2 systems, 5 stations, planets and moons, 4 places; left out: 1 hidden, 1 "
+                                    "without a name, 1 WIP, 3 places not under a station, planet or moon")
+
+
+def test_read_the_game_files_writes_places_json_and_an_st07_line(tmp_path):
+    """Stock.game_data (python -m bridge.scdata, Read the game files): places.json in the channel's folder, a line
+    with ST07 (the setup window copies lines with a code to setup.log); a FAIL line, never an error."""
+    out = tmp_path / "cache" / "sc-PTU"
+    game = GameData(dc=FakeDC(RECORDS), labels=LABELS, read=lambda p: None, out_dir=out, build="4.5")
+    (line,) = Stock.game_data(game)
+    assert line.startswith("ST07 OK - places from the game files (PTU): 2 systems, 5 stations, planets and moons, "
+                           "4 places; left out: ")
+    assert line.endswith(f"→ {out / 'places.json'}")
+    data = places.load(out / "places.json")
+    assert data and [s["name"] for s in data["systems"]] == ["Nyx", "Stanton"]
+    assert json.loads((out / "places.json").read_text())["version"] == places.VERSION
+    empty = GameData(dc=FakeDC([obj("Stanton2", "Planet")]), labels=LABELS, read=lambda p: None,
+                     out_dir=tmp_path / "cache" / "sc", build="")
+    assert Stock.game_data(empty) == [("ST07 FAIL - places from the game files (LIVE): no star systems in the "
+                                       "game database")]
+
+    class Broken(FakeDC):
+        def record(self, i, depth=1):
+            raise ValueError("a broken record")
+
+    broken = GameData(dc=Broken(RECORDS), labels=LABELS, read=lambda p: None, out_dir=tmp_path / "x", build="")
+    assert Stock.game_data(broken) == ["ST07 FAIL - places from the game files (LIVE): ValueError: a broken record"]
+    assert not (tmp_path / "x" / "places.json").exists()
+
+
+def test_stock_reads_the_game_files_when_it_is_on():
+    from bridge.scdata import plugin_parts
+
+    on = plugin_parts({"plugins": {}})
+    assert Stock in on or any(getattr(c, "name", "") == "stock" for c in on)
+    assert plugins.known()["stock"].game_data.__func__ is not plugins.Plugin.game_data.__func__
+
+
+def test_the_channel_of_a_cache_folder():
+    assert places.channel_of(Path("cache/sc")) == "LIVE"
+    assert places.channel_of(Path("/x/cache/sc-PTU")) == "PTU"

@@ -962,7 +962,7 @@ def test_read_the_game_files_on_every_plugin_that_reads_them(server, env):
     (27-12-2026)."""
     st = env["setup"]
     reads = {p["id"] for p in st.plugins(st.cfg()) if p["reads_game"]}
-    assert reads == {"crafting", "figure", "fleet", "gamelog", "missions", "wikelo"}     # models: the core's own key
+    assert reads == {"crafting", "figure", "fleet", "gamelog", "missions", "stock", "wikelo"}   # models: the core's own key
     assert call(server, "/gamedata.js")[0] == 200
     for page in ("crafting", "missions", "fleet", "wikelo"):
         html = (DASH / f"{page}.html").read_text(encoding="utf-8")
