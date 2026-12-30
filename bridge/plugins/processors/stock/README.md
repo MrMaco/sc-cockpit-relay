@@ -17,8 +17,14 @@ shopping list still needs. It lives on the [inventory page](../../../../README.m
 - **Game files:** when the game files are read (**Read the game files** in the setup window, or
   `python -m bridge.scdata`) it makes `cache/sc/places.json`: every star system, its stations, planets and
   moons, and the places that belong to them (cities, outposts, other places with a name), from the game's own
-  star map; places that belong to the star itself (Levski) are kept with the system. The line `ST07 OK - places from the game files …` in `logs/setup.log` says how many. The inventory
-  page will use it to choose where a lot is (system, then station, planet or moon, then place); not yet.
+  star map; places that belong to the star itself (Levski) are kept with the system. The line `ST07 OK - places from the game files …` in `logs/setup.log` says how many.
+- **Where a lot is:** with `places.json` every lot gets its place in the game's places: the place the page
+  sends (its id, checked), or else the one station or place that has the name you typed (case and spaces left
+  out), kept with its id (`place`) and the game's spelling (`where`). A name that is there more than once (Pyro
+  Gateway in Nyx and in Stanton), only a planet, moon or system, or a place the game does not have gets
+  **Choose a place** on the page; your list is not rewritten for it. Two lots are one when both have the same
+  id, or, when one has none, by the name. `ST08` in `logs/setup.log` when the page opens says how many are
+  found. Choosing it in three steps (system, then station, planet or moon, then place) comes next.
 - **Gives:** the data kind `stock.lot` (what you hold), for another plugin's page; the crafting window
   asks for it. **Wants:** `contract.effects` when the page asks for it.
 
@@ -36,7 +42,7 @@ and nothing here reads a website. The one exception is below: what your contract
 | What | the material or item; the form offers the names the recipes use and the things contracts give or Wikelo asks for, anything else is kept as you typed it |
 | How much | SCU (up to 100,000, to 0.0001) or whole pieces |
 | Quality | 0 to 1,000, as the game shows it; empty is 0 |
-| Where | a station or ship, if you like (up to 60 characters) |
+| Where | a station or ship, if you like (up to 60 characters); with `places.json` also its id in the game's places when one station or place has that name |
 
 The same material at another quality, or in another place, is another lot. The page groups them per
 material, with the total and the best quality. **Edit** changes a lot, **×** removes it. Each add, edit or ×

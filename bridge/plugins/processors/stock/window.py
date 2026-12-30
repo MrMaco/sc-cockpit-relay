@@ -1,8 +1,9 @@
 """The inventory page (/stock, dash/stock.*): what you hold, as you fill it in.
 
-    GET  /api/stock/state                   your lots, and the materials and items the recipes use and contracts
-                                            give or ask for (for the form)
-    POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where}
+    GET  /api/stock/state[?opened=1]        your lots (each with its place in the game's places: at, or pick: why
+                                            it has none), and the materials and items the recipes use and
+                                            contracts give or ask for (for the form); opened: the page opened (ST08)
+    POST /api/stock/lot   {op: add|change|remove, id, kind, what, name, amount, quality, where, place}
     POST /api/stock/use   {used: [{id, amount}], made, name, chosen, channel}   Made one in the crafting window:
                                             what one craft took off, and what it made onto your lots
     POST /api/stock/uncraft {id, channel}   take a Made one back (when you did not make it after all)
@@ -20,7 +21,14 @@ when they are on); writes cache/stock.json, cache/stock-contracts.json and, once
 (backups/stock/). Log lines in logs/setup.log (docs/log-codes.md): ST01 what the logs say and what was counted,
 ST02 Count my past contracts and Undo, ST03 a line of the materials list saved or removed, ST04 everything to
 your home, ST05 the crafting window's Made one: what one craft took off and what it made (a backup of your lots
-before the first one while the setup window is open), ST06 a lot added, changed or removed with the form.
+before the first one while the setup window is open), ST06 a lot added, changed or removed with the form, ST08
+the places of your lots when the page opens.
+
+Where a lot is: a place the page sends (place, its id in cache/sc/places.json) is checked against the game's
+places; else the place you typed (where) gets its id when exactly one station or place has that name (places.py
+Finder), in the game's spelling. Without places.json (the game files not read for that channel) nothing is
+found and nothing is marked. ST03 to ST06 write the place's path after it ("at Levski (Nyx › Levski)") or
+"(choose a place)".
 """
 from __future__ import annotations
 
@@ -32,7 +40,7 @@ from pathlib import Path
 
 from contextlib import contextmanager
 
-from . import contracts, history, store
+from . import contracts, history, places, store
 
 log = logging.getLogger("bridge.stock")
 SHOWN = 40                              # entries the page gets, the latest first
@@ -49,6 +57,7 @@ class Window:
         self._backed: set[str] = set()          # channels whose lots were copied before the first change by hand
         self._backed_craft: set[str] = set()    # … before the first Made one (the crafting window)
         self._histories: dict[str, history.History] = {}
+        self._places: dict[str, tuple] = {}     # channel -> (places.json and its time, its Finder or None)
 
     def channel(self, asked=None) -> str:
         """The channel of the setup, or the one asked for when it is LIVE or PTU (the crafting window's)."""
@@ -60,6 +69,46 @@ class Window:
         if str(p) not in self._stores:
             self._stores[str(p)] = store.StockStore(p)
         return self._stores[str(p)]
+
+    def finder(self, ch: str) -> places.Finder | None:
+        """The game's places for the channel (cache/sc/places.json, cache/sc-PTU/ … for PTU; read again when it
+        changed), or None when the game files were not read for it."""
+        from ....config import per_channel
+
+        f = Path(self.setup.project) / per_channel("cache/sc", ch) / places.FILE
+        try:
+            key = (str(f), f.stat().st_mtime_ns)
+        except OSError:
+            self._places.pop(ch, None)
+            return None
+        if self._places.get(ch, (None,))[0] != key:
+            data = places.load(f)
+            self._places[ch] = (key, places.Finder(data) if data else None)
+        return self._places[ch][1]
+
+    def placed(self, ch: str, body: dict) -> dict:
+        """body with where and place from the game's places: the place the page sent (its id, checked; ValueError
+        when places.json does not have it), else the one place named as you typed it, else no id. A body without
+        where or place stays as it is."""
+        if "where" not in body and "place" not in body:
+            return body
+        f = self.finder(ch)
+        key = store._text(body.get("place"), 60)
+        if key and (f is None or key not in f.by_id):
+            raise ValueError("That place is not in the game's places: Read the game files again.")
+        if not key and f is not None:
+            key = f.find(body.get("where"))[0]
+        if key:
+            return {**body, "where": f.by_id[key]["name"], "place": key}
+        return {**body, "place": ""}
+
+    def _spot(self, ch: str | None, r: dict) -> str:
+        """After a place in a log line: " (Nyx › Levski)", " (choose a place)", or "" without places.json."""
+        f = self.finder(ch) if ch else None
+        if f is None:
+            return ""
+        key = f.of(r)[0]
+        return f" ({f.path(key)})" if key else " (choose a place)"
 
     def names(self, ch: str | None = None) -> dict:
         """The materials and items the recipes use, from crafting.json: {"materials": [{id, name, used}],
@@ -95,7 +144,8 @@ class Window:
 
     def get(self, path: str, query: dict) -> dict:
         if path == "state":
-            return self.state(self.channel(query.get("channel")) if query.get("channel") else None)
+            return self.state(self.channel(query.get("channel")) if query.get("channel") else None,
+                              str(query.get("opened") or "") == "1")
         if path == "contracts":
             return self.contracts(self.channel(query.get("channel")), str(query.get("opened") or "") == "1")
         raise LookupError(path)
@@ -142,14 +192,15 @@ class Window:
             return {**self.uncraft(ch, st, str(body.get("id") or "")), **self.state(ch)}
         raise LookupError(path)
 
-    @staticmethod
-    def _rows_text(rows: list[dict]) -> str:
-        """What changed per material or item, quality and place (history.diff): "Copper q500 -0.03 SCU at Area18"."""
+    def _rows_text(self, rows: list[dict], ch: str | None = None) -> str:
+        """What changed per material or item, quality and place (history.diff, or a Made one's changes):
+        "Copper q500 -0.03 SCU at Area18 (Stanton › ArcCorp › Area18)"."""
         out = []
         for r in rows:
             unit = "SCU" if r["kind"] == "material" else "pieces"
             q = "" if r.get("quality") is None or (r["kind"] != "material" and not r["quality"]) else f" q{r['quality']}"
-            out.append(f"{r['name']}{q} {r['delta']:+g} {unit}" + (f" at {r['where']}" if r.get("where") else ""))
+            out.append(f"{r['name']}{q} {r['delta']:+g} {unit}" + (f" at {r['where']}" if r.get("where") else "")
+                       + self._spot(ch, r))
         return ", ".join(out)
 
     def use(self, ch: str, st: store.StockStore, body: dict) -> dict:
@@ -168,15 +219,16 @@ class Window:
             self._backed_craft.add(ch)
         extra: dict = {}
         try:
+            made = self.placed(ch, made) if made else None
             with self.tracked(ch, "craft", title if body.get("name") else "", 1, extra):
-                changes = st.craft(used, made or None)
+                changes = st.craft(used, made)
                 extra.update(id=uuid.uuid4().hex[:12], changes=changes)
         except ValueError as err:
             log.warning("ST05 FAIL - made one (%s): %s: %s", ch, title, err)
             raise
         on = [c for c in changes if c["delta"] > 0]
         log.info("ST05 OK - made one (%s): %s: took off %s; added %s; %s; %d lot%s changed%s", ch, title,
-                 self._rows_text([c for c in changes if c["delta"] < 0]), self._rows_text(on) if on else "nothing",
+                 self._rows_text([c for c in changes if c["delta"] < 0], ch), self._rows_text(on, ch) if on else "nothing",
                  "lots chosen by you" if body.get("chosen") is True else "the best lots (the bridge's pick)",
                  len(changes), "s" if len(changes) != 1 else "", f"; backup: {bk}" if bk else "")
         return {"changed": len(changes), "entry": extra["id"]}
@@ -206,15 +258,15 @@ class Window:
         back = [{**c, "delta": -c["delta"]} for c in e["changes"]]
         on, off = [c for c in back if c["delta"] > 0], [c for c in back if c["delta"] < 0]
         log.info("ST05 OK - made one undone (%s): %s: put back %s; took off %s; %d lot%s changed%s", ch, title,
-                 self._rows_text(on) if on else "nothing", self._rows_text(off) if off else "nothing", n,
+                 self._rows_text(on, ch) if on else "nothing", self._rows_text(off, ch) if off else "nothing", n,
                  "s" if n != 1 else "", f"; backup: {bk}" if bk else "")
         return {"done": "undone", "changed": n}
 
     # ---------------------------------------------------------------- the materials list (lines), your home
-    @staticmethod
-    def _line_text(r: dict) -> str:
+    def _line_text(self, r: dict, ch: str | None = None) -> str:
         unit = "SCU" if r["kind"] == "material" else "pieces"
-        return f"{r['name']} q{r['quality']} {r['amount']:g} {unit}" + (f" at {r['where']}" if r["where"] else "")
+        return (f"{r['name']} q{r['quality']} {r['amount']:g} {unit}" + (f" at {r['where']}" if r["where"] else "")
+                + self._spot(ch, r))
 
     def lot(self, ch: str, st: store.StockStore, body: dict) -> dict:
         """The form: a lot added (a material stacks onto the lot of the same quality and place, as the game stacks
@@ -228,13 +280,15 @@ class Window:
             raise ValueError("add, change or remove")
         lot_id = str(body.get("id") or "")
         was = next((r for r in st.lots() if r["id"] == lot_id), None) if op != "add" else None
-        named = self._line_text(was) if was else store._text(body.get("name") or body.get("what")) or "?"
+        named = self._line_text(was, ch) if was else store._text(body.get("name") or body.get("what")) or "?"
         bk = ""
         if ch not in self._backed:
             bk = self._backup(st)
             self._backed.add(ch)
         bk = f"; backup: {bk}" if bk else ""
         try:
+            if op != "remove":
+                body = self.placed(ch, body)
             with self.tracked(ch, "hand"):
                 if op == "add" and body.get("kind", "material") == "material":
                     now, _, into = st.put({k: v for k, v in body.items() if k != "id"})   # stacks, as the game does
@@ -253,14 +307,14 @@ class Window:
             log.warning("ST06 FAIL - %s (%s): %s: %s", what, ch, named, err)
             raise
         if done["how"] == "merged":
-            said = (f"{self._line_text(done['added'])} (onto the lot of the same quality and place: now "
+            said = (f"{self._line_text(done['added'], ch)} (onto the lot of the same quality and place: now "
                     f"{done['lot']['amount']:g} SCU)")
         elif done["how"] == "added":
-            said = f"{self._line_text(done['lot'])} (new)"
+            said = f"{self._line_text(done['lot'], ch)} (new)"
         elif done["how"] == "saved":
-            said = f"{self._line_text(was)} -> {self._line_text(done['lot'])}"
+            said = f"{self._line_text(was, ch)} -> {self._line_text(done['lot'], ch)}"
         else:
-            said = self._line_text(was)
+            said = self._line_text(was, ch)
         log.info("ST06 OK - %s (%s): %s%s", what, ch, said, bk)
         return {"done": done}
 
@@ -294,18 +348,18 @@ class Window:
             except ValueError as err:
                 log.warning("ST03 FAIL - line removed (%s): %s", ch, err)
                 raise
-            log.info("ST03 OK - line removed (%s): %s%s", ch, self._line_text(was) if was else lot_id, bk)
+            log.info("ST03 OK - line removed (%s): %s%s", ch, self._line_text(was, ch) if was else lot_id, bk)
             return {"done": "removed", **self.state(ch)}
         if op != "put":
             raise ValueError("put or remove")
         try:
-            now, was, into = st.put({**body, "kind": "material"})
+            now, was, into = st.put(self.placed(ch, {**body, "kind": "material"}))
         except ValueError as err:
             log.warning("ST03 FAIL - line saved (%s): %s: %s", ch, store._text(body.get("name") or body.get("what")), err)
             raise
         how = ("merged" if into else "changed" if was else "new")
-        log.info("ST03 OK - line saved (%s): %s (%s%s)%s", ch, self._line_text(now), how,
-                 f"; was {self._line_text(was)}" if was and not into else
+        log.info("ST03 OK - line saved (%s): %s (%s%s)%s", ch, self._line_text(now, ch), how,
+                 f"; was {self._line_text(was, ch)}" if was and not into else
                  "; went into the line of the same quality and place" if into else "", bk)
         return {"done": how, "lot": now, **self.state(ch)}
 
@@ -324,20 +378,27 @@ class Window:
         if not where:
             log.warning("ST04 FAIL - %s (%s): no place given", what, ch)
             raise ValueError("Type your new home first.")
+        try:
+            here = self.placed(ch, {"where": where, "place": body.get("place")})
+        except ValueError as err:
+            log.warning("ST04 FAIL - %s (%s): %s: %s", what, ch, where, err)
+            raise
+        where, key = here["where"], here["place"]
+        spot = self._spot(ch, here)
         changing = bool(old) and store.fold(old) != store.fold(where)
         if changing and not body.get("sure"):
             log.info("ST04 OK - home change asked (%s): from %s to %s; waiting for yes or cancel", ch, old, where)
             return {"ask": True, "home": old, "where": where, "only": only, **self.state(ch)}
         was = f"; home changed from {old}" if changing else ""
         if only:
-            st.set_home(where)
-            log.info("ST04 OK - home set (%s): %s%s", ch, where, was)
+            st.set_home(where, key)
+            log.info("ST04 OK - home set (%s): %s%s%s", ch, where, spot, was)
             return {"done": "set", "where": where, **self.state(ch)}
         bk = self._backup(st) or "none (no list yet)"
-        moved, merged = st.home(where)
-        st.set_home(where)
-        log.info("ST04 OK - everything to your home (%s): %d lots to %s, %d went into another of the same quality%s; "
-                 "backup: %s", ch, moved, where, merged, was, bk)
+        moved, merged = st.home(where, key)
+        st.set_home(where, key)
+        log.info("ST04 OK - everything to your home (%s): %d lots to %s%s, %d went into another of the same quality%s; "
+                 "backup: %s", ch, moved, where, spot, merged, was, bk)
         return {"done": "moved", "moved": moved, "merged": merged, "where": where, "backup": bk, **self.state(ch)}
 
     def contract_names(self, ch: str) -> tuple[list[str], list[str]]:
@@ -355,9 +416,17 @@ class Window:
                         (mats if x.get("unit") == "scu" else items).setdefault(store.fold(n), n)
         return sorted(mats.values(), key=str.lower), sorted(items.values(), key=str.lower)
 
-    def state(self, ch: str | None = None) -> dict:
+    def state(self, ch: str | None = None, opened: bool = False) -> dict:
+        """What the page shows. Every lot with its place in the game's places: at (its path, "Nyx › Levski") or
+        pick (why it has none: none, unknown, twice, area; "" without places.json). opened: ST08."""
         ch = ch or self.channel()
-        lots = self.store(ch).lots()
+        f = self.finder(ch)
+        lots = []
+        for r in self.store(ch).lots():
+            key, why = f.of(r) if f is not None else ("", "")
+            lots.append({**r, "at": f.path(key) if key else "", "pick": why})
+        if opened:
+            self._log_places(ch, f, lots)
         totals: dict[tuple, dict] = {}
         for r in lots:
             t = totals.setdefault((r["kind"], r["what"]), {"kind": r["kind"], "what": r["what"], "name": r["name"],
@@ -375,8 +444,24 @@ class Window:
             names[key] = sorted(names[key] + [{"id": n, "name": n, "used": 0} for n in extra if store.fold(n) not in known],
                                 key=lambda m: m["name"].lower())
         return {"language": self.setup.language(), "channel": ch, "lots": lots, "home": self.store(ch).home_of(),
-                "history": self.history(ch).recent(),
+                "places": f is not None, "history": self.history(ch).recent(),
                 "totals": sorted(totals.values(), key=lambda t: (t["kind"] != "material", t["name"].lower())), **names}
+
+    @staticmethod
+    def _log_places(ch: str, f: places.Finder | None, lots: list[dict]) -> None:
+        """ST08: the places of your lots when the page opens."""
+        if f is None:
+            log.warning("ST08 FAIL - places of your lots (%s): no places.json yet: Read the game files first (%d lot%s)",
+                        ch, len(lots), "" if len(lots) == 1 else "s")
+            return
+        if not lots:
+            log.info("ST08 OK - places of your lots (%s): no lots yet", ch)
+            return
+        why = {w: sum(1 for r in lots if r["pick"] == w) for w in places.WHY}
+        log.info("ST08 OK - places of your lots (%s): %d of %d in the game's places, %d to choose (%d without a place, "
+                 "%d not in the game's places, %d with a name that is there more than once, %d only a planet, moon "
+                 "or system)", ch, len(lots) - sum(why.values()), len(lots), sum(why.values()), why["none"],
+                 why["unknown"], why["twice"], why["area"])
 
     # ---------------------------------------------------------------- From your contracts (contracts.py)
     def channel_dir(self, ch: str) -> Path | None:
@@ -410,7 +495,7 @@ class Window:
 
     def _count(self, ch: str, j: contracts.Journal, st: store.StockStore, gives, asks) -> tuple[list, list, str]:
         bk = contracts.backup(Path(self.setup.project), st.path, j)
-        changes, short = st.apply(gives, asks, home=st.home_of())
+        changes, short = st.apply(gives, asks, home=st.home_of(), home_place=st.home_place_of())
         return changes, short, bk
 
     def contracts(self, ch: str, opened: bool = False) -> dict:

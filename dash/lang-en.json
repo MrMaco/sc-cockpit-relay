@@ -1150,6 +1150,7 @@
   "st.save": "Save",
   "st.saved": "Saved.",
   "st.cancel": "Cancel",
+  "st.pick": "Choose a place",
   "st.edit": "Edit",
   "st.remove": "Remove {name}",
   "st.removed": "Removed.",

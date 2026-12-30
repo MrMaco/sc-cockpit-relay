@@ -1150,6 +1150,7 @@
   "st.save": "Enregistrer",
   "st.saved": "Enregistré.",
   "st.cancel": "Annuler",
+  "st.pick": "Choisir un lieu",
   "st.edit": "Modifier",
   "st.remove": "Retirer {name}",
   "st.removed": "Retiré.",

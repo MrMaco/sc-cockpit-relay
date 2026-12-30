@@ -54,7 +54,7 @@ const S = { data: null, editing: null, blank: {}, draft: {} };   // blank: empty
 
 // ------------------------------------------------------------------ loading
 async function load(first = false) {
-  const d = await api("/api/stock/state");
+  const d = await api(first ? "/api/stock/state?opened=1" : "/api/stock/state");   // opened: ST08 in setup.log
   if (first) {
     const q = new URLSearchParams(location.search).get("lang");
     await I18N.use(q in I18N.LANGS ? q : d.language in I18N.LANGS ? d.language : I18N.browser());
@@ -169,8 +169,10 @@ function lineRow(m, r, key) {
       value: val("q", r ? String(r.quality) : ""), "aria-label": t("st.m.q") }),
     box("n", { type: "number", class: "n", min: "0", step: "any", inputmode: "decimal", placeholder: "SCU",
       value: val("n", r ? String(r.amount) : ""), "aria-label": t("st.m.n") }),
-    box("w", { type: "text", class: "w", maxlength: "60", placeholder: t("st.m.where"),
-      value: val("w", r ? r.where : (S.data.home || "")), "aria-label": t("st.m.where") }),
+    el("span", { class: "wbox" },
+      box("w", { type: "text", class: "w", maxlength: "60", placeholder: t("st.m.where"), title: r && r.at ? r.at : undefined,
+        value: val("w", r ? r.where : (S.data.home || "")), "aria-label": t("st.m.where") }),
+      pickTag(r)),
     el("button", { type: "button", class: "key small-key", "aria-label": t("st.m.remove"), onclick: () => removeLine(m, r, key) }, "\u00d7"));
   return li;
 }
@@ -352,11 +354,16 @@ function usedIn(x) {
   return el("a", { class: "used", href: `/crafting?material=${encodeURIComponent(key)}` }, t("st.used_in", { n: hit.used }));
 }
 
+// a lot whose place is not one of the game's places (places.json from Read the game files): choose one
+function pickTag(r) {
+  return S.data.places && r && r.pick ? el("span", { class: "placetag", text: t("st.pick") }) : null;
+}
+
 function lotRow(r) {
   return el("li", { class: "lot" + (S.editing === r.id ? " editing" : "") },
     el("span", { class: "n", text: amount(r) }),
     el("span", { class: "q" }, el("b", { data: { q: r.quality >= 900 ? "high" : "" }, text: `q${r.quality}` })),
-    el("span", { class: "where", text: r.where || "" }),
+    el("span", { class: "where", title: r.at || undefined }, r.where || "", pickTag(r)),
     el("span", { class: "keys" },
       el("button", { type: "button", class: "key small-key", onclick: () => edit(r) }, t("st.edit")),
       el("button", { type: "button", class: "key small-key", "aria-label": t("st.remove", { name: r.name }),

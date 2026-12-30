@@ -3,12 +3,15 @@
 The game does not tell it: its telemetry has no inventory, and Game.log only names a thing when you move it,
 without an amount or a quality. So every lot is yours to keep up:
 
-    {"version": 1, "lots": [{"id": "…", "kind": "material", "what": "Copper", "name": "Copper",
-                             "amount": 0.4, "quality": 640, "where": "Orison", "t": "2026-12-20T10:00:00Z"}]}
+    {"version": 1, "home": "Orison", "home_place": "Stanton2_Orison",
+     "lots": [{"id": "…", "kind": "material", "what": "Copper", "name": "Copper", "amount": 0.4, "quality": 640,
+               "where": "Orison", "place": "Stanton2_Orison", "t": "2026-12-20T10:00:00Z"}]}
 
 kind is "material" (amount in SCU, what = the material's id in crafting.json) or "item" (amount in pieces,
 what = the item's class in crafting.json, or the name you typed). Several lots of one material are normal:
-the same copper in two qualities, or in two places.
+the same copper in two qualities, or in two places. where is the place's name as you typed it or as the game
+writes it; place its id in the game's places (places.py, cache/sc/places.json; "" when it was not found there).
+Two lots are in the same place when both ids are the same, or, when one has no id, by the name.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ MAX_LOTS = 500
 TEXT = 80
 MAX_SCU = 100_000.0
 MAX_PIECES = 100_000
+KEPT = ("kind", "what", "name", "quality", "where", "place")       # what a change keeps of its lot (undo)
 
 
 def store_path(project: Path, channel: str | None) -> Path:
@@ -79,7 +83,7 @@ def lot(body: dict) -> dict:
     if not 0 <= quality <= 1000:
         raise ValueError("A quality from 0 to 1000.")
     return {"kind": kind, "what": what, "name": name, "amount": round(amount, 4), "quality": quality,
-            "where": _text(body.get("where"), 60)}
+            "where": _text(body.get("where"), 60), "place": _text(body.get("place"), 60)}
 
 
 class StockStore:
@@ -110,6 +114,8 @@ class StockStore:
         out["lots"] = out["lots"][:MAX_LOTS]
         if _text(d.get("home"), 60):
             out["home"] = _text(d.get("home"), 60)
+            if _text(d.get("home_place"), 60):
+                out["home_place"] = _text(d.get("home_place"), 60)
         return out
 
     def home_of(self) -> str:
@@ -117,13 +123,23 @@ class StockStore:
         with self.lock:
             return self.data.get("home", "")
 
-    def set_home(self, where: str) -> str:
-        """Remember your home (once per patch in the game). Returns it as kept."""
-        where = _text(where, 60)
+    def home_place_of(self) -> str:
+        """The id of your home in the game's places ("" for none, or when it was not found there)."""
+        with self.lock:
+            return self.data.get("home_place", "")
+
+    def set_home(self, where: str, place: str = "") -> str:
+        """Remember your home (once per patch in the game), with its id in the game's places when it has one.
+        Returns it as kept."""
+        where, place = _text(where, 60), _text(place, 60)
         if not where:
             raise ValueError("Which place?")
         with self.lock:
             self.data["home"] = where
+            if place:
+                self.data["home_place"] = place
+            else:
+                self.data.pop("home_place", None)
             self._save()
         return where
 
@@ -147,10 +163,17 @@ class StockStore:
         return new
 
     @staticmethod
-    def _same(a: dict, b: dict) -> bool:
+    def _here(a: dict, where: str, place: str) -> bool:
+        """A lot at that place: the same id when both have one, else the same name."""
+        if a.get("place") and place:
+            return a["place"] == place
+        return fold(a["where"]) == fold(where)
+
+    @classmethod
+    def _same(cls, a: dict, b: dict) -> bool:
         """Two lots the game would stack: the same material or item, quality and place."""
         return (a["kind"] == b["kind"] and fold(a["what"]) == fold(b["what"]) and a["quality"] == b["quality"]
-                and fold(a["where"]) == fold(b["where"]))
+                and cls._here(a, b["where"], b.get("place", "")))
 
     def put(self, body: dict) -> tuple[dict, dict | None, dict | None]:
         """A line of the materials list: a new lot (no id) or that lot changed. When another lot has the same
@@ -185,19 +208,19 @@ class StockStore:
             self._save()
             return dict(old), was, None
 
-    def home(self, where: str) -> tuple[int, int]:
-        """Everything to your home (after a major patch the game moves it all there): every lot gets that place,
-        and lots that are then the same (material or item, quality) become one. Returns (lots moved, lots that
-        went into another)."""
-        where = _text(where, 60)
+    def home(self, where: str, place: str = "") -> tuple[int, int]:
+        """Everything to your home (after a major patch the game moves it all there): every lot gets that place
+        (its name, and its id in the game's places or none), and lots that are then the same (material or item,
+        quality) become one. Returns (lots moved, lots that went into another)."""
+        where, place = _text(where, 60), _text(place, 60)
         if not where:
             raise ValueError("Which place?")
         with self.lock:
             moved, merged, out = 0, 0, []
             for r in self.data["lots"]:
-                if r["where"] != where:
+                if r["where"] != where or r.get("place", "") != place:
                     moved += 1
-                r = {**r, "where": where}
+                r = {**r, "where": where, "place": place}
                 into = next((x for x in out if self._same(x, r)), None)
                 if into is None:
                     out.append(r)
@@ -235,7 +258,7 @@ class StockStore:
         that runs out goes) and what it made, when given, goes on (one lot; onto the lot of the same item,
         quality and place). Refused with nothing changed when a lot is gone or has less than the craft takes.
         One write. Returns the changes per lot as apply() does, for undo(): [{id, kind, what, name, quality,
-        where, delta}]."""
+        where, place, delta}]."""
         take: dict[str, float] = {}
         for u in used if isinstance(used, list) else []:
             try:
@@ -263,8 +286,7 @@ class StockStore:
                 r = by_id[key]
                 r["amount"] = round(r["amount"] - amount, 4)
                 r["t"] = now_iso()
-                changes.append({"id": r["id"], **{k: r[k] for k in ("kind", "what", "name", "quality", "where")},
-                                "delta": -amount})
+                changes.append({"id": r["id"], **{k: r.get(k, "") for k in KEPT}, "delta": -amount})
             self.data["lots"] = [r for r in self.data["lots"] if r["amount"] > 0.00005]
             if new is not None:
                 into = next((r for r in self.data["lots"] if self._same(r, new)), None)
@@ -274,25 +296,25 @@ class StockStore:
                 top = MAX_SCU if new["kind"] == "material" else MAX_PIECES
                 into["amount"] = round(min(top, into["amount"] + new["amount"]), 4)
                 into["t"] = now_iso()
-                changes.append({"id": into["id"], **{k: into[k] for k in ("kind", "what", "name", "quality", "where")},
-                                "delta": new["amount"]})
+                changes.append({"id": into["id"], **{k: into.get(k, "") for k in KEPT}, "delta": new["amount"]})
             self._save()
         return changes
 
     # ---------------------------------------------------------------- what contracts gave and took (contracts.py)
-    def apply(self, gives: list[dict], asks: list[dict], home: str = "") -> tuple[list[dict], list[dict]]:
+    def apply(self, gives: list[dict], asks: list[dict], home: str = "",
+              home_place: str = "") -> tuple[list[dict], list[dict]]:
         """What contracts gave ([{name, cls, amount, unit}], unit scu: a material, else an item in pieces) goes on
         the lot of that thing at your home, else on a new lot at your home (no quality; the game sends mission
-        rewards home); with no home on the first lot of that thing, else a new lot (no place). What they asked comes off the lots
+        rewards home; home_place: its id in the game's places); with no home on the first lot of that thing, else
+        a new lot (no place). What they asked comes off the lots
         of that thing, the lowest quality first, and a lot that runs out goes. One write. Returns (the changes per
-        lot: [{id, kind, what, name, quality, where, delta}], what was asked but not on your lots: [{name, cls,
+        lot: [{id, kind, what, name, quality, where, place, delta}], what was asked but not on your lots: [{name, cls,
         amount, unit}]); the changes are what undo() takes back."""
         changes: dict[str, dict] = {}
         short: list[dict] = []
 
         def note(r: dict, delta: float) -> None:
-            c = changes.setdefault(r["id"], {k: r[k] for k in ("id", "kind", "what", "name", "quality", "where")}
-                                   | {"delta": 0.0})
+            c = changes.setdefault(r["id"], {"id": r["id"], **{k: r.get(k, "") for k in KEPT}, "delta": 0.0})
             c["delta"] = round(c["delta"] + delta, 4)
 
         with self.lock:
@@ -305,14 +327,15 @@ class StockStore:
                     continue
                 keys = names_of(g)
                 r = next((x for x in lots if x["kind"] == kind and (fold(x["what"]) in keys or fold(x["name"]) in keys)
-                          and (not home or fold(x["where"]) == fold(home))), None)
+                          and (not home or self._here(x, home, home_place))), None)
                 if r is None:
                     if len(lots) >= MAX_LOTS:
                         short.append({**_thing(g), "amount": amount, "full": True})
                         continue
                     name = _text(g.get("name")) or _text(g.get("cls"))
                     r = {"id": uuid.uuid4().hex[:12], "kind": kind, "what": name, "name": name, "amount": 0.0,
-                         "quality": 0, "where": _text(home, 60), "t": now_iso()}
+                         "quality": 0, "where": _text(home, 60), "place": _text(home_place, 60) if home else "",
+                         "t": now_iso()}
                     lots.append(r)
                 add = round(min(amount, top - r["amount"]), 4)
                 if add > 0:

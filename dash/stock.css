@@ -52,6 +52,12 @@ body.stpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 }
 .line input.q, .line input.n { text-align: right; font-variant-numeric: tabular-nums; }
 .line.blank input { background: transparent; }
+.line .wbox { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.line .wbox input { flex: 1 1 auto; }
+/* a lot whose place is not one of the game's places: choose one */
+.placetag { display: inline-block; flex: none; padding: 0 6px; border: 1px solid var(--caution); border-radius: 3px; color: var(--caution);
+  font-size: .78rem; white-space: nowrap; }
+.lot .where .placetag { margin-left: 8px; font-family: var(--sans); }
 .homeform { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
 .homeform label { flex-basis: 100%; font-size: .85rem; color: var(--faint); }
 .homeform input { flex: 1 1 200px; width: auto; }

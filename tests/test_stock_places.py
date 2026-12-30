@@ -121,3 +121,32 @@ def test_stock_reads_the_game_files_when_it_is_on():
 def test_the_channel_of_a_cache_folder():
     assert places.channel_of(Path("cache/sc")) == "LIVE"
     assert places.channel_of(Path("/x/cache/sc-PTU")) == "PTU"
+
+
+def test_a_typed_place_is_found_when_one_station_or_place_has_that_name():
+    f = places.Finder(places.extract(FakeDC(RECORDS), LABELS))
+    assert f.find("levski") == ("Nyx_Levski", "") and f.path("Nyx_Levski") == "Nyx \u203a Levski"   # of the star
+    assert f.find("  Seraphim   station ") == ("RR_CRU_LEO", "")                     # a station, typed loosely
+    assert f.path("RR_CRU_LEO") == "Stanton \u203a Seraphim Station"
+    assert f.find("Kudre Ore")[0] == "Stanton2b_Kudre" and f.path("Stanton2b_Kudre") == "Stanton \u203a Daymar \u203a Kudre Ore"
+    assert f.find("INS Jericho") == ("S4_Jericho", "")
+    for area in ("Daymar", "crusader", "Stanton", "Nyx", "Delamar"):              # a planet, moon or system only
+        assert f.find(area) == ("", "area"), area
+    assert f.find("home") == ("", "unknown") and f.find("Comm Array ST2-47") == ("", "unknown")   # left out
+    assert f.find("") == ("", "none") and f.find(None) == ("", "none")
+    assert f.by_id["Nyx_Levski"]["name"] == "Levski" and f.by_id["Stanton2_Orison"]["kind"] == "city"
+
+
+def test_a_name_that_is_there_twice_is_not_a_place_but_its_id_is():
+    two = {"systems": [{"id": "NyxStar", "name": "Nyx", "places": [], "bodies": [
+               {"id": "PG_Nyx", "name": "Pyro Gateway", "kind": "station", "places": []}]},
+           {"id": "StantonStar", "name": "Stanton", "places": [], "bodies": [
+               {"id": "PG_Stanton", "name": "Pyro Gateway", "kind": "station", "places": [
+                   {"id": "PG_Shop", "name": "Platinum Bay", "kind": "place"}]}]}]}
+    f = places.Finder(two)
+    assert f.find("Pyro Gateway") == ("", "twice")
+    assert f.of({"place": "PG_Stanton", "where": "Pyro Gateway"}) == ("PG_Stanton", "")   # its own id decides
+    assert f.of({"place": "gone", "where": "Pyro Gateway"}) == ("", "twice")             # an id no longer there
+    assert f.of({"place": "gone", "where": "platinum bay"}) == ("PG_Shop", "")           # found again by name
+    assert f.path("PG_Shop") == "Stanton \u203a Pyro Gateway \u203a Platinum Bay" and f.path("gone") == ""
+    assert places.Finder({}).find("Levski") == ("", "unknown")

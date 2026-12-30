@@ -46,7 +46,9 @@ class FakeSetup:
 # ---------------------------------------------------------------- the lots
 def test_a_lot_is_checked():
     assert store.lot({"kind": "material", "what": "Copper", "amount": "0.4", "quality": "640", "where": " Orison "}) == {
-        "kind": "material", "what": "Copper", "name": "Copper", "amount": 0.4, "quality": 640, "where": "Orison"}
+        "kind": "material", "what": "Copper", "name": "Copper", "amount": 0.4, "quality": 640, "where": "Orison",
+        "place": ""}
+    assert store.lot({"what": "Iron", "amount": 1, "where": "Orison", "place": " Stanton2_Orison "})["place"] == "Stanton2_Orison"
     assert store.lot({"kind": "item", "what": "salvage_part_01", "name": "Salvage Part", "amount": 2.6})["amount"] == 3.0
     assert store.lot({"what": "Iron", "amount": 1, "quality": ""})["quality"] == 0            # empty is 0
     for bad in ({"what": "", "amount": 1}, {"what": "Iron", "amount": 0}, {"what": "Iron", "amount": "lots"},
@@ -613,6 +615,42 @@ def test_everything_to_your_home(tmp_path):
         st.home("  ")
 
 
+def test_the_id_of_a_place_keeps_two_places_of_one_name_apart(tmp_path):
+    st = store.StockStore(tmp_path / "stock.json")
+    a, _, _ = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Pyro Gateway", "place": "PG_Nyx"})
+    b, _, into = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Pyro Gateway",
+                         "place": "PG_Stanton"})
+    assert into is None and len(st.lots()) == 2                      # the same name, another station: its own lot
+    _, _, into = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 2, "where": "pyro gateway",
+                         "place": "PG_Stanton"})
+    assert into["id"] == b["id"] and into["amount"] == 3            # the same id: one lot
+    _, _, into = st.put({"what": "iron", "name": "Iron", "quality": 612, "amount": 1, "where": "Pyro Gateway"})
+    assert into["id"] == a["id"]                                     # one without an id: by the name (the first)
+    assert {r["id"]: r["place"] for r in store.StockStore(tmp_path / "stock.json").lots()} == {
+        a["id"]: "PG_Nyx", b["id"]: "PG_Stanton"}                  # kept in cache/stock.json
+    assert st.home("Levski", "Nyx_Levski") == (2, 1)
+    assert [(r["where"], r["place"], r["amount"]) for r in st.lots()] == [("Levski", "Nyx_Levski", 5)]
+    assert st.home("Levski", "Nyx_Levski") == (0, 0)
+    st.set_home("Levski", "Nyx_Levski")
+    assert (st.home_of(), store.StockStore(tmp_path / "stock.json").home_place_of()) == ("Levski", "Nyx_Levski")
+    st.set_home("home")
+    assert (st.home_of(), st.home_place_of()) == ("home", "")       # a home that is not in the game's places
+    st.set_home("Levski", "Nyx_Levski")
+    st.add({"kind": "item", "what": "MG Scrip", "amount": 5, "where": "levski"})            # typed, no id yet
+    changes, _ = st.apply([{"name": "MG Scrip", "amount": 2}, {"name": "Council Scrip", "amount": 1}], [],
+                          home=st.home_of(), home_place=st.home_place_of())
+    got = {r["name"]: (r["amount"], r["where"], r["place"]) for r in st.lots() if r["kind"] == "item"}
+    assert got == {"MG Scrip": (7, "levski", ""), "Council Scrip": (1, "Levski", "Nyx_Levski")}
+    assert {c["name"]: c["place"] for c in changes} == {"MG Scrip": "", "Council Scrip": "Nyx_Levski"}
+    iron = next(r for r in st.lots() if r["kind"] == "material")
+    made = st.craft([{"id": iron["id"], "amount": 5}], {"kind": "item", "what": "Gun", "amount": 1,
+                                                        "where": "Levski", "place": "Nyx_Levski"})
+    assert [(c["what"], c["place"], c["delta"]) for c in made] == [("iron", "Nyx_Levski", -5), ("Gun", "Nyx_Levski", 1)]
+    st.undo(made)
+    back = next(r for r in st.lots() if r["kind"] == "material")
+    assert (back["amount"], back["where"], back["place"]) == (5, "Levski", "Nyx_Levski")   # it ran out: back with its id
+
+
 def test_the_page_saves_a_line_and_moves_everything_home(tmp_path, caplog):
     import logging
 
@@ -866,3 +904,87 @@ def test_the_form_has_st06_and_a_backup_first(tmp_path, caplog):
         assert last() == said
     assert w.state()["lots"] == before
     assert len(list((tmp_path / "backups" / "stock").glob("stock-*.json"))) == 1       # once while the window is open
+
+
+PLACES = {"version": 1, "build": "4.5", "made": "2026-12-30T13:50:00Z", "left_out": {}, "systems": [
+    {"id": "NyxStar", "name": "Nyx", "places": [{"id": "Nyx_Levski", "name": "Levski", "kind": "city"}],
+     "bodies": [{"id": "PG_Nyx", "name": "Pyro Gateway", "kind": "station", "places": []}]},
+    {"id": "StantonStar", "name": "Stanton", "places": [], "bodies": [
+        {"id": "Stanton1", "name": "Hurston", "kind": "planet",
+         "places": [{"id": "Stanton1_Lorville", "name": "Lorville", "kind": "city"}]},
+        {"id": "PG_Stanton", "name": "Pyro Gateway", "kind": "station", "places": []}]}]}
+
+
+def test_your_lots_get_their_place_from_the_game_files(tmp_path, caplog):
+    """ST08 when the page opens; a typed place that one station or place has gets its id and the game's
+    spelling; a place the page sends is checked; ST03 to ST06 write the place's path."""
+    import logging
+
+    from bridge.plugins.processors.stock import places
+
+    caplog.set_level(logging.INFO, logger="bridge.stock")
+
+    def last(code):
+        return [r.getMessage() for r in caplog.records if r.getMessage().startswith(code)][-1]
+
+    w = Window(FakeSetup(tmp_path))
+    st = w.store("LIVE")
+    for where in ("", "home", "Pyro Gateway", "Hurston", "levski"):
+        st.add({"kind": "item", "what": f"Thing {where}", "amount": 1, "where": where})
+    d = w.state("LIVE", opened=True)
+    assert d["places"] is False and {r["pick"] for r in d["lots"]} == {""} and {r["at"] for r in d["lots"]} == {""}
+    assert last("ST08") == "ST08 FAIL - places of your lots (LIVE): no places.json yet: Read the game files first (5 lots)"
+    places.write(PLACES, tmp_path / "cache" / "sc")
+    d = w.get("state", {"opened": "1"})
+    assert d["places"] is True
+    assert [(r["where"], r["at"], r["pick"]) for r in d["lots"]] == [
+        ("", "", "none"), ("home", "", "unknown"), ("Pyro Gateway", "", "twice"), ("Hurston", "", "area"),
+        ("levski", "Nyx \u203a Levski", "")]                                        # found by name, no id stored yet
+    assert last("ST08") == ("ST08 OK - places of your lots (LIVE): 1 of 5 in the game's places, 4 to choose (1 without "
+                            "a place, 1 not in the game's places, 1 with a name that is there more than once, 1 only a "
+                            "planet, moon or system)")
+    n = len(caplog.records)
+    w.get("state", {})                                                            # not opened: no ST08
+    assert not [r for r in caplog.records[n:] if r.getMessage().startswith("ST08")]
+    # the form: a typed place gets its id and the game's spelling
+    none = next(r for r in d["lots"] if not r["where"])
+    d = w.post("lot", {"op": "change", "id": none["id"], "kind": "item", "what": none["what"], "amount": 1, "where": " LEVSKI "})
+    assert (d["done"]["lot"]["where"], d["done"]["lot"]["place"]) == ("Levski", "Nyx_Levski")
+    assert last("ST06").startswith("ST06 OK - lot changed (LIVE): Thing q0 1 pieces (choose a place) -> Thing q0 1 "
+                                    "pieces at Levski (Nyx \u203a Levski); backup: backups/stock/stock-")
+    # the materials list: a name that is there twice stays without an id; an id the page sends decides
+    d = w.post("line", {"op": "put", "what": "beryl", "name": "Beryl", "quality": 951, "amount": 1, "where": "Pyro Gateway"})
+    assert d["lot"]["place"] == "" and next(r for r in d["lots"] if r["id"] == d["lot"]["id"])["pick"] == "twice"
+    assert last("ST03") == "ST03 OK - line saved (LIVE): Beryl q951 1 SCU at Pyro Gateway (choose a place) (new)"
+    d = w.post("line", {"op": "put", "id": d["lot"]["id"], "what": "beryl", "name": "Beryl", "quality": 951, "amount": 2,
+                        "where": "Pyro Gateway", "place": "PG_Stanton"})
+    beryl = d["lot"]
+    assert (beryl["where"], beryl["place"]) == ("Pyro Gateway", "PG_Stanton")
+    assert last("ST03").startswith("ST03 OK - line saved (LIVE): Beryl q951 2 SCU at Pyro Gateway (Stanton \u203a Pyro "
+                                   "Gateway) (changed; was Beryl q951 1 SCU at Pyro Gateway (choose a place))")
+    with pytest.raises(ValueError, match="not in the game's places"):
+        w.post("line", {"op": "put", "what": "beryl", "name": "Beryl", "quality": 1, "amount": 1, "place": "Gone"})
+    assert last("ST03") == ("ST03 FAIL - line saved (LIVE): Beryl: That place is not in the game's places: Read the "
+                            "game files again.")
+    # your home, and what contracts give there
+    d = w.post("home", {"where": "lorville", "only": True})
+    assert d["home"] == "Lorville" and st.home_place_of() == "Stanton1_Lorville"
+    assert last("ST04") == "ST04 OK - home set (LIVE): Lorville (Stanton \u203a Hurston \u203a Lorville)"
+    with pytest.raises(ValueError, match="not in the game's places"):
+        w.post("home", {"where": "Lorville", "place": "Gone", "only": True})
+    assert last("ST04") == ("ST04 FAIL - home set (LIVE): Lorville: That place is not in the game's places: Read the "
+                            "game files again.")
+    changes, _, _ = w._count("LIVE", w.journal("LIVE"), st, [{"name": "Council Scrip", "amount": 1}], [])
+    assert [(c["name"], c["where"], c["place"]) for c in changes] == [("Council Scrip", "Lorville", "Stanton1_Lorville")]
+    # Made one in the crafting window: what it made gets its place too
+    w.post("use", {"used": [{"id": beryl["id"], "amount": 1}], "name": "Gun",
+                   "made": {"kind": "item", "what": "gun", "name": "Gun", "amount": 1, "where": "lorville"}})
+    assert next(r for r in st.lots() if r["what"] == "gun")["place"] == "Stanton1_Lorville"
+    assert last("ST05").startswith("ST05 OK - made one (LIVE): Gun: took off Beryl q951 -1 SCU at Pyro Gateway "
+                                   "(Stanton \u203a Pyro Gateway); added Gun +1 pieces at Lorville (Stanton \u203a "
+                                   "Hurston \u203a Lorville); ")
+    # everything to your home: every lot gets its id (one of the 8 was at Levski already)
+    d = w.post("home", {"where": "Levski", "sure": True})
+    assert {(r["where"], r["place"], r["at"]) for r in d["lots"]} == {("Levski", "Nyx_Levski", "Nyx \u203a Levski")}
+    assert last("ST04").startswith("ST04 OK - everything to your home (LIVE): 7 lots to Levski (Nyx \u203a Levski), ")
+    assert w.state("PTU")["places"] is False                                     # PTU's game files were not read

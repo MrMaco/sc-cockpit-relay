@@ -6,8 +6,9 @@ The game database has a StarMapObject record for every object on the star map, w
 Planet, Moon, Station, LandingZone, Outpost, Default), its name (a key in global.ini) and the object it belongs
 to (parent). Checked on Manuel's game files on 30-12-2026 (the places trial): 2134 objects, 2037 with a parent.
 
-  systems   the stars (Stanton, Pyro, Nyx), with the places that belong to the star itself (places: Levski and
-            nine more in Nyx; the inventory page shows them next to the stations, planets and moons)
+  systems   the stars (Stanton, Pyro, Nyx), with the places that belong to the star itself (places: 221 on
+            Manuel's game files of 30-12-2026, 5 in Nyx with Levski; the others are asteroid clusters, mining
+            bases, Lagrange points and transit points)
   bodies    per system its stations, planets and moons, a moon with the planet it belongs to (of)
   places    per station, planet or moon the places that belong to it directly: cities (LandingZone), outposts
             (Outpost) and other places with a name (Default)
@@ -25,6 +26,13 @@ places.json (version 1):
                 "bodies": [{"id": "Stanton2b", "name": "Daymar", "kind": "moon", "of": "Crusader",
                             "places": [{"id": "…", "name": "Kudre Ore", "kind": "outpost"}, …]}, …]}, …],
    "left_out": {"hidden": 0, "no_name": 0, "wip": 0, "under_another_object": 0}}
+
+Where a lot is (Finder): a station, or a place (a city, outpost or other place, on a station, planet or moon or
+of the star itself). A lot keeps the place's id in places.json (place) and its name (where). A typed name finds
+its place when exactly one station or place has that name (case, quotes and spaces left out, as store.fold): not
+when it is there more than once (Pyro Gateway in Nyx and in Stanton), or only names a planet, moon or system
+("Hurston" does not say where on Hurston). Whether the ids stay the same after a patch is not confirmed: that is
+why the name is kept too, and found again by name when the id is gone.
 """
 from __future__ import annotations
 
@@ -116,6 +124,67 @@ def extract(dc, labels: dict[str, str], build: str = "", db=None) -> dict:
             b["places"].sort(key=lambda p: (PLACE_ORDER.index(p["kind"]), p["name"].lower()))
     return {"version": VERSION, "build": build, "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "systems": sorted(systems.values(), key=lambda s: s["name"].lower()), "left_out": left}
+
+
+WHY = ("none", "unknown", "twice", "area")     # no place; not in the game's places; there more than once; a planet,
+                                                # moon or system only
+
+
+class Finder:
+    """Where a lot can be, from places.json (load): every station and place by id, with its path
+    ("Nyx › Levski"), and by name."""
+
+    def __init__(self, data: dict):
+        from .store import fold
+
+        self.fold = fold
+        self.by_id: dict[str, dict] = {}
+        self.by_name: dict[str, list[str]] = {}
+        self.areas: set[str] = set()                   # names of planets, moons and systems: not a place alone
+        for s in data.get("systems") or []:
+            sname = str(s.get("name") or "")
+            self.areas.add(fold(sname))
+            for p in s.get("places") or []:
+                self._add(p, [sname, p.get("name")])
+            for b in s.get("bodies") or []:
+                bname = str(b.get("name") or "")
+                if b.get("kind") == "station":
+                    self._add(b, [sname, bname])
+                else:
+                    self.areas.add(fold(bname))
+                for p in b.get("places") or []:
+                    self._add(p, [sname, bname, p.get("name")])
+
+    def _add(self, node: dict, path: list) -> None:
+        key, name = str(node.get("id") or ""), str(node.get("name") or "")
+        if not key or not name or key in self.by_id:
+            return
+        self.by_id[key] = {"id": key, "name": name, "kind": str(node.get("kind") or ""),
+                           "path": " \u203a ".join(str(x) for x in path)}
+        self.by_name.setdefault(self.fold(name), []).append(key)
+
+    def find(self, text) -> tuple[str, str]:
+        """(the id of the one station or place with that name, ""), or ("", why: none, unknown, twice, area)."""
+        key = self.fold(text)
+        if not key:
+            return "", "none"
+        ids = self.by_name.get(key) or []
+        if len(ids) == 1:
+            return ids[0], ""
+        if ids:
+            return "", "twice"
+        return "", "area" if key in self.areas else "unknown"
+
+    def of(self, lot: dict) -> tuple[str, str]:
+        """(the id of a lot's place, why it has none): its own id when places.json still has it, else by its
+        name (where)."""
+        key = str(lot.get("place") or "")
+        if key in self.by_id:
+            return key, ""
+        return self.find(lot.get("where"))
+
+    def path(self, key: str) -> str:
+        return self.by_id[key]["path"] if key in self.by_id else ""
 
 
 def summary(data: dict) -> str:
