@@ -536,6 +536,7 @@ def build_game(game, ship_class: str) -> dict:
     """The game's own model (bridge/scgeom.py) as edges; it already lies the right way."""
     m = game.load(ship_class)
     return {"file": m["file"], "name": m["name"], "source": "game",
+            "pieces": m.get("pieces", 0), "part_pieces": m.get("part_pieces", 0),
             **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or (), m.get("poses"))}
 
 
@@ -581,10 +582,12 @@ class ModelCache:
             except (OSError, ValueError):
                 log.info("%s: working through it…", what)
                 model = make()
+                heavier = (f"; {model['pieces'] + model.get('part_pieces', 0)} pieces from heavier versions (hull "
+                           f"{model['pieces']}, parts {model.get('part_pieces', 0)})") if "pieces" in model else ""
                 log.info("MD01 OK - %s (%s) made: %d triangles → %d edges, %d filled triangles for the hull and %d "
-                         "for its parts", what, model["file"], model["triangles"], len(model["edges"]) // 6,
+                         "for its parts%s", what, model["file"], model["triangles"], len(model["edges"]) // 6,
                          len(model.get("faces") or ()) // 9,
-                         sum(len(f) for f in (model.get("part_faces") or {}).values()) // 9)
+                         sum(len(f) for f in (model.get("part_faces") or {}).values()) // 9, heavier)
                 try:
                     self.cache_dir.mkdir(parents=True, exist_ok=True)
                     disk.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")

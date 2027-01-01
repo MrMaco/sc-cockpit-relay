@@ -52,11 +52,13 @@ The colours of NAV and boost are `--nav` and `--boost` in `dash/dash.css`.
 
 The shape is the game's own model of the ship, the one its holograms are made of: after
 `python -m bridge.scdata` the bridge reads it from your `Data.p4k` when you take a seat (the lightest
-version that still has the shape, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
+version that still has the shape, with every piece that version leaves out taken from the lightest
+heavier version that has it, see `bridge/scgeom.py`) and keeps the lines in `cache/models/`.
 Thrusters, guns, turrets, missile racks, pods and landing gear are items of their own in the game:
 the bridge puts the ones of the ship's standard loadout on their hardpoints (not what you fitted
-yourself; that is not in the telemetry). Small details the lighter version leaves out (steps,
-handles, gear doors) stay out. After a patch the files move: until you run `python -m bridge.scdata`
+yourself; that is not in the telemetry). A light version can leave whole pieces out (on the Hyūn
+the arms that hold its engines and the mounts of its guns); those come from a heavier version, the
+first time a little slower. After a patch the files move: until you run `python -m bridge.scdata`
 again the panel draws a generic shape for the kind of vehicle, as it does without `vehicles.json`.
 Reading the models needs zstd, as `scdata` does (Python 3.14 or the `zstandard` package, which the
 installer adds).

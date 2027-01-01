@@ -454,6 +454,48 @@ def test_a_part_that_cannot_be_read_leaves_the_hull(with_parts, monkeypatch):
     assert m["parts"] == [] and len(m["tris"]) == 12
 
 
+def test_pieces_a_light_version_leaves_out_come_from_heavier_ones(tmp_path, monkeypatch, caplog):
+    """A light version (LOD) may leave pieces out: on the Gatac Hyūn lod5 has no arms for its engines (trial of
+    01-01-2027). Each piece is drawn from the lightest version that has it (completed()), for the hull and the
+    parts; the damaged look is not taken."""
+    import logging
+
+    monkeypatch.setattr(scgeom, "MIN_TRIANGLES", 1)             # the hull: lod1 is drawn
+    monkeypatch.setattr(scgeom, "PART_TRIANGLES", 1)            # the thruster: lod2 is drawn
+    box = lambda n, k=0: (n, CORNERS, [i + 8 * k for i in CUBE])
+    p4k = tmp_path / "Data.p4k"
+    make_p4k(p4k, {
+        "Data\\Objects\\Ships\\Ship.cga": (cga(IDENTITY, at(x=5), at(x=-5), at(y=-10), names=[
+            "body", "geo_thruster_arm", "geo_thruster_arm_dmg", "hardpoint_thruster_main"]), 0),
+        "Data\\Objects\\Ships\\Ship_lod1.cgam": (cgam([box(0)]), 0),
+        "Data\\Objects\\Ships\\Ship.cgam": (cgam([box(0), box(1, 1), box(2, 2)]), 0),
+        "Data\\Objects\\thr\\main.cga": (cga(IDENTITY, at(z=2), names=["thruster", "nozzle"]), 0),
+        "Data\\Objects\\thr\\main_lod2.cgam": (cgam([box(0)]), 0),
+        "Data\\Objects\\thr\\main_lod1.cgam": (cgam([box(0), box(1, 1)]), 0),
+    })
+    ship = {"geometry": "Objects/Ships/Ship.cga", "name": "Ship", "box": [1, 2, 3], "kind": "Spaceship",
+            "parts": [["main", -1, "hardpoint_thruster_main", "objects/thr/main.cga"]]}
+    with scdata.P4K(p4k) as pak:
+        index = scgeom.index(pak.entries, {"Ship": ship}, p4k.stat().st_size)
+    out = tmp_path / "sc"
+    out.mkdir()
+    scgeom.write(index, out)
+    game = scgeom.GameModels(out / scgeom.FILE, lambda: p4k)
+    m = game.load("Ship")
+    assert m["file"] == "Ship_lod1.cgam" and m["pieces"] == 1 and m["part_pieces"] == 1
+    assert len(m["tris"]) == 24                                  # the body and the arm; not the damaged arm
+    xs = [v[0] for v in m["verts"]]
+    assert max(xs) == pytest.approx(6, abs=1e-3) and min(xs) == pytest.approx(-1, abs=1e-3)   # the arm at x 5
+    (_g, thruster, t), = m["parts"]
+    assert len(t) == 24 and max(v[2] for v in thruster) == pytest.approx(2.5, abs=1e-3)       # its nozzle too
+    assert scgeom.completed([scgeom.mesh(cgam([box(0)]))])[1] == 0
+    (tmp_path / "models").mkdir()
+    caplog.set_level(logging.INFO, logger="bridge.models")
+    code, _body = model_reply(models.ModelCache(tmp_path / "models", tmp_path / "cache", game=game), "ship=Ship")
+    line, = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01")]
+    assert code == 200 and line.endswith("; 2 pieces from heavier versions (hull 1, parts 1)")
+
+
 def test_vehicles_json_is_read_by_place_not_whole(tmp_path):
     """GameModels keeps only where each vehicle is in vehicles.json, and reads one when it is needed."""
     data = {"version": scgeom.VERSION, "build": "x", "p4k_size": 5,

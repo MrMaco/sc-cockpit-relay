@@ -18,7 +18,8 @@ below. A landing leg that folds is a skinned mesh (.skin/.skinm, positions as fl
 
 python -m bridge.scdata notes in cache/sc/vehicles.json which vehicle has which model and where its
 files are in Data.p4k; the bridge reads just those files when you take a seat (bridge/models.py),
-from the lightest version (LOD) that still has the shape. Nothing of it leaves your machine.
+from the lightest version (LOD) that still has the shape, with the pieces (nodes) that version leaves out
+taken from heavier versions (completed()). Nothing of it leaves your machine.
 """
 from __future__ import annotations
 
@@ -51,7 +52,8 @@ MIN_TRIANGLES = 8000           # the lightest LOD with at least this many triang
 PART_TRIANGLES = 400           # the same for a part (a thruster, a gun, a landing leg)
 FILE = "vehicles.json"
 VERSION = 2
-MODEL_VERSION = 2       # how a model is put together (bumped: the cached models are made again); 2: leg turns
+MODEL_VERSION = 3       # how a model is put together (bumped: the cached models are made again); 2: leg turns;
+                        # 3: pieces that the drawn version leaves out, from heavier versions (completed())
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
 
 
@@ -334,6 +336,47 @@ def model(cga: bytes, cgam: bytes, worlds=None, meshed=None) -> tuple[list[tuple
     if any(hidden):
         tris = [t for t in tris if not (hidden[t[0]] or hidden[t[1]] or hidden[t[2]])]
     return out, tris
+
+
+def _owners(count: int, subs) -> list[int]:
+    """Per vertex the node it belongs to (-1: none)."""
+    owner = [-1] * count
+    for node, first, n in subs:
+        owner[first:min(first + n, count)] = [node] * max(0, min(first + n, count) - first)
+    return owner
+
+
+def completed(versions, names=()) -> tuple[tuple[list, list, list], int]:
+    """One mesh from versions of it (as mesh() gives them): the first, the one that is drawn, as it is, with
+    every piece (node) that only heavier versions have, from the lightest of those. A light version (LOD)
+    leaves pieces out: on the Gatac Hyūn lod5 has 22 of the 130 nodes of the hull, without the arms that
+    hold its engines or the mounts of its guns (a trial on 01-01-2027). Pieces of the damaged look (names,
+    DAMAGED) are not taken. Returns the mesh and how many pieces were taken from heavier versions."""
+    verts, tris, subs = (list(x) for x in versions[0])
+    owner = _owners(len(verts), subs)
+    have = {owner[t[0]] for t in tris if owner[t[0]] >= 0}
+    added = 0
+    for v2, t2, s2 in versions[1:]:
+        owner2 = _owners(len(v2), s2)
+        new: dict[int, list] = {}
+        for t in t2:
+            node = owner2[t[0]]
+            if node < 0 or node in have or (node < len(names) and DAMAGED.search(names[node])):
+                continue
+            new.setdefault(node, []).append(t)
+        for node, ts in sorted(new.items()):
+            first = len(verts)
+            moved: dict[int, int] = {}
+            for t in ts:
+                for v in t:
+                    if v not in moved:
+                        moved[v] = len(verts)
+                        verts.append(v2[v])
+            tris.extend((moved[a], moved[b], moved[c]) for a, b, c in ts)
+            subs.append((node, first, len(verts) - first))
+            have.add(node)
+            added += 1
+    return (verts, tris, subs), added
 
 
 def triangles(cgam: bytes) -> int:
@@ -831,14 +874,27 @@ class GameModels:
             raise GeometryError(f"no game model for {ship_class}")
         cls, vehicle, files = found
         cga, = read_entries(path, [_entry(files["cga"])])
-        for place in files["meshes"]:
+        meshes = files["meshes"]
+        for k, place in enumerate(meshes):
             data, = read_entries(path, [_entry(place)])
             if triangles(data) >= MIN_TRIANGLES:
                 break
-        meshed = mesh(data)
+        versions = [mesh(data)]
+        for heavier in read_entries(path, [_entry(m) for m in meshes[k + 1:]]) if k + 1 < len(meshes) else ():
+            try:
+                versions.append(mesh(heavier))
+            except (GeometryError, struct.error) as err:
+                log.debug("%s: a heavier version not read (%s)", cls, err)
+        try:
+            names = node_names(cga)
+        except GeometryError:
+            names = []
+        meshed, pieces = completed(versions, names)
         parts = vehicle.get("parts") or []
+        part_pieces = 0
         try:
             shapes = self._part_shapes(path, parts)
+            part_pieces = sum(shapes[4].values()) if shapes and len(shapes) > 4 else 0
         except (GeometryError, OSError, ValueError, KeyError, IndexError, struct.error) as err:
             log.info("%s: the parts could not be placed (%s); the hull alone is drawn", cls, err)
             shapes = None
@@ -847,13 +903,13 @@ class GameModels:
         for state, pose, part_pose in states(vehicle.get("poses"), vehicle.get("part_poses")):
             try:
                 worlds = posed(cga, pose)
-                verts, tris = model(cga, data, worlds, meshed)
+                verts, tris = model(cga, None, worlds, meshed)
                 hull = nodes(cga, worlds)
             except (GeometryError, ValueError, IndexError, struct.error) as err:
                 if state != "flight":
                     log.info("%s: pose %s left out (%s)", cls, state, err)
                     continue
-                verts, tris = model(cga, data, None, meshed)
+                verts, tris = model(cga, None, None, meshed)
                 try:
                     hull = nodes(cga)
                 except GeometryError:
@@ -868,12 +924,13 @@ class GameModels:
                 made[state]["turn"] = turn              # already turned; the panel can turn it bit by bit
         flight = made.pop("flight")
         return {**flight, "file": place[0].replace("\\", "/").rsplit("/", 1)[-1],
-                "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "poses": made}
+                "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "poses": made,
+                "pieces": pieces, "part_pieces": part_pieces}
 
     @staticmethod
     def _posed_parts(shapes: tuple, part_pose: dict) -> tuple[dict, dict]:
         """The parts' shapes and nodes with some parts in another pose (their own landing legs, say)."""
-        made, maps, node_files, meshes = shapes
+        made, maps, node_files, meshes = shapes[:4]
         if not part_pose:
             return made, maps
         made, maps = dict(made), dict(maps)
@@ -882,22 +939,24 @@ class GameModels:
                 continue
             try:
                 worlds = posed(node_files[g], pose)
-                made[g] = model(node_files[g], meshes[g], worlds)
+                m = meshes[g]                           # completed() made it, or the file when that failed
+                made[g] = model(node_files[g], m, worlds) if isinstance(m, bytes) else model(node_files[g], None, worlds, m)
                 maps[g] = nodes(node_files[g], worlds)
             except (GeometryError, ValueError, IndexError, struct.error) as err:
                 log.debug("%s: %s", g, err)
         return made, maps
 
-    def _part_shapes(self, path: Path, parts: list) -> tuple[dict, dict, dict, dict]:
-        """Every part's shape (in its own space) and its nodes, read once for every pose; and the files
-        they come from (.cga, mesh), to put a part in another pose."""
+    def _part_shapes(self, path: Path, parts: list) -> tuple[dict, dict, dict, dict, dict]:
+        """Every part's shape (in its own space) and its nodes, read once for every pose; the files they
+        come from (.cga, and its mesh as completed() made it), to put a part in another pose; and per part
+        file how many pieces came from heavier versions."""
         from .scdata import read_entries
 
         data = self._index() or {}
         known = data.get("files") or {}
         shapes = sorted({p[3] for p in parts if p[3] in known})
         if not parts or not shapes:
-            return {}, {}, {}, {}
+            return {}, {}, {}, {}, {}
         files = {g: self._read("files", g) for g in shapes}
         with_nodes = [g for g in shapes if files[g]["cga"]]
         node_files = dict(zip(with_nodes, read_entries(path, [_entry(files[g]["cga"]) for g in with_nodes])))
@@ -914,19 +973,41 @@ class GameModels:
                     step[g] += 1
                     again.append(g)
             todo = again
+        # a part with nodes: the pieces its drawn version leaves out, from heavier versions (completed())
+        later = [(g, m) for g in with_nodes for m in files[g]["meshes"][step[g] + 1:]]
+        heavier: dict[str, list] = {}
+        for (g, _m), got in zip(later, read_entries(path, [_entry(m) for _g, m in later]) if later else ()):
+            heavier.setdefault(g, []).append(got)
+        meshed: dict[str, tuple] = {}
+        added: dict[str, int] = {}
+        for g in with_nodes:
+            try:
+                versions = [mesh(meshes[g])]
+                for more in heavier.get(g, ()):
+                    try:
+                        versions.append(mesh(more))
+                    except (GeometryError, struct.error):
+                        continue
+                try:
+                    names = node_names(node_files[g])
+                except GeometryError:
+                    names = []
+                meshed[g], added[g] = completed(versions, names)
+            except (GeometryError, struct.error) as err:
+                log.debug("%s: %s", g, err)
         made: dict[str, tuple[list, list]] = {}
         maps: dict[str, dict] = {}
         for g in shapes:
             try:
                 if g in node_files:
-                    made[g] = model(node_files[g], meshes[g])
+                    made[g] = model(node_files[g], None, None, meshed[g]) if g in meshed else model(node_files[g], meshes[g])
                     maps[g] = nodes(node_files[g])
                 else:                                   # a skinned mesh: already where its bones are
                     v, t, _subs = mesh(meshes[g])
                     made[g] = (v, t)
             except GeometryError as err:
                 log.debug("%s: %s", g, err)
-        return made, maps, node_files, meshes
+        return made, maps, node_files, {**meshes, **meshed}, added
 
     @staticmethod
     def _place(parts: list, hull: dict, made: dict, maps: dict, turns: dict | None = None) -> list[tuple[str, list, list]]:
