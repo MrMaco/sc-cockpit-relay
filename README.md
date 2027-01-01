@@ -42,6 +42,13 @@ fleet or inventory. The setup window shows an example game folder.
 </tr>
 </table>
 
+### Panel themes
+
+Every theme of the panel (Theme in its top bar) at the same moment of `--demo`, taken on 01-01-2027. What
+each one is, and which ones follow the ship you sit in: [the themes](dash/README.md#themes).
+
+<img src="docs/screenshots/09-themes.png" alt="All 24 panel themes side by side, each with its name: the overhead panel, the glass MFD and one or more per ship maker, among them Roberts Space Industries (classic), Mirai (classic), Origin Jumpworks (2026) and Drake Interplanetary (classic)">
+
 ## How it is put together
 
 ### The core
