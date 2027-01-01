@@ -22,7 +22,9 @@ never opens the game's archive for the panel.
 The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
 faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
 lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
-go back.
+go back. Left alone for 3 seconds it swings slowly to about 100 degrees either side and back (one swing
+in about 24 seconds: `SWAY` at the top of `dash/model.js`), so you see its sides; with reduced motion
+on in your system it stays still.
 
 The hull is drawn filled, like a hologram, with faint lines over it: the bridge sends the hull's
 triangles with the lines (at most 4000, thinned out), and the panel fills them in the hull's colour.

@@ -156,6 +156,9 @@ const ShipModel = (() => {
   let shared = null;            // the own model's edges that the listeners have, or null
   let V = {};
   const HOME = [0.42, 0.38];          // from behind, a little to the left and above
+  // left alone (3 s), the ship swings slowly to either side and back, to show its sides (Manuel, 01-01-2027:
+  // about 100 degrees each way, one swing there and back in about 24 s); not with reduced motion
+  const SWAY = { degrees: 100, seconds: 24 };
   let [yaw, pitch] = HOME;
   let baseYaw = yaw, swayT = 0;
   let drag = null, idleSince = -1e9, lastFrame = 0, lastTap = 0, looping = false;
@@ -555,7 +558,7 @@ const ShipModel = (() => {
     if (!drag && !reduce && t - idleSince > 3000) {
       swayT += dt;
       const ease = Math.min(1, swayT / 3);
-      yaw = baseYaw + Math.sin(swayT * 0.4) * 0.32 * ease;
+      yaw = baseYaw + Math.sin((swayT * 2 * Math.PI) / SWAY.seconds) * (SWAY.degrees * Math.PI / 180) * ease;
     }
 
     const dpr = window.devicePixelRatio || 1;
