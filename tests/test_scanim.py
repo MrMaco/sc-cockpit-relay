@@ -352,6 +352,8 @@ def test_a_pose_of_the_same_mesh_follows_flight_line_for_line():
     assert pose["morph"] == ["edges", "gear", "faces"] and "turn" not in pose
     assert len(pose["edges"]) == len(out["edges"]) and len(pose["parts"]["gear"]) == len(out["parts"]["gear"])
     assert len(pose["faces"]) == len(out["faces"]) == 12 * 9                   # the box's 12 triangles, moved
+    assert len(pose["part_faces"]["gear"]) == len(out["part_faces"]["gear"]) == 12 * 9   # the gear's, moved too
+    assert min(pose["part_faces"]["gear"][2::3]) < min(out["part_faces"]["gear"][2::3])  # the foot lower: out
     for i in range(0, len(out["edges"]), 3):                   # the same corner, only higher or lower
         assert pose["edges"][i:i + 2] == out["edges"][i:i + 2]
         assert abs(pose["edges"][i + 2]) >= abs(out["edges"][i + 2])
@@ -420,4 +422,5 @@ def test_the_game_model_comes_in_its_poses(posed_ship):
     assert game.key("Ship") != game.key("Plain")
     code, body = model_reply(cache, "ship=Ship")
     assert code == 200 and set(body["poses"]) == {"landed", "vtol"} and body["poses"]["landed"]["parts"]["gear"]
+    assert body["part_faces"]["gear"] and body["poses"]["landed"]["part_faces"]["gear"]   # the leg filled too
     assert "poses" not in model_reply(cache, "ship=Plain")[1]

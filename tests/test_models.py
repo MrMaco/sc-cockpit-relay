@@ -158,13 +158,27 @@ def test_the_reply_has_the_faces_and_old_cached_models_are_made_again(tmp_path, 
     cache = models.ModelCache(folder, tmp_path / "cache")
     code, body = model_reply(cache, "ship=AEGS_Vulture")
     assert code == 200 and len(body["faces"]) == 12 * 9
-    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-5"
+    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-6"
     made = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01 ")]
     assert made == [("MD01 OK - Model AEGS_Vulture.stl for AEGS_Vulture (AEGS_Vulture.stl) made: "
-                     "12 triangles → 12 edges, 12 filled triangles for the hull")]
+                     "12 triangles → 12 edges, 12 filled triangles for the hull and 0 for its parts")]
     (folder / "ANVL_Arrow.stl").write_bytes(b"junk")
     caplog.clear()
     assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404
     fail = [r for r in caplog.records if r.getMessage().startswith("MD01 ")]
     assert len(fail) == 1 and fail[0].levelname == "WARNING"
     assert fail[0].getMessage().startswith("MD01 FAIL - model for ANVL_Arrow could not be made: ")
+
+
+def test_the_parts_come_as_triangles_too():
+    """Gear, weapons, thrusters: each group filled like the hull, at most PART_FACES triangles, on its scale."""
+    hull = [(x, y, z) for x in (-1, 1) for y in (-2, 2) for z in (-0.5, 0.5)]
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tris = [(q[0], q[1], q[2]) for q in quads] + [(q[0], q[2], q[3]) for q in quads]
+    gun = [(x * 0.1 + 0.8, y * 0.4 + 1.5, z * 0.1) for x, y, z in hull]
+    out = models.shape(hull, tris, parts=[("weapons", gun, tris), ("weapons", [(-x, y, z) for x, y, z in gun], tris)])
+    faces = out["part_faces"]["weapons"]
+    assert len(faces) == 24 * 9 and max(abs(v) for v in faces) <= 1000          # two guns of 12 triangles
+    assert min(faces[0::3]) < 0 < max(faces[0::3])                              # one left, one right
+    assert set(models.PART_FACES) == set(models.PART_EDGES)
+    assert sum(models.PART_FACES.values()) <= models.MAX_FACES

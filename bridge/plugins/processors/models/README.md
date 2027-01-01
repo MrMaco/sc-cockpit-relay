@@ -22,12 +22,15 @@ never opens the game's archive for the panel.
 The wireframe is seen from behind, so left is left as from the pilot's seat. The shield ring has four
 faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes on a hit; the hull
 lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
-go back. Left alone for 3 seconds it swings slowly to about 100 degrees either side and back (one swing
-in about 24 seconds: `SWAY` at the top of `dash/model.js`), so you see its sides; with reduced motion
-on in your system it stays still.
+go back. Left alone for 3 seconds it turns round (once in about 40 seconds) and tilts between 50
+degrees from above and 50 from below (up and down in about 30 seconds), so you see every side: `TURN`
+and `TILT` at the top of `dash/model.js`. With reduced motion on in your system it stays still.
 
-The hull is drawn filled, like a hologram, with faint lines over it: the bridge sends the hull's
-triangles with the lines (at most 4000, thinned out), and the panel fills them in the hull's colour.
+The hull and its parts (gear, weapons, thrusters) are drawn filled, like a hologram, with faint lines
+over them: the bridge sends their triangles with the lines (at most 4000 for the hull and as many for
+the parts together, thinned out), and the panel fills them evenly in the hull's colour (every triangle
+the same way round, so a closed part such as a leg is filled too); the gear fades in and out with its
+lines, and thrusters at work keep their glowing lines over the fill.
 How strong the fill and the lines are is `HOLO` at the top of `dash/model.js`. The generic shapes
 stay lines.
 

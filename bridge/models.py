@@ -317,6 +317,8 @@ def _faces(verts, tris, most: int = MAX_FACES):
 # The parts of a game model (bridge/scgeom.py) in groups, so the panel can show what the ship does;
 # at most this many lines per group (as many as the hull's TARGET_EDGES for all of them together).
 PART_EDGES = {"body": 600, "gear": 500, "legs": 500, "vtol": 400, "main": 400, "mav": 500, "weapons": 1000}
+# and at most this many filled triangles per group, like the hull's (MAX_FACES), so the panel fills them too
+PART_FACES = {"body": 800, "gear": 500, "legs": 500, "vtol": 300, "main": 300, "mav": 400, "weapons": 800}
 PART_CELL = 0.6                       # parts are small: merged on a finer grid than the hull's
 NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to the back, vtol down
 
@@ -325,7 +327,8 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=Non
     """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'faces': the hull's
     triangles the same way (x1,y1,z1,x2,y2,z2,x3,y3,z3 ..., at most MAX_FACES: the panel fills them), 'triangles',
     'grid'};
-    parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}.
+    parts [(group, verts, tris)] add 'parts' {group: edges}, 'part_faces' {group: triangles, at most PART_FACES}
+    and 'nozzles' {group: [x, y, z, r] per part}.
     poses {'landed': {'verts', 'tris', 'parts', 'turn'?}, ...}: the same ship in other poses (bridge/scgeom.py),
     as 'poses' {'landed': {'edges', 'parts', 'nozzles'}} on the same scale and middle, so they lie on
     top of each other.
@@ -335,7 +338,8 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=Non
     the gear goes out: its 'morph' lists what follows ('edges', and the groups of parts). A ship that
     stands on its tail when landed (scgeom.stance: 'turn', a turn about x) then gets its lines before that
     turn and 'turn' [angle in radians, y, z] (the move in thousandths), for the panel to turn it as well;
-    without 'morph' the pose comes as it is drawn. The faces follow the same way ('faces' in 'morph')."""
+    without 'morph' the pose comes as it is drawn. The faces follow the same way ('faces' in 'morph'; a group's
+    part_faces with its lines)."""
     if not tris:
         raise ModelError("no triangles")
     base = _lines(verts, tris, creases, parts)
@@ -401,8 +405,9 @@ def _gather(parts):
 
 def _lines(verts, tris, creases, parts) -> dict:
     """One pose in metres: {'lines', 'grid', 'groups' {group: lines}, 'nozzles' {group: [(x, y, z, r)]},
-    'keys'}: keys {'edges' or a group: (remap, edges as point numbers, vertex count)}, to draw the same lines
-    in another pose (_pose)."""
+    'faces', 'group_faces' {group: triangles}, 'keys'}: keys {'edges' or a group: (remap, edges as point
+    numbers, vertex count); 'faces' or group + ':faces': the same for triangles}, to draw the same lines
+    and triangles in another pose (_pose)."""
     if not tris:
         raise ModelError("no triangles")
     grid = GRID
@@ -421,7 +426,7 @@ def _lines(verts, tris, creases, parts) -> dict:
     longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
     cell = longest / grid * PART_CELL
     by_group, nozzles = _gather(parts)
-    groups = {}
+    groups, group_faces = {}, {}
     for group, (gv, gt) in by_group.items():
         most = PART_EDGES.get(group, 400)
         g_remap, g_pts = _merge(gv, cell=cell)
@@ -429,8 +434,13 @@ def _lines(verts, tris, creases, parts) -> dict:
         if found:
             groups[group] = [(g_pts[a], g_pts[b]) for a, b in found]
             keys[group] = (g_remap, found, len(gv))
+            pf_remap, pf_tris, pf_pts = _faces(gv, gt, PART_FACES.get(group, 300))
+            if pf_tris:
+                group_faces[group] = [(pf_pts[a], pf_pts[b], pf_pts[c]) for a, b, c in pf_tris]
+                keys[group + ":faces"] = (pf_remap, pf_tris, len(gv))
     return {"lines": [(pts[a], pts[b]) for a, b in pairs], "grid": grid, "groups": groups, "nozzles": nozzles,
-            "keys": keys, "cell": cell, "faces": [(f_pts[a], f_pts[b], f_pts[c]) for a, b, c in f_tris]}
+            "keys": keys, "cell": cell, "faces": [(f_pts[a], f_pts[b], f_pts[c]) for a, b, c in f_tris],
+            "group_faces": group_faces}
 
 
 def _pose(base: dict, p: dict, creases) -> dict:
@@ -446,7 +456,8 @@ def _pose(base: dict, p: dict, creases) -> dict:
         own.pop("keys")
         return own
     pts = _moved(key[0], verts)
-    made = {"lines": [(pts[a], pts[b]) for a, b in key[1]], "grid": base["grid"], "groups": {}, "morph": ["edges"]}
+    made = {"lines": [(pts[a], pts[b]) for a, b in key[1]], "grid": base["grid"], "groups": {}, "morph": ["edges"],
+            "group_faces": {}}
     by_group, made["nozzles"] = _gather(parts)
     for group, (gv, gt) in by_group.items():
         g_key = base["keys"].get(group)
@@ -454,12 +465,19 @@ def _pose(base: dict, p: dict, creases) -> dict:
             g_pts = _moved(g_key[0], gv)
             made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in g_key[1]]
             made["morph"].append(group)
+            pf_key = base["keys"].get(group + ":faces")
+            if pf_key is not None:                                 # its triangles move along, one for one
+                pf_pts = _moved(pf_key[0], gv)
+                made["group_faces"][group] = [(pf_pts[a], pf_pts[b], pf_pts[c]) for a, b, c in pf_key[1]]
             continue
         most = PART_EDGES.get(group, 400)
         g_remap, g_pts = _merge(gv, cell=base["cell"])
         found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
         if found:
             made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in found]
+            _pf_remap, pf_tris, pf_pts = _faces(gv, gt, PART_FACES.get(group, 300))
+            if pf_tris:
+                made["group_faces"][group] = [(pf_pts[a], pf_pts[b], pf_pts[c]) for a, b, c in pf_tris]
     f_key = base["keys"].get("faces")
     if f_key is not None and len(verts) == f_key[2]:               # the same triangles, moved with the mesh
         f_pts = _moved(f_key[0], verts)
@@ -475,6 +493,7 @@ def _pose(base: dict, p: dict, creases) -> dict:
             made["nozzles"] = {g: [(*move([n[:3]])[0], n[3]) for n in ns] for g, ns in made["nozzles"].items()}
             if made.get("faces"):
                 made["faces"] = [tuple(move(t)) for t in made["faces"]]
+            made["group_faces"] = {g: [tuple(move(t)) for t in ts] for g, ts in made["group_faces"].items()}
         else:
             made["turn"] = angle
     return made
@@ -486,6 +505,8 @@ def _packed(made: dict, center, radius) -> dict:
         out["faces"] = _flat(made["faces"], center, radius)
     if made["groups"]:
         out["parts"] = {g: _flat(ls, center, radius) for g, ls in made["groups"].items()}
+    if made.get("group_faces"):
+        out["part_faces"] = {g: _flat(ts, center, radius) for g, ts in made["group_faces"].items()}
     if made["nozzles"]:
         scale = lambda n: [round((n[i] - center[i]) / radius * 1000) for i in range(3)] + [round(n[3] / radius * 1000)]
         out["nozzles"] = {g: [scale(n) for n in ns] for g, ns in made["nozzles"].items()}
@@ -523,7 +544,8 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-5"           # change when the way game models are drawn changes (4: poses that move; 5: faces)
+    GAME_RECIPE = "game-6"           # change when the way game models are drawn changes (4: poses that move; 5: faces;
+                                     # 6: the parts' faces)
     OWN_RECIPE = "own-2"             # the same for a model of your own (2: faces)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):
@@ -559,9 +581,10 @@ class ModelCache:
             except (OSError, ValueError):
                 log.info("%s: working through it…", what)
                 model = make()
-                log.info("MD01 OK - %s (%s) made: %d triangles → %d edges, %d filled triangles for the hull",
-                         what, model["file"], model["triangles"], len(model["edges"]) // 6,
-                         len(model.get("faces") or ()) // 9)
+                log.info("MD01 OK - %s (%s) made: %d triangles → %d edges, %d filled triangles for the hull and %d "
+                         "for its parts", what, model["file"], model["triangles"], len(model["edges"]) // 6,
+                         len(model.get("faces") or ()) // 9,
+                         sum(len(f) for f in (model.get("part_faces") or {}).values()) // 9)
                 try:
                     self.cache_dir.mkdir(parents=True, exist_ok=True)
                     disk.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")

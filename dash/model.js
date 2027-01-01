@@ -147,6 +147,7 @@ const ShipModel = (() => {
   let nozzles = {};             // group -> [[x, y, z, r]]: where the exhaust comes out (main: back, vtol: down)
   let poses = {};               // name (landed, vtol) -> {f, faces, parts, nozzles, morph, turn}: the same ship in another pose
   let hullFaces = null;         // the hull's triangles (9 numbers each), filled under the lines; null: lines only
+  let partFaces = {};           // group -> its triangles, filled like the hull's (a part without them: lines only)
   // the hologram look (Manuel, 01-01-2027: the "strong" preview): how much the filled hull shows, and the hull's
   // lines over it (their alpha is multiplied by this)
   const HOLO = { fill: 0.5, lines: 0.25 };
@@ -156,11 +157,13 @@ const ShipModel = (() => {
   let shared = null;            // the own model's edges that the listeners have, or null
   let V = {};
   const HOME = [0.42, 0.38];          // from behind, a little to the left and above
-  // left alone (3 s), the ship swings slowly to either side and back, to show its sides (Manuel, 01-01-2027:
-  // about 100 degrees each way, one swing there and back in about 24 s); not with reduced motion
-  const SWAY = { degrees: 100, seconds: 24 };
+  // left alone (3 s), the ship turns round and tilts, to show every side (Manuel, 01-01-2027): one turn in
+  // about 40 s, and up and down between 50 degrees from above and 50 from below in about 30 s; not with
+  // reduced motion
+  const TURN = { seconds: 40 };
+  const TILT = { degrees: 50, seconds: 30 };
   let [yaw, pitch] = HOME;
-  let baseYaw = yaw, swayT = 0;
+  let baseYaw = yaw, basePitch = pitch, swayT = 0;
   let drag = null, idleSince = -1e9, lastFrame = 0, lastTap = 0, looping = false;
   let hitUntil = 0, hullHitUntil = 0, prevHit = "0", prevHullHit = "0";
   const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -198,6 +201,7 @@ const ShipModel = (() => {
     nozzles = (own && own.nozzles) || {};
     poses = (own && own.poses) || {};
     hullFaces = (own && own.faces) || null;
+    partFaces = (own && own.partFaces) || {};
     let mx = 0, my = 0, mz = 0, r = 0;
     for (const f of [edges, ...ALWAYS.map((g) => parts[g]).filter(Boolean)]) {
       for (let i = 0; i < f.length; i += 3) {
@@ -277,7 +281,11 @@ const ShipModel = (() => {
         for (const [g, list] of Object.entries(p.nozzles || {})) {
           if (Array.isArray(list)) nozzles[g] = list.filter((n) => Array.isArray(n) && n.length === 4).map((n) => n.map((v) => v / 1000));
         }
-        const out = { f: scaled(p.edges), parts, nozzles, morph: null, turn: null,
+        const partFaces = {};
+        for (const [g, list] of Object.entries(p.part_faces || {})) {
+          if (Array.isArray(list) && list.length >= 9) partFaces[g] = scaled(list);
+        }
+        const out = { f: scaled(p.edges), parts, nozzles, partFaces, morph: null, turn: null,
           faces: Array.isArray(p.faces) && p.faces.length >= 9 ? scaled(p.faces) : null };
         // lines that follow flight's one for one (bridge/models.py), and a ship that stands up when landed
         if (Array.isArray(p.morph)) out.morph = p.morph.filter((k) => typeof k === "string");
@@ -286,12 +294,12 @@ const ShipModel = (() => {
         }
         return out;
       };
-      const { f, parts, nozzles, faces } = unpack(d);
+      const { f, parts, nozzles, faces, partFaces } = unpack(d);
       const poses = {};
       for (const [name, p] of Object.entries(d.poses || {})) {
         if (p && Array.isArray(p.edges) && p.edges.length) poses[name] = unpack(p);
       }
-      const m = { f, faces, parts, nozzles, poses, label: d.name || cls.replace(/_/g, " "),
+      const m = { f, faces, parts, partFaces, nozzles, poses, label: d.name || cls.replace(/_/g, " "),
         plan: joined([f, ...ALWAYS.filter((g) => parts[g]).map((g) => parts[g])]),
         hint: d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}` };
       own.set(cls, m);
@@ -415,13 +423,13 @@ const ShipModel = (() => {
   // The ship as it stands now: in flight, landed, in VTOL, or on its way from one to the other. Poses whose
   // lines follow flight's (morph) are moved bit by bit; others switch halfway.
   function posed() {
-    const base = { f: edges, faces: hullFaces, parts, nozzles, morph: null, turn: null, s: 0 };
+    const base = { f: edges, faces: hullFaces, parts, partFaces, nozzles, morph: null, turn: null, s: 0 };
     const name = prog.landed > 0.001 && poses.landed ? "landed" : prog.vtol > 0.001 && poses.vtol ? "vtol" : "";
     if (!name) return base;
     const P = poses[name], s = prog[name];
     if (!P.morph || !P.morph.length || P.f.length !== edges.length) return s >= 0.5 ? Object.assign({ s }, P) : base;
     if (s >= 0.999) return Object.assign({ s }, P);
-    const out = { f: mix(name + ":f", edges, P.f, s), parts: {}, nozzles: {}, morph: P.morph, s,
+    const out = { f: mix(name + ":f", edges, P.f, s), parts: {}, partFaces: {}, nozzles: {}, morph: P.morph, s,
       turn: P.turn ? [P.turn[0] * s, P.turn[1] * s, P.turn[2] * s] : null, faces: null };
     if (hullFaces && P.faces && P.faces.length === hullFaces.length && P.morph.indexOf("faces") >= 0) {
       out.faces = mix(name + ":faces", hullFaces, P.faces, s);
@@ -432,6 +440,12 @@ const ShipModel = (() => {
       const a = parts[g], b = P.parts[g];
       if (a && b && a.length === b.length && P.morph.indexOf(g) >= 0) out.parts[g] = mix(name + ":" + g, a, b, s);
       else if (s < 0.5 ? a : b) out.parts[g] = s < 0.5 ? a : b;
+    }
+    const theirs = P.partFaces || {};
+    for (const g of new Set(Object.keys(partFaces).concat(Object.keys(theirs)))) {     // a group's triangles: as its lines
+      const a = partFaces[g], b = theirs[g];
+      if (a && b && a.length === b.length && P.morph.indexOf(g) >= 0) out.partFaces[g] = mix(name + ":pf:" + g, a, b, s);
+      else if (s < 0.5 ? a : b) out.partFaces[g] = s < 0.5 ? a : b;
     }
     for (const g of new Set(Object.keys(nozzles).concat(Object.keys(P.nozzles)))) {
       const a = nozzles[g], b = P.nozzles[g];
@@ -516,31 +530,52 @@ const ShipModel = (() => {
       g.stroke(near);
       g.globalAlpha = 1;
     };
-    // the hull filled (a model from the bridge has its triangles): one shape in the hull's colour, the lines over it
-    if (S.faces && S.faces.length >= 9) {
-      const shape = new Path2D(), f = S.faces;
-      for (let i = 0; i + 8 < f.length; i += 9) {
-        const a = project(f[i], f[i + 1], f[i + 2]), b = project(f[i + 3], f[i + 4], f[i + 5]);
-        const c = project(f[i + 6], f[i + 7], f[i + 8]);
-        shape.moveTo(a[0], a[1]);
-        shape.lineTo(b[0], b[1]);
-        shape.lineTo(c[0], c[1]);
-        shape.closePath();
+    // filled (a model from the bridge has its triangles): the hull and its parts as one shape in the hull's
+    // colour, the lines faint over it; the gear and the legs on their own, fading with their lines
+    const PF = S.partFaces || {};
+    const fill = (lists, alpha) => {
+      const shape = new Path2D();
+      let any = false;
+      for (const f of lists) {
+        if (!f || f.length < 9) continue;
+        any = true;
+        for (let i = 0; i + 8 < f.length; i += 9) {
+          const a = project(f[i], f[i + 1], f[i + 2]), b = project(f[i + 3], f[i + 4], f[i + 5]);
+          const c = project(f[i + 6], f[i + 7], f[i + 8]);
+          // every triangle the same way round on the screen: else the front and the back of a closed part
+          // (a leg, a gun) cancel out and it stays empty (Manuel, 01-01-2027: filled evenly)
+          const round = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+          shape.moveTo(a[0], a[1]);
+          if (round >= 0) {
+            shape.lineTo(b[0], b[1]);
+            shape.lineTo(c[0], c[1]);
+          } else {
+            shape.lineTo(c[0], c[1]);
+            shape.lineTo(b[0], b[1]);
+          }
+          shape.closePath();
+        }
       }
+      if (!any || alpha <= 0) return;
       g.fillStyle = L.hullColor;
-      g.globalAlpha = HOLO.fill * (view === "plan" ? 0.9 : 1);
+      g.globalAlpha = HOLO.fill * alpha * (view === "plan" ? 0.9 : 1);
       g.fill(shape, "nonzero");
       g.globalAlpha = 1;
-    }
-    const lineAlpha = (view === "plan" ? 0.8 : 1) * (S.faces && S.faces.length >= 9 ? HOLO.lines : 1);
+    };
+    const filled = (f) => !!(f && f.length >= 9);
+    fill([S.faces, ...ALWAYS.map((k) => PF[k])], 1);
+    const lineAlpha = (view === "plan" ? 0.8 : 1) * (filled(S.faces) ? HOLO.lines : 1);
     stroke([S.f, ...ALWAYS.filter((k) => P[k] && !lit[k]).map((k) => P[k])], L.hullColor, lineAlpha, L.halo);
     // the landing gear: out, on its way (moving with the pose, or blinking when the pose cannot move) or in
     // (gone; legs that stay outside the hull stay, faint)
     const moving = !!(poses.landed && poses.landed.morph && poses.landed.morph.length);
     const gearAlpha = moving ? (prog.landed <= 0.001 ? 0 : Math.min(1, 0.2 + prog.landed))
       : F.gear === 1 ? 1 : F.gear === 2 ? (L.blink ? 1 : 0.25) : 0;
-    if (P.gear && gearAlpha) stroke([P.gear], L.hullColor, gearAlpha, L.halo);
-    if (P.legs) stroke([P.legs], L.hullColor, Math.max(gearAlpha, 0.3), L.halo);
+    const legsAlpha = Math.max(gearAlpha, 0.3);
+    if (P.gear && gearAlpha) fill([PF.gear], gearAlpha);
+    if (P.legs) fill([PF.legs], legsAlpha);
+    if (P.gear && gearAlpha) stroke([P.gear], L.hullColor, gearAlpha * (filled(PF.gear) ? HOLO.lines : 1), L.halo);
+    if (P.legs) stroke([P.legs], L.hullColor, legsAlpha * (filled(PF.legs) ? HOLO.lines : 1), L.halo);
     // thrusters at work, and their exhaust
     for (const [k, color] of Object.entries(lit)) if (P[k]) stroke([P[k]], color, 1, [6, 1.2]);
     if (F.boost) plumes(g, N.main, "back", L.colors.boost, t, project, dpr, view);
@@ -558,7 +593,10 @@ const ShipModel = (() => {
     if (!drag && !reduce && t - idleSince > 3000) {
       swayT += dt;
       const ease = Math.min(1, swayT / 3);
-      yaw = baseYaw + Math.sin((swayT * 2 * Math.PI) / SWAY.seconds) * (SWAY.degrees * Math.PI / 180) * ease;
+      const turned = swayT < 3 ? (swayT * swayT) / 6 : swayT - 1.5;     // up to speed in 3 s, then even
+      yaw = baseYaw + (turned * 2 * Math.PI) / TURN.seconds;
+      const tilt = Math.sin((swayT * 2 * Math.PI) / TILT.seconds) * (TILT.degrees * Math.PI / 180);
+      pitch = basePitch + (tilt - basePitch) * ease;                   // from where it was, into the tilt
     }
 
     const dpr = window.devicePixelRatio || 1;
@@ -761,6 +799,7 @@ const ShipModel = (() => {
     const end = () => {
       drag = null;
       baseYaw = yaw;
+      basePitch = pitch;
       swayT = 0;
       idleSince = performance.now();
     };
