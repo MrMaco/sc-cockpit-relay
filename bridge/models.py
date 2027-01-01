@@ -40,6 +40,7 @@ MAX_TRIANGLES = 3_000_000
 MAX_EDGES = 9000
 MAX_FACES = 4000                      # the hull's triangles for the filled drawing (the panel's hologram look)
 PIECE_FACES = 8                       # at least this many for every piece when they are thinned piece by piece
+PIECE_SHARE = 0.75                    # a piece's share of them goes by its area to this power: small pieces get more
 GRID = 90                     # cells along the longest side when thinning out
 CLASS_OK = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
 
@@ -331,14 +332,16 @@ def _area(verts, t) -> float:
 
 def _faces_by_piece(verts, tris, owner, most: int = MAX_FACES):
     """As _faces, with every piece (owner: the piece of each vertex, a node of the ship or one part) thinned on its
-    own grid, with a share of `most` by its area (at least PIECE_FACES). Thinned as one, vertices of two pieces
-    merge into one cell and whatever lies between them goes: on the Gatac Hyūn the engine pods then floated 1.5 m
-    from the hull they touch (a trial on 01-01-2027; piece by piece 3 to 7 cm). Returns (remap, triangles as
-    point numbers, points) for all vertices, as _faces does."""
+    own grid, with a share of `most` by its area to the power PIECE_SHARE (at least PIECE_FACES). Thinned as
+    one, vertices of two pieces merge into one cell and whatever lies between them goes: on the Gatac Hyūn the
+    engine pods then floated 1.5 m from the hull they touch (a trial on 01-01-2027; piece by piece 3 to 7 cm).
+    A share by area alone left the pods so few triangles that their coarse grid pulled their surface back half
+    a metre (cell means); by area^0.75 8 cm, as with twice the triangles. Returns (remap, triangles as point
+    numbers, points) for all vertices, as _faces does."""
     by: dict[int, list] = {}
     for t in tris:
         by.setdefault(owner[t[0]], []).append(t)
-    areas = {k: sum(_area(verts, t) for t in ts) for k, ts in by.items()}
+    areas = {k: sum(_area(verts, t) for t in ts) ** PIECE_SHARE for k, ts in by.items()}
     total = sum(areas.values()) or 1.0
     remap = [-1] * len(verts)
     pts: list = []
@@ -605,9 +608,9 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-8"           # change when the way game models are drawn changes (4: poses that move; 5: faces;
+    GAME_RECIPE = "game-9"           # change when the way game models are drawn changes (4: poses that move; 5: faces;
                                      # 6: the parts' faces; 7: the faces thinned piece by piece; 8: the lines too,
-                                     # and the parts by node)
+                                     # and the parts by node; 9: small pieces a bigger share)
     OWN_RECIPE = "own-2"             # the same for a model of your own (2: faces)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):

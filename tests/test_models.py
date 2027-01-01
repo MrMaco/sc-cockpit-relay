@@ -158,7 +158,7 @@ def test_the_reply_has_the_faces_and_old_cached_models_are_made_again(tmp_path, 
     cache = models.ModelCache(folder, tmp_path / "cache")
     code, body = model_reply(cache, "ship=AEGS_Vulture")
     assert code == 200 and len(body["faces"]) == 12 * 9
-    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-8"
+    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-9"
     made = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01 ")]
     assert made == [("MD01 OK - Model AEGS_Vulture.stl for AEGS_Vulture (AEGS_Vulture.stl) made: "
                      "12 triangles → 12 edges, 12 filled triangles for the hull and 0 for its parts")]
@@ -208,7 +208,7 @@ def grid_box(x0, x1, y0, y1, z0, z1, n):
     return verts, tris
 
 
-def test_pieces_are_thinned_each_on_its_own_grid():
+def test_pieces_are_thinned_each_on_its_own_grid(monkeypatch):
     """A small piece against a big one (an engine pod against the Hyūn's hull, 01-01-2027): thinned as one, the
     small one merges into the big one's cells and goes; piece by piece it stays, close to where it touches."""
     a_v, a_t = grid_box(0, 20, 0, 30, 0, 10, 12)
@@ -228,6 +228,14 @@ def test_pieces_are_thinned_each_on_its_own_grid():
     assert len(small) >= models.PIECE_FACES and len(kept) <= 300 + models.PIECE_FACES and len(remap) == len(verts)
     big_x = max(pts[p][0] for t in kept if t not in small for p in t)
     assert min(pts[p][0] for t in small for p in t) - big_x < 1.0   # still beside it
+
+    # a small piece gets a bigger share than by its area alone (the Hyūn's pods: their surface pulled back 0.49 m
+    # by area, 0.08 m by area^0.75), the whole about as many
+    monkeypatch.setattr(models, "PIECE_SHARE", 1.0)
+    remap1, kept1, _p = models._faces_by_piece(verts, tris, owner, 300)
+    assert models.PIECE_SHARE == 1.0 and len(of_b(remap1, kept1)) < len(small)
+    monkeypatch.undo()
+    assert models.PIECE_SHARE == 0.75
 
     # in shape(): the faces of the hull by piece, and in a pose of the same mesh they move along one for one
     up = [(x, y, z + 1) for x, y, z in verts]
