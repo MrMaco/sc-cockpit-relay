@@ -200,23 +200,37 @@ def test_the_maker_themes_are_readable():
         for key in ("engrave", "faint", "ink"):
             hi, lo = sorted((lum(v[key]), lum(v["panel"])), reverse=True)
             assert (hi + 0.05) / (lo + 0.05) >= 4.5, (m.group(1), key, v[key], v["panel"])
-    assert seen >= 21
+    assert seen >= 22
 
 
 def test_a_makers_other_record_has_the_shapes_of_its_theme():
-    """rsi_classic, mirai_classic and origin_2026 (bridge/makers.py THEMES) have their own colours and every rule of
-    rsi, mirai and origin besides the colours."""
+    """Every theme with "_" in its id (rsi_classic, mirai_classic, origin_2026 from bridge/makers.py THEMES;
+    drake_classic by hand) has its own colours and every rule of its base theme besides the colours."""
+    import re
+
     from bridge import makers
+    from bridge.ships import MAKER_CODES, MAKER_WORDS
 
     css = (ROOT / "dash" / "theme-makers.css").read_text()
-    for theme in makers.THEMES.values():
+    variants = [t for t in dash.THEMES if "_" in t]
+    assert set(makers.THEMES.values()) < set(variants) and "drake_classic" in variants
+    for theme in variants:
         base = theme.split("_", 1)[0]
-        assert f'\n[data-theme="{theme}"] {{\n' in css, theme
+        assert base in dash.THEMES and f'\n[data-theme="{theme}"] {{\n' in css, theme
         rules = [line for line in css.split("\n")
                  if line.startswith(f'[data-theme="{base}"] ') and not line.startswith(f'[data-theme="{base}"] {{')]
-        assert rules, base
         for rule in rules:
             assert f'[data-theme="{theme}"] ' in rule, (theme, rule)
+    # drake_classic only by hand: no maker record, code or name leads to it
+    assert "drake_classic" not in set(makers.THEMES.values()) | set(MAKER_CODES.values()) | set(MAKER_WORDS.values())
+    assert makers.theme_of("DRAK", MAKER_CODES) == "drake"
+    # the rugged look's stripes have a colour of their own only where a theme sets it (drake_classic): Drake and
+    # Tumbril keep theirs (--hazard)
+    rugged = (ROOT / "dash" / "theme-rugged.css").read_text()
+    assert "repeating-linear-gradient(-45deg, var(--stripe, var(--hazard)) 0 7px" in rugged
+    blocks = dict(re.findall(r'^\[data-theme="(\w+)"\] \{(.*?)\}', css, re.DOTALL | re.MULTILINE))
+    assert [t for t, body in blocks.items() if "--stripe:" in body] == ["drake_classic"]
+    assert "--hazard: #39ff3b" in blocks["drake_classic"] and "--stripe: #ff9e39" in blocks["drake_classic"]
 
 
 def test_layout_theme(tmp_path, cfg):

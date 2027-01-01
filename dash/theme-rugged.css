@@ -1,10 +1,11 @@
 /* Look "rugged": rough and industrial. Worn plates with rivets, a stripe before every title, stencil
    letters, chunky keys with a lamp, bulbs for the warning lamps, tall narrow digits. Used by Drake and
-   Tumbril (theme-makers.css), which set the colours: --hazard is the stripe and title colour.
+   Tumbril (theme-makers.css), which set the colours: --hazard is the stripe and title colour; a theme can
+   give the stripes a colour of their own with --stripe (drake_classic: green titles, orange stripes).
    Only active while <html data-look="rugged">. */
 
 [data-look="rugged"] {
-  --stripes: repeating-linear-gradient(-45deg, var(--hazard) 0 7px, var(--room) 7px 14px);
+  --stripes: repeating-linear-gradient(-45deg, var(--stripe, var(--hazard)) 0 7px, var(--room) 7px 14px);
   --strip: color-mix(in srgb, var(--panel) 70%, var(--room));
   --plate-hi: color-mix(in srgb, var(--panel) 80%, #fff 8%);
   --key: color-mix(in srgb, var(--panel) 80%, #fff 6%);

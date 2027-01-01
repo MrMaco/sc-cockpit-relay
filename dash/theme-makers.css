@@ -85,6 +85,19 @@
   --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif; font-size: 17px;
 }
 
+/* ---------------------------------------------------------------- Drake Interplanetary, classic: Drake's shapes with the
+   green of S_DRAK_HUD_G, which no maker record points to (the game uses it for the common MFD diagrams and the map
+   display; Drake's own screens are orange: Drake green trial, 01-01-2027). "Classic" on Manuel's word, not confirmed
+   from the game files; chosen by hand only. Green is the rugged look's accent (--hazard: the titles, the ship's
+   name, the chosen view); the stripes (--stripe) and caution stay Drake's orange (Manuel's b, 01-01-2027). */
+[data-theme="drake_classic"] {
+  --room: #140f06; --panel: #36250f; --well: #1c1408; --engrave: #ffffe8; --faint: #c3a982;
+  --line: #82531f; --seam: #5a3b17; --ink: #39ff3b; --lamp-off: #726650; --hazard: #39ff3b;
+  --stripe: #ff9e39; --rivet: #62553f; --edge: #0d0a04; --on: #4ade80; --caution: #ff9e39; --warning: #c1342b;
+  --sans: "Big Shoulders", "B612", sans-serif; --mono: "Big Shoulders", "B612 Mono", sans-serif;
+  --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif; font-size: 17px;
+}
+
 /* ---------------------------------------------------------------- Esperia: Tevarin lines, red and slate */
 [data-theme="esperia"] {
   --room: #0a0b0e; --panel: #21161e; --well: #0e0f13; --engrave: #fffefe; --faint: #bb8c94;

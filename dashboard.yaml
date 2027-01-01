@@ -23,6 +23,7 @@
 #             kruger mirai misc origin rsi tumbril vanduul
 #   and a maker's other HUD in the game: rsi_classic (Aurora Mk II), mirai_classic (Fury) and
 #             origin_2026 (M60); maker picks them once the game files were read
+#   drake_classic  Drake with the green of the game's other Drake style; only by hand
 # ?theme=<name> in the address works too, for one page.
 theme: overhead
 

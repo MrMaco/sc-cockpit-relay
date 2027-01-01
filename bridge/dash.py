@@ -40,9 +40,9 @@ TYPES = {
 }
 _MISSING = object()
 # the panel's themes (dash.js THEMES); maker follows the ship, the rest are styles and ship makers (a maker's
-# other HUD record, bridge/makers.py THEMES: rsi_classic, mirai_classic, origin_2026)
+# other HUD record, bridge/makers.py THEMES: rsi_classic, mirai_classic, origin_2026; drake_classic by hand only)
 THEMES = ("overhead", "glass", "maker", "aegis", "anvil", "aopoa", "argo", "banu", "cnou", "crusader", "drake",
-          "esperia", "gatac", "greycat", "kruger", "mirai", "mirai_classic", "misc", "origin", "origin_2026", "rsi",
+          "drake_classic", "esperia", "gatac", "greycat", "kruger", "mirai", "mirai_classic", "misc", "origin", "origin_2026", "rsi",
           "rsi_classic", "tumbril", "vanduul")
 
 

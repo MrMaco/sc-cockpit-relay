@@ -40,6 +40,7 @@ const THEMES = [
   ["cnou", "Consolidated Outland", "soft", "Ship makers"],
   ["crusader", "Crusader Industries", "soft", "Ship makers"],
   ["drake", "Drake Interplanetary", "rugged", "Ship makers"],
+  ["drake_classic", "theme.drake_classic", "rugged", "Ship makers"],
   ["esperia", "Esperia", "organic", "Ship makers"],
   ["gatac", "Gatac Manufacture", "organic", "Ship makers"],
   ["greycat", "Greycat Industrial", "panel", "Ship makers"],
