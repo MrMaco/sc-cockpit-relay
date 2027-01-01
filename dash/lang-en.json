@@ -1398,7 +1398,7 @@
   "edit.option.body": "Figure",
   "edit.option.body.male": "Man",
   "edit.option.body.female": "Woman",
-  "gear.pockets_note": "Pens, throwables and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on.",
+  "gear.pockets_note": "Pens, throwables and magazines as the game log names them: it does not say when you use one, nor what was already in armour you put on. Taking armour off is not in Game.log: the panel sees it when you put something on or change undersuits.",
   "fl.parts.title": "Your parts",
   "fl.parts.hint": "The game does not say what is in your own ship: choose it here. The panel uses it for the power pips from the next time you board this ship.",
   "fl.parts.factory": "factory",

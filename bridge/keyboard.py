@@ -304,12 +304,29 @@ class ActionRunner:
         self._release(self.actions[name])
 
     def _focus(self, action: Action, source: str | None) -> None:
-        """Keys go to the active window; from the panel that is often not the game (joystick buttons reach it anyway)."""
-        if source == "panel" and action.key and self.refocus is not None:
-            try:
-                self.refocus()
-            except Exception:
-                log.debug("refocus failed", exc_info=True)
+        """Keys go to the active window; from the panel that is often not the game (joystick buttons reach it anyway).
+        KY01 in bridge.log for every key from a panel: which key, and what asking for the focus did (never a window
+        title: that can say anything)."""
+        if source != "panel" or not action.key:
+            return
+        key = "+".join(action.key)
+        if self.refocus is None:
+            log.info("KY01 OK - key %s (%s) from a panel: the focus is not asked (keys: refocus_game is off, or no "
+                     "virtual keyboard); the key goes to the active window", key, action.name)
+            return
+        try:
+            done = bool(self.refocus())
+        except Exception as err:
+            log.warning("KY01 FAIL - key %s (%s) from a panel: asking for the focus failed (%s); the key goes to the "
+                        "active window", key, action.name, err, exc_info=True)
+            return
+        how = str(getattr(self.refocus, "last", "") or "")
+        if done:
+            log.info("KY01 OK - key %s (%s) from a panel: %s", key, action.name,
+                     how or "Star Citizen asked to the front")
+        else:
+            log.warning("KY01 FAIL - key %s (%s) from a panel: %s; the key goes to the active window", key,
+                        action.name, how or "giving Star Citizen the focus is not possible here")
 
     def _tap(self, action: Action, hold_ms: int | None, source: str | None = None) -> None:
         try:

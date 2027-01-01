@@ -51,3 +51,46 @@ def test_only_keys_from_the_panel_refocus():
     r.trigger("mobiglas", mode="down", source="panel")
     r.trigger("mobiglas", mode="up", source="panel")
     assert len(calls) == 2
+
+
+def test_every_key_from_a_panel_says_what_the_focus_did(tmp_path, caplog):
+    """KY01: per key from a panel (the PC's or a screen on the home network) which key went and what asking for
+    the focus did; not for Companion, not for joystick buttons, never a window title."""
+    import logging
+
+    caplog.set_level(logging.INFO, logger="bridge.keyboard")
+    actions = load_actions({"actions": {"pwr_shd_up": {"key": "f7"}, "pwr_shd_down": {"key": "lalt+f7"},
+                                        "flashlight": {"button": 23}}})
+    r = ActionRunner(actions, FakeKeyboard(), FakeJoystick(), tap_ms=1, modifier_gap_ms=0, max_hold_s=0.5)
+    which = lambda n: "/usr/bin/" + n
+    r.refocus = focus.GameFocus(tmp_path / "a.js", run=Run(fail_on="nothing"), which=which, settle_s=0)
+    r.trigger("pwr_shd_up", wait=True, source="companion")          # not from a panel
+    r.trigger("flashlight", wait=True, source="panel")              # a joystick button
+    r.refocus = None
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    r.refocus = focus.GameFocus(tmp_path / "b.js", run=Run(fail_on="nothing"), which=which, settle_s=0)
+    r.trigger("pwr_shd_down", wait=True, source="panel")
+    r.refocus = focus.GameFocus(tmp_path / "c.js", run=Run(), which=lambda n: None)
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    r.refocus = focus.GameFocus(tmp_path / "d.js", run=Run(fail_on="loadScript"), which=which, settle_s=0)
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    r.refocus = focus.CommandFocus("Sway", [["swaymsg", "x"]], run=Run(), settle_s=0)
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    r.refocus = focus.NoFocus("GNOME")
+    r.trigger("pwr_shd_up", wait=True, source="panel")
+    lines = [rec.getMessage() for rec in caplog.records if rec.getMessage().startswith("KY01")]
+    assert lines[0] == ("KY01 OK - key f7 (pwr_shd_up) from a panel: the focus is not asked (keys: refocus_game is "
+                        "off, or no virtual keyboard); the key goes to the active window")
+    assert lines[1].startswith("KY01 OK - key lalt+f7 (pwr_shd_down) from a panel: Star Citizen asked to the front "
+                               "through KWin (0.")
+    assert lines[2] == ("KY01 FAIL - key f7 (pwr_shd_up) from a panel: KWin not reachable: dbus-send not found; "
+                        "the key goes to the active window")
+    assert lines[3] == ("KY01 FAIL - key f7 (pwr_shd_up) from a panel: KWin gave an error: no such method; the key "
+                        "goes to the active window")
+    assert lines[4].startswith("KY01 FAIL - key f7 (pwr_shd_up) from a panel: KWin gave an error earlier")
+    assert lines[5] == ("KY01 OK - key f7 (pwr_shd_up) from a panel: Star Citizen made the active window through "
+                        "Sway's own tool")
+    assert lines[6] == ("KY01 FAIL - key f7 (pwr_shd_up) from a panel: GNOME does not let the bridge change the "
+                        "active window; the key goes to the active window")
+    assert len(lines) == 7

@@ -1398,7 +1398,7 @@
   "edit.option.body": "Figuur",
   "edit.option.body.male": "Man",
   "edit.option.body.female": "Vrouw",
-  "gear.pockets_note": "Pennen, gooibare voorwerpen en magazijnen zoals het spellog ze noemt: het zegt niet wanneer je er een gebruikt, en ook niet wat er al in pantser zat dat je aantrok.",
+  "gear.pockets_note": "Pennen, gooibare voorwerpen en magazijnen zoals het spellog ze noemt: het zegt niet wanneer je er een gebruikt, en ook niet wat er al in pantser zat dat je aantrok. Pantser uittrekken staat niet in Game.log: het paneel ziet het pas als je iets aantrekt of van ondergoedpak wisselt.",
   "fl.parts.title": "Je onderdelen",
   "fl.parts.hint": "Het spel zegt niet wat er in je eigen schip zit: kies het hier. Het paneel gebruikt het voor de power-pips vanaf de volgende keer dat je in dit schip stapt.",
   "fl.parts.factory": "fabriek",

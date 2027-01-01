@@ -203,6 +203,19 @@ def test_the_maker_themes_are_readable():
     assert seen >= 22
 
 
+def test_the_panel_counts_the_tools_as_the_bridge_does():
+    """Mining and salvage take their segments in every SCM mode (the game's power screen, 25-12-2026; the MFD said
+    02/21 free with salvage off, 01-01-2027): the panel's bar counts them as engine._powered does, so the bar and
+    PW01 agree (17 against 19 before)."""
+    import inspect
+
+    from bridge import engine
+
+    js = (ROOT / "dash" / "mod-pips.js").read_text()
+    assert 'sys === "tools" ? master !== "NAV"' in js and "sc_op_mode" not in js
+    assert 'on["tools"] = main and master != "NAV"' in inspect.getsource(engine.Engine._powered)
+
+
 def test_a_makers_other_record_has_the_shapes_of_its_theme():
     """Every theme with "_" in its id (rsi_classic, mirai_classic, origin_2026 from bridge/makers.py THEMES;
     drake_classic by hand) has its own colours and every rule of its base theme besides the colours."""

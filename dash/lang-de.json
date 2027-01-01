@@ -1398,7 +1398,7 @@
   "edit.option.body": "Figur",
   "edit.option.body.male": "Mann",
   "edit.option.body.female": "Frau",
-  "gear.pockets_note": "Pens, Wurfobjekte und Magazine, wie das Spiel-Log sie nennt: Es sagt nicht, wann du einen benutzt, und auch nicht, was schon in angezogener Rüstung steckte.",
+  "gear.pockets_note": "Pens, Wurfobjekte und Magazine, wie das Spiel-Log sie nennt: Es sagt nicht, wann du einen benutzt, und auch nicht, was schon in angezogener Rüstung steckte. Das Ausziehen von Rüstung steht nicht im Game.log: Das Panel sieht es erst, wenn du etwas anziehst oder den Unteranzug wechselst.",
   "fl.parts.title": "Deine Teile",
   "fl.parts.hint": "Das Spiel sagt nicht, was in deinem eigenen Schiff steckt: Wähle es hier. Das Panel nutzt es für die Power-Pips ab dem nächsten Einsteigen in dieses Schiff.",
   "fl.parts.factory": "Werk",

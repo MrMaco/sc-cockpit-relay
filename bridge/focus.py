@@ -46,6 +46,7 @@ class GameFocus:
         self.dbus = which("dbus-send")
         self.lock = threading.Lock()
         self.failed = False
+        self.last = ""                  # what the last call did, for KY01 (keyboard.py)
 
     def _call(self, *args: str) -> str:
         res = self.run([self.dbus, "--session", "--print-reply", "--dest=org.kde.KWin", *args],
@@ -56,9 +57,14 @@ class GameFocus:
 
     def __call__(self) -> bool:
         """Activate the Star Citizen window. Returns False when that is not possible here."""
-        if not self.dbus or self.failed:
+        if not self.dbus:
+            self.last = "KWin not reachable: dbus-send not found"
+            return False
+        if self.failed:
+            self.last = "KWin gave an error earlier (see that warning), so the bridge no longer asks it"
             return False
         with self.lock:
+            started = time.monotonic()
             try:
                 if not self.path.exists() or self.path.read_text(encoding="utf-8") != SCRIPT:
                     self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,9 +77,12 @@ class GameFocus:
                 self._call("/Scripting", "org.kde.kwin.Scripting.start")
                 time.sleep(self.settle_s)
                 self._call("/Scripting", "org.kde.kwin.Scripting.unloadScript", f"string:{NAME}")
+                self.last = (f"Star Citizen asked to the front through KWin ({time.monotonic() - started:.2f} s; "
+                             "KWin does not say back whether it was)")
                 return True
             except (OSError, RuntimeError, subprocess.SubprocessError) as err:
                 self.failed = True
+                self.last = f"KWin gave an error: {err}"
                 log.warning("Could not give the focus back to Star Citizen through KWin (%s); "
                             "keys from the panel then go to the active window", err)
                 return False
@@ -90,9 +99,11 @@ class CommandFocus:
         self.settle_s = settle_s
         self.failed = False
         self.lock = threading.Lock()
+        self.last = ""                  # what the last call did, for KY01 (keyboard.py)
 
     def __call__(self) -> bool:
         if self.failed:
+            self.last = f"{self.desktop} gave an error earlier (see that warning), so the bridge no longer asks it"
             return False
         with self.lock:
             try:
@@ -101,9 +112,11 @@ class CommandFocus:
                     if res.returncode != 0:
                         raise RuntimeError((res.stderr or res.stdout or f"exit {res.returncode}").strip())
                 time.sleep(self.settle_s)
+                self.last = f"Star Citizen made the active window through {self.desktop}'s own tool"
                 return True
             except (OSError, RuntimeError, subprocess.SubprocessError) as err:
                 self.failed = True
+                self.last = f"{self.desktop} gave an error: {err}"
                 log.warning("Could not give the focus back to Star Citizen on %s (%s); keys from the panel then "
                             "go to the active window", self.desktop, err)
                 return False
@@ -115,6 +128,7 @@ class NoFocus:
     def __init__(self, desktop: str):
         self.desktop = desktop
         self.said = False
+        self.last = f"{desktop} does not let the bridge change the active window"
 
     def __call__(self) -> bool:
         if not self.said:

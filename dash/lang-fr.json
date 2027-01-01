@@ -1398,7 +1398,7 @@
   "edit.option.body": "Silhouette",
   "edit.option.body.male": "Homme",
   "edit.option.body.female": "Femme",
-  "gear.pockets_note": "Stylos, objets à lancer et chargeurs tels que le journal du jeu les nomme : il ne dit pas quand tu en utilises un, ni ce qui était déjà dans l'armure que tu as enfilée.",
+  "gear.pockets_note": "Stylos, objets à lancer et chargeurs tels que le journal du jeu les nomme : il ne dit pas quand tu en utilises un, ni ce qui était déjà dans l'armure que tu as enfilée. Retirer une armure n'apparaît pas dans Game.log : le panneau le voit quand tu enfiles quelque chose ou changes de sous-combinaison.",
   "fl.parts.title": "Tes pièces",
   "fl.parts.hint": "Le jeu ne dit pas ce qu'il y a dans ton propre vaisseau : choisis-le ici. Le panneau l'utilise pour les pips d'énergie dès la prochaine fois que tu montes dans ce vaisseau.",
   "fl.parts.factory": "usine",

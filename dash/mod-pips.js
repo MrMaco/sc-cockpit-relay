@@ -157,7 +157,6 @@
     const known = seated && is1(V.sc_pip_known);
     const main = V.sc_pwr_main === undefined || V.sc_pwr_main === "" ? true : is1(V.sc_pwr_main);
     const master = String(V.sc_master_mode || "");
-    const op = String(V.sc_op_mode || "");
     const total = known ? num(V.sc_pwr_total) || 0 : 0;
     for (const b of blocks) {
       layoutStand(b, ctx);
@@ -171,7 +170,7 @@
         const level = known ? Math.max(0, Math.min(max, num(V[`sc_pip_${code}`]) || 0)) : 0;
         const on = !main ? false
           : sys === "quantum" ? master === "NAV"
-          : sys === "tools" ? op === "mining" || op === "salvage"
+          : sys === "tools" ? master !== "NAV"           // as the bridge (engine._powered): in every SCM mode
           : power ? V[power] === undefined || V[power] === "" || is1(V[power]) : true;
         r.row.hidden = known && max === 0;
         r.row.dataset.on = on ? "1" : "0";
