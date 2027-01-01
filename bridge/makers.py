@@ -26,9 +26,13 @@ KIND = "SCItemManufacturer"
 
 # a maker record -> the panel theme with its colours, where that is not the theme of its code; every other
 # record goes by its code (ships.MAKER_CODES), a newer record of a known maker (RSI_2025) by the code before the
-# underscore. Empty for now: a maker has one theme (RSI's and Mirai's have the colours of their newer record,
-# RSI_2025 and MRAI_2025; the others those of the record most of their ships use).
-THEMES: dict[str, str] = {}
+# underscore. The themes rsi and mirai have the colours of the newer records (RSI_2025: S_RSI_HUD_2025, the
+# Galaxy; MRAI_2025: S_MRAI_HUD, the Guardian) and origin those of the older one (ORIG: S_ORIG_HUD, the 100i), so
+# the other record of each gets its own colours: RSI (S_RSI_HUD, the Aurora Mk II), MRAI (S_MIRAI_HUD, the Fury)
+# and ORIG_2026 (S_ORIG_HUD_2026, the M60). GAMA and GAMA_2026 have the same colours: one theme, gatac
+# (makers trial, 01-01-2027).
+THEMES: dict[str, str] = {"RSI": "rsi_classic", "MRAI": "mirai_classic", "ORIG_2026": "origin_2026"}
+LABELS = {"rsi_classic": "RSI classic", "mirai_classic": "Mirai classic", "origin_2026": "Origin 2026"}
 
 
 def theme_of(code: str, codes: dict[str, str]) -> str:
@@ -94,7 +98,11 @@ def extract(dc, classes, build: str = "") -> dict:
 
 
 def summary(data: dict) -> str:
-    return f"the game's maker of {len(data.get('makers') or {})} vehicles"
+    """How many vehicles have a maker, and how many of them get a theme of their own record (THEMES)."""
+    makers = data.get("makers") or {}
+    own = ", ".join(f"{LABELS.get(theme, theme)} {sum(1 for code in makers.values() if code == rec)}"
+                    for rec, theme in THEMES.items())
+    return f"the game's maker of {len(makers)} vehicles" + (f" (own colours: {own})" if own else "")
 
 
 def write(data: dict, out_dir: Path) -> Path:

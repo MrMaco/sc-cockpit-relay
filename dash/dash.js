@@ -45,9 +45,12 @@ const THEMES = [
   ["greycat", "Greycat Industrial", "panel", "Ship makers"],
   ["kruger", "Kruger Intergalactic", "tabbed", "Ship makers"],
   ["mirai", "Mirai", "soft", "Ship makers"],
+  ["mirai_classic", "theme.mirai_classic", "soft", "Ship makers"],
   ["misc", "MISC", "soft", "Ship makers"],
   ["origin", "Origin Jumpworks", "soft", "Ship makers"],
+  ["origin_2026", "Origin Jumpworks (2026)", "soft", "Ship makers"],
   ["rsi", "Roberts Space Industries", "panel", "Ship makers"],
+  ["rsi_classic", "theme.rsi_classic", "panel", "Ship makers"],
   ["tumbril", "Tumbril Land Systems", "rugged", "Ship makers"],
   ["vanduul", "Vanduul", "tabbed", "Ship makers"],
 ];

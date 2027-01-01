@@ -200,7 +200,23 @@ def test_the_maker_themes_are_readable():
         for key in ("engrave", "faint", "ink"):
             hi, lo = sorted((lum(v[key]), lum(v["panel"])), reverse=True)
             assert (hi + 0.05) / (lo + 0.05) >= 4.5, (m.group(1), key, v[key], v["panel"])
-    assert seen >= 18
+    assert seen >= 21
+
+
+def test_a_makers_other_record_has_the_shapes_of_its_theme():
+    """rsi_classic, mirai_classic and origin_2026 (bridge/makers.py THEMES) have their own colours and every rule of
+    rsi, mirai and origin besides the colours."""
+    from bridge import makers
+
+    css = (ROOT / "dash" / "theme-makers.css").read_text()
+    for theme in makers.THEMES.values():
+        base = theme.split("_", 1)[0]
+        assert f'\n[data-theme="{theme}"] {{\n' in css, theme
+        rules = [line for line in css.split("\n")
+                 if line.startswith(f'[data-theme="{base}"] ') and not line.startswith(f'[data-theme="{base}"] {{')]
+        assert rules, base
+        for rule in rules:
+            assert f'[data-theme="{theme}"] ' in rule, (theme, rule)
 
 
 def test_layout_theme(tmp_path, cfg):

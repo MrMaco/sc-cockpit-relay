@@ -111,7 +111,8 @@ ENGINE_VARIABLES = {
     "sc_drugs_level": "0/1/2 · drugs: below drugs_warn / from drugs_warn (yellow) / from drugs_danger (red), in %",
     "sc_ship_label": "text · the ship's name from the game (global.ini), e.g. Mustang Alpha",
     "sc_ship_maker": ("text · the ship's maker as a panel theme id, e.g. drake, mirai: the game's own maker of the "
-                      "ship when the game files were read (the Scythe: esperia), else from its name (empty = unknown)"),
+                      "ship when the game files were read (the Scythe: esperia; the Aurora Mk II: rsi_classic), else "
+                      "from its name (empty = unknown)"),
     "sc_ship_profile": "name of the profile from ships.yaml (empty = unknown ship)",
     "sc_can_mining": "0/1 · this ship can mine (ships.yaml)",
     "sc_can_salvage": "0/1 · this ship can salvage (ships.yaml)",

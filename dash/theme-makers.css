@@ -137,10 +137,20 @@
   --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif; --r-plate: 10px;
   --r-tile: 8px; --r-key: 8px;
 }
-[data-theme="mirai"] .strip { box-shadow: inset 0 -3px 0 var(--ink-2); }
-[data-theme="mirai"] .blk-head { font-style: italic; text-transform: uppercase; letter-spacing: .06em; }
-[data-theme="mirai"] .blk-title::before { width: 18px; height: 4px; border-radius: 0; transform: skewX(-30deg); background: var(--ink-2); }
-[data-theme="mirai"] .ro > b { font-style: italic; }
+[data-theme="mirai"] .strip, [data-theme="mirai_classic"] .strip { box-shadow: inset 0 -3px 0 var(--ink-2); }
+[data-theme="mirai"] .blk-head, [data-theme="mirai_classic"] .blk-head { font-style: italic; text-transform: uppercase; letter-spacing: .06em; }
+[data-theme="mirai"] .blk-title::before, [data-theme="mirai_classic"] .blk-title::before { width: 18px; height: 4px; border-radius: 0; transform: skewX(-30deg); background: var(--ink-2); }
+[data-theme="mirai"] .ro > b, [data-theme="mirai_classic"] .ro > b { font-style: italic; }
+
+/* ---------------------------------------------------------------- Mirai, classic: the older Mirai HUD (S_MIRAI_HUD: the
+   Fury, Pulse and Razor, maker record MRAI); Mirai's shapes with its deeper cyan and magenta */
+[data-theme="mirai_classic"] {
+  --room: #09091a; --panel: #161c3f; --well: #0c0c23; --engrave: #fffefe; --faint: #96b5c5;
+  --line: #2f6888; --seam: #224062; --ink: #20edf8; --ink-2: #c9005b; --lamp-off: #5c6078;
+  --on: #4ade80; --caution: #fee752; --warning: #ce2127;
+  --sans: "Exo 2", "B612", sans-serif; --mono: "Exo 2", "B612 Mono", sans-serif; --r-plate: 10px;
+  --r-tile: 8px; --r-key: 8px;
+}
 
 /* ---------------------------------------------------------------- MISC: practical, gold and teal */
 [data-theme="misc"] {
@@ -159,21 +169,43 @@
   --num-weight: 300; --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
   --r-plate: 22px; --r-tile: 14px; --r-key: 999px;
 }
-[data-theme="origin"] .blk-head { text-transform: uppercase; letter-spacing: .2em; font-weight: 400; font-size: .78rem; }
-[data-theme="origin"] .craft #craft { font-weight: 400; letter-spacing: .06em; }
-[data-theme="origin"] .recap { background: rgba(8, 14, 26, .55); }
+[data-theme="origin"] .blk-head, [data-theme="origin_2026"] .blk-head { text-transform: uppercase; letter-spacing: .2em; font-weight: 400; font-size: .78rem; }
+[data-theme="origin"] .craft #craft, [data-theme="origin_2026"] .craft #craft { font-weight: 400; letter-spacing: .06em; }
+[data-theme="origin"] .recap, [data-theme="origin_2026"] .recap { background: rgba(8, 14, 26, .55); }
 
-/* ---------------------------------------------------------------- Roberts Space Industries: the classic, lavender and orange */
+/* ---------------------------------------------------------------- Origin Jumpworks, 2026: the newer Origin HUD
+   (S_ORIG_HUD_2026: the M60, maker record ORIG_2026); Origin's shapes, pale blue on a darker, less blue night
+   (the game gives the accent, the warning and the background; the plates and lines are derived from them) */
+[data-theme="origin_2026"] {
+  --room: #0e1213; --panel: #1d2529; --well: #111719; --engrave: #fffefe; --faint: #a3b1bf;
+  --line: #4a5f75; --seam: #313f4c; --ink: #a1ccff; --lamp-off: #626c72; --on: #4ade80;
+  --caution: #ffb21f; --warning: #d11562;
+  --num-weight: 300; --sans: "Jost", "B612", sans-serif; --mono: "Jost", "B612 Mono", sans-serif;
+  --r-plate: 22px; --r-tile: 14px; --r-key: 999px;
+}
+
+/* ---------------------------------------------------------------- Roberts Space Industries: lavender and orange (the newer RSI
+   HUD, S_RSI_HUD_2025: the Galaxy and the other ships of maker record RSI_2025) */
 [data-theme="rsi"] {
   --room: #061011; --panel: #16292e; --well: #091618; --engrave: #fffefe; --faint: #a8acb7;
   --line: #4f596d; --seam: #31404c; --ink: #aba7d5; --ink-2: #ff9300; --lamp-off: #5c696c;
   --rim: #030808; --cap-hi: #26383d; --cap-lo: #040a0a; --flash: #3b4858; --press: #fffefe;
   --on: #00b462; --caution: #ffe856; --warning: #ff3535;
 }
-[data-theme="rsi"] .blk-head { color: var(--engrave); text-transform: uppercase; letter-spacing: .12em; font-size: .76rem; padding-bottom: 6px; box-shadow: inset 0 -2px 0 var(--ink-2); border-radius: 0; }
-[data-theme="rsi"] .group legend { color: var(--ink); }
-[data-theme="rsi"] .views button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--ink); }
-[data-theme="rsi"] .tape .bar i { background: var(--ink); }
+[data-theme="rsi"] .blk-head, [data-theme="rsi_classic"] .blk-head { color: var(--engrave); text-transform: uppercase; letter-spacing: .12em; font-size: .76rem; padding-bottom: 6px; box-shadow: inset 0 -2px 0 var(--ink-2); border-radius: 0; }
+[data-theme="rsi"] .group legend, [data-theme="rsi_classic"] .group legend { color: var(--ink); }
+[data-theme="rsi"] .views button[aria-current="true"], [data-theme="rsi_classic"] .views button[aria-current="true"] { box-shadow: inset 0 -3px 0 var(--ink); }
+[data-theme="rsi"] .tape .bar i, [data-theme="rsi_classic"] .tape .bar i { background: var(--ink); }
+
+/* ---------------------------------------------------------------- Roberts Space Industries, classic: the older RSI HUD
+   (S_RSI_HUD: the Aurora Mk II and the other ships of maker record RSI); RSI's shapes with its softer lavender,
+   orange and green (the theme rsi has the colours of RSI_2025, the Galaxy) */
+[data-theme="rsi_classic"] {
+  --room: #061011; --panel: #16292e; --well: #091618; --engrave: #fffefe; --faint: #a8acb7;
+  --line: #4f596d; --seam: #31404c; --ink: #918dd1; --ink-2: #f19220; --lamp-off: #5c696c;
+  --rim: #030808; --cap-hi: #26383d; --cap-lo: #040a0a; --flash: #3b4858; --press: #fffefe;
+  --on: #60bc59; --caution: #fee777; --warning: #f26722;
+}
 
 /* ---------------------------------------------------------------- Tumbril Land Systems: military ground vehicles, red-orange and cyan */
 [data-theme="tumbril"] {

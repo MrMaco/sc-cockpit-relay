@@ -39,9 +39,11 @@ TYPES = {
     ".json": "application/json; charset=utf-8",
 }
 _MISSING = object()
-# the panel's themes (dash.js THEMES); maker follows the ship, the rest are styles and ship makers
+# the panel's themes (dash.js THEMES); maker follows the ship, the rest are styles and ship makers (a maker's
+# other HUD record, bridge/makers.py THEMES: rsi_classic, mirai_classic, origin_2026)
 THEMES = ("overhead", "glass", "maker", "aegis", "anvil", "aopoa", "argo", "banu", "cnou", "crusader", "drake",
-          "esperia", "gatac", "greycat", "kruger", "mirai", "misc", "origin", "rsi", "tumbril", "vanduul")
+          "esperia", "gatac", "greycat", "kruger", "mirai", "mirai_classic", "misc", "origin", "origin_2026", "rsi",
+          "rsi_classic", "tumbril", "vanduul")
 
 
 class DashHub:

@@ -168,11 +168,18 @@ shapes and differ in colour, typeface and small touches:
 | `greycat` | panel | grey work panel with a lime edge, square marks, mono digits |
 | `kruger` | tabbed | dark blue with sharp cut corners |
 | `mirai` | soft | black with magenta, slanted titles |
+| `mirai_classic` | soft | as `mirai`, with the older Mirai HUD's deeper cyan and magenta (Fury, Pulse, Razor) |
 | `misc` | soft | grey-green with teal, a work ship |
 | `origin` | soft | light pearl with gold and thin digits, the luxury look |
+| `origin_2026` | soft | as `origin`, with the newer Origin HUD: pale blue on a darker night (M60) |
 | `rsi` | panel | navy with blue and underlined titles |
+| `rsi_classic` | panel | as `rsi`, with the older RSI HUD's softer lavender, orange and green (Aurora Mk II) |
 | `tumbril` | rugged | olive and sand, a land vehicle |
 | `vanduul` | tabbed | black and blood red, sharp and hostile |
+
+The three with `_classic` or `_2026` are a maker's other HUD in the game: `rsi` and `mirai` have the
+colours of the newer one (the Galaxy, the Guardian), `origin` those of the older one (the 100i). `maker`
+picks them from the game's own maker of the ship once the game files were read (`bridge/makers.py`).
 
 Green, amber and red mean the same in every theme (on, caution, warning). The fonts are in `dash/`,
 so the panel needs no internet. For `maker` the bridge sends `sc_ship_maker`; without the game's

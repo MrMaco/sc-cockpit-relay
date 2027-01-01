@@ -21,6 +21,8 @@
 #   maker     follows the maker of the ship you sit in, otherwise overhead
 #   one per ship maker: aegis anvil aopoa argo banu cnou crusader drake esperia gatac greycat
 #             kruger mirai misc origin rsi tumbril vanduul
+#   and a maker's other HUD in the game: rsi_classic (Aurora Mk II), mirai_classic (Fury) and
+#             origin_2026 (M60); maker picks them once the game files were read
 # ?theme=<name> in the address works too, for one page.
 theme: overhead
 

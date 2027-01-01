@@ -288,6 +288,37 @@ def test_ship_maker_from_the_game_files_first(tmp_path, caplog):
     assert makers.load(tmp_path / "old.json") == {}
 
 
+def test_the_other_maker_record_has_its_own_colours(tmp_path, caplog):
+    """RSI's and Mirai's themes have the colours of their newer record, Origin's of its older one; the other record
+    of each gets its own theme (rsi_classic, mirai_classic, origin_2026). GAMA and GAMA_2026 share one (gatac)."""
+    import logging
+
+    from bridge import makers
+    from bridge.ships import MAKER_CODES, Ships
+
+    codes = {"RSI": "rsi_classic", "RSI_2025": "rsi", "MRAI": "mirai_classic", "MRAI_2025": "mirai",
+             "ORIG": "origin", "ORIG_2026": "origin_2026", "GAMA": "gatac", "GAMA_2026": "gatac"}
+    assert {code: makers.theme_of(code, MAKER_CODES) for code in codes} == codes
+    caplog.set_level(logging.INFO, logger="bridge.ships")
+    data = {"version": 1, "build": "5.0", "makers": {"RSI_Aurora_Mk2": "RSI", "RSI_Galaxy": "RSI_2025",
+                                                     "MISC_Fury": "MRAI", "MISC_Razor": "MRAI",
+                                                     "MRAI_Guardian": "MRAI_2025", "ORIG_m60": "ORIG_2026",
+                                                     "ORIG_100i": "ORIG"}}
+    makers.write(data, tmp_path)
+    ships = Ships({}, makers=lambda: makers.load(tmp_path / makers.FILE))
+    seen = {cls: ships.variables(cls, True)["sc_ship_maker"] for cls in data["makers"]}
+    assert seen == {"RSI_Aurora_Mk2": "rsi_classic", "RSI_Galaxy": "rsi", "MISC_Fury": "mirai_classic",
+                    "MISC_Razor": "mirai_classic", "MRAI_Guardian": "mirai", "ORIG_m60": "origin_2026",
+                    "ORIG_100i": "origin"}
+    assert ("TH01 OK - panel theme for RSI_Aurora_Mk2: maker RSI (game files) -> rsi_classic"
+            in [r.getMessage() for r in caplog.records])
+    assert makers.summary(data) == ("the game's maker of 7 vehicles (own colours: RSI classic 1, Mirai classic 2, "
+                                    "Origin 2026 1)")
+    from bridge import dash
+
+    assert set(makers.THEMES.values()) <= set(dash.THEMES) and set(makers.LABELS) == set(makers.THEMES.values())
+
+
 def test_the_makers_come_from_the_ship_records():
     """bridge/makers.py extract: the vehicle's maker record (VehicleComponentParams), else the item's (AttachDef),
     else the first maker it points to (the game's own records, maker paths trial of 01-01-2027)."""
@@ -327,7 +358,8 @@ def test_the_makers_come_from_the_ship_records():
                                  "NOT_There"], "5.0")
     assert data == {"version": 1, "build": "5.0", "makers": {"VNCL_Scythe": "ESPR", "VNCL_Stinger": "VNCL",
                                                              "ANVL_Item": "VNCL", "DRAK_Other": "ESPR"}}
-    assert makers.summary(data) == "the game's maker of 4 vehicles"
+    assert makers.summary(data) == ("the game's maker of 4 vehicles (own colours: RSI classic 0, Mirai classic 0, "
+                                    "Origin 2026 0)")
 
 
 def test_last_event_and_stream_gaps(full_engine):
