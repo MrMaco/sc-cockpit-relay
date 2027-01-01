@@ -27,7 +27,7 @@ def test_refocus_loads_runs_and_unloads_a_kwin_script(tmp_path):
     assert methods == ["org.kde.kwin.Scripting.unloadScript", "org.kde.kwin.Scripting.loadScript",
                        "org.kde.kwin.Scripting.start", "org.kde.kwin.Scripting.unloadScript"]
     assert run.calls[1][6] == f"string:{tmp_path / 'focus.js'}"
-    assert "star ?citizen" in (tmp_path / "focus.js").read_text()
+    assert "starcitizen" in (tmp_path / "focus.js").read_text()
 
 
 def test_refocus_gives_up_once_and_stays_quiet(tmp_path):
@@ -94,3 +94,36 @@ def test_every_key_from_a_panel_says_what_the_focus_did(tmp_path, caplog):
     assert lines[6] == ("KY01 FAIL - key f7 (pwr_shd_up) from a panel: GNOME does not let the bridge change the "
                         "active window; the key goes to the active window")
     assert len(lines) == 7
+
+
+def test_the_kwin_script_picks_the_game_not_a_window_that_mentions_it():
+    """The KWin script, run in node with made-up windows: the Claude app with a chat about Star Citizen in its title
+    is not the game (focus trial, 01-01-2027); the game is starcitizen.exe, or a window titled exactly Star Citizen."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not here")
+    claude = {"resourceClass": "com.anthropic.Claude", "resourceName": "claude-desktop",
+              "caption": "Companion touchscreen interface voor Star Citizen"}
+    panel = {"resourceClass": "sc-panel-dp-1", "resourceName": "Navigator", "caption": "SC Cockpit Relay"}
+    tab = {"resourceClass": "firefox", "resourceName": "Navigator", "caption": "Star Citizen - Roberts Space Industries"}
+    game = {"resourceClass": "starcitizen.exe", "resourceName": "wine64-preloader", "caption": "Star Citizen"}
+    proton = {"resourceClass": "steam_app_1234", "resourceName": "steam_app_1234", "caption": "Star Citizen"}
+
+    def active_after(windows, active):
+        code = (f"const wins = {json.dumps(windows)};\n"
+                f"const workspace = {{windowList: () => wins, activeWindow: wins[{active}]}};\n"
+                f"{focus.SCRIPT}\nconsole.log(workspace.activeWindow.resourceClass);")
+        out = subprocess.run([node, "-e", code], capture_output=True, text=True, timeout=20, check=False)
+        assert out.returncode == 0, out.stderr
+        return out.stdout.strip()
+
+    assert active_after([claude, tab, panel, game], 2) == "starcitizen.exe"      # the trial's case
+    assert active_after([claude, tab, panel], 2) == "sc-panel-dp-1"             # no game: nothing else comes forward
+    assert active_after([claude, proton, panel], 2) == "steam_app_1234"         # another program name, exact title
+    assert active_after([claude, game, panel], 1) == "starcitizen.exe"          # the game was active already

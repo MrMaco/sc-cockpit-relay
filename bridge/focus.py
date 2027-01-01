@@ -22,8 +22,11 @@ from pathlib import Path
 log = logging.getLogger("bridge.focus")
 
 NAME = "sc-cockpit-relay-focus"
+# The game is its program (starcitizen.exe under Wine) or a window titled exactly "Star Citizen", as on the other
+# desktops (TITLE): a title that only holds the words, such as the Claude app's with a chat about Star Citizen or a
+# browser tab, is not the game (focus trial, 01-01-2027: the Claude window was activated instead of the game).
 SCRIPT = """// Made by SC Cockpit Relay (bridge/focus.py): activate Star Citizen if another window is active.
-const isGame = (w) => !!w && /star ?citizen/i.test(String(w.resourceClass) + " " + String(w.resourceName) + " " + String(w.caption));
+const isGame = (w) => !!w && (/^starcitizen(\\.exe)?$/i.test(String(w.resourceClass)) || String(w.caption) === "Star Citizen");
 const six = workspace.windowList !== undefined;
 const active = six ? workspace.activeWindow : workspace.activeClient;
 if (!isGame(active)) {
