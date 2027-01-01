@@ -1,0 +1,30 @@
+/* SC Cockpit Relay Buy ships: the same overhead plate as the setup (setup.css); one plate with a search box and
+   per ship its shops, place, price and how old the price is. Its own classes start with sp where needed. */
+
+body.sppage { min-height: 100vh; }
+.strip .back { text-decoration: none; }
+.strip .where { margin-left: auto; }
+.spmain { padding: var(--gap); max-width: 1100px; margin: 0 auto; }
+#search {
+  font: inherit; color: var(--engrave); background: var(--well); border: 1px solid #000; border-radius: 4px;
+  padding: 6px 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .5); width: 100%; margin: 4px 0 10px;
+}
+.empty-note { color: var(--faint); margin: 10px 0 0; }
+.ships { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.ship h3 { margin: 0; font-size: 1rem; color: var(--engrave); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.ship h3 small { color: var(--faint); font-weight: 400; font-size: .8rem; }
+.ship h3 .from { margin-left: auto; color: var(--on); font-size: .9rem; }
+.shops { list-style: none; margin: 4px 0 0; padding: 0; }
+.shops li {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 10.5em 7em; gap: 4px 12px; align-items: baseline;
+  padding: 4px 0; border-bottom: 1px solid var(--seam); font-size: .9rem;
+}
+.shops .place { color: var(--faint); }
+.shops .price { text-align: right; color: var(--engrave); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shops .age { text-align: right; color: var(--faint); font-size: .8rem; white-space: nowrap; }
+.shops .age[data-old="true"] { color: var(--caution); }
+.source { color: var(--faint); font-size: .8rem; margin: 14px 0 0; }
+@media (max-width: 700px) {
+  .shops li { grid-template-columns: minmax(0, 1fr) auto; }
+  .shops .place { grid-column: 1 / -1; grid-row: 2; }
+}

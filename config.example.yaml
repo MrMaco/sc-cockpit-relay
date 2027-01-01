@@ -155,6 +155,8 @@ plugins:                                 # one block each: enabled, and its own 
     enabled: false                       # on or off; reads only the file you import on the fleet page
   loaners:
     enabled: false                       # on or off; asks RSI's support site only when you press Get the loaner list
+  shipprices:
+    enabled: false                       # on or off; asks UEX only when you press Get the prices on the Buy ships page
   checks:
     enabled: false                       # on or off; the bridge restarts to apply it
 

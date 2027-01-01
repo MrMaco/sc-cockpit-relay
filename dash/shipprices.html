@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="setup-token" content="__SETUP_TOKEN__">
+<title>SC Cockpit Relay Buy ships</title>
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="shipprices.css">
+</head>
+<body class="sppage">
+<header class="strip">
+  <h1>SC Cockpit Relay <span data-i18n="sp.title">Buy ships</span></h1>
+  <p class="where" id="fetched"></p>
+  <button type="button" class="key" id="fetch" data-i18n="sp.fetch">Get the prices</button>
+  <a class="key back" href="/" data-i18n="kb.open_setup">Setup</a>
+</header>
+
+<main class="spmain">
+  <section class="plate" aria-labelledby="listHead">
+    <h2 id="listHead" data-i18n="sp.title">Buy ships</h2>
+    <input type="search" id="search" placeholder="Ship or maker" autocomplete="off"
+           data-i18n-attr="placeholder:sp.search;aria-label:sp.search">
+    <p class="empty-note" id="note" hidden></p>
+    <ul class="ships" id="ships"></ul>
+    <p class="source" data-i18n="sp.source">Source: UEX (uexcorp.space), kept up by players, not by CIG; prices in the game can differ.</p>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+<script src="i18n.js"></script>
+<script src="shipprices.js"></script>
+</body>
+</html>

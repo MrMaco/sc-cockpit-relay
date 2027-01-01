@@ -10,7 +10,7 @@ jump, the vehicle you sit in. Buttons go back to the game through a virtual keyb
 joystick, or, from Star Citizen 5.0, straight through the game's own `TriggerGameAction` call, and
 the bridge shows it all on its own cockpit panel, made to sit on a second monitor. That is the
 **core**. Everything you build on it is a **plugin**: Bitfocus Companion, the death recap, the ship's
-3D model and the rest. 22 come with the project and 15 of them are on from the start, so after
+3D model and the rest. 23 come with the project and 15 of them are on from the start, so after
 the install everything works.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Cloud Imperium Games.
@@ -86,19 +86,20 @@ keys for the panel and for whatever else sends `/key/<action>`.
 | [Your org](bridge/plugins/sources/org/README.md) (`org`) | your org and rank as you fill them in, for the panel and Companion | **no** | not yet | |
 | [HangarXPLOR import](bridge/plugins/sources/hangarxplor/README.md) (`hangarxplor`) | your pledged ships from a HangarXPLOR export, imported on the fleet page | **no** | works; does not depend on the game (17-12-2026) | |
 | [RSI loaner list](bridge/plugins/sources/loaners/README.md) (`loaners`) | RSI's loaner list for the fleet page, asked only when you press its button | **no** | yes (24-12-2026) | |
+| [Ship prices](bridge/plugins/sources/shipprices/README.md) (`shipprices`) | where you can buy a ship in the game and for how much aUEC (the Buy ships page), from UEX, asked only when you press its button | **no** | does not depend on the game; UEX answered (01-01-2027) | |
 | [Test checks](bridge/plugins/processors/checks/README.md) (`checks`) | for a test set-up: log lines with a code and a message on the panel while you test | **no** | yes (24-12-2026) | |
 
 The plugins come in four kinds, each in its own folder under `bridge/plugins/`: **sources** read
-something outside the relay (`gamelog`, `org`, `hangarxplor`, `loaners`, `sticks`), **processors** work out what you see
+something outside the relay (`gamelog`, `org`, `hangarxplor`, `loaners`, `shipprices`, `sticks`), **processors** work out what you see
 (`missions`, `crafting`, `stock`, `wikelo`, `fleet`, `blackbox`, `scan`, `compass`, `details`, `figure`, `party`, `models`, `checks`), **links** send things out of this PC (`companion`,
 `remote`) and **tools** stand on their own (`keybinds`, `panelwin`). They hand
 each other data by name (a source offers `log.mission`, `missions` wants it), so a plugin that needs
 data from a plugin that is off says so in the setup window and in `--check`
 ([offers and wants](docs/plugins.md#offers-and-wants-the-data-plugins-hand-each-other)).
 
-The panel on other screens and the loaner list start off: they are the parts of the bridge that reach beyond
-this PC. The bridge does not send your telemetry to other players or to a service on the internet; only the loaner
-list asks RSI's support site, when you press its button. Switch any plugin under **Plugins** in the setup window (that
+The panel on other screens, the loaner list and the ship prices start off: they are the parts of the bridge that reach
+beyond this PC. The bridge does not send your telemetry to other players or to a service on the internet; only the loaner
+list asks RSI's support site and the ship prices ask UEX, each when you press its button. Switch any plugin under **Plugins** in the setup window (that
 restarts the bridge), or in `config.yaml`:
 
 ```yaml
@@ -899,6 +900,15 @@ RSI's loaner list (the Loaner Ship Matrix on its support site) for the [fleet pa
 ship you fly while one you pledged for is not in the game yet. It asks only when you press **Get the
 loaner list** there, without an account or anything about you; or you pick a saved copy of the page.
 Plugin `loaners`, **off** from the start. [Full description](bridge/plugins/sources/loaners/README.md).
+
+### Ship prices (UEX)
+
+Where you can buy a ship in the game for aUEC, and for how much: the **Buy ships** page of the setup window,
+per ship every shop that sells it, where that shop is, the price and how old that price is, with a search box.
+The game encrypts its shops' prices, so they come from [UEX](https://uexcorp.space), where players keep them
+up (not CIG's; prices in the game can differ). It asks UEX only when you press **Get the prices** there, with
+no account or anything about you. Plugin `shipprices`, **off** from the start.
+[Full description](bridge/plugins/sources/shipprices/README.md).
 
 ### Test checks
 

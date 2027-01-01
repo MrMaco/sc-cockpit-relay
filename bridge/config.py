@@ -141,6 +141,7 @@ DEFAULTS: dict = {
         "fleet": False,           # your ships: pledged, loaner, bought in-game (the fleet page)
         "hangarxplor": False,     # pledged ships from a HangarXPLOR export, imported on the fleet page
         "loaners": False,         # RSI's loaner list for the fleet page (asks a website, only when you press its button)
+        "shipprices": False,      # where to buy a ship in the game and for how much, from UEX (asks a website, only on its button)
         "checks": False,          # test checks: log lines with a code and messages on the panel while you test
         "org": False,             # your org and rank as you fill them in (the panel, Companion)
     },
@@ -257,7 +258,7 @@ OLD = {                                          # older places, and where they 
 }
 GONE = {"audio": "the volume plugin left the bridge on 10-12-2026"}
 PLUGIN_ORDER = ("companion", "gamelog", "blackbox", "panelwin", "models", "scan", "compass", "details", "figure", "party", "missions", "crafting", "stock",
-                "wikelo", "fleet", "keybinds", "sticks", "remote", "org", "hangarxplor", "loaners", "checks")
+                "wikelo", "fleet", "keybinds", "sticks", "remote", "org", "hangarxplor", "loaners", "shipprices", "checks")
 OWN_SECTIONS = ("org",)                            # plugins whose settings are a section of their own name, inside too
 
 
