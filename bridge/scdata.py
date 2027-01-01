@@ -438,6 +438,7 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
         notes.append(f"signatures: the game database could not be read ({err})")
     timed("signatures", t0, before)
     t0, before = time.monotonic(), len(notes)
+    ship_classes: list[str] = []
     try:
         by_name = {e.name.lower().replace("\\", "/"): e for e in pak.entries}
 
@@ -446,6 +447,7 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
             return pak.read(e) if e else None
 
         found = scgeom.vehicles(dc, labels, read, db)
+        ship_classes = list(found)
         moving = scanim.add_poses(found, read)
         index = scgeom.index(pak.entries, found, pak.path.stat().st_size, build)
         scgeom.write(index, out_dir)
@@ -455,6 +457,23 @@ def extract_game_data(pak: P4K, labels: dict[str, str], out_dir: Path, build: st
     except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError) as err:
         notes.append(f"vehicle shapes: the game database could not be read ({err})")
     timed("vehicle shapes", t0, before)
+    t0, before = time.monotonic(), len(notes)
+    try:
+        from . import makers
+
+        if ship_classes:
+            who = makers.extract(dc, ship_classes, build)
+            written = str(makers.write(who, out_dir))
+            home = str(Path.home())
+            if len(home) > 1 and written.startswith(home):
+                written = "~" + written[len(home):]
+            notes.append(f"TH02 OK - makers from the game files: {makers.summary(who)}, for the panel's theme "
+                         f"→ {written}")
+        else:
+            notes.append("TH02 FAIL - makers: no vehicles found, so the panel's theme goes by the ship's name")
+    except (datacore.DataCoreError, KeyError, ValueError, IndexError, TypeError, OSError) as err:
+        notes.append(f"TH02 FAIL - makers: the game database could not be read ({err})")
+    timed("makers", t0, before)
     t0, before = time.monotonic(), len(notes)
     try:
         power = shippower.extract(dc, build, db)

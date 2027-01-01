@@ -247,6 +247,80 @@ def test_ship_maker_from_the_full_name(tmp_path):
     assert Ships({}, names=lambda: names).variables("MISC_Fury", False)["sc_ship_maker"] == ""
 
 
+def test_ship_maker_from_the_game_files_first(tmp_path, caplog):
+    """The game's own maker of the ship (cache/sc/makers.json) picks the theme: the Scythe is Esperia's in the
+    game, the Stinger Vanduul's; a newer maker record goes by its code; without it, the ship's name. TH01 each
+    time you board a ship."""
+    import logging
+
+    from bridge import makers
+    from bridge.ships import MAKER_CODES, Ships
+
+    caplog.set_level(logging.INFO, logger="bridge.ships")
+    makers.write({"version": 1, "build": "5.0", "makers": {"VNCL_Scythe": "ESPR", "VNCL_Stinger": "VNCL",
+                                                           "RSI_Galaxy": "RSI_2025", "GAMA_Hyun": "GAMA_2026",
+                                                           "XYZ_Odd": "GREY"}}, tmp_path)
+    names = {"vncl_scythe": "Vanduul Scythe", "vncl_stinger": "Esperia Stinger", "xyz_odd": "Aegis Odd"}
+    ships = Ships({}, names=lambda: names, makers=lambda: makers.load(tmp_path / makers.FILE))
+    assert ships.variables("VNCL_Scythe", True)["sc_ship_maker"] == "esperia"       # not "Vanduul" from its name
+    assert ships.variables("VNCL_Stinger", True)["sc_ship_maker"] == "vanduul"      # not "Esperia" from its name
+    assert ships.variables("RSI_Galaxy", True)["sc_ship_maker"] == "rsi"
+    assert ships.variables("GAMA_Hyun", True)["sc_ship_maker"] == "gatac"
+    assert ships.variables("XYZ_Odd", True)["sc_ship_maker"] == "aegis"             # GREY has no theme: its name
+    assert ships.variables("DRAK_Cutter", True)["sc_ship_maker"] == "drake"         # not in makers.json: its code
+    ships.variables("DRAK_Cutter", True)                                              # still aboard: no new TH01
+    ships.variables("", False)
+    ships.variables("DRAK_Cutter", True)                                              # boarded again: TH01 again
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("TH01")]
+    assert lines == ["TH01 OK - panel theme for VNCL_Scythe: maker ESPR (game files) -> esperia",
+                     "TH01 OK - panel theme for VNCL_Stinger: maker VNCL (game files) -> vanduul",
+                     "TH01 OK - panel theme for RSI_Galaxy: maker RSI_2025 (game files) -> rsi",
+                     "TH01 OK - panel theme for GAMA_Hyun: maker GAMA_2026 (game files) -> gatac",
+                     "TH01 OK - panel theme for XYZ_Odd: the ship's name (the game's maker GREY has no theme) -> aegis",
+                     "TH01 OK - panel theme for DRAK_Cutter: the ship's name (no maker from the game files) -> drake",
+                     "TH01 OK - panel theme for DRAK_Cutter: the ship's name (no maker from the game files) -> drake"]
+    assert Ships({}).variables("ABCD_Unknown", True)["sc_ship_maker"] == ""
+    assert caplog.records[-1].getMessage() == ("TH01 FAIL - panel theme for ABCD_Unknown: the ship's name (no maker "
+                                               "from the game files), no maker known -> the overhead panel")
+    assert makers.theme_of("RSI_2026", MAKER_CODES) == "rsi" and makers.theme_of("", MAKER_CODES) == ""
+    assert makers.load(tmp_path / "nothing.json") == {}
+    (tmp_path / "old.json").write_text('{"version": 0, "makers": {"A": "B"}}')
+    assert makers.load(tmp_path / "old.json") == {}
+
+
+def test_the_makers_come_from_the_ship_records():
+    """bridge/makers.py extract: the maker record under the ship's AttachDef, else the first maker it points to."""
+    from bridge import makers
+
+    class DC:
+        def __init__(self):
+            self.recs = recs
+            self.records = [(0, 0, 0, i, bytes.fromhex(f"{i:032x}"), 0, 0) for i in range(len(recs))]
+
+        def record_name(self, i):
+            return self.recs[i][0]
+
+        def struct_name(self, sidx):
+            return self.recs[sidx][1]
+
+        def record(self, i, depth=6):
+            import json
+
+            text = json.dumps(self.recs[i][2]).replace('"id0"', f'"{0:032x}"').replace('"id1"', f'"{1:032x}"')
+            return json.loads(text)
+
+    recs = [("SCItemManufacturer.ESPR", "SCItemManufacturer", {}),
+            ("SCItemManufacturer.VNCL", "SCItemManufacturer", {}),
+            ("EntityClassDefinition.VNCL_Scythe", "EntityClassDefinition", {"Components": [
+                {"_type": "SSeatAccess", "maker": {"_ref": "id1"}},
+                {"_type": "SAttachableComponentParams", "AttachDef": {"Manufacturer": {"_ref": "id0"}}}]}),
+            ("EntityClassDefinition.VNCL_Stinger", "EntityClassDefinition", {"x": [{"_ref": "id1"}]}),
+            ("EntityClassDefinition.DRAK_Nothing", "EntityClassDefinition", {"x": {"_ref": "00"}})]
+    data = makers.extract(DC(), ["VNCL_Scythe", "VNCL_Stinger", "DRAK_Nothing", "NOT_There"], "5.0")
+    assert data == {"version": 1, "build": "5.0", "makers": {"VNCL_Scythe": "ESPR", "VNCL_Stinger": "VNCL"}}
+    assert makers.summary(data) == "the game's maker of 2 vehicles"
+
+
 def test_last_event_and_stream_gaps(full_engine):
     """header.sequence skips by design (the game's frame counter, the stream sends ~20 a second): a gap in the
     game time of more than a second counts as a pause instead."""

@@ -181,6 +181,28 @@ def test_themes_are_complete():
     assert codes == ships.MAKER_CODES
 
 
+def test_the_maker_themes_are_readable():
+    """Every maker theme's text (engrave, faint) and accent (ink) on its plates: at least 4.5:1 (WCAG AA)."""
+    import re
+
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+    css = (ROOT / "dash" / "theme-makers.css").read_text()
+    seen = 0
+    for m in re.finditer(r'^\[data-theme="(\w+)"\] \{(.*?)\}', css, re.DOTALL | re.MULTILINE):
+        v = dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})\b", m.group(2)))
+        if "panel" not in v:
+            continue
+        seen += 1
+        for key in ("engrave", "faint", "ink"):
+            hi, lo = sorted((lum(v[key]), lum(v["panel"])), reverse=True)
+            assert (hi + 0.05) / (lo + 0.05) >= 4.5, (m.group(1), key, v[key], v["panel"])
+    assert seen >= 18
+
+
 def test_layout_theme(tmp_path, cfg):
     assert dash.load_layout(ROOT / "dashboard.yaml", load_razer(cfg))["theme"] == "overhead"
     p = tmp_path / "dashboard.yaml"

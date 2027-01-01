@@ -92,7 +92,10 @@ def build_engine(cfg: dict, schema) -> Engine:
     fields = config.load_yaml(config.resolve(cfg["paths"]["fields"]))
     ships_path = config.resolve(cfg["paths"]["ships"])
     ini = game_texts(cfg)
-    ships = Ships(config.load_yaml(ships_path) if ships_path.exists() else {}, names=lambda: load_vehicle_names(ini))
+    from . import makers
+
+    ships = Ships(config.load_yaml(ships_path) if ships_path.exists() else {}, names=lambda: load_vehicle_names(ini),
+                  makers=lambda: makers.load(ini.parent / makers.FILE))
     t = cfg["thresholds"]
     fm = FieldMap(fields, schema=schema, options={
         "g_clamp_factor": t["g_clamp_factor"],

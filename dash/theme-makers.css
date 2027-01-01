@@ -184,11 +184,12 @@
   --stencil: "Big Shoulders Stencil", "Big Shoulders", sans-serif; font-size: 17px;
 }
 
-/* ---------------------------------------------------------------- Vanduul: hostile and jagged, blood red on black */
+/* ---------------------------------------------------------------- Vanduul: hostile and jagged, violet (its HUD palette, as the
+   Stinger has it in the game; the Scythe, Glaive and Blade are made by Esperia there and get Esperia's red) */
 [data-theme="vanduul"] {
-  --room: #0b0303; --panel: #1f0707; --well: #120404; --engrave: #ffeedc; --faint: #c98a80;
-  --line: #7a1010; --seam: #4a0b0b; --ink: #ff1f1f; --lamp-off: #6e4a45; --steel: #e01010;
-  --on: #c9ff91; --caution: #ffc14d; --warning: #ff7a3d;   /* warning a shade more orange than the blood red */
+  --room: #1a1224; --panel: #3b2950; --well: #241932; --engrave: #f2e9fc; --faint: #af9ac8;
+  --line: #6b4b91; --seam: #52396f; --ink: #b982fb; --lamp-off: #726384; --steel: #b982fb;
+  --on: #c9ff91; --caution: #ffbb00; --warning: #ff534d;
   --sans: "Saira Semi Condensed", "B612", sans-serif;
   --mono: "Saira Semi Condensed", "B612 Mono", sans-serif;
   /* teeth and blades: every plate, key and tab cut sharp */

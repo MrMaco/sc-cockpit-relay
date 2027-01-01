@@ -5,6 +5,10 @@ name where there is one (vehicle_NameCNOU_Mustang_Alpha_short = Mustang Alpha). 
 telemetry sends is not always a key there (ANVL_C8R_Pisces vs vehicle_NameANVL_C8R_Pisces_Rescue),
 so a key that starts with the class counts too. Without global.ini: the class without its maker
 and underscores (CNOU_Mustang_Alpha -> Mustang Alpha).
+
+The maker (sc_ship_maker, the panel's theme "Ship maker (automatic)") is the game's own maker of the ship
+(bridge/makers.py, cache/sc/makers.json from the game files: the Vanduul Scythe is made by Esperia there),
+else the first word of the ship's name, else its class code. TH01 says which, each time you board a ship.
 """
 from __future__ import annotations
 
@@ -113,9 +117,12 @@ def vehicle_label(class_name: str, names: dict[str, str] | None = None) -> str:
 
 
 class Ships:
-    def __init__(self, data: dict | None, names: Callable[[], dict[str, str]] | None = None):
+    def __init__(self, data: dict | None, names: Callable[[], dict[str, str]] | None = None,
+                 makers: Callable[[], dict[str, str]] | None = None):
         self._names_from = names
         self._names: dict[str, str] | None = None
+        self._makers_from = makers                  # class -> the game's maker record (bridge/makers.py)
+        self._boarded = ""                          # the ship TH01 was last written for
         self._labels: dict[str, str] = {}
         self.profiles: list[tuple[str, str, dict]] = []  # (name, pattern, profile)
         for name, prof in ((data or {}).get("ships") or {}).items():
@@ -184,13 +191,29 @@ class Ships:
         return self._labels[class_name]
 
     def maker(self, class_name: str) -> str:
+        return self.maker_and_why(class_name)[0]
+
+    def maker_and_why(self, class_name: str) -> tuple[str, str]:
+        """(the panel theme of the ship's maker, where it comes from): the game's own maker of the ship, else
+        its name or class code."""
         key = "maker:" + class_name
         if key not in self._labels:
-            self._labels[key] = vehicle_maker(class_name, self._known())
-        return self._labels[key]
+            from .makers import theme_of
+
+            code = (self._makers_from() if self._makers_from else {}).get(class_name, "")
+            theme = theme_of(code, MAKER_CODES) if code else ""
+            if theme:
+                why = f"maker {code} (game files)"
+            else:
+                theme = vehicle_maker(class_name, self._known())
+                why = "the ship's name" + (f" (the game's maker {code} has no theme)" if code else
+                                           " (no maker from the game files)")
+            self._labels[key], self._labels["why:" + class_name] = theme, why
+        return self._labels[key], self._labels["why:" + class_name]
 
     def variables(self, class_name: str, in_vehicle: bool, op_mode: str = "") -> dict:
         if not in_vehicle:
+            self._boarded = ""
             return {
                 "sc_ship_label": "",
                 "sc_ship_maker": "",
@@ -211,9 +234,16 @@ class Ships:
         else:
             modules = salvage
         modules += ["", ""]
+        theme, why = self.maker_and_why(class_name)
+        if class_name and class_name != self._boarded:
+            self._boarded = class_name
+            if theme:
+                log.info("TH01 OK - panel theme for %s: %s -> %s", class_name, why, theme)
+            else:
+                log.info("TH01 FAIL - panel theme for %s: %s, no maker known -> the overhead panel", class_name, why)
         return {
             "sc_ship_label": self.label(class_name),
-            "sc_ship_maker": self.maker(class_name),
+            "sc_ship_maker": theme,
             "sc_ship_profile": name,
             "sc_can_mining": int("mining" in modes),
             "sc_can_salvage": int("salvage" in modes),
