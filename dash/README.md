@@ -163,7 +163,7 @@ shapes and differ in colour, typeface and small touches:
 | `cnou` | soft | grey and orange, simple and friendly |
 | `crusader` | soft | deep blue with sky-blue accents, light lettering |
 | `drake` | rugged | riveted plates, hazard stripes, stencil letters, chunky keys, bulbs |
-| `drake_classic` | rugged | as `drake`, with green titles and keys (the game's other Drake style, S_DRAK_HUD_G) and Drake's orange stripes; only by hand |
+| `drake_classic` | rugged | as `drake` in green: dark green plates and keys, green titles (the game's other Drake style, S_DRAK_HUD_G), Drake's orange stripes; only by hand |
 | `esperia` | organic | violet and lavender, rounded and calm |
 | `gatac` | organic | dark brown with amber, rounded shapes |
 | `greycat` | panel | grey work panel with a lime edge, square marks, mono digits |
@@ -183,7 +183,8 @@ colours of the newer one (the Galaxy, the Guardian), `origin` those of the older
 picks them from the game's own maker of the ship once the game files were read (`bridge/makers.py`).
 `drake_classic` is only picked by hand: no maker in the game points to its green style, which the game
 uses for the common MFD diagrams and the map display, while Drake's own screens are orange. That it is
-Drake's classic MFD colour comes from a player's memory and is not confirmed from the game files.
+Drake's classic MFD colour comes from a player's memory and is not confirmed from the game files; the
+game's green style keeps Drake's brown background, so its dark green plates and keys are this panel's own.
 
 Green, amber and red mean the same in every theme (on, caution, warning). The fonts are in `dash/`,
 so the panel needs no internet. For `maker` the bridge sends `sc_ship_maker`; without the game's

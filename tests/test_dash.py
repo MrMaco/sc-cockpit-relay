@@ -231,6 +231,7 @@ def test_a_makers_other_record_has_the_shapes_of_its_theme():
     blocks = dict(re.findall(r'^\[data-theme="(\w+)"\] \{(.*?)\}', css, re.DOTALL | re.MULTILINE))
     assert [t for t, body in blocks.items() if "--stripe:" in body] == ["drake_classic"]
     assert "--hazard: #39ff3b" in blocks["drake_classic"] and "--stripe: #ff9e39" in blocks["drake_classic"]
+    assert "--panel: #10240f" in blocks["drake_classic"] and "--panel: #36250f" in blocks["drake"]   # green, Drake brown
 
 
 def test_layout_theme(tmp_path, cfg):
