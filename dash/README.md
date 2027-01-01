@@ -148,35 +148,35 @@ Every theme covers both views.
 |---|---|
 | `overhead` | grey overhead panel with engraved letters and the B612 cockpit typeface (the default) |
 | `glass` | glass multifunction display: cyan line work, corner marks, keys with a lamp strip; on a wide screen a speed tape, the speed of the last 30 seconds and G against the ship's limit |
-| `maker` | follows the maker of the ship you sit in (from the game's own ship name), otherwise overhead |
+| `maker` | follows the maker of the ship you sit in: the game's own maker of the ship once the game files were read, else its name; otherwise overhead |
 
 And one theme per ship maker, each in the spirit of that maker's cockpits. They share five base
 shapes and differ in colour, typeface and small touches:
 
 | Theme | Base | Look |
 |---|---|---|
-| `aegis` | tabbed | navy and steel, cut corners, tabs as headings, the key's top edge shows its state |
-| `anvil` | glass | green phosphor glass with line work, like a military display |
-| `aopoa` | organic | dark teal and jade, rounded shapes with a soft glow |
-| `argo` | panel | safety yellow plates with black lettering, a work vehicle |
-| `banu` | organic | warm copper and rust, patchwork plates |
-| `cnou` | soft | grey and orange, simple and friendly |
+| `aegis` | tabbed | steel teal on graphite, cut corners, tabs as headings, the key's top edge shows its state |
+| `anvil` | glass | mint line work on deep navy glass, like military avionics |
+| `aopoa` | organic | sky blue and lime on deep green, rounded shapes with a soft glow |
+| `argo` | panel | safety orange on charcoal, a work vehicle |
+| `banu` | organic | flame orange and sulphur yellow on dark wine, patchwork plates |
+| `cnou` | soft | white and lime on midnight blue, simple and friendly |
 | `crusader` | soft | deep blue with sky-blue accents, light lettering |
 | `drake` | rugged | riveted plates, hazard stripes, stencil letters, chunky keys, bulbs |
 | `drake_classic` | rugged | as `drake` in green: dark green plates and keys, green titles (the game's other Drake style, S_DRAK_HUD_G), Drake's orange stripes; only by hand |
-| `esperia` | organic | violet and lavender, rounded and calm |
-| `gatac` | organic | dark brown with amber, rounded shapes |
-| `greycat` | panel | grey work panel with a lime edge, square marks, mono digits |
-| `kruger` | tabbed | dark blue with sharp cut corners |
-| `mirai` | soft | black with magenta, slanted titles |
+| `esperia` | organic | red and slate, Tevarin lines, gem-cut keys |
+| `gatac` | organic | violet and cyan on deep purple, gem-cut keys |
+| `greycat` | panel | grey work panel with sage green markings, square marks, mono digits |
+| `kruger` | tabbed | cream and mint on dark green, sharp cut corners |
+| `mirai` | soft | cyan and hot pink on midnight blue, slanted titles |
 | `mirai_classic` | soft | as `mirai`, with the older Mirai HUD's deeper cyan and magenta (Fury, Pulse, Razor) |
-| `misc` | soft | grey-green with teal, a work ship |
-| `origin` | soft | light pearl with gold and thin digits, the luxury look |
+| `misc` | soft | gold and teal, a work ship |
+| `origin` | soft | soft blue on night blue, thin digits and round keys, the luxury look |
 | `origin_2026` | soft | as `origin`, with the newer Origin HUD: pale blue on a darker night (M60) |
-| `rsi` | panel | navy with blue and underlined titles |
+| `rsi` | panel | lavender and orange on dark teal, underlined titles (the newer RSI HUD, the Galaxy) |
 | `rsi_classic` | panel | as `rsi`, with the older RSI HUD's softer lavender, orange and green (Aurora Mk II) |
-| `tumbril` | rugged | olive and sand, a land vehicle |
-| `vanduul` | tabbed | black and blood red, sharp and hostile |
+| `tumbril` | rugged | red-orange on dark brown, a military ground vehicle |
+| `vanduul` | tabbed | violet on deep purple, sharp and hostile (the Scythe, Glaive and Blade get Esperia's red) |
 
 The three with `_classic` or `_2026` are a maker's other HUD in the game: `rsi` and `mirai` have the
 colours of the newer one (the Galaxy, the Guardian), `origin` those of the older one (the 100i). `maker`
