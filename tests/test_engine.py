@@ -289,7 +289,8 @@ def test_ship_maker_from_the_game_files_first(tmp_path, caplog):
 
 
 def test_the_makers_come_from_the_ship_records():
-    """bridge/makers.py extract: the maker record under the ship's AttachDef, else the first maker it points to."""
+    """bridge/makers.py extract: the vehicle's maker record (VehicleComponentParams), else the item's (AttachDef),
+    else the first maker it points to (the game's own records, maker paths trial of 01-01-2027)."""
     from bridge import makers
 
     class DC:
@@ -312,13 +313,21 @@ def test_the_makers_come_from_the_ship_records():
     recs = [("SCItemManufacturer.ESPR", "SCItemManufacturer", {}),
             ("SCItemManufacturer.VNCL", "SCItemManufacturer", {}),
             ("EntityClassDefinition.VNCL_Scythe", "EntityClassDefinition", {"Components": [
+                {"_type": "VehicleComponentParams", "manufacturer": {"_ref": "id0"}},
                 {"_type": "SSeatAccess", "maker": {"_ref": "id1"}},
-                {"_type": "SAttachableComponentParams", "AttachDef": {"Manufacturer": {"_ref": "id0"}}}]}),
-            ("EntityClassDefinition.VNCL_Stinger", "EntityClassDefinition", {"x": [{"_ref": "id1"}]}),
+                {"_type": "SAttachableComponentParams", "AttachDef": {"Manufacturer": {"_ref": "id1"}}}]}),
+            ("EntityClassDefinition.VNCL_Stinger", "EntityClassDefinition", {"Components": [
+                {"_type": "SAttachableComponentParams", "AttachDef": {"Manufacturer": {"_ref": "id0"}}},
+                {"_type": "VehicleComponentParams", "manufacturer": {"_ref": "id1"}}]}),
+            ("EntityClassDefinition.ANVL_Item", "EntityClassDefinition", {"Components": [
+                {"_type": "SAttachableComponentParams", "AttachDef": {"Manufacturer": {"_ref": "id1"}}}]}),
+            ("EntityClassDefinition.DRAK_Other", "EntityClassDefinition", {"x": [{"_ref": "00"}, {"_ref": "id0"}]}),
             ("EntityClassDefinition.DRAK_Nothing", "EntityClassDefinition", {"x": {"_ref": "00"}})]
-    data = makers.extract(DC(), ["VNCL_Scythe", "VNCL_Stinger", "DRAK_Nothing", "NOT_There"], "5.0")
-    assert data == {"version": 1, "build": "5.0", "makers": {"VNCL_Scythe": "ESPR", "VNCL_Stinger": "VNCL"}}
-    assert makers.summary(data) == "the game's maker of 2 vehicles"
+    data = makers.extract(DC(), ["VNCL_Scythe", "VNCL_Stinger", "ANVL_Item", "DRAK_Other", "DRAK_Nothing",
+                                 "NOT_There"], "5.0")
+    assert data == {"version": 1, "build": "5.0", "makers": {"VNCL_Scythe": "ESPR", "VNCL_Stinger": "VNCL",
+                                                             "ANVL_Item": "VNCL", "DRAK_Other": "ESPR"}}
+    assert makers.summary(data) == "the game's maker of 4 vehicles"
 
 
 def test_last_event_and_stream_gaps(full_engine):

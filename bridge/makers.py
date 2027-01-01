@@ -1,9 +1,11 @@
 """The maker of every ship as the game itself has it, for the panel's theme "Ship maker (automatic)".
 
-The game gives each ship a maker record (SCItemManufacturer), and the maker record points to the colours of its
-cockpit HUD (a BuildingBlocks style S_<CODE>_HUD). That maker is not always the one in the ship's name: the
-Vanduul Scythe is made by Esperia in the game (Esperia's red HUD), the Esperia Stinger by Vanduul (the violet
-one). Some makers have a second record for their newer ships (RSI_2025, GAMA_2026, ORIG_2026, MRAI_2025).
+A ship record points to two maker records (SCItemManufacturer): the vehicle's (VehicleComponentParams
+.manufacturer) and the item's (SAttachableComponentParams .AttachDef.Manufacturer). The vehicle's is the one with
+the HUD: only there are the newer records with their newer HUD style (RSI_2025 for the Galaxy, GAMA_2026 for the
+Hyun, ORIG_2026 for the M60), and only there is the Scythe Esperia's (the red HUD seen in it), while its item
+maker is Vanduul; the Esperia Stinger is the other way round (makers trial and maker paths trial, 01-01-2027).
+A maker record points to the colours of its cockpit HUD (a BuildingBlocks style S_<CODE>_HUD).
 
 When the game files are read (python -m bridge.scdata, the setup window's Read the game files) this writes
 cache/sc/makers.json:
@@ -54,9 +56,25 @@ def _refs(node, path: str, out: list) -> list:
     return out
 
 
+def _maker_ref(rec: dict, makers: dict[str, str]) -> str:
+    """The ship's maker record: the vehicle's (VehicleComponentParams), else the item's (AttachDef), else the first
+    maker it points to; "" when none."""
+    parts = [c for c in (rec.get("Components") or []) if isinstance(c, dict)]
+    for part in parts:
+        if part.get("_type") == "VehicleComponentParams":
+            ref = (part.get("manufacturer") or {}).get("_ref") if isinstance(part.get("manufacturer"), dict) else None
+            if ref in makers:
+                return makers[ref]
+    for part in parts:
+        attach = part.get("AttachDef") if part.get("_type") == "SAttachableComponentParams" else None
+        ref = ((attach or {}).get("Manufacturer") or {}).get("_ref") if isinstance(attach, dict) else None
+        if ref in makers:
+            return makers[ref]
+    return next((makers[ref] for ref, _path in _refs(rec, "", []) if ref in makers), "")
+
+
 def extract(dc, classes, build: str = "") -> dict:
-    """The maker record of every ship class that is in the game database: the reference under its AttachDef
-    (Manufacturer), else the first maker it points to."""
+    """The maker record of every ship class that is in the game database (_maker_ref)."""
     makers = {r[4].hex(): dc.record_name(i).split(".", 1)[-1] for i, r in enumerate(dc.records)
               if dc.struct_name(r[3]) == KIND}
     index = {}
@@ -69,11 +87,9 @@ def extract(dc, classes, build: str = "") -> dict:
         i = index.get(cls)
         if i is None:
             continue
-        found = [(makers[ref], path) for ref, path in _refs(dc.record(i, depth=8), "", []) if ref in makers]
-        if not found:
-            continue
-        out[cls] = next((m for m, p in found if p.lower().endswith("manufacturer") and "attachdef" in p.lower()),
-                        found[0][0])
+        code = _maker_ref(dc.record(i, depth=8), makers)
+        if code:
+            out[cls] = code
     return {"version": VERSION, "build": build, "makers": out}
 
 
