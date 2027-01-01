@@ -915,12 +915,15 @@ class GameModels:
                     hull = nodes(cga)
                 except GeometryError:
                     hull = {}
-            placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose), turns) if shapes else []
+            files_of: list[str] = []
+            placed = self._place(parts, hull, *self._posed_parts(shapes, part_pose), turns, files_of) if shapes else []
+            node_of = shapes[5] if shapes and len(shapes) > 5 else {}
             turn = stance(verts, placed) if state == "landed" else None
             if turn is not None:
                 verts = apply(turn, verts)
                 placed = [(g, apply(turn, v), t) for g, v, t in placed]
-            made[state] = {"verts": verts, "tris": tris, "parts": placed}
+            made[state] = {"verts": verts, "tris": tris, "parts": placed,
+                           "part_owner": [node_of.get(g) for g in files_of]}    # the node of every vertex of a part
             if turn is not None:
                 made[state]["turn"] = turn              # already turned; the panel can turn it bit by bit
         flight = made.pop("flight")
@@ -949,17 +952,17 @@ class GameModels:
                 log.debug("%s: %s", g, err)
         return made, maps
 
-    def _part_shapes(self, path: Path, parts: list) -> tuple[dict, dict, dict, dict, dict]:
+    def _part_shapes(self, path: Path, parts: list) -> tuple[dict, dict, dict, dict, dict, dict]:
         """Every part's shape (in its own space) and its nodes, read once for every pose; the files they
-        come from (.cga, and its mesh as completed() made it), to put a part in another pose; and per part
-        file how many pieces came from heavier versions."""
+        come from (.cga, and its mesh as completed() made it), to put a part in another pose; per part
+        file how many pieces came from heavier versions; and per part file the node of every vertex."""
         from .scdata import read_entries
 
         data = self._index() or {}
         known = data.get("files") or {}
         shapes = sorted({p[3] for p in parts if p[3] in known})
         if not parts or not shapes:
-            return {}, {}, {}, {}, {}
+            return {}, {}, {}, {}, {}, {}
         files = {g: self._read("files", g) for g in shapes}
         with_nodes = [g for g in shapes if files[g]["cga"]]
         node_files = dict(zip(with_nodes, read_entries(path, [_entry(files[g]["cga"]) for g in with_nodes])))
@@ -1010,12 +1013,15 @@ class GameModels:
                     made[g] = (v, t)
             except GeometryError as err:
                 log.debug("%s: %s", g, err)
-        return made, maps, node_files, {**meshes, **meshed}, added
+        node_of = {g: _owners(len(m[0]), m[2]) for g, m in meshed.items()}      # per part file: the node of each vertex
+        return made, maps, node_files, {**meshes, **meshed}, added, node_of
 
     @staticmethod
-    def _place(parts: list, hull: dict, made: dict, maps: dict, turns: dict | None = None) -> list[tuple[str, list, list]]:
+    def _place(parts: list, hull: dict, made: dict, maps: dict, turns: dict | None = None,
+               files_of: list | None = None) -> list[tuple[str, list, list]]:
         """The parts on the hull's ports (and on each other's), in ship space. turns: per port (lower
-        case) a 3 × 4 matrix the part turns by on it (a landing leg's spring.rotationalOffset)."""
+        case) a 3 × 4 matrix the part turns by on it (a landing leg's spring.rotationalOffset); files_of
+        gets the file of every part placed, in the same order."""
         turns = turns or {}
         where: list[tuple[float, ...] | None] = []
         out = []
@@ -1037,6 +1043,8 @@ class GameModels:
             if place is not None and g in made and group in GROUPS:
                 v, t = made[g]
                 out.append((group, apply(place, v), t))
+                if files_of is not None:
+                    files_of.append(g)
         return out
 
 

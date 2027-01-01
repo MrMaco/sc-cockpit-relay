@@ -495,6 +495,8 @@ def test_pieces_a_light_version_leaves_out_come_from_heavier_ones(tmp_path, monk
     line, = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01")]
     assert code == 200 and line.endswith("; 2 pieces from heavier versions (hull 1, parts 1); hull thinned in 2 pieces")
     assert len(m["owner"]) == len(m["verts"]) and set(m["owner"]) == {0, 1}          # body and arm: two pieces
+    (nodes,) = m["part_owner"]                                   # the thruster: its body and its nozzle
+    assert len(nodes) == len(thruster) and set(nodes) == {0, 1}
 
 
 def test_vehicles_json_is_read_by_place_not_whole(tmp_path):

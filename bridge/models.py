@@ -185,18 +185,24 @@ GAME_CREASES = (60.0, 45.0) + CREASES   # the game's models are detailed: they m
 TARGET_EDGES = 3500
 
 
-def _merge(verts, grid: int = GRID, cell: float | None = None) -> tuple[list[int], list[tuple[float, float, float]]]:
+def _merge(verts, grid: int = GRID, cell: float | None = None, owner=None) -> tuple[list[int], list[tuple[float, float, float]]]:
     """Vertices merged on a grid of grid cells along the longest side, or of cells of this size: per vertex
-    the point it became (remap), and the points (the middle of the vertices merged into each)."""
+    the point it became (remap), and the points (the middle of the vertices merged into each). owner: the
+    piece of every vertex; vertices of two pieces are then never merged. A point of two pieces lies between
+    them, and in a pose where they move apart every line to it stretches across the gap: on the Gatac Hyūn
+    landed 519 lines up to 14 m between its legs and its hull (01-01-2027)."""
     lo = [min(v[i] for v in verts) for i in range(3)]
     hi = [max(v[i] for v in verts) for i in range(3)]
     longest = max(hi[i] - lo[i] for i in range(3)) or 1.0
     cell = cell or longest / grid
-    ids: dict[tuple[int, int, int], int] = {}
+    ids: dict[tuple, int] = {}
     sums: list[list[float]] = []
     remap = []
-    for x, y, z in verts:
+    pieces = owner if owner is not None and len(owner) == len(verts) else None
+    for n, (x, y, z) in enumerate(verts):
         key = (int((x - lo[0]) // cell), int((y - lo[1]) // cell), int((z - lo[2]) // cell))
+        if pieces is not None:
+            key = (pieces[n], *key)
         i = ids.get(key)
         if i is None:
             i = ids[key] = len(sums)
@@ -364,7 +370,7 @@ PART_CELL = 0.6                       # parts are small: merged on a finer grid 
 NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to the back, vtol down
 
 
-def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=None, owner=None) -> dict:
+def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=None, owner=None, part_owner=None) -> dict:
     """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'faces': the hull's
     triangles the same way (x1,y1,z1,x2,y2,z2,x3,y3,z3 ..., at most MAX_FACES: the panel fills them), 'triangles',
     'grid'};
@@ -383,10 +389,12 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=Non
     part_faces with its lines).
 
     owner: the piece (node) of every hull vertex (bridge/scgeom.py GameModels.load): the faces are then thinned
-    piece by piece (_faces_by_piece), as the parts always are, one part at a time."""
+    and the lines merged piece by piece (_faces_by_piece, _merge), as the parts always are, one part at a time;
+    part_owner: per part the node of every vertex of it (a landing leg that folds), so that it is by node too. A
+    pose has its own 'part_owner'."""
     if not tris:
         raise ModelError("no triangles")
-    base = _lines(verts, tris, creases, parts, owner)
+    base = _lines(verts, tris, creases, parts, owner, part_owner)
     others = {}
     for name, p in (poses or {}).items():
         try:
@@ -425,9 +433,9 @@ def _turned(turn: float, pts):
     return [(x, c * y - s * z, s * y + c * z) for x, y, z in pts]
 
 
-def _gather(parts):
-    """The parts per group as one mesh each ({group: (verts, tris, the part of every vertex)}), and where the
-    exhaust comes out."""
+def _gather(parts, part_owner=None):
+    """The parts per group as one mesh each ({group: (verts, tris, the piece of every vertex)}: the part, or the
+    part and its node with part_owner), and where the exhaust comes out."""
     by_group: dict[str, tuple[list, list, list]] = {}
     nozzles: dict[str, list] = {}
     for n, (group, pverts, ptris) in enumerate(parts or ()):
@@ -436,7 +444,9 @@ def _gather(parts):
         gv, gt, go = by_group.setdefault(group, ([], [], []))
         base = len(gv)
         gv.extend(pverts)
-        go.extend([n] * len(pverts))
+        nodes = part_owner[n] if part_owner is not None and n < len(part_owner) else None
+        go.extend([n * 100000 + k for k in nodes] if nodes is not None and len(nodes) == len(pverts)
+                  else [n * 100000] * len(pverts))
         gt.extend((a + base, b + base, c + base) for a, b, c in ptris)
         if group in NOZZLES:
             lo = [min(v[i] for v in pverts) for i in range(3)]
@@ -449,7 +459,7 @@ def _gather(parts):
     return by_group, nozzles
 
 
-def _lines(verts, tris, creases, parts, owner=None) -> dict:
+def _lines(verts, tris, creases, parts, owner=None, part_owner=None) -> dict:
     """One pose in metres: {'lines', 'grid', 'groups' {group: lines}, 'nozzles' {group: [(x, y, z, r)]},
     'faces', 'group_faces' {group: triangles}, 'keys'}: keys {'edges' or a group: (remap, edges as point
     numbers, vertex count); 'faces' or group + ':faces': the same for triangles}, to draw the same lines
@@ -457,11 +467,11 @@ def _lines(verts, tris, creases, parts, owner=None) -> dict:
     if not tris:
         raise ModelError("no triangles")
     grid = GRID
-    remap, pts = _merge(verts, grid)
+    remap, pts = _merge(verts, grid, owner=owner)
     pairs = pick(_folds(tris, remap, pts), creases=creases)
     while len(pairs) > MAX_EDGES and grid > 20:
         grid = int(grid * 0.75)
-        remap, pts = _merge(verts, grid)
+        remap, pts = _merge(verts, grid, owner=owner)
         pairs = pick(_folds(tris, remap, pts), creases=creases)
     pairs = _longest_of(pairs, pts, MAX_EDGES)
     if not pairs:
@@ -472,11 +482,11 @@ def _lines(verts, tris, creases, parts, owner=None) -> dict:
     keys["faces"] = (f_remap, f_tris, len(verts))
     longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
     cell = longest / grid * PART_CELL
-    by_group, nozzles = _gather(parts)
+    by_group, nozzles = _gather(parts, part_owner)
     groups, group_faces = {}, {}
     for group, (gv, gt, go) in by_group.items():
         most = PART_EDGES.get(group, 400)
-        g_remap, g_pts = _merge(gv, cell=cell)
+        g_remap, g_pts = _merge(gv, cell=cell, owner=go)
         found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
         if found:
             groups[group] = [(g_pts[a], g_pts[b]) for a, b in found]
@@ -505,7 +515,7 @@ def _pose(base: dict, p: dict, creases) -> dict:
     pts = _moved(key[0], verts)
     made = {"lines": [(pts[a], pts[b]) for a, b in key[1]], "grid": base["grid"], "groups": {}, "morph": ["edges"],
             "group_faces": {}}
-    by_group, made["nozzles"] = _gather(parts)
+    by_group, made["nozzles"] = _gather(parts, p.get("part_owner"))
     for group, (gv, gt, go) in by_group.items():
         g_key = base["keys"].get(group)
         if g_key is not None and len(gv) == g_key[2]:
@@ -518,7 +528,7 @@ def _pose(base: dict, p: dict, creases) -> dict:
                 made["group_faces"][group] = [(pf_pts[a], pf_pts[b], pf_pts[c]) for a, b, c in pf_key[1]]
             continue
         most = PART_EDGES.get(group, 400)
-        g_remap, g_pts = _merge(gv, cell=base["cell"])
+        g_remap, g_pts = _merge(gv, cell=base["cell"], owner=go)
         found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
         if found:
             made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in found]
@@ -586,7 +596,8 @@ def build_game(game, ship_class: str) -> dict:
     return {"file": m["file"], "name": m["name"], "source": "game",
             "pieces": m.get("pieces", 0), "part_pieces": m.get("part_pieces", 0),
             "thinned": len(set(owner)) if owner else 0,
-            **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or (), m.get("poses"), owner)}
+            **shape(m["verts"], m["tris"], GAME_CREASES, m.get("parts") or (), m.get("poses"), owner,
+                    m.get("part_owner"))}
 
 
 class ModelCache:
@@ -594,8 +605,9 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-7"           # change when the way game models are drawn changes (4: poses that move; 5: faces;
-                                     # 6: the parts' faces; 7: the faces thinned piece by piece)
+    GAME_RECIPE = "game-8"           # change when the way game models are drawn changes (4: poses that move; 5: faces;
+                                     # 6: the parts' faces; 7: the faces thinned piece by piece; 8: the lines too,
+                                     # and the parts by node)
     OWN_RECIPE = "own-2"             # the same for a model of your own (2: faces)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):

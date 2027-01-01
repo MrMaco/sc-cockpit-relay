@@ -158,7 +158,7 @@ def test_the_reply_has_the_faces_and_old_cached_models_are_made_again(tmp_path, 
     cache = models.ModelCache(folder, tmp_path / "cache")
     code, body = model_reply(cache, "ship=AEGS_Vulture")
     assert code == 200 and len(body["faces"]) == 12 * 9
-    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-7"
+    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-8"
     made = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01 ")]
     assert made == [("MD01 OK - Model AEGS_Vulture.stl for AEGS_Vulture (AEGS_Vulture.stl) made: "
                      "12 triangles → 12 edges, 12 filled triangles for the hull and 0 for its parts")]
@@ -234,3 +234,34 @@ def test_pieces_are_thinned_each_on_its_own_grid():
     out = models.shape(verts, tris, owner=owner, poses={"landed": {"verts": up, "tris": tris, "parts": []}})
     assert 0 < len(out["faces"]) // 9 <= models.MAX_FACES
     assert "faces" in out["poses"]["landed"]["morph"] and len(out["poses"]["landed"]["faces"]) == len(out["faces"])
+
+
+def test_nothing_stretches_when_pieces_move_apart_in_a_pose():
+    """Landed, the Hyūn's legs move away from its hull: a point merged from vertices of both lay between them and
+    its lines stretched across (01-01-2027). Merged piece by piece, no line or triangle stretches; the same for
+    the nodes of one part (a landing leg that folds) with part_owner."""
+    a_v, a_t = grid_box(0, 20, 0, 30, 0, 10, 12)
+    b_v, b_t = grid_box(20.05, 24, 5, 12, 2, 6, 6)
+    verts = a_v + b_v
+    tris = a_t + [(x + len(a_v), y + len(a_v), z + len(a_v)) for x, y, z in b_t]
+    owner = [0] * len(a_v) + [1] * len(b_v)
+    moved = a_v + [(x + 5, y, z) for x, y, z in b_v]               # the small piece 5 m away
+
+    def stretched(out, key="edges", group=None, n=6):
+        flat = out[key] if group is None else out[key][group]
+        posed = out["poses"]["landed"][key] if group is None else out["poses"]["landed"][key][group]
+        runs = [(flat[i:i + n], posed[i:i + n]) for i in range(0, len(flat) - n + 1, n)]
+        size = lambda f: max(math.dist(f[j:j + 3], f[k:k + 3]) for j in range(0, n, 3) for k in range(j + 3, n, 3))
+        return sum(1 for f, p in runs if size(p) > 2 * size(f) + 20)   # in thousandths of the radius
+
+    pose = {"landed": {"verts": moved, "tris": tris, "parts": []}}
+    assert stretched(models.shape(verts, tris, poses=pose)) > 0      # merged as one: lines across the gap
+    out = models.shape(verts, tris, poses=pose, owner=owner)
+    assert stretched(out) == 0 and stretched(out, "faces", n=9) == 0
+
+    leg = [("legs", verts, tris)]                                  # the same as one part with two nodes
+    hull = [(0, 0, 0), (20, 0, 0), (0, 30, 0)]
+    pose = {"landed": {"verts": hull, "tris": [(0, 1, 2)], "parts": [("legs", moved, tris)], "part_owner": [owner]}}
+    out = models.shape(hull, [(0, 1, 2)], parts=leg, poses=pose, part_owner=[owner])
+    assert "legs" in out["poses"]["landed"]["morph"]
+    assert stretched(out, "parts", "legs") == 0 and stretched(out, "part_faces", "legs", n=9) == 0
