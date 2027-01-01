@@ -861,8 +861,9 @@ class GameModels:
         return f"{made};parts:{hashlib.sha1(parts.encode()).hexdigest()[:12]}"
 
     def load(self, ship_class: str) -> dict:
-        """{'verts', 'tris', 'file', 'name', 'class', 'parts'} of the vehicle, from the lightest mesh with
-        enough triangles; parts: [(group, verts, tris)] of every part that could be placed, in ship space.
+        """{'verts', 'tris', 'file', 'name', 'class', 'parts', 'owner'} of the vehicle, from the lightest mesh with
+        enough triangles; parts: [(group, verts, tris)] of every part that could be placed, in ship space;
+        owner: the node of every vertex (the same in every pose), so it can be thinned piece by piece.
         With the game's poses (vehicles.json 'poses', bridge/scanim.py) this is the ship in flight, and
         'poses' has {'landed': {'verts', 'tris', 'parts'}, 'vtol': {...}} as well; a landed ship that stands
         on its tail is in it turned, with that turn as 'turn' (stance)."""
@@ -923,9 +924,11 @@ class GameModels:
             if turn is not None:
                 made[state]["turn"] = turn              # already turned; the panel can turn it bit by bit
         flight = made.pop("flight")
+        owner = _owners(len(meshed[0]), meshed[2])         # the piece (node) of every hull vertex, in every pose
         return {**flight, "file": place[0].replace("\\", "/").rsplit("/", 1)[-1],
                 "name": vehicle.get("name") or cls.replace("_", " "), "class": cls, "poses": made,
-                "pieces": pieces, "part_pieces": part_pieces}
+                "pieces": pieces, "part_pieces": part_pieces,
+                "owner": owner if len(owner) == len(flight["verts"]) else None}
 
     @staticmethod
     def _posed_parts(shapes: tuple, part_pose: dict) -> tuple[dict, dict]:

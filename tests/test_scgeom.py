@@ -493,7 +493,8 @@ def test_pieces_a_light_version_leaves_out_come_from_heavier_ones(tmp_path, monk
     caplog.set_level(logging.INFO, logger="bridge.models")
     code, _body = model_reply(models.ModelCache(tmp_path / "models", tmp_path / "cache", game=game), "ship=Ship")
     line, = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01")]
-    assert code == 200 and line.endswith("; 2 pieces from heavier versions (hull 1, parts 1)")
+    assert code == 200 and line.endswith("; 2 pieces from heavier versions (hull 1, parts 1); hull thinned in 2 pieces")
+    assert len(m["owner"]) == len(m["verts"]) and set(m["owner"]) == {0, 1}          # body and arm: two pieces
 
 
 def test_vehicles_json_is_read_by_place_not_whole(tmp_path):

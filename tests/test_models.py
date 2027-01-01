@@ -158,7 +158,7 @@ def test_the_reply_has_the_faces_and_old_cached_models_are_made_again(tmp_path, 
     cache = models.ModelCache(folder, tmp_path / "cache")
     code, body = model_reply(cache, "ship=AEGS_Vulture")
     assert code == 200 and len(body["faces"]) == 12 * 9
-    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-6"
+    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-7"
     made = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01 ")]
     assert made == [("MD01 OK - Model AEGS_Vulture.stl for AEGS_Vulture (AEGS_Vulture.stl) made: "
                      "12 triangles → 12 edges, 12 filled triangles for the hull and 0 for its parts")]
@@ -182,3 +182,55 @@ def test_the_parts_come_as_triangles_too():
     assert min(faces[0::3]) < 0 < max(faces[0::3])                              # one left, one right
     assert set(models.PART_FACES) == set(models.PART_EDGES)
     assert sum(models.PART_FACES.values()) <= models.MAX_FACES
+
+
+def grid_box(x0, x1, y0, y1, z0, z1, n):
+    """A box with every face cut into n × n squares (two triangles each): (verts, tris)."""
+    verts, tris = [], []
+
+    def face(o, u, v):
+        base = len(verts)
+        for i in range(n + 1):
+            for j in range(n + 1):
+                verts.append(tuple(o[k] + u[k] * i / n + v[k] * j / n for k in range(3)))
+        for i in range(n):
+            for j in range(n):
+                a = base + i * (n + 1) + j
+                tris.extend([(a, a + n + 1, a + 1), (a + 1, a + n + 1, a + n + 2)])
+
+    dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+    face((x0, y0, z0), (dx, 0, 0), (0, dy, 0))
+    face((x0, y0, z1), (0, dy, 0), (dx, 0, 0))
+    face((x0, y0, z0), (0, 0, dz), (dx, 0, 0))
+    face((x0, y1, z0), (dx, 0, 0), (0, 0, dz))
+    face((x0, y0, z0), (0, dy, 0), (0, 0, dz))
+    face((x1, y0, z0), (0, 0, dz), (0, dy, 0))
+    return verts, tris
+
+
+def test_pieces_are_thinned_each_on_its_own_grid():
+    """A small piece against a big one (an engine pod against the Hyūn's hull, 01-01-2027): thinned as one, the
+    small one merges into the big one's cells and goes; piece by piece it stays, close to where it touches."""
+    a_v, a_t = grid_box(0, 20, 0, 30, 0, 10, 12)
+    b_v, b_t = grid_box(20.05, 24, 5, 12, 2, 6, 6)                 # 5 cm beside the big one
+    verts = a_v + b_v
+    tris = a_t + [(x + len(a_v), y + len(a_v), z + len(a_v)) for x, y, z in b_t]
+    owner = [0] * len(a_v) + [1] * len(b_v)
+
+    def of_b(remap, kept):
+        from_b = {r for v, r in enumerate(remap) if owner[v] == 1} - {r for v, r in enumerate(remap) if owner[v] == 0}
+        return [t for t in kept if set(t) <= from_b]
+
+    remap, kept, _pts = models._faces(verts, tris, 300)
+    assert of_b(remap, kept) == []                                  # as one: the small piece is gone
+    remap, kept, pts = models._faces_by_piece(verts, tris, owner, 300)
+    small = of_b(remap, kept)
+    assert len(small) >= models.PIECE_FACES and len(kept) <= 300 + models.PIECE_FACES and len(remap) == len(verts)
+    big_x = max(pts[p][0] for t in kept if t not in small for p in t)
+    assert min(pts[p][0] for t in small for p in t) - big_x < 1.0   # still beside it
+
+    # in shape(): the faces of the hull by piece, and in a pose of the same mesh they move along one for one
+    up = [(x, y, z + 1) for x, y, z in verts]
+    out = models.shape(verts, tris, owner=owner, poses={"landed": {"verts": up, "tris": tris, "parts": []}})
+    assert 0 < len(out["faces"]) // 9 <= models.MAX_FACES
+    assert "faces" in out["poses"]["landed"]["morph"] and len(out["poses"]["landed"]["faces"]) == len(out["faces"])

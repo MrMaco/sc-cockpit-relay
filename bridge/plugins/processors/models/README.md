@@ -28,7 +28,8 @@ and `TILT` at the top of `dash/model.js`. With reduced motion on in your system 
 
 The hull and its parts (gear, weapons, thrusters) are drawn filled, like a hologram, with faint lines
 over them: the bridge sends their triangles with the lines (at most 4000 for the hull and as many for
-the parts together, thinned out), and the panel fills them evenly in the hull's colour (every triangle
+the parts together, thinned out piece by piece, so a small piece such as an engine pod keeps touching
+the hull beside it), and the panel fills them evenly in the hull's colour (every triangle
 the same way round, so a closed part such as a leg is filled too); the gear fades in and out with its
 lines, and thrusters at work keep their glowing lines over the fill.
 How strong the fill and the lines are is `HOLO` at the top of `dash/model.js`. The generic shapes
