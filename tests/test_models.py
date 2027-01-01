@@ -1,4 +1,5 @@
 """Own vehicle models: finding the file, reading STL/OBJ, thinning out and the /dash/model reply."""
+import logging
 import math
 import struct
 
@@ -123,3 +124,47 @@ def test_cache_and_reply(tmp_path):
     (folder / "ANVL_Arrow.stl").write_bytes(b"junk")
     assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404        # bad file: generic shape
     assert model_reply(None, "ship=AEGS_Vulture")[0] == 404
+
+
+def test_the_hull_comes_as_triangles_too(tmp_path):
+    """The panel fills the hull (its hologram look): 'faces' are the hull's triangles, thinned to at most
+    MAX_FACES on a coarser grid, on the same scale as the lines; flat and double ones are dropped."""
+    p = tmp_path / "box.stl"
+    p.write_bytes(binary_stl(cube_tris()))
+    m = models.build(p)
+    assert len(m["faces"]) == 12 * 9 and max(abs(v) for v in m["faces"]) <= 1000
+    assert set(m["faces"][0::3]) <= set(m["edges"][0::3])                   # the same corners as the lines
+    # a round hull of many triangles: thinned until at most 'most' are left
+    nu, nv, verts, tris = 40, 30, [], []
+    for i in range(nu + 1):
+        a = math.pi * i / nu
+        verts += [(math.sin(a) * math.cos(2 * math.pi * j / nv) * 5, math.cos(a) * 20,
+                   math.sin(a) * math.sin(2 * math.pi * j / nv) * 3) for j in range(nv)]
+    for i in range(nu):
+        for j in range(nv):
+            a, b = i * nv + j, i * nv + (j + 1) % nv
+            tris += [(a, b, a + nv), (b, b + nv, a + nv)]
+    remap, kept, _pts = models._faces(verts, tris, most=300)
+    assert 0 < len(kept) <= 300 and len(remap) == len(verts)
+    assert all(len(set(t)) == 3 for t in kept) and len({tuple(sorted(t)) for t in kept}) == len(kept)
+    assert len(models._faces(verts, tris)[1]) == len(models._faces(verts, tris, most=models.MAX_FACES)[1]) <= 4000
+
+
+def test_the_reply_has_the_faces_and_old_cached_models_are_made_again(tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="bridge.models")
+    folder = tmp_path / "models"
+    folder.mkdir()
+    (folder / "AEGS_Vulture.stl").write_bytes(binary_stl(cube_tris()))
+    cache = models.ModelCache(folder, tmp_path / "cache")
+    code, body = model_reply(cache, "ship=AEGS_Vulture")
+    assert code == 200 and len(body["faces"]) == 12 * 9
+    assert models.ModelCache.OWN_RECIPE == "own-2" and models.ModelCache.GAME_RECIPE == "game-5"
+    made = [r.getMessage() for r in caplog.records if r.getMessage().startswith("MD01 ")]
+    assert made == [("MD01 OK - Model AEGS_Vulture.stl for AEGS_Vulture (AEGS_Vulture.stl) made: "
+                     "12 triangles → 12 edges, 12 filled triangles for the hull")]
+    (folder / "ANVL_Arrow.stl").write_bytes(b"junk")
+    caplog.clear()
+    assert model_reply(cache, "ship=ANVL_Arrow")[0] == 404
+    fail = [r for r in caplog.records if r.getMessage().startswith("MD01 ")]
+    assert len(fail) == 1 and fail[0].levelname == "WARNING"
+    assert fail[0].getMessage().startswith("MD01 FAIL - model for ANVL_Arrow could not be made: ")

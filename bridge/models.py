@@ -38,6 +38,7 @@ SUFFIXES = (".stl", ".obj")
 MAX_BYTES = 200 * 1024 * 1024
 MAX_TRIANGLES = 3_000_000
 MAX_EDGES = 9000
+MAX_FACES = 4000                      # the hull's triangles for the filled drawing (the panel's hologram look)
 GRID = 90                     # cells along the longest side when thinning out
 CLASS_OK = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
 
@@ -288,7 +289,29 @@ def _longest_of(pairs, pts, most: int):
 
 
 def _flat(lines, center, radius) -> list[int]:
+    """Lines (two points) or triangles (three) as flat ints, in thousandths of the radius from the middle."""
     return [round((p[i] - center[i]) / radius * 1000) for e in lines for p in e for i in range(3)]
+
+
+def _faces(verts, tris, most: int = MAX_FACES):
+    """The hull's triangles for the filled drawing: the vertices merged on a grid coarse enough to leave at most
+    `most` (flat and double ones dropped). Returns (remap, triangles as point numbers, points)."""
+    grid = GRID
+    while True:
+        remap, pts = _merge(verts, grid)
+        seen: set[tuple[int, int, int]] = set()
+        kept = []
+        for a, b, c in tris:
+            t = (remap[a], remap[b], remap[c])
+            if t[0] == t[1] or t[1] == t[2] or t[0] == t[2]:
+                continue
+            key = tuple(sorted(t))
+            if key not in seen:
+                seen.add(key)
+                kept.append(t)
+        if len(kept) <= most or grid <= 12:
+            return remap, kept[:most], pts
+        grid = int(grid * 0.8)
 
 
 # The parts of a game model (bridge/scgeom.py) in groups, so the panel can show what the ship does;
@@ -299,7 +322,9 @@ NOZZLES = ("main", "vtol")            # where their exhaust comes out: main to t
 
 
 def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=None) -> dict:
-    """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'triangles', 'grid'};
+    """{'edges': flat list of ints (x1,y1,z1,x2,y2,z2 ... in thousandths of the radius), 'faces': the hull's
+    triangles the same way (x1,y1,z1,x2,y2,z2,x3,y3,z3 ..., at most MAX_FACES: the panel fills them), 'triangles',
+    'grid'};
     parts [(group, verts, tris)] add 'parts' {group: edges} and 'nozzles' {group: [x, y, z, r] per part}.
     poses {'landed': {'verts', 'tris', 'parts', 'turn'?}, ...}: the same ship in other poses (bridge/scgeom.py),
     as 'poses' {'landed': {'edges', 'parts', 'nozzles'}} on the same scale and middle, so they lie on
@@ -310,7 +335,7 @@ def shape(verts, tris, creases: tuple[float, ...] = CREASES, parts=(), poses=Non
     the gear goes out: its 'morph' lists what follows ('edges', and the groups of parts). A ship that
     stands on its tail when landed (scgeom.stance: 'turn', a turn about x) then gets its lines before that
     turn and 'turn' [angle in radians, y, z] (the move in thousandths), for the panel to turn it as well;
-    without 'morph' the pose comes as it is drawn."""
+    without 'morph' the pose comes as it is drawn. The faces follow the same way ('faces' in 'morph')."""
     if not tris:
         raise ModelError("no triangles")
     base = _lines(verts, tris, creases, parts)
@@ -391,6 +416,8 @@ def _lines(verts, tris, creases, parts) -> dict:
     if not pairs:
         raise ModelError("no edges found")
     keys = {"edges": (remap, pairs, len(verts))}
+    f_remap, f_tris, f_pts = _faces(verts, tris)
+    keys["faces"] = (f_remap, f_tris, len(verts))
     longest = max(max(v[i] for v in verts) - min(v[i] for v in verts) for i in range(3)) or 1.0
     cell = longest / grid * PART_CELL
     by_group, nozzles = _gather(parts)
@@ -403,7 +430,7 @@ def _lines(verts, tris, creases, parts) -> dict:
             groups[group] = [(g_pts[a], g_pts[b]) for a, b in found]
             keys[group] = (g_remap, found, len(gv))
     return {"lines": [(pts[a], pts[b]) for a, b in pairs], "grid": grid, "groups": groups, "nozzles": nozzles,
-            "keys": keys, "cell": cell}
+            "keys": keys, "cell": cell, "faces": [(f_pts[a], f_pts[b], f_pts[c]) for a, b, c in f_tris]}
 
 
 def _pose(base: dict, p: dict, creases) -> dict:
@@ -433,6 +460,11 @@ def _pose(base: dict, p: dict, creases) -> dict:
         found = _longest_of(pick(_folds(gt, g_remap, g_pts), target=most, creases=creases), g_pts, most * 3 // 2)
         if found:
             made["groups"][group] = [(g_pts[a], g_pts[b]) for a, b in found]
+    f_key = base["keys"].get("faces")
+    if f_key is not None and len(verts) == f_key[2]:               # the same triangles, moved with the mesh
+        f_pts = _moved(f_key[0], verts)
+        made["faces"] = [(f_pts[a], f_pts[b], f_pts[c]) for a, b, c in f_key[1]]
+        made["morph"].append("faces")
     if p.get("turn") is not None:
         if angle is None:                                      # a turn the panel cannot follow: drawn turned
             m = p["turn"]
@@ -441,6 +473,8 @@ def _pose(base: dict, p: dict, creases) -> dict:
             made["lines"] = [tuple(move(e)) for e in made["lines"]]
             made["groups"] = {g: [tuple(move(e)) for e in ls] for g, ls in made["groups"].items()}
             made["nozzles"] = {g: [(*move([n[:3]])[0], n[3]) for n in ns] for g, ns in made["nozzles"].items()}
+            if made.get("faces"):
+                made["faces"] = [tuple(move(t)) for t in made["faces"]]
         else:
             made["turn"] = angle
     return made
@@ -448,6 +482,8 @@ def _pose(base: dict, p: dict, creases) -> dict:
 
 def _packed(made: dict, center, radius) -> dict:
     out = {"edges": _flat(made["lines"], center, radius)}
+    if made.get("faces"):
+        out["faces"] = _flat(made["faces"], center, radius)
     if made["groups"]:
         out["parts"] = {g: _flat(ls, center, radius) for g, ls in made["groups"].items()}
     if made["nozzles"]:
@@ -487,7 +523,8 @@ class ModelCache:
     An own file in models/ comes first; without one, the game's own model when there is one (game:
     a bridge.scgeom.GameModels, after python -m bridge.scdata)."""
 
-    GAME_RECIPE = "game-4"           # change when the way game models are drawn changes (4: poses that move)
+    GAME_RECIPE = "game-5"           # change when the way game models are drawn changes (4: poses that move; 5: faces)
+    OWN_RECIPE = "own-2"             # the same for a model of your own (2: faces)
 
     def __init__(self, folder: Path, cache_dir: Path, game=None):
         self.folder = Path(folder)
@@ -501,7 +538,7 @@ class ModelCache:
         if found is not None:
             path, rotate = found
             st = path.stat()
-            key = f"{path.name}:{st.st_size}:{st.st_mtime_ns}:{rotate}"
+            key = f"{self.OWN_RECIPE}:{path.name}:{st.st_size}:{st.st_mtime_ns}:{rotate}"
             return self._cached(key, f"Model {path.name} for {ship_class}", lambda: build(path, rotate))
         if self.game is None or not CLASS_OK.match(ship_class or ""):
             return None
@@ -522,8 +559,9 @@ class ModelCache:
             except (OSError, ValueError):
                 log.info("%s: working through it…", what)
                 model = make()
-                log.info("%s (%s): %d triangles → %d edges", what, model["file"], model["triangles"],
-                         len(model["edges"]) // 6)
+                log.info("MD01 OK - %s (%s) made: %d triangles → %d edges, %d filled triangles for the hull",
+                         what, model["file"], model["triangles"], len(model["edges"]) // 6,
+                         len(model.get("faces") or ()) // 9)
                 try:
                     self.cache_dir.mkdir(parents=True, exist_ok=True)
                     disk.write_text(json.dumps(model, separators=(",", ":")), encoding="utf-8")

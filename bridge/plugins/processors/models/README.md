@@ -24,6 +24,11 @@ faces coloured by strength (green, amber below 40 %, red below 15 %) and flashes
 lines turn amber or red with the hull state and flash on a hull hit. Drag to turn it, double-tap to
 go back.
 
+The hull is drawn filled, like a hologram, with faint lines over it: the bridge sends the hull's
+triangles with the lines (at most 4000, thinned out), and the panel fills them in the hull's colour.
+How strong the fill and the lines are is `HOLO` at the top of `dash/model.js`. The generic shapes
+stay lines.
+
 With the game's own model the drawing also shows what the ship does:
 
 | | |

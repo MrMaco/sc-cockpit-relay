@@ -349,8 +349,9 @@ def test_a_pose_of_the_same_mesh_follows_flight_line_for_line():
                        poses={"landed": {"verts": landed, "tris": tris,
                                          "parts": [("gear", [(x, y, z - 1) for x, y, z in leg], tris)]}})
     pose = out["poses"]["landed"]
-    assert pose["morph"] == ["edges", "gear"] and "turn" not in pose
+    assert pose["morph"] == ["edges", "gear", "faces"] and "turn" not in pose
     assert len(pose["edges"]) == len(out["edges"]) and len(pose["parts"]["gear"]) == len(out["parts"]["gear"])
+    assert len(pose["faces"]) == len(out["faces"]) == 12 * 9                   # the box's 12 triangles, moved
     for i in range(0, len(out["edges"]), 3):                   # the same corner, only higher or lower
         assert pose["edges"][i:i + 2] == out["edges"][i:i + 2]
         assert abs(pose["edges"][i + 2]) >= abs(out["edges"][i + 2])

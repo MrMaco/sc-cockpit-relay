@@ -16,6 +16,8 @@
 // while the gear goes out or in (the same lines, moved: 'morph'; a ship that stands up also turns).
 // ShipModel.attachPlan(canvas) draws the same ship from straight above, in the same pose and with the same
 // glow and exhaust, for the shields block; onShape(cb) tells it whether there is a model of its own.
+// A model from the bridge also has its hull as triangles ('faces'): both drawings fill them as one shape in
+// the hull's colour under the lines, like the body figure (a hologram rather than a wireframe).
 "use strict";
 
 const ShipModel = (() => {
@@ -143,7 +145,11 @@ const ShipModel = (() => {
   let edges = null, bounds = [1, 1, 0.4], planR = 1;
   let parts = {};               // group -> its edges, like edges (game models only)
   let nozzles = {};             // group -> [[x, y, z, r]]: where the exhaust comes out (main: back, vtol: down)
-  let poses = {};               // name (landed, vtol) -> {f, parts, nozzles, morph, turn}: the same ship in another pose
+  let poses = {};               // name (landed, vtol) -> {f, faces, parts, nozzles, morph, turn}: the same ship in another pose
+  let hullFaces = null;         // the hull's triangles (9 numbers each), filled under the lines; null: lines only
+  // the hologram look (Manuel, 01-01-2027: the "strong" preview): how much the filled hull shows, and the hull's
+  // lines over it (their alpha is multiplied by this)
+  const HOLO = { fill: 0.5, lines: 0.25 };
   let kind = "", shipClass = "", loading = "";
   const own = new Map();        // class -> {f, label, hint} of its own model, once loaded
   const listeners = [];
@@ -188,6 +194,7 @@ const ShipModel = (() => {
     parts = (own && own.parts) || {};
     nozzles = (own && own.nozzles) || {};
     poses = (own && own.poses) || {};
+    hullFaces = (own && own.faces) || null;
     let mx = 0, my = 0, mz = 0, r = 0;
     for (const f of [edges, ...ALWAYS.map((g) => parts[g]).filter(Boolean)]) {
       for (let i = 0; i < f.length; i += 3) {
@@ -267,7 +274,8 @@ const ShipModel = (() => {
         for (const [g, list] of Object.entries(p.nozzles || {})) {
           if (Array.isArray(list)) nozzles[g] = list.filter((n) => Array.isArray(n) && n.length === 4).map((n) => n.map((v) => v / 1000));
         }
-        const out = { f: scaled(p.edges), parts, nozzles, morph: null, turn: null };
+        const out = { f: scaled(p.edges), parts, nozzles, morph: null, turn: null,
+          faces: Array.isArray(p.faces) && p.faces.length >= 9 ? scaled(p.faces) : null };
         // lines that follow flight's one for one (bridge/models.py), and a ship that stands up when landed
         if (Array.isArray(p.morph)) out.morph = p.morph.filter((k) => typeof k === "string");
         if (Array.isArray(p.turn) && p.turn.length === 3 && p.turn.every(Number.isFinite)) {
@@ -275,12 +283,12 @@ const ShipModel = (() => {
         }
         return out;
       };
-      const { f, parts, nozzles } = unpack(d);
+      const { f, parts, nozzles, faces } = unpack(d);
       const poses = {};
       for (const [name, p] of Object.entries(d.poses || {})) {
         if (p && Array.isArray(p.edges) && p.edges.length) poses[name] = unpack(p);
       }
-      const m = { f, parts, nozzles, poses, label: d.name || cls.replace(/_/g, " "),
+      const m = { f, faces, parts, nozzles, poses, label: d.name || cls.replace(/_/g, " "),
         plan: joined([f, ...ALWAYS.filter((g) => parts[g]).map((g) => parts[g])]),
         hint: d.source === "game" ? { k: "model.game", en: "Shape from your game files" } : `Own model: ${d.file}` };
       own.set(cls, m);
@@ -404,14 +412,19 @@ const ShipModel = (() => {
   // The ship as it stands now: in flight, landed, in VTOL, or on its way from one to the other. Poses whose
   // lines follow flight's (morph) are moved bit by bit; others switch halfway.
   function posed() {
-    const base = { f: edges, parts, nozzles, morph: null, turn: null, s: 0 };
+    const base = { f: edges, faces: hullFaces, parts, nozzles, morph: null, turn: null, s: 0 };
     const name = prog.landed > 0.001 && poses.landed ? "landed" : prog.vtol > 0.001 && poses.vtol ? "vtol" : "";
     if (!name) return base;
     const P = poses[name], s = prog[name];
     if (!P.morph || !P.morph.length || P.f.length !== edges.length) return s >= 0.5 ? Object.assign({ s }, P) : base;
     if (s >= 0.999) return Object.assign({ s }, P);
     const out = { f: mix(name + ":f", edges, P.f, s), parts: {}, nozzles: {}, morph: P.morph, s,
-      turn: P.turn ? [P.turn[0] * s, P.turn[1] * s, P.turn[2] * s] : null };
+      turn: P.turn ? [P.turn[0] * s, P.turn[1] * s, P.turn[2] * s] : null, faces: null };
+    if (hullFaces && P.faces && P.faces.length === hullFaces.length && P.morph.indexOf("faces") >= 0) {
+      out.faces = mix(name + ":faces", hullFaces, P.faces, s);
+    } else {
+      out.faces = s < 0.5 ? hullFaces : P.faces;
+    }
     for (const g of new Set(Object.keys(parts).concat(Object.keys(P.parts)))) {
       const a = parts[g], b = P.parts[g];
       if (a && b && a.length === b.length && P.morph.indexOf(g) >= 0) out.parts[g] = mix(name + ":" + g, a, b, s);
@@ -500,7 +513,24 @@ const ShipModel = (() => {
       g.stroke(near);
       g.globalAlpha = 1;
     };
-    stroke([S.f, ...ALWAYS.filter((k) => P[k] && !lit[k]).map((k) => P[k])], L.hullColor, view === "plan" ? 0.8 : 1, L.halo);
+    // the hull filled (a model from the bridge has its triangles): one shape in the hull's colour, the lines over it
+    if (S.faces && S.faces.length >= 9) {
+      const shape = new Path2D(), f = S.faces;
+      for (let i = 0; i + 8 < f.length; i += 9) {
+        const a = project(f[i], f[i + 1], f[i + 2]), b = project(f[i + 3], f[i + 4], f[i + 5]);
+        const c = project(f[i + 6], f[i + 7], f[i + 8]);
+        shape.moveTo(a[0], a[1]);
+        shape.lineTo(b[0], b[1]);
+        shape.lineTo(c[0], c[1]);
+        shape.closePath();
+      }
+      g.fillStyle = L.hullColor;
+      g.globalAlpha = HOLO.fill * (view === "plan" ? 0.9 : 1);
+      g.fill(shape, "nonzero");
+      g.globalAlpha = 1;
+    }
+    const lineAlpha = (view === "plan" ? 0.8 : 1) * (S.faces && S.faces.length >= 9 ? HOLO.lines : 1);
+    stroke([S.f, ...ALWAYS.filter((k) => P[k] && !lit[k]).map((k) => P[k])], L.hullColor, lineAlpha, L.halo);
     // the landing gear: out, on its way (moving with the pose, or blinking when the pose cannot move) or in
     // (gone; legs that stay outside the hull stay, faint)
     const moving = !!(poses.landed && poses.landed.morph && poses.landed.morph.length);

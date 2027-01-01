@@ -31,12 +31,12 @@ def model_reply(models, query: str) -> tuple[int, Any]:
     try:
         model = models.get(ship)
     except Exception as err:  # noqa: BLE001 - a bad file must not break the panel
-        log.warning("Model for %s could not be read: %s", ship, err)
+        log.warning("MD01 FAIL - model for %s could not be made: %s; the panel draws a generic shape", ship, err)
         return 404, {"error": f"model could not be read: {err}"}
     if model is None:
         return 404, {"error": "no own model"}
     reply = {"file": model["file"], "edges": model["edges"]}
-    reply.update({k: model[k] for k in ("source", "name", "parts", "nozzles", "poses") if model.get(k)})
+    reply.update({k: model[k] for k in ("source", "name", "faces", "parts", "nozzles", "poses") if model.get(k)})
     return 200, reply
 
 
