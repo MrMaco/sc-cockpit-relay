@@ -511,7 +511,9 @@ def test_the_fleet_page_tells_what_is_known_of_a_ship(tmp_path, caplog):
         b"f 1 2 3 4\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n")
     m = w.get("model", {"ship": "GAMA_Hyun"})
     assert m["file"] == "GAMA_Hyun.obj" and len(m["edges"]) == 72 and w.get("ship", {"ship": "gama_hyun"})["model"]
-    assert fl02() == [f"FL02 OK - model window GAMA_Hyun: own model file, factory loadout of "
+    assert len(m["faces"]) == 12 * 9                                         # filled like on the panel
+    assert fl02() == [f"FL02 OK - model window GAMA_Hyun: own model file (filled: 12 triangles for the hull, 0 for "
+                      f"its parts), factory loadout of "
                       f"{dt.datetime.fromtimestamp(0).strftime('%Y-%m-%d %H:%M')}, weapons seen {seen_at}"]
     with pytest.raises(LookupError):                                        # no own file, no Data.p4k
         w.get("model", {"ship": "DRAK_Cutter"})

@@ -124,7 +124,7 @@ class Window:
         if m is None:
             raise LookupError(ship)
         return {"file": m["file"], "edges": m["edges"],
-                **{k: m[k] for k in ("source", "name", "parts", "nozzles", "poses") if m.get(k)}}
+                **{k: m[k] for k in ("source", "name", "faces", "parts", "part_faces", "nozzles", "poses") if m.get(k)}}
 
     def ship(self, ship: str) -> dict:
         """GET /api/fleet/ship?ship=<class>: what is known of a vehicle class: the game's name, kind and size
@@ -274,6 +274,9 @@ class Window:
             try:
                 m = self.model(cls)
                 model, ok = ("model from the game files" if m.get("source") == "game" else "own model file"), True
+                hull = len(m.get("faces") or ()) // 9
+                parts = sum(len(f) for f in (m.get("part_faces") or {}).values()) // 9
+                model += f" (filled: {hull} triangles for the hull, {parts} for its parts)" if hull else " (lines only)"
             except LookupError:
                 model = "no model (no own file and none from the game files: a generic shape)"
         if not lo:
