@@ -111,6 +111,27 @@ corner says *your parts* instead of *estimate* (`sc_pwr_fit` = 1; see the panel'
 [power pips](../../../../dash/README.md#power-pips)). Where the pips are stays an estimate. Your choice changes
 nothing in the game; when you change parts in the game, change them here too.
 
+## Export for myfleet.gg
+
+[myfleet.gg](https://myfleet.gg) shows a fleet in 3D in your browser (no account; what you import stays in
+your browser). Its **Import fleet** reads a HangarXPLOR file, and **Export for myfleet.gg** on the fleet
+page writes one: `exports/fleet-myfleet.json` in the project folder, new each time, not in git. Pick that
+file at myfleet.gg. From there its own **Export for Starjump** takes your fleet on to Starjump FleetViewer.
+
+- **What goes in:** your pledged ships always (from an import and the ones you added by hand); the boxes
+  add **loaners** (the ships of that kind and the ones your pledges give that you do not own), ships
+  **bought in the game** and **earned** ones (Wikelo and the like). Rented ones and other people's never.
+- **Per ship:** `name`, `ship_code` (the code or the game's class, empty when not known), `ship_name`
+  (your name for the ship, else its name), `pledge_name` (pledged ones), `entity_type` `ship` and
+  `manufacturer_code`. myfleet.gg finds a ship by `ship_code`, else by name, and shows your name for it
+  when that differs; a ship it does not have (a concept) it leaves out and says so. No prices, dates,
+  numbers or your handle.
+- **Ships known from the game:** the bought and earned ones come from what the bridge saw in the game.
+  They only go in when you tick their box (Manuel, 02-01-2027: this export is an exception to the pause on
+  sharing telemetry; everything else about that pause stays).
+- **Log:** `FL04 OK - fleet export for myfleet.gg: N ships (pledged …, loaner …), in exports/fleet-myfleet.json`
+  in `logs/setup.log`, or `FL04 FAIL` with why.
+
 ## Not in the game yet
 
 A ship you pledged for that is not in your game files gets *not in the game yet*: a concept, or a ship
@@ -130,6 +151,7 @@ files again after a patch that brings a ship in. The vehicles the game lists for
 | `cache/fleet-loaners.json` | the fleet page | RSI's loaner list: per row the ship and its loaners, the date and game version RSI gave it, when you got it and from which plugin |
 | `cache/sc/loadouts.json` | this plugin, when the game files are read | per vehicle class the factory loadout: item names, sizes, grades and how many |
 | `cache/sc/parts.json` | this plugin, when the game files are read | per vehicle class its component slots (port, type, sizes, factory part) and every component with its size, grade and power |
+| `exports/fleet-myfleet.json` | the fleet page (**Export for myfleet.gg**) | your fleet as a HangarXPLOR shiplist for myfleet.gg (above) |
 | `cache/power-fit.json` | the fleet page (**Save** under *Your parts*); the bridge reads it | per vehicle class the parts you chose, the total and each system's least and most from them, your MFD's total if you gave one, when it was saved |
 
 One writer per file, so the page and the bridge never overwrite each other. Neither holds your handle,

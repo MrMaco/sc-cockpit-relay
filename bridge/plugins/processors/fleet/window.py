@@ -3,7 +3,8 @@
 The setup window (bridge/setup.py) serves the page while this plugin is on and passes /api/fleet/... to
 Window, made once per window: also while the bridge is stopped. What it reads: cache/fleet.json (its own),
 cache/fleet-seen.json (what the plugin saw while the bridge ran), the game's vehicle names (global.ini
-from python -m bridge.scdata) and which vehicles are in the game at all (vehicles.json, the same run). What it writes: cache/fleet.json and cache/fleet-loaners.json (RSI's loaner list).
+from python -m bridge.scdata) and which vehicles are in the game at all (vehicles.json, the same run). What it writes: cache/fleet.json and cache/fleet-loaners.json (RSI's loaner list), and when you press
+Export for myfleet.gg exports/fleet-myfleet.json (export_rows: your fleet as a HangarXPLOR shiplist).
 An import goes through the source plugins that are on (Plugin.imports, read_file): the file itself is not
 kept. The loaner list comes from a source plugin that is on, only when you press its button (Plugin.fetches,
 fetch: the plugin loaners asks RSI's support site), or from a saved copy of that page you import.
@@ -16,6 +17,43 @@ from pathlib import Path
 from . import store
 
 log = logging.getLogger("bridge.fleet")
+
+EXPORT_FILE = "fleet-myfleet.json"
+EXPORT_KINDS = ("pledged", "loaner", "bought", "earned")     # pledged always; the rest when ticked
+
+
+def export_rows(state: dict, want: dict, match=None) -> tuple[list[dict], dict[str, int]]:
+    """Your fleet as a HangarXPLOR shiplist (shiplist.json: a list of ships with name, ship_code, ship_name,
+    pledge_name, entity_type), the file myfleet.gg imports: it finds a ship by ship_code, else by name, and
+    takes ship_name as your own name for it when that differs (read from its page's code, 02-01-2027).
+    want: the kinds to take beside pledged (loaner, bought, earned); rented and others never. Loaners are the
+    ships of kind loaner and the ones your pledges give that you do not own. match(code, name): the game's
+    class for a name, for a loaner from RSI's list. Nothing else goes in: no prices, dates or numbers."""
+    rows: list[dict] = []
+    counts = dict.fromkeys(EXPORT_KINDS, 0)
+
+    def add(kind: str, name: str, code: str, custom: str = "", pledge: str = "") -> None:
+        name, code = (name or "").strip(), (code or "").strip()
+        if not name and not code:
+            return
+        name = name or code.split("_", 1)[-1].replace("_", " ")
+        row = {"name": name, "ship_code": code, "ship_name": (custom or "").strip() or name,
+               "entity_type": "ship", "pledge_name": pledge or ""}     # HangarXPLOR always has both keys
+        if code and "_" in code:
+            row["manufacturer_code"] = code.split("_", 1)[0].upper()
+        rows.append(row)
+        counts[kind] += 1
+
+    for s in state.get("ships") or []:
+        kind = s.get("kind")
+        if kind in EXPORT_KINDS and (kind == "pledged" or want.get(kind)):
+            add(kind, s.get("name", ""), s.get("code") or "", s.get("custom", ""),
+                s.get("pledge", "") if kind == "pledged" else "")
+    if want.get("loaner"):
+        for r in (state.get("loaners") or {}).get("ships") or []:
+            if not r.get("owned"):
+                add("loaner", r.get("name", ""), (match("", r.get("name", "")) if match else "") or "")
+    return rows, counts
 
 
 class Window:
@@ -47,6 +85,8 @@ class Window:
             return self.answer(body)
         if path == "fit":
             return self.save_fit(body)
+        if path == "export":
+            return self.export(body)
         raise LookupError(path)
 
     # ------------------------------------------------------------ files
@@ -201,6 +241,27 @@ class Window:
         factory = parts.fit_numbers(vehicle, catalogue, {})
         return {"parts": {"class": key, "slots": slots, "factory": factory,
                           "fit": {k: v for k, v in saved.items() if k != "parts"} if saved else None}}
+
+    def export(self, body: dict) -> dict:
+        """POST /api/fleet/export {loaner, bought, earned: true to take them}: your fleet for myfleet.gg →
+        exports/fleet-myfleet.json (export_rows), written anew each time. Logs FL04 in logs/setup.log."""
+        import json
+
+        want = {k: body.get(k) is True for k in EXPORT_KINDS[1:]}
+        path = Path(self.setup.project) / "exports" / EXPORT_FILE
+        try:
+            names = self.names()
+            rows, counts = export_rows(self.state(), want, lambda code, name: names.match(code, name))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(path)
+        except (OSError, ValueError) as err:
+            log.warning("FL04 FAIL - fleet export not written: %s", err)
+            raise ValueError(f"The export could not be written: {err}") from None
+        said = ", ".join(f"{k} {n}" for k, n in counts.items() if k == "pledged" or want.get(k))
+        log.info("FL04 OK - fleet export for myfleet.gg: %d ships (%s), in exports/%s", len(rows), said, EXPORT_FILE)
+        return {"file": str(path), "ships": len(rows), "counts": counts}
 
     def save_fit(self, body: dict) -> dict:
         """POST /api/fleet/fit {ship, parts: {port: class or ''}, total: what your MFD shows or null}: the power

@@ -46,6 +46,18 @@
       <p class="small" id="imported"></p>
     </section>
 
+    <section class="box" aria-labelledby="exportHead">
+      <h3 id="exportHead" data-i18n="fl.export.title">Export for myfleet.gg</h3>
+      <p class="small" data-i18n="fl.export.about">Saves your fleet as a HangarXPLOR file that myfleet.gg imports.</p>
+      <div class="exportkinds">
+        <label class="check"><input type="checkbox" id="expLoaner"> <span data-i18n="fl.export.loaner">Loaners</span></label>
+        <label class="check"><input type="checkbox" id="expBought"> <span data-i18n="fl.export.bought">Bought in the game</span></label>
+        <label class="check"><input type="checkbox" id="expEarned"> <span data-i18n="fl.export.earned">Earned (Wikelo and the like)</span></label>
+      </div>
+      <button type="button" class="key go" id="exportGo" data-i18n="fl.export.button">Export</button>
+      <p class="small" id="exported"></p>
+    </section>
+
     <section class="box" aria-labelledby="loanHead">
       <h3 id="loanHead" data-i18n="fl.loan.title">Loaners</h3>
       <p class="small" id="loanAbout"></p>

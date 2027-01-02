@@ -323,6 +323,61 @@ def test_the_fleet_page_shows_the_loaners_of_your_pledges(tmp_path, monkeypatch)
         w.post("loaners", {})
 
 
+def test_the_fleet_exports_for_myfleet_gg_as_a_hangarxplor_file(tmp_path, monkeypatch, caplog):
+    """Export for myfleet.gg: exports/fleet-myfleet.json, a HangarXPLOR shiplist (myfleet.gg reads ship_code,
+    else name, and ship_name as your name). Pledged always; loaners, bought and earned only when ticked;
+    rented and others never; our own HangarXPLOR import reads it back. FL04 in logs/setup.log."""
+    import logging
+
+    from bridge.plugins.processors.fleet.window import EXPORT_FILE, Window, export_rows
+    from bridge.plugins.sources import loaners
+
+    cfg = {"plugins": {"fleet": True, "loaners": True}}
+    setup = SimpleNamespace(project=tmp_path, cfg=lambda: cfg, language=lambda: "en")
+    st = store.FleetStore(store.fleet_path(tmp_path))
+    st.replace("hangarxplor", [{"name": "Pioneer", "code": "CNOU_Pioneer", "kind": "pledged",
+                                "pledge": "Standalone Ship - Pioneer"},
+                               {"name": "Syulen", "code": "GAMA_Syulen", "kind": "pledged", "custom": "Night Owl",
+                                "pledge": "Package - Syulen Starter"}])
+    st.add("Nomad", "bought")
+    st.add("Arrow", "earned")
+    st.add("Cutter", "rented")
+    st.add("Polaris", "others")
+    w = Window(setup)
+    monkeypatch.setattr(loaners, "fetch", lambda: loaners.parse(MATRIX))
+    w.post("loaners", {})                                            # Pioneer gives Caterpillar and Nomad (owned)
+
+    caplog.set_level(logging.INFO, logger="bridge.fleet")
+    d = w.post("export", {})
+    path = tmp_path / "exports" / EXPORT_FILE
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    assert d["ships"] == 2 and d["file"] == str(path) and [r["name"] for r in rows] == ["Pioneer", "Syulen"]
+    assert rows[1] == {"name": "Syulen", "ship_code": "GAMA_Syulen", "ship_name": "Night Owl", "entity_type": "ship",
+                       "pledge_name": "Package - Syulen Starter", "manufacturer_code": "GAMA"}
+    line = [r.getMessage() for r in caplog.records if r.getMessage().startswith("FL04")]
+    assert line == ["FL04 OK - fleet export for myfleet.gg: 2 ships (pledged 2), in exports/fleet-myfleet.json"]
+
+    d = w.post("export", {"loaner": True, "bought": True, "earned": True})
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    names = [r["name"] for r in rows]
+    assert d["counts"] == {"pledged": 2, "loaner": 1, "bought": 1, "earned": 1}
+    assert "Caterpillar" in names and names.count("Nomad") == 1        # the loaner you own is not twice
+    assert "Cutter" not in names and "Polaris" not in names            # rented, others: never
+    assert all(set(r) >= {"name", "ship_code", "ship_name", "entity_type", "pledge_name"} for r in rows)
+    assert next(r for r in rows if r["name"] == "Nomad")["pledge_name"] == ""     # only pledged ones have one
+    assert w.post("export", {"loaner": "yes"})["ships"] == 2           # only true ticks a box
+
+    back = hangarxplor.HangarXplor.read_file("fleet.ship", EXPORT_FILE, path.read_text(encoding="utf-8"))
+    assert [(s["name"], s["custom"]) for s in back] == [("Pioneer", ""), ("Syulen", "Night Owl")]
+
+    assert export_rows({"ships": [{"kind": "pledged", "name": "", "code": ""}]}, {})[0] == []   # nothing to name
+    monkeypatch.setattr(Window, "state", lambda self: (_ for _ in ()).throw(OSError("disk full")))
+    caplog.clear()
+    with pytest.raises(ValueError, match="could not be written"):
+        w.post("export", {})
+    assert [r.getMessage()[:20] for r in caplog.records if r.getMessage().startswith("FL04")] == ["FL04 FAIL - fleet ex"]
+
+
 # ---------------------------------------------------------------- a ship's model, its weapons and factory loadout
 class FakeCore:
     """Just enough of bridge.datacore.DataCore: records by name or reference, two component structs."""

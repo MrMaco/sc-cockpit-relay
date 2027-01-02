@@ -20,6 +20,7 @@ body.flpage { height: 100vh; display: flex; flex-direction: column; overflow: hi
 .toolbar input[type="search"] { flex: 1 1 260px; min-width: 0; }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: .9rem; }
 .check input { accent-color: var(--on); }
+.exportkinds { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
 .empty-note { color: var(--faint); margin: 0; }
 
 /* the groups: a stamp says whether a wipe keeps them */

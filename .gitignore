@@ -32,6 +32,9 @@ logs/
 # Backups of your key bindings (keybinds window, bridge)
 backups/
 
+# What the fleet page exports for other sites (myfleet.gg): your own fleet
+exports/
+
 # Plugins of your own (docs/plugins.md): never in the public repository
 /private/
 

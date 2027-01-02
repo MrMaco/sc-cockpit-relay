@@ -328,7 +328,7 @@ def test_every_log_code_is_in_docs_log_codes():
     table = set(re.findall(r"^\| ([A-Z]{2}\d{2}) \|", (root / "docs" / "log-codes.md").read_text(encoding="utf-8"),
                            flags=re.MULTILINE))
     assert in_code == table == {"LN01", "LN02", "GS01", "GS02", "GV01", "GV02", "GV03", "SE01", "TU01", "TU02", "TU03",
-                                "FL01", "FL02", "FL03", "FG01", "FG02", "FG03", "GL01", "GL02", "PW01", "PW02",
+                                "FL01", "FL02", "FL03", "FL04", "FG01", "FG02", "FG03", "GL01", "GL02", "PW01", "PW02",
                                 "WK01", "WK02", "GD01", "ST01", "ST02", "MS01", "ST03", "ST04", "OR01", "KB01", "KB02", "KB03", "CF01",
                                 "UC01", "JB01", "RM01", "PN01", "BB01", "TR01",
                                 "ST05", "CR01", "CR02", "CR03", "ST06", "RM02", "RM03", "SC01", "ST07", "ST08", "TH01", "TH02", "SH01", "SH02",

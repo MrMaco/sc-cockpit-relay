@@ -392,6 +392,24 @@ async function importFile(f) {
   }
 }
 
+// ------------------------------------------------------------------ export
+// your fleet as a HangarXPLOR file for myfleet.gg: the bridge writes exports/fleet-myfleet.json (FL04)
+async function exportFleet() {
+  const b = $("#exportGo");
+  b.disabled = true;
+  try {
+    const d = await api("/api/fleet/export", {
+      loaner: $("#expLoaner").checked, bought: $("#expBought").checked, earned: $("#expEarned").checked });
+    const said = t("fl.export.done", { n: d.ships, file: d.file });
+    $("#exported").textContent = said;
+    toast(said);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    b.disabled = false;
+  }
+}
+
 // ------------------------------------------------------------------ start
 function wire() {
   $("#search").addEventListener("input", renderFleet);
@@ -404,6 +422,7 @@ function wire() {
     if (f.size > 4 * 1024 * 1024) { toast(t("fl.import.too_big"), true); return; }
     await getLoaners({ kind: "fleet.loaner", name: f.name, text: await f.text() }, "/api/fleet/import");
   });
+  $("#exportGo").addEventListener("click", exportFleet);
   $("#importFile").addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
