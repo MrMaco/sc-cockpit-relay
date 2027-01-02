@@ -1403,6 +1403,7 @@
   "block.figure": "État du corps",
   "figure.no_gear": "La silhouette s'allume avec ton équipement dès que le journal du jeu le mentionne : à l'apparition ou quand tu changes d'équipement.",
   "figure.temp": "Température",
+  "figure.hurt": "Probablement blessé : ta santé maximale est de {max} (−{drop} %).",
   "edit.option.body": "Silhouette",
   "edit.option.body.male": "Homme",
   "edit.option.body.female": "Femme",

@@ -33,6 +33,8 @@ const Panel = (() => {
     const n = num(v), m = num(top);
     return n === null || !m || m <= 0 || m === 100 ? n : Math.max(0, Math.min(100, n / m * 100));
   }
+  // health against 100: an injury lowers its top (5.0), and that shows as less health, not as 100 %
+  const health100 = (V) => ofMax(V.sc_health, Math.max(100, num(V.sc_health_max) || 100));
   const is1 = (v) => String(v) === "1";
   const level = (n, warnBelow, dangerBelow) =>
     n === null ? "" : n < dangerBelow ? "warning" : n < warnBelow ? "caution" : "";
@@ -191,7 +193,7 @@ const Panel = (() => {
   }
 
   return {
-    $, $$, t, nf, numberFormats, pct, num, ofMax, fmt, is1, level, annun, store, clock, distance, richText,
+    $, $$, t, nf, numberFormats, pct, num, ofMax, health100, fmt, is1, level, annun, store, clock, distance, richText,
     setRo, setUnit, setTape, setCount, setLamp, setFact, setDot, setEmpty, setHidden, systems,
   };
 })();

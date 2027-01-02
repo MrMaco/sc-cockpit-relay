@@ -10,6 +10,7 @@
 .fg[data-game] { grid-template-columns: 46% 1fr; }
 .fg-vals { margin-left: 10px; }
 .fg-vals dd { font-weight: 600; }
+.fg-hurt { margin: 6px 0 0; padding: 0 8px; color: var(--caution); font-size: .9rem; }   /* probably injured: the top of health is lower */
 
 /* the outline: your health (one value for the whole body) */
 .fg-fig { --fg-line: var(--engrave); }

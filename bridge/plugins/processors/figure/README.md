@@ -23,6 +23,7 @@ intoxication.
 | core, arms, legs, backpack | `gear_core`, `gear_arms`, `gear_legs`, `gear_backpack` | lit when that slot holds something (Game.log) |
 | undersuit | `gear_undersuit` | the body under the armour is filled when you wear one |
 | outline | `sc_health`, `sc_health_max` | amber below 50 %, red below 25 % (the same as the big numbers). The game sends one health for the whole body, nothing per arm or leg |
+| probably injured | `sc_health_max` | a line under the values when the top of your health is under 100: `Probably injured: your maximum health is 86 (−14 %)`. An injury lowers that top, more with each injury (RSI's medical guide; 95 and 86 seen in the black box files); the game sends no limb or tier, in the telemetry or in Game.log (tried 02-01-2027). Health itself counts against 100, here and in the big numbers, so an injury shows as less health (as on Companion) |
 | health, oxygen, temperature | `sc_health`, `sc_o2`, `sc_suit_temp` | with the colours of the big numbers (*readouts*) |
 | radiation, intoxication | `sc_radiation`, `sc_drugs` | with the colours of the facts block. Radiation comes only where there is some. Intoxication did come in 5.0 (FG02, 24-12-2026), though not in 103,512 frames of older black box files: it shows — until it comes |
 
@@ -64,6 +65,9 @@ The figure comes on the screens *All in one*,
   FAIL when health, oxygen or temperature did not.
 - **FG03** when the shapes were made again (at the start and when your armour changes): how many body parts
   and which armour came from the game files, and how long it took. FAIL with why not.
+- **FG04** when the top of your health goes under 100 or changes there: `FG04 OK - probably injured: your
+  maximum health is 86 of 100 (-14 %)`; when it is back: `FG04 OK - maximum health back to 100: no injury any
+  more`. Numbers only.
 
 ## When it is off
 

@@ -1,7 +1,8 @@
 // SC Cockpit Relay panel, module "figure" (on foot; plugin figure): Body status. A figure that lights up with
 // the gear you wear (Game.log: helmet, core, arms, legs, backpack, undersuit), its outline in the colour of
 // your health (the game sends one health for the whole body), and next to it health, oxygen, temperature,
-// radiation and intoxication with the colours the big numbers and the facts use.
+// radiation and intoxication with the colours the big numbers and the facts use. Health counts against 100:
+// an injury lowers its top, and then a line says you are probably injured (the game names no limb or tier).
 // The figure's shapes come from your game files where the plugin could make them (GET figure?body=…: the
 // body's parts and the armour you wear as silhouettes from the front, asked again when figure_rev changes);
 // else, and for the head and the backpack, the block draws its own. The screen picks a man's or a woman's
@@ -39,11 +40,13 @@
         <div><dt data-i18n="foot.drugs">Drugs</dt><dd data-f="fg_drugs">—</dd></div>
       </dl>
     </div>
+    <p class="fg-hurt" data-fg-hurt hidden></p>
     <p class="hint" data-fg-none data-i18n="figure.no_gear">The figure lights up with your gear once the game log has it: when you spawn or change gear.</p>
   ` };
   const ZONES = ["core", "arms", "legs", "undersuit", "backpack"];
   const STATES = ["on", "hand", "off", "none"];
   const PATH_OK = /^[MLZ0-9 .\-]*$/;            // only what the plugin's paths hold (shapes.py)
+  const HURT_BELOW = 99.5;                      // the top of health under this: probably injured (as FG04)
   const roots = [];
   let last = null;
 
@@ -113,7 +116,7 @@
     const noAir = V.sc_breathable !== undefined && !P.is1(V.sc_breathable);
     const helmet = helmetState(V, known);
     const danger = helmet !== "on" && noAir;
-    const health = P.ofMax(V.sc_health, V.sc_health_max);       // 5.0 gives the top: not always 100
+    const health = P.health100(V);                              // against 100: an injury shows
     const o2 = P.num(V.sc_o2), temp = P.num(V.sc_suit_temp);
     const rad = P.num(V.sc_rad_level) || 0, radRate = P.num(V.sc_radiation);
     const drugs = P.num(V.sc_drugs_level) || 0, drugPct = P.num(V.sc_drugs);
@@ -133,6 +136,13 @@
       else head.removeAttribute("data-blink");
     }
     P.setHidden(el, "[data-fg-none]", known);
+    // an injury lowers the top of your health (5.0): the game says no more (no limb, no tier), so "probably"
+    const top = P.num(V.sc_health_max);
+    const hurt = P.$("[data-fg-hurt]", el);
+    if (hurt) {
+      hurt.hidden = !(top !== null && top > 0 && top < HURT_BELOW);
+      if (!hurt.hidden) hurt.textContent = I18N.t("figure.hurt", { max: P.nf.f0.format(top), drop: P.nf.f0.format(Math.round(100 - top)) });
+    }
 
     P.setFact(el, "fg_health", health === null ? "—" : P.pct(health), P.level(health, 50, 25));
     P.setFact(el, "fg_o2", o2 === null ? "—" : P.pct(o2), P.level(o2, 35, 15));

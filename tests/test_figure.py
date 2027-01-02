@@ -1,4 +1,4 @@
-"""The plugin figure (body status): its block, the helmet rule shared with the gear block, FG01 and FG02."""
+"""The plugin figure (body status): its block, the helmet rule shared with the gear block, FG01, FG02 and FG04."""
 import logging
 from types import SimpleNamespace
 
@@ -53,6 +53,32 @@ def test_fg01_when_the_lit_zones_change(caplog):
     replay.panel(GEAR, False)
     assert lines(caplog, "FG01") == []
 
+
+
+def test_fg04_when_the_top_of_your_health_drops(caplog):
+    """An injury lowers the top of your health (5.0): FG04 when it goes under 100 or changes there, and when it
+    is back at 100; nothing while it stays, nothing without a top (4.x), nothing in the demo or a replay."""
+    caplog.set_level(logging.INFO, logger="bridge.figure")
+    fig = Figure(SimpleNamespace(replay=False, demo=False))
+    fig.values({"sc_health_max": 100}, False)                              # not injured: nothing to say
+    fig.values({"sc_health": 80}, False)                                   # no top in it: nothing
+    assert lines(caplog, "FG04") == []
+    fig.values({"sc_health_max": 95.161285}, False)                        # as on 24-12 (one minor injury?)
+    fig.values({"sc_health_max": 95}, False)                               # the same when rounded: no line
+    fig.values({"sc_health_max": 86.36363}, False)                         # 02-01: arm T2 and body T3
+    fig.values({"sc_health_max": None}, False)                             # gone for a frame: nothing
+    fig.values({"sc_health_max": 100.0}, False)
+    fig.values({"sc_health_max": 100}, False)
+    assert lines(caplog, "FG04") == [
+        "FG04 OK - probably injured: your maximum health is 95 of 100 (-5 %)",
+        "FG04 OK - probably injured: your maximum health is 86 of 100 (-14 %)",
+        "FG04 OK - maximum health back to 100: no injury any more"]
+    first = Figure(SimpleNamespace(replay=False, demo=False))
+    first.values({"sc_health_max": "86"}, False)                           # injured when the bridge starts
+    assert lines(caplog, "FG04") == ["FG04 OK - probably injured: your maximum health is 86 of 100 (-14 %)"]
+    for host in (SimpleNamespace(replay=False, demo=True), SimpleNamespace(replay=True, demo=False)):
+        Figure(host).values({"sc_health_max": 86}, False)
+    assert lines(caplog, "FG04") == []
 
 def test_fg02_once_after_twenty_seconds_on_foot(caplog):
     """Which values came, once per run after FG02_S on foot without a break; FAIL without health, oxygen or

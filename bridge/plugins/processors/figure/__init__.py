@@ -4,6 +4,8 @@ A silhouette that lights up with the gear you wear (helmet, core, arms, legs, ba
 gear_* values from Game.log, which the plugin gamelog reads), its outline in the colour of your health, and
 next to it health, oxygen, body temperature, radiation and intoxication (the telemetry). The game sends one
 health for the whole body (actor.vitals.health), nothing per arm or leg: the outline is that one value.
+Health counts against 100: an injury lowers its top (actor.vitals.health.max, 5.0), and then the block says
+you are probably injured (the game names no limb or tier; a top under 100 was only seen with injuries).
 The block itself is dash/mod-figure.js; this plugin brings it to the panel (Plugin.blocks).
 
 The figure's shapes come from the game's own models where it can (shapes.py): the body's parts and the
@@ -17,6 +19,7 @@ Log lines (docs/log-codes.md):
   FG02  once per run, after FG02_S on foot: which of the values came; FAIL without health, oxygen or
         temperature
   FG03  the shapes were made again for what you wear: which came from the game files; FAIL with why not
+  FG04  the top of your health went under 100 or changed there (probably injured), or came back to 100
 
 Off: no block on any screen, no shapes and no lines. On by default.
 """
@@ -36,6 +39,7 @@ VITALS = (("health", "sc_health"), ("oxygen", "sc_o2"), ("temperature", "sc_suit
           ("radiation", "sc_radiation"), ("intoxication", "sc_drugs"))
 NEEDED = ("health", "oxygen", "temperature")
 FG02_S = 20.0
+HURT_BELOW = 99.5                     # the top of health under this: probably injured (dash/mod-figure.js the same)
 HELMET = {"on": "helmet on", "hand": "helmet in hand", "off": "helmet off", "none": "no helmet"}
 SEXES = ("male", "female")
 ARMOUR_SLOTS = ("core", "arms", "legs", "helmet")         # the slots that get a shape of their own
@@ -95,6 +99,7 @@ class Figure(Plugin):
         self._foot = False
         self._foot_since: float | None = None
         self._fg02 = False
+        self._top: float | None = None       # the top of your health as it came last (sc_health_max)
 
     def panel(self, values: dict, once: bool) -> None:
         """The gear from Game.log (plugin gamelog sends it to the panel only)."""
@@ -113,6 +118,25 @@ class Figure(Plugin):
         for name, key in VITALS:
             if values.get(key) not in (None, ""):
                 self._seen.add(name)
+        if "sc_health_max" in values:
+            self._health_top(values.get("sc_health_max"))
+
+    def _health_top(self, value) -> None:
+        """FG04 when the top of your health goes under 100 or changes there (probably injured: an injury lowers
+        it), and when it is back at 100. Nothing when it is not known (4.x sends no top)."""
+        try:
+            top = float(value)
+        except (TypeError, ValueError):
+            return
+        if top <= 0:
+            return
+        before, self._top = self._top, top
+        if not self.logging:
+            return
+        if top < HURT_BELOW and (before is None or round(before) != round(top)):
+            log.info("FG04 OK - probably injured: your maximum health is %d of 100 (-%d %%)", round(top), round(100 - top))
+        elif top >= HURT_BELOW and before is not None and before < HURT_BELOW:
+            log.info("FG04 OK - maximum health back to %d: no injury any more", round(top))
 
     # ------------------------------------------------------------ the shapes from the game's models
     def on_data(self, kind: str, records: list[dict], source: str) -> None:
