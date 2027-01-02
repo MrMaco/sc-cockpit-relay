@@ -22,18 +22,27 @@ EXPORT_FILE = "fleet-myfleet.json"
 EXPORT_KINDS = ("pledged", "loaner", "bought", "earned")     # pledged always; the rest when ticked
 
 
+def plain(text: str) -> str:
+    """A name without accents, the rest as it is: Hyūn is Hyun, Golem Teach's stays."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", str(text or "").strip())
+    return unicodedata.normalize("NFC", "".join(c for c in t if not unicodedata.combining(c)))
+
+
 def export_rows(state: dict, want: dict, match=None) -> tuple[list[dict], dict[str, int]]:
     """Your fleet as a HangarXPLOR shiplist (shiplist.json: a list of ships with name, ship_code, ship_name,
     pledge_name, entity_type), the file myfleet.gg imports: it finds a ship by ship_code, else by name, and
     takes ship_name as your own name for it when that differs (read from its page's code, 02-01-2027).
     want: the kinds to take beside pledged (loaner, bought, earned); rented and others never. Loaners are the
     ships of kind loaner and the ones your pledges give that you do not own. match(code, name): the game's
-    class for a name, for a loaner from RSI's list. Nothing else goes in: no prices, dates or numbers."""
+    class for a name, for a loaner from RSI's list. Nothing else goes in: no prices, dates or numbers.
+    The ship's name goes without accents (myfleet.gg knows Hyun, not Hyūn); your own name stays as it is."""
     rows: list[dict] = []
     counts = dict.fromkeys(EXPORT_KINDS, 0)
 
     def add(kind: str, name: str, code: str, custom: str = "", pledge: str = "") -> None:
-        name, code = (name or "").strip(), (code or "").strip()
+        name, code = plain(name), (code or "").strip()
         if not name and not code:
             return
         name = name or code.split("_", 1)[-1].replace("_", " ")

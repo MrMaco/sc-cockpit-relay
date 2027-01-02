@@ -371,6 +371,11 @@ def test_the_fleet_exports_for_myfleet_gg_as_a_hangarxplor_file(tmp_path, monkey
     assert [(s["name"], s["custom"]) for s in back] == [("Pioneer", ""), ("Syulen", "Night Owl")]
 
     assert export_rows({"ships": [{"kind": "pledged", "name": "", "code": ""}]}, {})[0] == []   # nothing to name
+    accents = export_rows({"ships": [{"kind": "pledged", "name": "Hyūn", "code": ""},        # myfleet.gg: Hyun
+                                     {"kind": "pledged", "name": "Hyūn", "code": "", "custom": "Lüna"},
+                                     {"kind": "pledged", "name": "Golem Teach's", "code": ""}]}, {})[0]
+    assert [(r["name"], r["ship_name"]) for r in accents] == [("Hyun", "Hyun"), ("Hyun", "Lüna"),
+                                                              ("Golem Teach's", "Golem Teach's")]
     monkeypatch.setattr(Window, "state", lambda self: (_ for _ in ()).throw(OSError("disk full")))
     caplog.clear()
     with pytest.raises(ValueError, match="could not be written"):

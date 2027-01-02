@@ -124,8 +124,9 @@ file at myfleet.gg. From there its own **Export for Starjump** takes your fleet 
 - **Per ship:** `name`, `ship_code` (the code or the game's class, empty when not known), `ship_name`
   (your name for the ship, else its name), `pledge_name` (pledged ones), `entity_type` `ship` and
   `manufacturer_code`. myfleet.gg finds a ship by `ship_code`, else by name, and shows your name for it
-  when that differs; a ship it does not have (a concept) it leaves out and says so. No prices, dates,
-  numbers or your handle.
+  when that differs; a ship it does not have (a concept, the Greycat MXC) it leaves out and says so. The
+  name goes without accents: myfleet.gg knows the Hyun, not the Hyūn (your own name stays as it is). No
+  prices, dates, numbers or your handle.
 - **Ships known from the game:** the bought and earned ones come from what the bridge saw in the game.
   They only go in when you tick their box (Manuel, 02-01-2027: this export is an exception to the pause on
   sharing telemetry; everything else about that pause stays).
